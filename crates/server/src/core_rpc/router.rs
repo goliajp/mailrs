@@ -51,6 +51,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             "/v1/admin/maintenance:rejudge-now",
             post(mailrs_core_routes::rejudge::now::<CoreRpcState>),
         )
+        .route(
+            "/v1/admin/maintenance:spoof-landing",
+            post(handlers::spoof_landing::report),
+        )
         // read-only: the audit chain, kept in the network kevy, checked now
         .route(
             "/v1/admin/maintenance:audit-verify",

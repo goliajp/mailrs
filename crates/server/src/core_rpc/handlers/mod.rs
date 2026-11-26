@@ -20,6 +20,7 @@ pub mod rethread;
 pub mod sender_rules;
 pub mod senders;
 pub mod shared;
+pub mod spoof_landing;
 pub mod thread;
 pub mod trash;
 pub mod views;

@@ -251,104 +251,66 @@ pub(crate) async fn legacy_zset_census_route(
 pub(crate) async fn spoof_landing_route(
     State(state): State<Arc<FastcoreState>>,
 ) -> axum::response::Response {
-    use axum::response::IntoResponse;
+    use mailrs_intake::spoof_landing::{MessageCopy, Report};
 
-    let users = match state.mailbox.list_account_addresses() {
-        Ok(u) => u,
-        Err(e) => {
-            tracing::error!(err = %e, "list_account_addresses failed");
-            return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        }
+    let Some(host) = state.authserv_id.clone() else {
+        return (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "mail hostname is not configured",
+        )
+            .into_response();
     };
-    // Derived, not hard-coded: a domain added tomorrow is covered without
-    // anyone remembering this route exists.
-    let hosted: std::collections::HashSet<String> = state
-        .mailbox
-        .list_domains()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(d, _)| d.to_ascii_lowercase())
-        .collect();
-
-    let mut messages_scanned = 0u64;
-    let mut file_unreadable = 0u64;
-    let mut dmarc_fail = 0u64;
-    let mut forged_hosted = 0u64;
-    // The answer, split by where it landed.
-    let mut landed: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
-    let mut by_domain: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
-    let mut by_user: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
-    let mut inbox_samples: Vec<String> = Vec::new();
-
-    for user in &users {
-        for tid in state
+    let scan = super::hangup::run_blocking(move |hangup| -> std::io::Result<Report> {
+        let users = state.mailbox.list_account_addresses()?;
+        let hosted = state
             .mailbox
-            .all_thread_ids_for_user(user)
-            .unwrap_or_default()
-        {
-            // This user's verdict: category is per-user state, and the
-            // question here is where the mail landed *for them*.
-            let category = match state.mailbox.get_thread_for_user(user, &tid) {
-                Ok(Some(row)) => row.category,
-                _ => continue,
-            };
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
-            {
-                let Ok(Some(facts)) = state.mailbox.user_message_facts(user, &mid) else {
+            .list_domains()?
+            .into_iter()
+            .map(|(d, _)| d.to_ascii_lowercase())
+            .collect();
+        let mut report = Report::new(users.len(), hosted);
+        for user in &users {
+            let (local, domain) = user
+                .split_once('@')
+                .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
+            let root = std::path::Path::new(&state.maildir_root)
+                .join(domain)
+                .join(local);
+            for tid in state.mailbox.all_thread_ids_for_user(user)? {
+                let Some(row) = state.mailbox.get_thread_for_user(user, &tid)? else {
                     continue;
                 };
-                messages_scanned += 1;
-                let Some(raw) = read_maildir_file(user, &facts.blob_ref) else {
-                    file_unreadable += 1;
-                    continue;
-                };
-                // Headers only. Reading whole bodies over 30k messages to
-                // find two header lines would make this unrunnable.
-                let head_len = raw.len().min(8192);
-                let head = String::from_utf8_lossy(&raw[..head_len]);
-                if !head.to_ascii_lowercase().contains("dmarc=fail") {
-                    continue;
-                }
-                dmarc_fail += 1;
-                let Some(from_line) = head
-                    .lines()
-                    .find(|l| l.to_ascii_lowercase().starts_with("from:"))
-                else {
-                    continue;
-                };
-                let Some(domain) = from_header_domains(from_line)
-                    .into_iter()
-                    .find(|d| hosted.contains(d))
-                else {
-                    continue;
-                };
-                forged_hosted += 1;
-                *by_domain.entry(domain).or_default() += 1;
-                *by_user.entry(user.clone()).or_default() += 1;
-                *landed.entry(category.clone()).or_default() += 1;
-                // Anything not filed as junk is a forgery of our own users
-                // sitting in somebody's inbox, so name those specifically.
-                if category != "spam" && category != "scam" && inbox_samples.len() < 20 {
-                    inbox_samples.push(format!("{user} {tid} {mid} category={category}"));
+                for mid in state.mailbox.user_thread_message_ids(user, &tid)? {
+                    if hangup.hung_up() {
+                        return Ok(report);
+                    }
+                    if let Some(facts) = state.mailbox.user_message_facts(user, &mid)? {
+                        report.scan(
+                            &root,
+                            &host,
+                            MessageCopy {
+                                user,
+                                thread: &tid,
+                                message: &mid,
+                                category: &row.category,
+                                blob: &facts.blob_ref,
+                            },
+                        );
+                    }
                 }
             }
         }
+        Ok(report)
+    })
+    .await;
+    match scan
+        .map_err(std::io::Error::other)
+        .and_then(|result| result)
+    {
+        Ok(report) => Json(report).into_response(),
+        Err(err) => {
+            tracing::error!(%err, "spoof landing scan failed");
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
-
-    axum::Json(serde_json::json!({
-        "accounts": users.len(),
-        "hosted_domains": hosted.len(),
-        "messages_scanned": messages_scanned,
-        "file_unreadable": file_unreadable,
-        "dmarc_fail": dmarc_fail,
-        "forged_hosted_domain": forged_hosted,
-        "landed_by_category": landed,
-        "by_domain": by_domain,
-        "by_user": by_user,
-        "not_filed_as_junk_samples": inbox_samples,
-    }))
-    .into_response()
 }

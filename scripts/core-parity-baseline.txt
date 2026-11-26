@@ -52,7 +52,6 @@ POST /v1/admin/maintenance:screening-replay  # owed: rule bundles are approved a
 POST /v1/admin/maintenance:sent-axis-shadow  # kevy: read-only: the declared is_sender axis against the legacy sent zset
 POST /v1/admin/maintenance:settle-own-unseen  # history: operator, run by hand before a group rewrite: sets own sent mail without \Seen to seen (dry run by default), keeping the newest own message unseen where the reader marked a sent-only conversation unread; counts only
 POST /v1/admin/maintenance:shadow-read  # kevy: read-only: the declared ORDERPATH's answer against the zset's, per account
-POST /v1/admin/maintenance:spoof-landing  # owed: where forged mail ended up, a question for either store
 POST /v1/admin/maintenance:strip-shared-per-user-fields  # kevy: strip one owner's per-user fields off shared message blobs (per-user projection, stage 6; dry run unless dry_run=false; skip/limit over conversations)
 POST /v1/admin/maintenance:sweep-legacy-admin-keys  # kevy: delete the pre-P6 admin keyspace in process
 POST /v1/admin/maintenance:table-verify  # kevy: read-only: the engine's drift check of each declared index against the rows

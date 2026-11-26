@@ -119,8 +119,7 @@ mod prelude {
     // from here. Private there, visible to a descendant module — the
     // split does not need to widen them.
     pub(super) use crate::maildir_scan::{
-        UnionFind, from_header_domains, maildir_references, read_maildir_file,
-        user_files_by_message_id,
+        UnionFind, maildir_references, read_maildir_file, user_files_by_message_id,
     };
 }
 pub(crate) mod future_dates;

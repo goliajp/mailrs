@@ -301,66 +301,6 @@ fn now_secs() -> i64 {
 }
 
 #[cfg(test)]
-mod spoof_landing_tests {
-    use super::from_header_domains;
-
-    /// The domain decides whether a DMARC failure is somebody forging one
-    /// of our users or just a stranger with a broken setup, so reading it
-    /// off a `From:` line is the whole judgement this route makes.
-    #[test]
-    fn it_reads_the_domain_out_of_the_ordinary_forms() {
-        assert_eq!(
-            from_header_domains("From: Netflix <takagi@golia.jp>"),
-            ["golia.jp"]
-        );
-        assert_eq!(from_header_domains("From: takagi@golia.jp"), ["golia.jp"]);
-        assert_eq!(from_header_domains("from: A B <x@GOLIA.JP>"), ["golia.jp"]);
-    }
-
-    /// A display name may itself contain an `@`, which is exactly what a
-    /// sender trying to look like one of ours would put there. Reading the
-    /// first `@` takes the domain from the quoted part and concludes the
-    /// message forged nothing.
-    #[test]
-    fn a_display_name_containing_an_at_does_not_win() {
-        assert_eq!(
-            from_header_domains("From: \"billing@paypal.com\" <attacker@evil.example>"),
-            ["evil.example"]
-        );
-    }
-
-    /// The case that caught the first version: it read the *last* `@` and
-    /// answered `other.com`, so a header claiming one of ours alongside a
-    /// stranger counted as not ours at all. Both are claimed, so both are
-    /// returned and the caller checks for any hosted one.
-    #[test]
-    fn every_address_in_the_header_is_returned() {
-        assert_eq!(
-            from_header_domains("From: a@golia.jp, b@other.com"),
-            ["golia.jp", "other.com"]
-        );
-        assert_eq!(
-            from_header_domains("From: A <a@other.com>, B <b@golia.jp>"),
-            ["other.com", "golia.jp"]
-        );
-    }
-
-    /// A trailing dot is the same domain (RFC 1034 root form).
-    #[test]
-    fn it_drops_the_root_dot_and_trailing_noise() {
-        assert_eq!(from_header_domains("From: <a@golia.jp.>"), ["golia.jp"]);
-        assert_eq!(from_header_domains("From: a@golia.jp\r"), ["golia.jp"]);
-    }
-
-    #[test]
-    fn a_header_with_no_usable_domain_yields_nothing() {
-        assert!(from_header_domains("From: not-an-address").is_empty());
-        assert!(from_header_domains("From: a@").is_empty());
-        assert!(from_header_domains("From:").is_empty());
-    }
-}
-
-#[cfg(test)]
 mod tests {
 
     /// A message that has been read lives in `cur/` with a `:2,FLAGS`

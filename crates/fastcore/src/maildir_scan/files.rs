@@ -275,37 +275,3 @@ pub(crate) fn user_files_by_message_id(
     }
     out
 }
-
-/// Every domain named by a `From:` header value, lowercased.
-///
-/// **All** of them, not the first or the last. The question this serves is
-/// "does this header claim to be one of ours", and a header naming two
-/// addresses claims both — picking one turns the answer into a guess about
-/// which the reader's client will display. It also removes the choice that
-/// was wrong twice in one sitting: taking the first `@` reads the domain
-/// out of `"billing@paypal.com" <attacker@evil.example>`, and taking the
-/// last one reads `other.com` out of `a@golia.jp, b@other.com`.
-///
-/// Reduction to an addr-spec goes through `mailrs_rfc5322`, which already
-/// owns the name-addr rules eight other sites used to re-derive.
-pub(crate) fn from_header_domains(from_line: &str) -> Vec<String> {
-    let value = from_line
-        .split_once(':')
-        .map(|(_, v)| v)
-        .unwrap_or(from_line);
-    value
-        .split(',')
-        .filter_map(|mailbox| {
-            let spec = mailrs_rfc5322::addr_spec(mailbox);
-            let domain = spec.rsplit_once('@')?.1;
-            let d = domain
-                .trim()
-                .trim_end_matches(['>', '.'])
-                .to_ascii_lowercase();
-            match d.is_empty() {
-                true => None,
-                false => Some(d),
-            }
-        })
-        .collect()
-}

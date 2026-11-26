@@ -220,6 +220,8 @@ For a self-hosted PostgreSQL deployment, the Compose installation adds
 PostgreSQL 18, keeps message bodies in Maildir, and uses shared Kevy for
 sessions and outbound queues. See the [PostgreSQL installation and recovery guide](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage).
 
+The internal `POST /v1/admin/maintenance:spoof-landing` report on the Kevy and PostgreSQL cores counts stored messages for which the local receiver recorded a DMARC failure. For messages claiming a hosted sender domain, it reports the category shown to each reader and up to 20 examples outside the spam and scam categories. The report requires the receiver hostname (`MAILRS_HOSTNAME`). The `file_unreadable` count identifies copies whose evidence could not be read.
+
 The SQL core uses these crates:
 
 | crate | role |
