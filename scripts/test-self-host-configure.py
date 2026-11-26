@@ -60,6 +60,20 @@ class ConfigureTests(unittest.TestCase):
         self.assertNotIn(password.encode(), result.stdout + result.stderr)
         self.assertNotEqual(password, settings["MAILRS_CORE_API_SECRET"])
 
+    def test_postgres_uses_the_release_in_the_kit(self):
+        (self.install / "VERSION").write_text("3.0.0-rc.1\n")
+        self.assertEqual(self.configure("--postgres").returncode, 0)
+        self.assertIn("MAILRS_PG_CORE_IMAGE=ghcr.io/goliajp/mailrs-pg-core:3.0.0-rc.1-pg\n",
+                      self.env.read_text())
+
+    def test_pinned_installation_requires_an_explicit_postgres_digest(self):
+        app = "3.0.0@sha256:" + "a" * 64
+        self.assertNotEqual(self.configure("--version", app, "--postgres").returncode, 0)
+        self.assertFalse(self.key.exists())
+        pg = "ghcr.io/goliajp/mailrs-pg-core:3.0.0-pg@sha256:" + "b" * 64
+        self.assertEqual(self.configure("--version", app, "--pg-core-image", pg).returncode, 0)
+        self.assertIn(f"MAILRS_PG_CORE_IMAGE={pg}\n", self.env.read_text())
+
     def test_invalid_domain_or_tag_leaves_installation_unconfigured(self):
         for args in [("--domain", "example.org\nOTHER=x"),
                      ("--hostname", "https://mail.example.org"), ("--version", "invalid tag")]:

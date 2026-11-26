@@ -39,7 +39,9 @@ def main():
     parser.add_argument("--domain", required=True, type=dns_name, help="domain for email addresses")
     parser.add_argument("--hostname", required=True, type=dns_name, help="public hostname of the mail server")
     parser.add_argument("--version", help="Mailrs image tag (defaults to VERSION in the installation kit)")
-    parser.add_argument("--pg-core-image", help="select PostgreSQL 18 using this SQL core image")
+    storage = parser.add_mutually_exclusive_group()
+    storage.add_argument("--postgres", action="store_true", help="select the PostgreSQL 18 core for this release")
+    storage.add_argument("--pg-core-image", help="select PostgreSQL 18 using this SQL core image")
     args = parser.parse_args()
     if args.pg_core_image and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./_:@-]*", args.pg_core_image):
         parser.error("invalid PostgreSQL core image reference")
@@ -56,6 +58,12 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(?:@sha256:[a-f0-9]{64})?", version):
         parser.error("invalid mail image tag")
 
+    pg_image = args.pg_core_image
+    if args.postgres:
+        if len(version) > 125 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", version):
+            parser.error("--postgres needs a release version; use --pg-core-image for a custom or digest-pinned installation")
+        pg_image = f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg"
+
     key = install / "dkim/mail.key"
     key.parent.mkdir(mode=0o700, exist_ok=True)
     if not key.exists():
@@ -69,9 +77,9 @@ def main():
     (install / "certs").mkdir(mode=0o700, exist_ok=True)
     contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
                 f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")
-    if args.pg_core_image:
+    if pg_image:
         contents += ("COMPOSE_FILE=compose.yml:compose.pg.yml\n"
-                     f"MAILRS_PG_CORE_IMAGE={args.pg_core_image}\n"
+                     f"MAILRS_PG_CORE_IMAGE={pg_image}\n"
                      f"MAILRS_PG_PASSWORD={secrets.token_hex(32)}\n")
     write_new(env, contents.encode())
     record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")

@@ -121,7 +121,7 @@ jobs:
     name: docker build (${{ matrix.platform }})
     needs: gate
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write
@@ -204,33 +204,53 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
-      - name: export digest
-        run: |
-          mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
+      - name: build PostgreSQL core by digest
+        id: pg
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./deploy/Dockerfile.pg-core
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            VERSION=${{ steps.ver.outputs.version }}
+            GIT_COMMIT=${{ github.sha }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-pg-core,push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=pg-core-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=pg-core-${{ matrix.arch }}
 
-      - name: upload digest
+      - name: record the two image digests
+        env:
+          APP_DIGEST: ${{ steps.build.outputs.digest }}
+          PG_DIGEST: ${{ steps.pg.outputs.digest }}
+        run: |
+          [[ $APP_DIGEST =~ ^sha256:[a-f0-9]{64}$ && $PG_DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/mailrs-release-digests"
+          echo "$APP_DIGEST" > "$RUNNER_TEMP/mailrs-release-digests/app"
+          echo "$PG_DIGEST" > "$RUNNER_TEMP/mailrs-release-digests/pg"
+
+      - name: upload digests
         uses: actions/upload-artifact@v4
         with:
           name: digest-${{ matrix.arch }}
-          path: /tmp/digests/*
+          path: ${{ runner.temp }}/mailrs-release-digests/
           if-no-files-found: error
           retention-days: 1
 
   self-host:
-    name: self-host install and restore (${{ matrix.runner }})
+    name: self-host install and restore (${{ matrix.arch }}, ${{ matrix.backend }})
     needs: docker
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        backend: [kevy, postgres]
         include:
-          - runner: ubuntu-latest
-            arch: amd64
-          - runner: ubuntu-24.04-arm
-            arch: arm64
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -247,11 +267,14 @@ jobs:
           tar -xzf "$kit.tar.gz"
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          digests=(digests/*)
-          [[ ${#digests[@]} == 1 ]]
-          digest=${digests[0]##*/}
-          [[ $digest =~ ^[a-f0-9]{64}$ ]]
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@sha256:$digest" --pull --check-admin --check-reports --check-imap-ranges
+          app=$(<digests/app)
+          pg=$(<digests/pg)
+          [[ $app =~ ^sha256:[a-f0-9]{64}$ && $pg =~ ^sha256:[a-f0-9]{64}$ ]]
+          options=(--check-admin)
+          if [[ "${{ matrix.backend }}" == postgres ]]; then
+            options=(--pg-core-image "$REGISTRY/$IMAGE_NAME-pg-core@$pg")
+          fi
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@$app" --pull --check-reports --check-imap-ranges "${options[@]}"
 
   manifest:
     name: merge multi-arch manifest
@@ -267,7 +290,7 @@ jobs:
         with:
           path: /tmp/digests
           pattern: digest-*
-          merge-multiple: true
+          merge-multiple: false
 
       - name: set up docker buildx
         uses: docker/setup-buildx-action@v3
@@ -293,15 +316,47 @@ jobs:
       - name: create manifest list and push
         working-directory: /tmp/digests
         run: |
-          mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           args=()
-          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
-          for digest in *; do args+=("$REGISTRY/$IMAGE_NAME@sha256:$digest"); done
-          docker buildx imagetools create "${args[@]}"
+          while IFS= read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          [[ ${#args[@]} -gt 0 ]]
+          pg_image="$REGISTRY/$IMAGE_NAME-pg-core"
+          pg_args=(-t "$pg_image:${GITHUB_REF_NAME#v}-pg")
+          for arch in amd64 arm64; do
+            app=$(<"digest-$arch/app")
+            pg=$(<"digest-$arch/pg")
+            [[ $app =~ ^sha256:[a-f0-9]{64}$ && $pg =~ ^sha256:[a-f0-9]{64}$ ]]
+            args+=("$REGISTRY/$IMAGE_NAME@$app")
+            pg_args+=("$pg_image@$pg")
+          done
+          platform_check='[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+          docker buildx imagetools create --dry-run "${pg_args[@]}" | jq -e "$platform_check"
+          docker buildx imagetools create --dry-run "${args[@]}" | jq -e "$platform_check"
+          docker buildx imagetools create --metadata-file pg-index.json "${pg_args[@]}"
+          docker buildx imagetools create --metadata-file app-index.json "${args[@]}"
 
       - name: inspect
         run: |
-          docker buildx imagetools inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.version }}
+          for image in "$REGISTRY/$IMAGE_NAME:${GITHUB_REF_NAME#v}" "$REGISTRY/$IMAGE_NAME-pg-core:${GITHUB_REF_NAME#v}-pg"; do
+            docker buildx imagetools inspect --raw "$image" | jq -e '
+              [.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+          done
+
+      - name: record immutable release images
+        working-directory: /tmp/digests
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          for product in app pg; do
+            digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[a-f0-9]{64}$"))' "$product-index.json")
+            image="$REGISTRY/$IMAGE_NAME:$version"
+            if [[ $product == pg ]]; then image="$REGISTRY/$IMAGE_NAME-pg-core:$version-pg"; fi
+            echo "$image@$digest"
+          done > "mailrs-images-$version.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-images
+          path: /tmp/digests/mailrs-images-*.txt
+          if-no-files-found: error
 
   deploy:
     name: deploy to prod
@@ -445,12 +500,18 @@ jobs:
           name: self-host-kit
           path: release-assets
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-images
+          path: release-assets
+
       - name: create github release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             release-assets/mailrs-self-host-*.tar.gz
             release-assets/mailrs-self-host-*.tar.gz.sha256
+            release-assets/mailrs-images-*.txt
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false

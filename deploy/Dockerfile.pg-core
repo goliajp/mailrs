@@ -14,6 +14,8 @@
 FROM rust:1-trixie AS chef
 RUN cargo install cargo-chef --locked --version ^0.1
 WORKDIR /build
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install
 
 FROM chef AS planner
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
@@ -21,19 +23,26 @@ COPY crates/ crates/
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS rust-builder
+ARG CARGO_BUILD_JOBS=8
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
+ARG FEATURES=""
 COPY --from=planner /build/recipe.json recipe.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo chef cook --release --recipe-path recipe.json
+    cargo chef cook --release --recipe-path recipe.json -p mailrs-server --bin mailrs-pg-core ${FEATURES:+--features "$FEATURES"} \
+    && cargo chef cook --release --recipe-path recipe.json -p mailrs-core-sync \
+    && cargo chef cook --release --recipe-path recipe.json -p mailrs-parse-worker --bin mailrs-parse-worker \
+    && cargo chef cook --release --recipe-path recipe.json -p mailrs-fastcore --bin mailrs-fastcore-ocr
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates/ crates/
 # the core creates its schema from this file on an empty database
 # the core embeds the schema and every migration after it (pg_schema.rs)
 COPY scripts/init-schema.sql scripts/migrate-*.sql scripts/
-ARG FEATURES=""
 # the release version, written where the binary reports it from
 ARG VERSION=0.0.0
+ARG GIT_COMMIT=
+ENV MAILRS_BUILD_COMMIT=${GIT_COMMIT}
 RUN sed -i "0,/^version = \".*\"/s//version = \"$VERSION\"/" Cargo.toml
 # `mailrs-pg-core` serves the core-api contract, drains the spool that indexes
 # arrivals, and runs IMAP / POP3 / ManageSieve; SMTP, the web tier and outbound

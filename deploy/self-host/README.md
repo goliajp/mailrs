@@ -317,12 +317,16 @@ python3 scripts/test-self-host.py "$old_version" --upgrade-to "$new_version" --p
 
 For a new installation you can use PostgreSQL 18 for mailbox metadata. Maildir still holds message bodies and attachments, and the shared Kevy service still holds cross-service state. The default installation above uses Kevy for mailbox metadata.
 
-Obtain a PostgreSQL core image built for your Mailrs release and CPU. From the matching source checkout, `scripts/build-pg-core.sh --tag "$version"` builds the PostgreSQL image and prints its tag. Use that tag as `pg_image` in the following command, before creating any mailboxes:
+For releases that publish the PostgreSQL core, select its matching version before creating any mailboxes. From the unpacked kit's `deploy/self-host` directory:
 
 ```sh
-python3 configure.py --domain example.org --hostname mail.example.org --pg-core-image "$pg_image"
+python3 configure.py --domain example.org --hostname mail.example.org --postgres
 docker compose config --quiet
 ```
+
+The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architecture references for both images. To pin the SQL core, pass `--pg-core-image` with the full `mailrs-pg-core` reference from that file in place of `--postgres`.
+
+For older releases without a matching published core, use the matching source checkout and run `scripts/build-pg-core.sh --tag "$version"` on ARM64. Pass the tag it prints to `--pg-core-image`.
 
 Setup records the Compose override and a generated database password in the private `.env`. Continue with DKIM publication, certificate permissions and startup as described above. Compose starts the database on its private network. On the first start, the SQL core creates the mailbox schema. Use `create-mailbox.py` to create a mailbox, sign in and check delivery. Switching an existing mailbox installation between storage engines requires a data migration. The first-administrator command above is specific to the Kevy core.
 
