@@ -93,6 +93,40 @@ Validate and reload the proxy configuration, then run `curl --fail https://mail.
 
 Open `/docs.html` on your mail hostname for the interactive REST reference. Its requests go to that installation. The same host serves the OpenAPI document at `/openapi.json` and a text reference at `/llm-full.txt`. Use an API key issued by that installation for authenticated calls.
 
+### Publish an inbound MTA-STS policy
+
+Other mail servers can use MTA-STS to verify TLS when delivering to your domain. Start in testing mode. For the example domain, point `mta-sts.example.org` at the HTTPS host and create `tlsrpt@example.org` to receive TLS reports. Use the actual MX hostnames for the domain, including every backup MX that should receive mail.
+
+Create the policy file with CRLF line endings, replacing the MX hostname. Give Caddy read access to the file.
+
+```sh
+sudo install -d -m 755 /srv/mailrs/policy/.well-known
+printf '%s\r\n' 'version: STSv1' 'mode: testing' 'mx: mail.example.org' 'max_age: 86400' |
+  sudo tee /srv/mailrs/policy/.well-known/mta-sts.txt >/dev/null
+```
+
+Add a separate site to the Caddyfile. Allow Caddy to obtain a publicly trusted certificate for the policy hostname, or configure one that covers that name.
+
+```caddyfile
+mta-sts.example.org {
+    handle /.well-known/mta-sts.txt {
+        root * /srv/mailrs/policy
+        header Content-Type "text/plain"
+        file_server
+    }
+    respond 404
+}
+```
+
+Reload Caddy and confirm that `curl --fail https://mta-sts.example.org/.well-known/mta-sts.txt` returns the policy directly with HTTP 200. Then publish the two TXT records below. Use a new alphanumeric policy ID whenever you change the policy.
+
+```dns
+_mta-sts.example.org.   IN TXT "v=STSv1; id=2026112701"
+_smtp._tls.example.org. IN TXT "v=TLSRPTv1; rua=mailto:tlsrpt@example.org"
+```
+
+Review reports and verify that each MX offers STARTTLS on port 25 with a trusted certificate for its name. Switch to `mode: enforce` and change the DNS policy ID when every MX passes. A sender using a cached enforcing policy can defer delivery while a server or certificate is misconfigured. To withdraw enforcement, serve `mode: none`, update the ID, and keep the HTTPS endpoint and TXT record available through the previous policy's cache lifetime. [MTA-STS](https://www.rfc-editor.org/rfc/rfc8461.html) · [SMTP TLS reporting](https://www.rfc-editor.org/rfc/rfc8460.html)
+
 ### Renew the mail certificate
 
 Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Check the renewed files before replacing the current pair. From the directory containing the renewed files, run the following with your public hostname. Both public-key fingerprints must match.
