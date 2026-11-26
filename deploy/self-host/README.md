@@ -135,7 +135,7 @@ python scripts/test-self-host.py "$version" --pull --check-admin
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
-From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with the Android SDK and the project’s `sim-mailrs-android` emulator. Use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
+From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with the Android SDK and the project’s `sim-mailrs-android` emulator. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
 
 ## Help a user recover their mailbox
 
@@ -186,9 +186,9 @@ docker compose create --pull never &&
   docker compose up -d --wait
 ```
 
-The restore verifies both checksums and image IDs before writing either volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance.
+The restore verifies both checksums and image IDs before writing either volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
 
-The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. To reproduce it, pull the test images, then run from the source root:
+The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, then run from the root of the installation kit or source checkout:
 
 ```sh
 docker pull ghcr.io/goliajp/mailrs:2.264.0

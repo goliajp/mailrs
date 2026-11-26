@@ -42,6 +42,7 @@ def peer_message(stack, field, value):
                 with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
                     return response.read()
         time.sleep(1)
+    stack.compose("logs", "--no-color", "--tail", "80", "sender", "peer")
     raise RuntimeError(f"the SMTP peer did not receive the message with {field} {value}")
 
 

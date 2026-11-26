@@ -174,7 +174,7 @@ def read_delivery(imap, message_id=DELIVERY_ID):
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
 
 
-def send_reply(stack, password, tls, parent_id):
+def submit_reply(stack, password, tls, parent_id):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
     reply["From"] = ADDRESS
@@ -187,13 +187,21 @@ def send_reply(stack, password, tls, parent_id):
         smtp.starttls(context=tls)
         smtp.login(ADDRESS, password)
         smtp.send_message(reply)
+    return reply
+
+
+def verify_reply(stack, reply):
     raw = peer_message(stack, "MessageID", reply["Message-ID"].strip("<>"))
     received = BytesParser(policy=policy.default).parsebytes(raw)
-    if (received["From"] != ADDRESS or received["To"] != recipient
-            or received["In-Reply-To"] != parent_id
+    if (received["From"] != ADDRESS or received["To"] != reply["To"]
+            or received["In-Reply-To"] != reply["In-Reply-To"]
             or received.get_content().strip() != reply.get_content().strip()):
         raise RuntimeError("the peer received an unexpected reply")
     verify_dkim(raw, stack.install)
+
+
+def send_reply(stack, password, tls, parent_id):
+    verify_reply(stack, submit_reply(stack, password, tls, parent_id))
 
 
 def verify_client_settings(stack, address, password, tls):
@@ -361,6 +369,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_ios_mailbox(stack, password)
     if check_android:
         check_android_mailbox(stack, password)
+    # Keep an accepted message pending while the source volumes are captured.
+    stack.compose("stop", "sender")
+    queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
     stack.compose("stop")
     volume_backup(stack, "backup", backup)
     # A backup can be checked on a storage host with no Docker or Compose.
@@ -388,6 +399,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup)
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
+    verify_reply(restored, queued_reply)
+    print("Delivered the outbound reply that was pending at backup time.", flush=True)
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
         verify_admin_access(restored, token, admin_token)
@@ -404,8 +417,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             status, matches = imap.uid("SEARCH", None, "HEADER", "Message-ID", after_upgrade_id)
             if status != "OK" or matches != [b""]:
                 raise RuntimeError("rollback did not return to the pre-upgrade mailbox")
-        send_reply(restored, password, tls, DELIVERY_ID)
         print(f"Rolled back to {restored.env['MAILRS_VERSION']} using the pre-upgrade backup.", flush=True)
+    restored_id = f"<{secrets.token_hex(12)}@sender.example.test>"
+    deliver_from_peer(restored, password, tls, restored_id)
+    send_reply(restored, password, tls, restored_id)
+    print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
     print("Restored the SMTP delivery, IMAP message with binary attachment and web session on a fresh installation.")
 
 
