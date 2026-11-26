@@ -45,9 +45,9 @@ export const settingsEn = {
   'settings.account.importHeld':
     '{held} of them were held as suspected fraud, as they would be on arrival',
   'settings.account.importHelp':
-    'Upload an MBOX file: a Gmail Takeout, another mail app’s export, or an export from here. Folders and read state are kept, a message already here is skipped, and Junk and Trash are left behind',
+    'Choose an MBOX export from Gmail Takeout, Mailrs or another mail app. Mailrs reads inbox, sent, archive and read markers when present. It skips messages marked as junk or trash.',
   'settings.account.importIncomplete':
-    'The upload stopped before the end of the file. Upload it again: messages already imported are skipped',
+    'The upload stopped before the end of the file. You can upload it again. Messages with an ID already in this mailbox are skipped.',
   'settings.account.importing': 'Importing…',
   'settings.account.importMbox': 'Choose an MBOX file',
   'settings.account.importOverQuota':

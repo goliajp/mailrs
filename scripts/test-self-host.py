@@ -25,6 +25,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from self_host_import import check_mbox_import
 from self_host_peer import peer_message, verify_dkim, verify_mobile_submission
 from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
 
@@ -363,6 +364,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
             raise RuntimeError("message was not saved")
+    check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     send_reply(stack, password, tls, DELIVERY_ID)
     if check_ios:

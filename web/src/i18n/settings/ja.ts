@@ -46,9 +46,9 @@ export const settingsJa: Record<SettingsKey, string> = {
   'settings.account.importFile': 'MBOX ファイル',
   'settings.account.importHeld': 'うち {held} 件は受信時と同じく詐欺の疑いで保留しました',
   'settings.account.importHelp':
-    'MBOX ファイルをアップロードします。Gmail Takeout、他のメールアプリのエクスポート、ここからのエクスポートに対応します。フォルダーと既読状態は保たれ、既にあるメールはスキップし、迷惑メールとゴミ箱のものは取り込みません',
+    'Gmail Takeout、Mailrs、または他のメールアプリから書き出した MBOX ファイルを選びます。受信、送信済み、アーカイブ、既読の情報を読み取り、迷惑メールとゴミ箱のメールはスキップします。',
   'settings.account.importIncomplete':
-    'ファイルの途中でアップロードが止まりました。もう一度アップロードしてください。取り込み済みのメールはスキップされます',
+    'アップロードが途中で止まりました。もう一度アップロードできます。このメールボックスに同じメッセージ ID があるメールはスキップされます。',
   'settings.account.importing': 'インポート中…',
   'settings.account.importMbox': 'MBOX ファイルを選択',
   'settings.account.importOverQuota':

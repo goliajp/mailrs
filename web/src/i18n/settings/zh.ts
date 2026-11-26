@@ -44,8 +44,9 @@ export const settingsZh: Record<SettingsKey, string> = {
   'settings.account.importFile': 'MBOX 文件',
   'settings.account.importHeld': '其中 {held} 封被当作疑似诈骗扣下，和收信时的处理一样',
   'settings.account.importHelp':
-    '上传一个 MBOX 文件：Gmail Takeout、别的邮件软件导出的文件，或者从这里导出的文件。文件夹和已读状态会保留，这里已有的信会跳过，垃圾邮件和「已删除邮件」里的不导入',
-  'settings.account.importIncomplete': '上传在文件结束前中断了。再上传一次即可，已导入的信会跳过',
+    '选择 Gmail Takeout、Mailrs 或其他邮件应用导出的 MBOX 文件。Mailrs 会识别收件箱、已发送、归档和已读标记，并跳过标为垃圾邮件或已删除的邮件。',
+  'settings.account.importIncomplete':
+    '上传中断了。可以重新上传，邮箱中已有相同邮件 ID 的邮件会自动跳过。',
   'settings.account.importing': '正在导入…',
   'settings.account.importMbox': '选择 MBOX 文件',
   'settings.account.importOverQuota': '邮箱已达到容量上限，之后的信没有导入',

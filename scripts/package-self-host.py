@@ -18,6 +18,7 @@ FILES = (
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
     "scripts/self_host_peer.py",
+    "scripts/self_host_import.py",
     "scripts/self_host_recovery.py",
     "scripts/self-host-requirements.txt",
 )

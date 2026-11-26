@@ -88,6 +88,14 @@ python3 create-mailbox.py reader@example.org --name Reader
 
 Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, publish the domain's MX record, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
+### Bring existing mail into a mailbox
+
+Sign in to the destination mailbox in the web client. Under **Settings → Account → Import mail**, choose an MBOX file exported from your old provider or mail app. Keep the original export until you have checked the results.
+
+Mailrs recognizes the standard read marker, Mailrs folder headers and Gmail Takeout labels for Inbox, Sent, archived mail, Spam and Trash. Custom Gmail labels do not create folders. Check the import report for skipped, oversized or failed messages. If the upload stops or the mailbox reaches its quota, resolve the cause and upload the same file again. Mailrs skips messages whose Message-ID already exists in that mailbox. Entries without a Message-ID can be imported again.
+
+Open a few messages from the old mailbox and compare the body, attachments and read state. Check Sent and archived mail separately before switching the domain's MX.
+
 ### Connect Thunderbird
 
 For an address such as `reader@example.org`, Thunderbird looks for settings under the email domain `example.org`. Mailrs serves the settings on the webmail host. If the two hosts differ, publish the settings on the email domain as well. For example, add this route inside the existing Caddy site for `example.org` when it runs on the Docker host.
