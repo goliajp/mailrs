@@ -54,10 +54,11 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. All three commands must complete TLS verification successfully.
+Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. Check inbound SMTP, IMAPS, and both submission ports. Each connection must pass hostname and chain verification.
 
 ```sh
 host=mail.example.org
+openssl s_client -brief -starttls smtp -connect "$host:25" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
 openssl s_client -brief -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
 openssl s_client -brief -connect "$host:465" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
 openssl s_client -brief -starttls smtp -connect "$host:587" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
@@ -77,6 +78,23 @@ mail.example.org {
 Validate and reload the proxy configuration, then run `curl --fail https://mail.example.org/api/health` using your public hostname. Use that same HTTPS address for the web client. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
 
 Open `/docs.html` on your mail hostname for the interactive REST reference. Its requests go to that installation. The same host serves the OpenAPI document at `/openapi.json` and a text reference at `/llm-full.txt`. Use an API key issued by that installation for authenticated calls.
+
+### Renew the mail certificate
+
+Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Keep a protected copy of the current pair for rollback. Install both renewed files in `certs/` with the same ownership and permissions as the working files. Check that UID/GID 10001 can read them. Schedule a short interruption for active mail connections, then restart the two mail services from the installation directory.
+
+```sh
+docker compose restart core receiver
+docker compose up -d --wait
+```
+
+Repeat the four TLS checks above from another machine. Compare the SHA-256 fingerprint and expiry date served on port 993 with the renewed certificate. If you use the Caddy configuration above, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation), then repeat the fingerprint check on port 443. If verification fails, restore the saved pair, repeat the restart and proxy reload, and check again.
+
+```sh
+openssl x509 -in certs/fullchain.pem -noout -enddate -fingerprint -sha256
+openssl s_client -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null |
+  openssl x509 -noout -enddate -fingerprint -sha256
+```
 
 ## Create and check a mailbox
 
