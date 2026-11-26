@@ -29,7 +29,28 @@ dig +short TXT mail._domainkey.example.org
 openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
 ```
 
-Replace `example.org` with your mail domain. Compare the complete `p=` value with the OpenSSL output. Configure SPF for all legitimate senders and DMARC for the domain.
+Replace `example.org` with your mail domain. Compare the complete `p=` value with the OpenSSL output.
+
+### Set up sender authentication
+
+For a new domain whose only outbound server sends from the addresses of `mail.example.org`, the following DNS zone entries authorize that host and request DMARC aggregate reports. Replace the names with your own. Create the reporting mailbox or alias before publishing the DMARC record.
+
+```dns
+example.org.        IN TXT "v=spf1 a:mail.example.org -all"
+_dmarc.example.org. IN TXT "v=DMARC1; p=none; rua=mailto:dmarc-reports@example.org"
+```
+
+For a domain already sending mail, add the new sender to the existing SPF record and retain the entries for every provider still in use. A domain must have a single SPF policy. Preserve any existing DMARC enforcement policy during migration. For a new policy, review the aggregate reports to identify legitimate senders before moving to quarantine or reject. [SPF](https://www.rfc-editor.org/rfc/rfc7208.html) · [DMARC deployment](https://www.rfc-editor.org/rfc/rfc9989.html#section-5.1)
+
+Check the records visible to a resolver. For the reverse lookup, substitute the actual outbound IP. Its PTR should name your mail host, and the host's A or AAAA record should resolve back to that address.
+
+```sh
+dig +short TXT example.org
+dig +short TXT _dmarc.example.org
+dig +short -x 192.0.2.25
+```
+
+### Install the TLS certificate
 
 Install the TLS certificate chain for the mail hostname in `certs/fullchain.pem` and its private key in `certs/privkey.pem`. Grant the Mailrs service group read access to both keys.
 
@@ -50,7 +71,7 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. It runs without mailbox credentials.
+Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials.
 
 ```sh
 host=mail.example.org
@@ -105,7 +126,7 @@ Use Python 3 on the Docker host. The command prompts for the password and create
 python3 create-mailbox.py reader@example.org --name Reader
 ```
 
-Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, publish the domain's MX record, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
+Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
 ### Bring existing mail into a mailbox
 
@@ -199,7 +220,7 @@ Back up the deployment directory (including `.env`, certificates and DKIM keys),
 docker compose config --images | sort -u | xargs docker image save -o mailrs-images.tar
 ```
 
-From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
+From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -217,7 +238,7 @@ python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-d
 
 Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
 
-On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the original Mailrs and kevy images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
+On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
 
 ```sh
 export COMPOSE_PROJECT_NAME=mailrs-recovery

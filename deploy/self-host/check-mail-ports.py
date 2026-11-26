@@ -45,6 +45,10 @@ def check(host, address, service, context, *, connect_port=None):
             smtp.starttls(context=context)
             if smtp.ehlo()[0] != 250:
                 raise ValueError("SMTP EHLO after STARTTLS failed")
+        if service in (465, 587):
+            mechanisms = smtp.esmtp_features.get("auth", "").upper().split()
+            if not {"PLAIN", "LOGIN"}.intersection(mechanisms):
+                raise ValueError("submission does not advertise password authentication over TLS")
         return smtp.sock.version()
     finally:
         smtp.close()
