@@ -114,6 +114,6 @@ footer .wordmark { font-size: 1.12rem }
 .actions > a + a { font-weight: 600; font-size: .95rem }
 .guide p a { display: inline; margin: 0 }
 .guide pre { max-width: 100%; padding: 1rem; overflow-x: auto; background: #f3f4ee; border-left: 2px solid #737966; font-size: .87rem; line-height: 1.55 }
-.guide pre code { overflow-wrap: normal }
+.guide pre code { white-space: pre-wrap; overflow-wrap: anywhere }
 .guide dt { font-weight: 600; margin-top: .75rem }
 .guide dd { margin: 0; color: var(--muted) }
