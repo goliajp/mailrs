@@ -213,13 +213,21 @@ export const adminEn = {
   'admin.nShown': '{n} shown',
   'admin.open': 'Open',
   'admin.password': 'Password',
+  'admin.paused.bounceLimit':
+    'Mail to {count} of {total} recipients bounced today (limit {limit}%)',
   'admin.paused.confirmTitle': 'Release {address}?',
+  'admin.paused.dayLimit': '{count} recipients today, UTC (limit {limit})',
   'admin.paused.detail': '{reason}. Since {since}; {held} messages held.',
   'admin.paused.discard': 'Release and discard',
   'admin.paused.discardConsequence':
     'The {held} held messages are deleted unsent, and the account sends again.',
+  'admin.paused.failureLimit': '{count} permanent failures this hour (limit {limit})',
+  'admin.paused.hourLimit': '{count} recipients this hour (limit {limit})',
   'admin.paused.label': 'Paused senders',
-  'admin.paused.released': 'Released: {sent} sent, {discarded} discarded.',
+  'admin.paused.loadFailed': 'Could not load paused senders.',
+  'admin.paused.released': 'Account released. {sent} queued for delivery, {discarded} discarded.',
+  'admin.paused.releaseFailed':
+    'Could not confirm the release. Check the paused senders list before trying again.',
   'admin.paused.releasing': 'Releasing...',
   'admin.paused.send': 'Release and send',
   'admin.paused.sendConsequence':

@@ -216,13 +216,23 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.nShown': '{n} 件を表示',
   'admin.open': '開く',
   'admin.password': 'パスワード',
+  'admin.paused.bounceLimit':
+    '本日の宛先 {total} 件のうち {count} 件が宛先側に拒否されました（上限 {limit}%）',
   'admin.paused.confirmTitle': '{address} の停止を解除しますか？',
+  'admin.paused.dayLimit': '本日（UTC）の宛先数が {count} 件に達しました（上限 {limit} 件）',
   'admin.paused.detail': '{reason}。{since} から {held} 通を保留しています。',
   'admin.paused.discard': '解除して破棄',
   'admin.paused.discardConsequence':
     '保留中の {held} 通は送信されずに削除され、このアカウントは再び送信できるようになります。',
+  'admin.paused.failureLimit':
+    '1 時間の恒久的な配信失敗が {count} 件に達しました（上限 {limit} 件）',
+  'admin.paused.hourLimit': '1 時間の宛先数が {count} 件に達しました（上限 {limit} 件）',
   'admin.paused.label': '一時停止中の送信者',
-  'admin.paused.released': '解除しました：{sent} 通を送信、{discarded} 通を破棄しました。',
+  'admin.paused.loadFailed': '一時停止中の送信者を読み込めませんでした。',
+  'admin.paused.released':
+    '一時停止を解除しました。{sent} 通を送信待ちに戻し、{discarded} 通を破棄しました。',
+  'admin.paused.releaseFailed':
+    '解除されたか確認できませんでした。再試行する前に、一時停止中の送信者を確認してください。',
   'admin.paused.releasing': '解除しています…',
   'admin.paused.send': '解除して送信',
   'admin.paused.sendConsequence':

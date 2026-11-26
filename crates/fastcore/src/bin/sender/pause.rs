@@ -149,6 +149,9 @@ fn decide(
     limits: pause::Limits,
     now: i64,
 ) -> std::io::Result<(bool, Option<(String, Fact)>)> {
+    if pause::take_release(c, id)? {
+        return Ok((false, None));
+    }
     let mut newly = None;
     if !pause::is_paused(c, account)? {
         if !first_attempt {

@@ -12,10 +12,7 @@ import { useT } from '@/i18n'
  * 2. **Every dot has a text label right next to it.** Users can't remember
  *    which colour dot means "backend" vs "realtime" — 2026-07-07 UX bug
  *    report reproduced from a shipped release. Labels are mandatory.
- * 3. **Version fields never render `undefined` / `NaN`.** If the backend
- *    hasn't answered yet, we render `contacting…` for the api version; if
- *    the vite build didn't inject `__WEB_VERSION__` (dev server), we render
- *    `dev`. The bar is a probe, so a dash means "unknown", never "0".
+ * 3. Only published versions appear in the version cluster.
  * 4. **Left cluster = live signals (route, health, live connection).**
  *    **Right cluster = identity + versions.** The two clusters flex to
  *    opposite edges and never share space visually.
@@ -57,7 +54,8 @@ export function StatusBarView({
   const t = useT()
   const backendState = computeBackendState(backend, t)
   const realtimeState = computeRealtimeState(realtime, t)
-  const apiVersion = backend?.version ?? t('status.contacting')
+  const apiVersion = releaseVersion(backend?.version)
+  const webRelease = releaseVersion(webVersion)
   return (
     <div
       aria-label={t('status.label')}
@@ -86,22 +84,25 @@ export function StatusBarView({
         <span className="shrink-0">{section}</span>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        {identity && (
-          <>
-            <span className="text-fg-muted hidden truncate sm:inline">{identity}</span>
-            <Divider className="hidden sm:inline" />
-          </>
+        {identity && <span className="text-fg-muted hidden truncate sm:inline">{identity}</span>}
+        {identity && (webRelease || apiVersion) && <Divider className="hidden sm:inline" />}
+        {(webRelease || apiVersion) && (
+          <span className="whitespace-nowrap">
+            {webRelease && (
+              <>
+                <span className="text-fg-muted">web </span>
+                <span data-testid="web-version">{webRelease}</span>
+              </>
+            )}
+            {webRelease && apiVersion && <span className="text-border-strong"> · </span>}
+            {apiVersion && (
+              <>
+                <span className="text-fg-muted">api </span>
+                <span data-testid="api-version">{apiVersion}</span>
+              </>
+            )}
+          </span>
         )}
-        <span
-          className="whitespace-nowrap"
-          title={t('status.versions', { api: apiVersion, web: webVersion })}
-        >
-          <span className="text-fg-muted">web </span>
-          <span data-testid="web-version">{webVersion}</span>
-          <span className="text-border-strong"> · </span>
-          <span className="text-fg-muted">api </span>
-          <span data-testid="api-version">{apiVersion}</span>
-        </span>
       </div>
     </div>
   )
@@ -118,4 +119,8 @@ function Indicator({ dot, label, title }: { dot: string; label: string; title: s
       <span>{label}</span>
     </span>
   )
+}
+
+function releaseVersion(version?: string) {
+  return version && version !== 'dev' && version !== '0.0.0' ? version : undefined
 }

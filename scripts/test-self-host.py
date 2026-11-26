@@ -90,6 +90,7 @@ def prepare(directory):
     ports: ["127.0.0.1::8025"]
   sender:
     environment:
+      MAILRS_OUTBOUND_PAUSE_OVERRIDES: member@example.test:1:20
       SSL_CERT_FILE: /peer-ca.pem
     volumes: ["./ca.pem:/peer-ca.pem:ro"]
   receiver:
@@ -175,10 +176,10 @@ def read_delivery(imap, message_id=DELIVERY_ID):
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
 
 
-def submit_reply(stack, password, tls, parent_id):
+def submit_reply(stack, password, tls, parent_id, address=ADDRESS):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
-    reply["From"] = ADDRESS
+    reply["From"] = address
     reply["To"] = recipient
     reply["Subject"] = "Re: Delivery check"
     reply["Message-ID"] = f"<{secrets.token_hex(12)}@example.test>"
@@ -186,7 +187,7 @@ def submit_reply(stack, password, tls, parent_id):
     reply.set_content("Your message reached our inbox.")
     with smtplib.SMTP("localhost", stack.port("receiver", 587), timeout=15) as smtp:
         smtp.starttls(context=tls)
-        smtp.login(ADDRESS, password)
+        smtp.login(address, password)
         smtp.send_message(reply)
     return reply
 
@@ -194,7 +195,7 @@ def submit_reply(stack, password, tls, parent_id):
 def verify_reply(stack, reply):
     raw = peer_message(stack, "MessageID", reply["Message-ID"].strip("<>"))
     received = BytesParser(policy=policy.default).parsebytes(raw)
-    if (received["From"] != ADDRESS or received["To"] != reply["To"]
+    if (received["From"] != reply["From"] or received["To"] != reply["To"]
             or received["In-Reply-To"] != reply["In-Reply-To"]
             or received.get_content().strip() != reply.get_content().strip()):
         raise RuntimeError("the peer received an unexpected reply")
@@ -203,6 +204,81 @@ def verify_reply(stack, reply):
 
 def send_reply(stack, password, tls, parent_id):
     verify_reply(stack, submit_reply(stack, password, tls, parent_id))
+
+
+def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
+    origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    api = origin + "/api/admin/outbound/paused"
+    resume = api + "/" + MEMBER_ADDRESS + "/resume"
+    headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
+
+    def submit():
+        return submit_reply(stack, password, tls, DELIVERY_ID, MEMBER_ADDRESS)
+
+    def copies(message):
+        url = f"http://127.0.0.1:{stack.port('peer', 8025)}/api/v1/messages?limit=100"
+        with urlopen(url, timeout=5) as response:
+            return sum(item["MessageID"].strip("<>") == message["Message-ID"].strip("<>")
+                       for item in json.load(response)["messages"])
+
+    verify_reply(stack, submit())
+    for choice in ("send", "discard"):
+        held = submit()
+        deadline = time.monotonic() + 30
+        while True:
+            with urlopen(Request(api, headers=headers), timeout=5) as response:
+                items = json.load(response)["items"]
+            if any(item["address"] == MEMBER_ADDRESS and item["held"] == 1 for item in items):
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("the submitted message did not appear in the paused account")
+            time.sleep(0.25)
+        if copies(held):
+            raise RuntimeError("the SMTP peer received mail before it was released")
+
+        if choice == "send":
+            try:
+                submit()
+            except smtplib.SMTPSenderRefused as error:
+                if error.smtp_code != 550 or b"5.7.1" not in error.smtp_error:
+                    raise
+            else:
+                raise RuntimeError("the paused account could submit a new message")
+            deliver_from_peer(stack, password, tls, "<while-paused@sender.example.test>", MEMBER_ADDRESS)
+
+        body = json.dumps({"held": choice}).encode()
+        ordinary = dict(headers, Authorization=f"Bearer {reader_token}")
+        try:
+            with urlopen(Request(resume, body, ordinary), timeout=5):
+                pass
+        except HTTPError as error:
+            if error.code != 403:
+                raise
+        else:
+            raise RuntimeError("an ordinary user could release another account's held mail")
+        if browser_password is not None:
+            from self_host_browser import release_in_browser
+            result = release_in_browser(stack, ADMIN_ADDRESS, browser_password, MEMBER_ADDRESS, choice)
+        else:
+            with urlopen(Request(resume, body, headers), timeout=5) as response:
+                result = json.load(response)
+        if result != {"sent": int(choice == "send"), "discarded": int(choice == "discard")}:
+            raise RuntimeError(f"unexpected release counts: {result}")
+        if choice == "send":
+            verify_reply(stack, held)
+            released = held
+    with urlopen(Request(api, headers=headers), timeout=5) as response:
+        if any(item["address"] == MEMBER_ADDRESS for item in json.load(response)["items"]):
+            raise RuntimeError("the released mailbox is still paused")
+    if copies(released) != 1 or copies(held) != 0:
+        raise RuntimeError("the peer mailbox does not match the administrator's release decisions")
+    audit = origin + "/api/admin/audit-log?action=outbound.resume"
+    with urlopen(Request(audit, headers=headers), timeout=5) as response:
+        actions = [item["detail"] for item in json.load(response)["items"]
+                   if item["target"] == MEMBER_ADDRESS and item["actor"] == ADMIN_ADDRESS]
+    if sorted(actions) != ["sent=0 discarded=1", "sent=1 discarded=0"]:
+        raise RuntimeError(f"unexpected outbound release audit: {actions}")
+    print("Verified administrator release, delivery, discard and audit of held outbound mail.", flush=True)
 
 
 def verify_client_settings(stack, address, password, tls):
@@ -288,6 +364,7 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     admin_token = stack.login(password, ADMIN_ADDRESS)
     verify_admin_access(stack, reader_token, admin_token)
     member_password, original = create_member(stack, admin_token, password, tls, check_browser)
+    check_paused_mail(stack, admin_token, reader_token, member_password, tls, password if check_browser else None)
     return admin_token, member_password, original
 
 

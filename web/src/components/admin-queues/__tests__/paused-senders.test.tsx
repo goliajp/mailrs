@@ -19,6 +19,7 @@ function stub(routes: Record<string, unknown[]>) {
       calls.push({ body: init?.body && JSON.parse(String(init.body)), method, path })
       const queue = routes[`${method} ${path}`] ?? []
       const body = queue.length > 1 ? queue.shift() : queue[0]
+      if (body instanceof Response) return body
       return new Response(JSON.stringify(body ?? {}), {
         headers: { 'content-type': 'application/json' },
         status: 200,
@@ -53,7 +54,7 @@ describe('paused senders', () => {
     const one = {
       address: 'spam@golia.jp',
       held: 3,
-      reason: '201 recipients in an hour',
+      reason: '201 recipients in an hour, over its limit of 200',
       since: 1793368800,
     }
     const calls = stub({
@@ -62,16 +63,35 @@ describe('paused senders', () => {
     })
     renderPanel()
     await screen.findByText('Outbound mail from spam@golia.jp is paused')
+    expect(screen.getByText(/201 recipients this hour \(limit 200\)/)).toBeTruthy()
     expect(screen.getByText(/3 messages held/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Release and discard' }))
     // the confirmation's own button, after the panel's
     const buttons = await screen.findAllByRole('button', { name: 'Release and discard' })
     fireEvent.click(buttons[buttons.length - 1])
-    await screen.findByText(/0 sent, 3 discarded/)
+    await screen.findByText(/0 queued for delivery, 3 discarded/)
     expect(calls.find((c) => c.method === 'POST')).toEqual({
       body: { held: 'discard' },
       method: 'POST',
       path: RESUME,
     })
+  })
+
+  it('reports an unconfirmed release after the refreshed list becomes empty', async () => {
+    stub({
+      [`GET ${PAUSED}`]: [
+        {
+          items: [{ address: 'spam@golia.jp', held: 1, reason: 'Hourly limit', since: 1793368800 }],
+        },
+        { items: [] },
+      ],
+      [`POST ${RESUME}`]: [new Response(null, { status: 503 })],
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Release and send' }))
+    const buttons = await screen.findAllByRole('button', { name: 'Release and send' })
+    fireEvent.click(buttons[buttons.length - 1])
+    expect(await screen.findByText(/Could not confirm the release/)).toBeTruthy()
+    expect(screen.queryByText(/Account released/)).toBeNull()
   })
 })

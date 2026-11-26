@@ -161,6 +161,15 @@ Generate the signing key with `openssl rand -hex 32` and store the result as `MA
 2. The designated issuer verifies the user’s identity through your organization’s recovery channel and selects **Issue a code** for that address. Give the user the code through that channel.
 3. At the sign-in screen, the user enters the mailbox address, the code and a new password. Confirm that the user can sign in and open existing mail.
 
+## Review a paused sender
+
+When an account exceeds its outbound limits, open **Admin → Queues** as a super administrator. The paused senders panel shows the address, the reason for the pause, when it started and how many messages are held. While the pause is active, SMTP submission from this account returns `550 5.7.1`. Incoming mail still reaches its inbox. Check the activity with the mailbox owner before releasing it.
+
+- **Release and send** returns the held messages to the delivery queue. Use the queue status or the receiving mailbox to confirm delivery.
+- **Release and discard** deletes the held messages and restores the account's ability to send. Confirm this choice only when the held mail should be removed.
+
+Both actions appear in the administrator audit log under `outbound.resume`. The account's sending limits still apply to new messages.
+
 ## Backup and recovery
 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and both Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.

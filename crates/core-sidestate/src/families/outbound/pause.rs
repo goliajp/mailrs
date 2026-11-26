@@ -269,6 +269,11 @@ pub struct Resumed {
     pub discarded: u64,
 }
 
+/// Consume the administrator's decision for this held job on its next delivery attempt.
+pub fn take_release(c: &mut Connection, id: &str) -> io::Result<bool> {
+    Ok(c.hdel(job_key(id).as_bytes(), &[b"release_once"])? != 0)
+}
+
 /// Lift `address`'s pause: its held jobs go back to the queue when `send`,
 /// or are deleted. `None` when it was not paused.
 pub fn resume(
@@ -285,23 +290,46 @@ pub fn resume(
         sent: 0,
         discarded: 0,
     };
+    let key = held_key(address);
+    let updated = now.to_string();
     for id in &ids {
-        match send {
-            true => {
-                if let Ok(n) = id.parse::<i64>()
-                    && super::requeue_pending(c, n, now)?
-                {
-                    done.sent += 1;
-                }
+        // A stale listing or a second administrator must not requeue a
+        // delivered job or discard one that was already released.
+        const DECIDE: &[u8] = br#"
+if redis.call('HGET', KEYS[1], 'state') ~= 'held' then return 0 end
+if ARGV[1] == 'send' then
+    redis.call('HSET', KEYS[1], 'state', 'pending', 'release_once', '1', 'updated_at', ARGV[2])
+else
+    redis.call('DEL', KEYS[1])
+end
+return 1
+"#;
+        let action: &[u8] = if send { b"send" } else { b"discard" };
+        let replies = c.pipeline(|p| {
+            p.cmd(&[
+                b"EVAL",
+                DECIDE,
+                b"1",
+                job_key(id).as_bytes(),
+                action,
+                updated.as_bytes(),
+            ]);
+        })?;
+        match replies.as_slice() {
+            [kevy_client::Reply::Int(1)] if send => {
+                c.lpush(super::keys::PENDING_IDX, &[id.as_bytes()])?;
+                done.sent += 1;
             }
-            false => {
-                c.del(&[job_key(id).as_bytes()])?;
-                done.discarded += 1;
-            }
+            [kevy_client::Reply::Int(1)] => done.discarded += 1,
+            [kevy_client::Reply::Int(0)] => (),
+            other => return Err(io::Error::other(format!("release job {id}: {other:?}"))),
         }
+        c.zrem(key.as_bytes(), &[id.as_bytes()])?;
     }
-    c.del(&[paused_key(address).as_bytes(), held_key(address).as_bytes()])?;
-    c.srem(PAUSED_SET, &[address.as_bytes()])?;
+    if c.zcard(key.as_bytes())? == 0 {
+        c.del(&[paused_key(address).as_bytes()])?;
+        c.srem(PAUSED_SET, &[address.as_bytes()])?;
+    }
     Ok(Some(done))
 }
 

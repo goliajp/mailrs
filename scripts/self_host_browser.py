@@ -1,4 +1,4 @@
-"""Run the password-link exercise through a local HTTPS reverse proxy."""
+"""Run browser installation checks through a local HTTPS reverse proxy."""
 import base64
 import hashlib
 import json
@@ -11,6 +11,17 @@ from pathlib import Path
 
 
 def recover_in_browser(stack, link, address, password):
+    browser_check(stack, "self-host-recovery.mjs", dict(link=link, address=address, password=password))
+
+
+def release_in_browser(stack, admin, password, address, choice):
+    result = browser_check(stack, "self-host-outbound-release.mjs",
+                           dict(admin=admin, password=password, address=address, choice=choice),
+                           stdout=subprocess.PIPE)
+    return json.loads(result.stdout)
+
+
+def browser_check(stack, script_name, data, stdout=None):
     host = stack.env["MAILRS_HOSTNAME"]
     web_port = stack.port("web", 3100)
     with socket.socket() as sock:
@@ -51,9 +62,10 @@ https://{host}:{port} {{
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(.1)
-        data = dict(host=host, port=port, pin=pin, link=link, address=address, password=password)
-        script = Path(__file__).resolve().parents[1] / "web/tests/self-host-recovery.mjs"
-        subprocess.run(["node", script], input=json.dumps(data), text=True, check=True, timeout=90)
+        data.update(host=host, port=port, pin=pin)
+        script = Path(__file__).resolve().parents[1] / "web/tests" / script_name
+        return subprocess.run(["node", script], input=json.dumps(data), stdout=stdout, text=True,
+                              check=True, timeout=90)
     finally:
         proc.terminate()
         proc.wait(timeout=10)

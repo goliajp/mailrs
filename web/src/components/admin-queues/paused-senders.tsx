@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { ConfirmAction } from '@/components/admin-page'
-import { type Key, useT } from '@/i18n'
+import { type Key, type Translate, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
 import { adminKeys } from '@/lib/query-keys'
@@ -38,10 +38,20 @@ export function PausedSenders() {
   })
 
   const items = paused.data?.items ?? []
-  if (items.length === 0 && !resume.data) return null
+  if (items.length === 0 && !paused.isError && !resume.isError && !resume.data) return null
 
   return (
     <section aria-label={t('admin.paused.label')} className="mb-4 flex flex-col gap-2">
+      {paused.isError && (
+        <Alert role="alert" variant="danger">
+          <span className="text-fg">{t('admin.paused.loadFailed')}</span>
+        </Alert>
+      )}
+      {resume.isError && (
+        <Alert role="alert" variant="danger">
+          <span className="text-fg">{t('admin.paused.releaseFailed')}</span>
+        </Alert>
+      )}
       {resume.data && (
         <Alert role="status" variant="success">
           {t('admin.paused.released', {
@@ -54,13 +64,13 @@ export function PausedSenders() {
         <Alert key={p.address} role="alert" variant="warning">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-medium break-all">
+              <p className="text-fg font-medium break-all">
                 {t('admin.paused.title', { address: p.address })}
               </p>
-              <p className="text-sm">
+              <p className="text-fg-secondary text-sm">
                 {t('admin.paused.detail', {
                   held: p.held,
-                  reason: p.reason,
+                  reason: pauseReason(t, p.reason),
                   since: formatFullDate(p.since),
                 })}
               </p>
@@ -107,4 +117,32 @@ function confirmLabel(choice: Choice, pending: boolean): Key {
 function consequence(choice: Choice): Key {
   if (choice === 'send') return 'admin.paused.sendConsequence'
   return 'admin.paused.discardConsequence'
+}
+
+// Stored pauses from earlier releases carry a sentence as their reason.
+const limitReasons: [RegExp, Key][] = [
+  [
+    /^(?<count>\d+) recipients in an hour, over its limit of (?<limit>\d+)$/,
+    'admin.paused.hourLimit',
+  ],
+  [
+    /^(?<count>\d+) recipients in a day \(UTC\), over its limit of (?<limit>\d+)$/,
+    'admin.paused.dayLimit',
+  ],
+  [
+    /^(?<count>\d+) permanent failures in an hour, over its limit of (?<limit>\d+)$/,
+    'admin.paused.failureLimit',
+  ],
+  [
+    /^(?<count>\d+) of (?<total>\d+) recipients bounced today, over its limit of (?<limit>\d+)%$/,
+    'admin.paused.bounceLimit',
+  ],
+]
+
+function pauseReason(t: Translate, reason: string) {
+  for (const [pattern, key] of limitReasons) {
+    const groups = pattern.exec(reason)?.groups
+    if (groups) return t(key, groups)
+  }
+  return reason
 }

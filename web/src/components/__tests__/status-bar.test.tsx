@@ -28,10 +28,8 @@ describe('<StatusBarView />', () => {
 
   it('never shows "undefined" for the api version, even before the probe answers', () => {
     render(<StatusBarView {...BASE} backend={null} />)
-    // "contacting…" is the deliberate placeholder for the api version.
-    expect(screen.getByTestId('api-version')).toHaveTextContent('contacting…')
-    // No stringified undefined leaks into the tree anywhere.
-    expect(screen.queryByText(/undefined/i)).toBeNull()
+    expect(screen.queryByTestId('api-version')).toBeNull()
+    expect(screen.getByTestId('web-version')).toHaveTextContent(BASE.webVersion)
   })
 
   it('renders the api version once it is present', () => {
@@ -39,9 +37,12 @@ describe('<StatusBarView />', () => {
     expect(screen.getByTestId('api-version')).toHaveTextContent('2.0.0')
   })
 
-  it('renders the injected web version verbatim', () => {
-    render(<StatusBarView {...BASE} backend={{ status: 'healthy' }} webVersion="dev" />)
-    expect(screen.getByTestId('web-version')).toHaveTextContent('dev')
+  it('omits development version placeholders', () => {
+    render(
+      <StatusBarView {...BASE} backend={{ status: 'healthy', version: '0.0.0' }} webVersion="dev" />
+    )
+    expect(screen.queryByTestId('web-version')).toBeNull()
+    expect(screen.queryByTestId('api-version')).toBeNull()
   })
 
   it('renders pg / kevy check pills only when the backend reports those fields', () => {
