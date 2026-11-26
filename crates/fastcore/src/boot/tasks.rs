@@ -69,17 +69,6 @@ pub(super) fn spawn_workers(state: &Arc<FastcoreState>, kevy_dir: &str) {
     tokio::spawn(acme_task::spawn());
 }
 
-/// IMAP, POP3 and ManageSieve, plain and wrapped.
-pub(super) fn spawn_listeners(state: &Arc<FastcoreState>) {
-    // IMAP + IMAPS + POP3 + POP3S listeners share one certificate from
-    // MAILRS_TLS_CERT + MAILRS_TLS_KEY, followed on disk: 993/995 wrap
-    // every socket, 143/110 offer STARTTLS / STLS. Set each
-    // MAILRS_(IMAP|IMAPS|POP3|POP3S)_BIND=off to disable per-port.
-    // ManageSieve (RFC 5804) on :4190 offers STARTTLS from the same
-    // certificate.
-    crate::protocols::spawn(state.clone(), crate::tls::from_env());
-}
-
 /// This core's accounts, for the work every core runs the same way.
 struct Accounts(Arc<FastcoreState>);
 

@@ -44,6 +44,11 @@ pub async fn run() {
     // a counter file; the embedded store is not touched.
     let ops = mailrs_ops_report::push::Reporter::start("fastcore");
 
+    let tls = crate::tls::from_env().unwrap_or_else(|error| {
+        tracing::error!(%error, "cannot start with the configured TLS certificate and key");
+        std::process::exit(2);
+    });
+
     let kevy_dir =
         std::env::var("MAILRS_KEVY_DATA_DIR").unwrap_or_else(|_| "/data/kevy-fastcore".to_string());
     if let Ok(url) = std::env::var("MAILRS_KEVY_URL") {
@@ -55,7 +60,7 @@ pub async fn run() {
     let shutdown_state = state.clone();
 
     tasks::spawn_workers(&state, &kevy_dir);
-    tasks::spawn_listeners(&state);
+    crate::protocols::spawn(state.clone(), tls);
     tasks::spawn_outbound_feeds(&state);
 
     let addr = std::env::var("MAILRS_FASTCORE_BIND").unwrap_or_else(|_| "0.0.0.0:3301".into());

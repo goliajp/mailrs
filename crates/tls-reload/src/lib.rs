@@ -115,6 +115,37 @@ pub fn config_from_pem(cert_data: &[u8], key_data: &[u8]) -> io::Result<Arc<Serv
     Ok(Arc::new(config))
 }
 
+/// Load the configured certificate and key and watch them for renewal once a minute.
+///
+/// With neither path set, the caller may start its plain listeners. A partial
+/// configuration or an unusable pair is a startup error. Call inside a Tokio runtime.
+pub fn watch_configured(
+    cert: Option<&Path>,
+    key: Option<&Path>,
+    service: &'static str,
+) -> io::Result<Option<TlsState>> {
+    let (cert, key) = match (cert, key) {
+        (None, None) => return Ok(None),
+        (Some(cert), Some(key)) => (cert, key),
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "configure both the TLS certificate and its private key",
+            ));
+        }
+    };
+    let watcher = CertWatcher::new(cert, key)?;
+    let config = config_from_pem(&watcher.loaded.0, &watcher.loaded.1)?;
+    let state = TlsState::new(Arc::unwrap_or_clone(config));
+    spawn_watch(
+        state.clone(),
+        watcher,
+        std::time::Duration::from_secs(60),
+        service,
+    );
+    Ok(Some(state))
+}
+
 /// Check the files every `every` for as long as the process runs,
 /// logging each swap and each failure under `service`.
 ///
@@ -230,6 +261,30 @@ mod tests {
     fn fresh_pem() -> (String, String) {
         let c = rcgen::generate_simple_self_signed(vec!["localhost".into()]).expect("rcgen");
         (c.cert.pem(), c.signing_key.serialize_pem())
+    }
+
+    #[test]
+    fn configured_tls_fails_closed_until_both_files_are_usable() {
+        install_crypto_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let (cert, key) = make_self_signed_pem_files(dir.path());
+        let (other_cert, _) = make_self_signed_pem_files(dir.path());
+        let missing = dir.path().join("missing");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let _guard = runtime.enter();
+        assert!(watch_configured(None, None, "test").unwrap().is_none());
+        assert!(watch_configured(Some(&cert), None, "test").is_err());
+        assert!(watch_configured(None, Some(&key), "test").is_err());
+        assert!(watch_configured(Some(&missing), Some(&key), "test").is_err());
+        assert!(watch_configured(Some(&other_cert), Some(&key), "test").is_err());
+        assert!(
+            watch_configured(Some(&cert), Some(&key), "test")
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[test]

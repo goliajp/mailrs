@@ -54,6 +54,16 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
+Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. Both commands must complete TLS verification successfully.
+
+```sh
+host=mail.example.org
+openssl s_client -brief -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
+openssl s_client -brief -starttls smtp -connect "$host:587" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
+```
+
+If either check fails, inspect the core and receiver logs and check the permissions of both certificate files and their directory before enabling client traffic.
+
 For Caddy running on the Docker host, add this site to the Caddyfile. Replace the hostname with `MAILRS_HOSTNAME` and use absolute paths to your certificate and key that the Caddy service can read.
 
 ```caddyfile

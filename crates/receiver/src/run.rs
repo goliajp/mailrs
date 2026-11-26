@@ -34,6 +34,14 @@ mod receiver_metrics;
 /// of 0 binds whatever the system picks, which the `Receiver` reports.
 pub async fn start() -> Receiver {
     let cfg = ReceiverConfig::from_env();
+    let tls_state = mailrs_tls_reload::watch_configured(
+        cfg.tls_cert.as_deref(),
+        cfg.tls_key.as_deref(),
+        "receiver",
+    )
+    .unwrap_or_else(|error| {
+        panic!("cannot start with the configured TLS certificate and key: {error}")
+    });
     if cfg.kevy_url.is_empty() {
         panic!(
             "MAILRS_KEVY_URL is required for the receiver process — it shares anti state + \
@@ -76,7 +84,6 @@ pub async fn start() -> Receiver {
         mail_auth_resolvers,
     );
 
-    let tls_state = core_link::tls_state(&cfg);
     let users = core_link::users(&cfg);
     let credential_store = core_link::credential_store(&cfg);
     let recipient_check = core_link::recipient_check(&cfg);
