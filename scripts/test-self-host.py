@@ -134,13 +134,26 @@ def volume_backup(stack, operation, directory, expected_error=None):
     print(f"Confirmed {operation} refuses: {expected_error}", flush=True)
 
 
-def read_delivery(imap):
+def deliver_from_peer(stack, password, tls, message_id):
+    with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
+        peer.starttls(context=tls)
+        peer.sendmail("sender@sender.example.test", [ADDRESS],
+                      DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()))
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        delivered = read_delivery(imap, message_id)
+        if b"Hello from the SMTP peer." not in delivered:
+            raise RuntimeError("delivered message body differs")
+        return delivered
+
+
+def read_delivery(imap, message_id=DELIVERY_ID):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         result, _ = imap.select("INBOX", readonly=True)
         if result != "OK":
             raise RuntimeError("cannot select Inbox")
-        result, data = imap.uid("SEARCH", None, "HEADER", "Message-ID", DELIVERY_ID)
+        result, data = imap.uid("SEARCH", None, "HEADER", "Message-ID", message_id)
         if result != "OK":
             raise RuntimeError("cannot search Inbox")
         matches = data[0].split()
@@ -155,13 +168,14 @@ def read_delivery(imap):
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
 
 
-def send_reply(stack, password, tls):
+def send_reply(stack, password, tls, parent_id):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
     reply["From"] = ADDRESS
     reply["To"] = recipient
     reply["Subject"] = "Re: Delivery check"
-    reply["In-Reply-To"] = DELIVERY_ID
+    reply["Message-ID"] = f"<{secrets.token_hex(12)}@example.test>"
+    reply["In-Reply-To"] = parent_id
     reply.set_content("Your message reached our inbox.")
     with smtplib.SMTP("localhost", stack.port("receiver", 587), timeout=15) as smtp:
         smtp.starttls(context=tls)
@@ -172,11 +186,13 @@ def send_reply(stack, password, tls):
     while time.monotonic() < deadline:
         with urlopen(api + "/messages", timeout=5) as response:
             messages = json.load(response)["messages"]
-        if messages:
-            with urlopen(api + "/message/" + messages[0]["ID"] + "/raw", timeout=5) as response:
+        for entry in messages:
+            if entry["MessageID"].strip("<>") != reply["Message-ID"].strip("<>"):
+                continue
+            with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
                 received = BytesParser(policy=policy.default).parsebytes(response.read())
             if (received["From"] != ADDRESS or received["To"] != recipient
-                    or received["In-Reply-To"] != DELIVERY_ID
+                    or received["In-Reply-To"] != parent_id
                     or received.get_content().strip() != reply.get_content().strip()
                     or not received["DKIM-Signature"]):
                 raise RuntimeError("the peer received an unexpected or unsigned reply")
@@ -185,10 +201,43 @@ def send_reply(stack, password, tls):
     raise RuntimeError("the SMTP peer did not receive the submitted reply")
 
 
-def exercise(stack, restored, backup):
+def verify_mailbox(stack, password, token, tls, message, delivered):
+    verify_image(stack)
+    stack.login(password)
+    url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/auth/me"
+    with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        if json.load(response)["address"] != ADDRESS:
+            raise RuntimeError("shared session did not survive")
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        imap.select("INBOX")
+        result, data = imap.fetch("1", "(RFC822)")
+        if result != "OK" or message != data[0][1]:
+            raise RuntimeError("saved message or attachment differs")
+        if read_delivery(imap) != delivered:
+            raise RuntimeError("the SMTP-delivered message changed")
+
+
+def verify_image(stack):
+    version = stack.env["MAILRS_VERSION"]
+    expected = run(["docker", "image", "inspect", f"ghcr.io/goliajp/mailrs:{version}",
+                    "--format", "{{.Id}}"], capture_output=True, text=True).stdout.strip()
+    ids = stack.compose("ps", "-q", "core", "web", "receiver", "sender", "fetch",
+                        capture_output=True, text=True).stdout.split()
+    if len(ids) != 5:
+        raise RuntimeError("expected five running Mailrs services")
+    actual = run(["docker", "inspect", "--format", "{{.Image}}", *ids],
+                 capture_output=True, text=True).stdout.split()
+    if set(actual) != {expected}:
+        raise RuntimeError(f"not all Mailrs services are running image {version}")
+    print(f"Verified five Mailrs services on {version} ({expected}).", flush=True)
+
+
+def exercise(stack, restored, backup, upgrade_to):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
+    verify_image(stack)
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
@@ -198,17 +247,19 @@ def exercise(stack, restored, backup):
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
             raise RuntimeError("message was not saved")
-    with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
-        peer.starttls(context=tls)
-        peer.sendmail("sender@sender.example.test", [ADDRESS], DELIVERY)
-    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
-        imap.login(ADDRESS, password)
-        delivered = read_delivery(imap)
-        if b"Hello from the SMTP peer." not in delivered:
-            raise RuntimeError("delivered message body differs")
-    send_reply(stack, password, tls)
+    delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
+    send_reply(stack, password, tls, DELIVERY_ID)
     stack.compose("stop")
     volume_backup(stack, "backup", backup)
+    if upgrade_to:
+        stack.env["MAILRS_VERSION"] = upgrade_to
+        stack.start()
+        verify_mailbox(stack, password, token, tls, message, delivered)
+        after_upgrade_id = "<after-upgrade@sender.example.test>"
+        deliver_from_peer(stack, password, tls, after_upgrade_id)
+        send_reply(stack, password, tls, after_upgrade_id)
+        print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
+        stack.compose("stop")
     restored.compose("create", "--pull", "never")
     # The second archive must pass verification before the first one is extracted.
     archive = backup / "shared.tar"
@@ -221,26 +272,27 @@ def exercise(stack, restored, backup):
     volume_backup(restored, "restore", backup)
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
-    restored.login(password)
-    url = f"http://127.0.0.1:{restored.port('web', 3100)}/api/auth/me"
-    with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
-        if json.load(response)["address"] != ADDRESS:
-            raise RuntimeError("shared session missing after restore")
-    with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
-        imap.login(ADDRESS, password)
-        imap.select("INBOX")
-        result, data = imap.fetch("1", "(RFC822)")
-        if result != "OK" or message != data[0][1]:
-            raise RuntimeError("restored message differs")
-        if read_delivery(imap) != delivered:
-            raise RuntimeError("the SMTP-delivered message changed during restore")
+    verify_mailbox(restored, password, token, tls, message, delivered)
+    if upgrade_to:
+        with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
+            imap.login(ADDRESS, password)
+            imap.select("INBOX", readonly=True)
+            status, matches = imap.uid("SEARCH", None, "HEADER", "Message-ID", after_upgrade_id)
+            if status != "OK" or matches != [b""]:
+                raise RuntimeError("rollback did not return to the pre-upgrade mailbox")
+        send_reply(restored, password, tls, DELIVERY_ID)
+        print(f"Rolled back to {restored.env['MAILRS_VERSION']} using the pre-upgrade backup.", flush=True)
     print("Restored the SMTP delivery, IMAP message with binary attachment and web session on a fresh installation.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="mailrs image version already pulled")
+    parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
+    parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.upgrade_to == args.version:
+        parser.error("choose two different image versions for the upgrade exercise")
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
                MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32))
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
@@ -249,7 +301,11 @@ def main():
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
         try:
-            exercise(stack, restored, backup)
+            if args.pull:
+                stack.compose("pull")
+                if args.upgrade_to:
+                    run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
+            exercise(stack, restored, backup, args.upgrade_to)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

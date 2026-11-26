@@ -89,6 +89,15 @@ jobs:
         working-directory: web
         run: bun run test
 
+      - name: package the self-host installation
+        run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: self-host-kit
+          path: release-assets/
+          if-no-files-found: error
+
   # Multi-arch build via native runners (no QEMU). amd64 → ubuntu-latest,
   # arm64 → ubuntu-24.04-arm (GitHub-hosted, free for public repos). Each
   # matrix leg builds + pushes by digest; the `manifest` job below merges
@@ -238,19 +247,40 @@ jobs:
       - name: create manifest list and push
         working-directory: /tmp/digests
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@sha256:%s ' *)
+          mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
+          for digest in *; do args+=("$REGISTRY/$IMAGE_NAME@sha256:$digest"); done
+          docker buildx imagetools create "${args[@]}"
 
       - name: inspect
         run: |
           docker buildx imagetools inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.version }}
 
-  # Prod deploy to t02. The `gate` job above is the only check between
-  # the tag and production.
+  self-host:
+    name: self-host install and restore (${{ matrix.runner }})
+    needs: manifest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: self-host-kit
+      - name: install and recover the release kit
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          kit="mailrs-self-host-$version"
+          sha256sum -c "$kit.tar.gz.sha256"
+          tar -xzf "$kit.tar.gz"
+          python3 "$kit/scripts/test-self-host.py" "$version" --pull
+
   deploy:
     name: deploy to prod
-    needs: [manifest]
+    needs: self-host
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -385,9 +415,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: self-host-kit
+          path: release-assets
+
       - name: create github release
         uses: softprops/action-gh-release@v2
         with:
+          files: |
+            release-assets/mailrs-self-host-*.tar.gz
+            release-assets/mailrs-self-host-*.tar.gz.sha256
+          fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}

@@ -4,9 +4,17 @@ This installation serves a single email domain. The web client, SMTP receiver, m
 
 ## Prepare the host
 
-Use Linux with Docker Compose, a domain you control, and a mail host with a public address. The installation exercise used the ARM64 Mailrs image. Check the image architecture available for your chosen release before provisioning the host. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
+Use Linux with Docker Compose, a domain you control, and a mail host with a public address. The published Mailrs 2.264.0 tag contains a Linux ARM64 image. The installation and upgrade exercises used Linux ARM64. Check the image architecture available for your chosen release before provisioning the host. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
 
-Work in `deploy/self-host` from the release source tree. Keep `../kevy.toml` in place. Put the certificate chain and corresponding private key for your hostname in `certs/fullchain.pem` and `certs/privkey.pem`. The Mailrs container user (UID/GID 10001) needs read access to the keys. Restrict private keys to their owner and the service group.
+For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the project's GitHub release. Verify and unpack them in a new directory. For example, after setting `version` to the downloaded release number:
+
+```sh
+sha256sum -c "mailrs-self-host-${version}.tar.gz.sha256" &&
+  tar -xzf "mailrs-self-host-${version}.tar.gz" &&
+  cd "mailrs-self-host-${version}/deploy/self-host"
+```
+
+For a source checkout, work in `deploy/self-host`. Keep `../kevy.toml` in place. Put the certificate chain and corresponding private key for your hostname in `certs/fullchain.pem` and `certs/privkey.pem`. The Mailrs container user (UID/GID 10001) needs read access to the keys. Restrict private keys to their owner and the service group.
 
 Create a dedicated signing key for this installation.
 
@@ -22,11 +30,11 @@ At `mail._domainkey` in your email domain, publish a TXT record with `v=DKIM1; k
 
 ## Start the server
 
-Create a private `.env` file in this directory. Set the image version to a release you have obtained from the registry. Replace the two example names with your own values. Run this once in a new installation.
+Create a private `.env` file in this directory. Set the image version to a release you have obtained from the registry. Replace the two example names with your own values. In an extracted kit, run `version=$(cat VERSION)`. From a source tree, set the desired version explicitly, for example `version=2.264.0`. Run the following once in a new installation.
 
 ```sh
 (umask 077 && set -C && {
-  echo 'MAILRS_VERSION=2.264.0'
+  printf 'MAILRS_VERSION=%s\n' "${version:?set version to the Mailrs image release}"
   echo 'MAILRS_HOSTNAME=mail.example.org'
   echo 'MAILRS_DOMAIN=example.org'
   printf 'MAILRS_CORE_API_SECRET=%s\n' "$(openssl rand -hex 32)"
@@ -89,7 +97,28 @@ docker pull axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e6
 python3 scripts/test-self-host.py 2.264.0
 ```
 
-For upgrades, take and test a backup first, retain the configuration and project name, then change the image pin and recreate the services. If a storage upgrade changes the on-disk format, recover using the previous images **and** the matching pre-upgrade volumes.
+## Upgrade and roll back
+
+1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Pull the target image before the maintenance window.
+2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of both volumes as described above. Leave the stack stopped after `backup complete`.
+3. Set `MAILRS_VERSION` in `.env` to the target release. Apply its configuration changes, keeping the existing Compose project name and volume mappings. Start the upgraded services:
+
+   ```sh
+   docker compose config --quiet &&
+     docker compose up -d --pull never --wait
+   docker compose images
+   curl --fail http://127.0.0.1:3100/api/health
+   ```
+
+4. Using a test mailbox, open an existing session, sign in again, read an older email and download its attachment. Send and receive fresh test messages through a controlled peer. Reopen public traffic when those checks pass.
+5. To roll back, stop the upgraded stack and retain its volumes. Follow the recovery procedure with the saved configuration, original images and pre-upgrade backup in a fresh project. Keep public traffic restricted until the recovered instance passes the same checks. Recovery returns the mailbox and queue to the backup time. Reconcile mail accepted or delivered since then before reopening traffic.
+
+To exercise the upgrade from 2.263.0 to 2.264.0 and back on disposable volumes, pull the images listed above plus the starting image, then run from the source root:
+
+```sh
+docker pull ghcr.io/goliajp/mailrs:2.263.0
+python3 scripts/test-self-host.py 2.263.0 --upgrade-to 2.264.0
+```
 
 ## PostgreSQL
 
