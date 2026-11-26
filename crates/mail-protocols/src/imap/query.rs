@@ -27,11 +27,17 @@ fn matching<'a, K>(
     keys: &[SearchKey],
     loaded: &'a [(&'a Message<K>, Vec<u8>)],
 ) -> Vec<&'a (&'a Message<K>, Vec<u8>)> {
+    let highest_uid = loaded
+        .iter()
+        .map(|(message, _)| message.uid)
+        .max()
+        .unwrap_or(0);
     loaded
         .iter()
         .filter(|(m, bytes)| {
             let v = MsgView::new(m, bytes);
-            keys.iter().all(|k| search_eval::matches(k, &v))
+            keys.iter()
+                .all(|k| search_eval::matches_in_mailbox(k, &v, highest_uid))
         })
         .collect()
 }
@@ -130,34 +136,28 @@ pub(super) fn expand_sequence<K: Clone>(
     messages: &[Message<K>],
     by_uid: bool,
 ) -> Vec<Message<K>> {
-    let mut out = Vec::new();
-    for part in spec.split(',') {
-        let (lo, hi) = if let Some((l, h)) = part.split_once(':') {
-            let lo = parse_seq_bound(l, messages, by_uid);
-            let hi = parse_seq_bound(h, messages, by_uid);
-            (lo, hi)
-        } else {
-            let n = parse_seq_bound(part, messages, by_uid);
-            (n, n)
-        };
-        for m in messages {
-            let cmp = if by_uid { m.uid } else { m.seqno };
-            if cmp >= lo && cmp <= hi {
-                out.push(m.clone());
-            }
-        }
-    }
-    out
+    let number = |m: &Message<K>| if by_uid { m.uid } else { m.seqno };
+    let highest = messages.iter().map(number).max().unwrap_or(0);
+    let ranges: Vec<_> = spec
+        .split(',')
+        .filter_map(|part| bounds(part, highest))
+        .collect();
+    messages
+        .iter()
+        .filter(|m| ranges.iter().any(|range| range.contains(&number(m))))
+        .cloned()
+        .collect()
 }
 
-fn parse_seq_bound<K>(s: &str, messages: &[Message<K>], by_uid: bool) -> u32 {
-    if s == "*" {
-        messages
-            .iter()
-            .map(|m| if by_uid { m.uid } else { m.seqno })
-            .max()
-            .unwrap_or(0)
-    } else {
-        s.parse().unwrap_or(0)
-    }
+/// A wire range has inclusive, unordered endpoints; the star is the
+/// largest assigned value in the selected mailbox.
+pub(super) fn bounds(part: &str, highest: u32) -> Option<std::ops::RangeInclusive<u32>> {
+    let bound = |s: &str| match s {
+        "*" => Some(highest),
+        n => n.parse::<u32>().ok().filter(|&n| n != 0),
+    };
+    let part = part.trim();
+    let (first, last) = part.split_once(':').unwrap_or((part, part));
+    let (first, last) = (bound(first)?, bound(last)?);
+    Some(first.min(last)..=first.max(last))
 }

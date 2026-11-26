@@ -132,3 +132,39 @@ async fn without_a_certificate_143_takes_logins_in_clear() {
     assert!(r.contains("* NAMESPACE ((\"\" \"/\")) NIL NIL"), "{r}");
     assert!(tagged(&r).starts_with("a3 OK "), "{r}");
 }
+
+#[tokio::test]
+async fn sequence_sets_use_the_selected_mailbox_and_return_each_message_once() {
+    let mail = directory();
+    for subject in ["first", "second", "third"] {
+        mail.deliver(&format!("Subject: {subject}\r\n\r\nhello"));
+    }
+    let (l, addr) = listener().await;
+    tokio::spawn(super::serve_plain(l, mail, None));
+    let mut c = Client::connect(addr).await;
+    c.line().await;
+    c.send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n")).await;
+    assert!(tagged(&c.until("a ").await).starts_with("a OK"));
+    c.send("b EXAMINE INBOX\r\n").await;
+    assert!(tagged(&c.until("b ").await).starts_with("b OK"));
+    for (command, lines) in [
+        ("UID SEARCH UID *", vec!["* SEARCH 3"]),
+        ("UID SEARCH UID 999:*", vec!["* SEARCH 3"]),
+        ("UID SEARCH SUBJECT first UID *", vec!["* SEARCH"]),
+        ("UID SORT (ARRIVAL) UTF-8 UID *", vec!["* SORT 3"]),
+        (
+            "UID FETCH 3:2,2:* (UID)",
+            vec!["* 2 FETCH (UID 2)", "* 3 FETCH (UID 3)"],
+        ),
+        (
+            "FETCH *:2,3 (UID)",
+            vec!["* 2 FETCH (UID 2)", "* 3 FETCH (UID 3)"],
+        ),
+    ] {
+        c.send(&format!("s {command}\r\n")).await;
+        let reply = c.until("s ").await;
+        assert!(tagged(&reply).starts_with("s OK"), "{command}: {reply}");
+        let data: Vec<_> = reply.lines().filter(|line| line.starts_with('*')).collect();
+        assert_eq!(data, lines, "{command}");
+    }
+}

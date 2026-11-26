@@ -76,8 +76,13 @@ impl<'a, K> MsgView<'a, K> {
     }
 }
 
-/// Evaluate one search key against one message.
+/// Evaluate a key in a mailbox containing only this message.
 pub fn matches<K>(key: &SearchKey, v: &MsgView<'_, K>) -> bool {
+    matches_in_mailbox(key, v, v.msg.uid)
+}
+
+/// Evaluate a key using the highest assigned UID in the selected mailbox.
+pub fn matches_in_mailbox<K>(key: &SearchKey, v: &MsgView<'_, K>, highest_uid: u32) -> bool {
     match key {
         SearchKey::All => true,
         SearchKey::Seen => v.has_flag(Flag::Seen),
@@ -123,10 +128,15 @@ pub fn matches<K>(key: &SearchKey, v: &MsgView<'_, K>) -> bool {
         SearchKey::On(ts) => v.msg.internal_date >= *ts && v.msg.internal_date < *ts + 86_400,
         SearchKey::Larger(n) => v.msg.size > *n as u64,
         SearchKey::Smaller(n) => v.msg.size < *n as u64,
-        SearchKey::Uid(spec) => uid_in_set(v.msg.uid, spec),
-        SearchKey::Or(a, b) => matches(a, v) || matches(b, v),
-        SearchKey::Not(k) => !matches(k, v),
-        SearchKey::And(ks) => ks.iter().all(|k| matches(k, v)),
+        SearchKey::Uid(spec) => spec
+            .split(',')
+            .filter_map(|p| super::query::bounds(p, highest_uid))
+            .any(|range| range.contains(&v.msg.uid)),
+        SearchKey::Or(a, b) => {
+            matches_in_mailbox(a, v, highest_uid) || matches_in_mailbox(b, v, highest_uid)
+        }
+        SearchKey::Not(k) => !matches_in_mailbox(k, v, highest_uid),
+        SearchKey::And(ks) => ks.iter().all(|k| matches_in_mailbox(k, v, highest_uid)),
     }
 }
 
@@ -148,36 +158,6 @@ fn reads(key: &SearchKey) -> bool {
         SearchKey::And(ks) => reads_content(ks),
         _ => false,
     }
-}
-
-/// `1:5,8,*` style uid-set membership (subset of RFC 3501 seq-set —
-/// `*` means "any", ranges + singles supported).
-fn uid_in_set(uid: u32, spec: &str) -> bool {
-    for part in spec.split(',') {
-        let part = part.trim();
-        if part == "*" {
-            return true;
-        }
-        if let Some((a, b)) = part.split_once(':') {
-            let lo = if a == "*" {
-                1
-            } else {
-                a.parse().unwrap_or(u32::MAX)
-            };
-            let hi = if b == "*" {
-                u32::MAX
-            } else {
-                b.parse().unwrap_or(0)
-            };
-            let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
-            if uid >= lo && uid <= hi {
-                return true;
-            }
-        } else if part.parse::<u32>() == Ok(uid) {
-            return true;
-        }
-    }
-    false
 }
 
 /// One RFC 5256 sort criterion.
@@ -297,12 +277,24 @@ mod tests {
 
     #[test]
     fn uid_set_membership() {
-        assert!(uid_in_set(5, "1:10"));
-        assert!(uid_in_set(5, "5"));
-        assert!(uid_in_set(5, "1,3,5"));
-        assert!(!uid_in_set(5, "1,3,7:9"));
-        assert!(uid_in_set(5, "*"));
-        assert!(uid_in_set(5, "3:*"));
+        let low = msg(5, 1000, 40);
+        let high = msg(9, 1001, 41);
+        for (spec, expected) in [
+            ("*", vec![9]),
+            ("*:*", vec![9]),
+            ("12:*", vec![9]),
+            ("*:7", vec![9]),
+            ("9:5,9", vec![5, 9]),
+            ("6:8", vec![]),
+        ] {
+            let key = SearchKey::Uid(spec.into());
+            let found: Vec<_> = [&low, &high]
+                .into_iter()
+                .filter(|m| matches_in_mailbox(&key, &MsgView::new(m, b""), 9))
+                .map(|m| m.uid)
+                .collect();
+            assert_eq!(found, expected, "{spec}");
+        }
     }
 
     #[test]
