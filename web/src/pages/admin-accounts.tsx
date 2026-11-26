@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router'
 import { GroupsPanel, SievePanel } from '@/components/admin-accounts'
 import { accountColumns } from '@/components/admin-accounts/account-columns'
 import { AddAccountForm } from '@/components/admin-accounts/add-account-form'
+import { MobileAccountList } from '@/components/admin-accounts/mobile-account-list'
 import {
   AdminEmptyState,
   AdminErrorState,
@@ -18,6 +19,7 @@ import {
   ConfirmAction,
 } from '@/components/admin-page'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminListGet } from '@/wire/endpoints/admin'
@@ -34,6 +36,7 @@ const HEADERS: Key[] = [
 
 export function AdminAccounts() {
   const t = useT()
+  const mobile = useIsMobile()
   const [searchParams, setSearchParams] = useSearchParams()
   const filter = searchParams.get('q') ?? ''
   const page = Math.max(0, Number.parseInt(searchParams.get('page') ?? '0', 10) || 0)
@@ -129,13 +132,17 @@ export function AdminAccounts() {
     }
     return (
       <>
-        <AdminTable
-          columns={columns}
-          detail={panelOf}
-          label={t('admin.accounts.title')}
-          rowKey={(a) => a.address}
-          rows={paged}
-        />
+        {mobile ? (
+          <MobileAccountList accounts={paged} columns={columns} detail={panelOf} />
+        ) : (
+          <AdminTable
+            columns={columns}
+            detail={panelOf}
+            label={t('admin.accounts.title')}
+            rowKey={(a) => a.address}
+            rows={paged}
+          />
+        )}
         {totalPages > 1 && (
           <div className="text-fg-secondary mt-4 flex items-center justify-between text-sm">
             <span className="tabular-nums">
@@ -170,17 +177,17 @@ export function AdminAccounts() {
   return (
     <AdminPageShell
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3">
           <input
             aria-label={t('admin.accounts.filter')}
-            className="border-border bg-bg-secondary placeholder:text-fg-muted focus:border-accent w-64 rounded-md border px-3 py-1.5 text-sm outline-none"
+            className="border-border bg-bg-secondary placeholder:text-fg-muted focus:border-accent min-w-0 flex-1 rounded-md border px-3 py-1.5 text-sm outline-none sm:w-64 sm:flex-none"
             onChange={(e) => setParam('q', e.target.value)}
             placeholder={t('admin.accounts.filterPlaceholder')}
             value={filter}
           />
           {!adding && (
             <button
-              className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
+              className="bg-fg text-bg shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors hover:opacity-90"
               onClick={() => setAdding(true)}
             >
               {t('admin.accounts.add')}

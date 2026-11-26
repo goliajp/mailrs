@@ -134,29 +134,55 @@ async function swipeRow(page: Page, index: number, dx: number) {
   await fire('touchend', x0 + dx)
 }
 
-async function stubApi(page: Page) {
+async function stubApi(page: Page, admin = false) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     let json: unknown = {}
-    if (/categories/.test(path)) json = []
+    if (admin && path === '/api/auth/me')
+      json = {
+        address: 'admin@example.test',
+        display_name: 'Administrator',
+        permissions: [],
+        accessible_domains: [],
+        is_admin: true,
+        is_super: true,
+        send_as: [],
+      }
+    else if (admin && path === '/api/admin/accounts')
+      json = {
+        items: [
+          {
+            address: 'reader@example.test',
+            active: true,
+            domain: 'example.test',
+            display_name: 'Reader',
+            created_at: 1,
+            quota_bytes: 1024,
+          },
+        ],
+      }
+    else if (admin && path.endsWith('/quota')) json = { quota_bytes: 1024 }
+    else if (/categories/.test(path)) json = []
     else if (/conversations\/t1$/.test(path)) json = MESSAGES
     else if (/conversations$/.test(path)) {
       json = { has_more: false, items: THREADS, next_cursor: null }
     }
     await route.fulfill({ json, status: 200 })
   })
-  await page.addInitScript(() => {
+  await page.addInitScript((isAdmin) => {
     localStorage.setItem(
       'mailrs_auth',
       JSON.stringify({
         accessible_domains: ['golia.jp'],
-        address: 'a@golia.jp',
+        address: isAdmin ? 'admin@example.test' : 'a@golia.jp',
+        is_admin: isAdmin,
+        is_super: isAdmin,
         display_name: 'A',
         permissions: [],
         token: 'stub',
       })
     )
-  })
+  }, admin)
 }
 
 /**
@@ -365,6 +391,23 @@ for (const phone of PHONES) {
         await expect(shown.first()).toBeVisible()
       }
       expect(await offenders(page)).toEqual([])
+    })
+
+    test('account actions and the selected directory tab fit on a phone', async ({ page }) => {
+      await stubApi(page, true)
+      await page.goto('/admin/accounts')
+      const account = page
+        .locator('details')
+        .filter({ has: page.locator('summary').filter({ hasText: 'reader@example.test' }) })
+      await account.locator('summary').click()
+      const groups = account.getByRole('button', { name: 'Groups', exact: true })
+      await expect(groups).toBeInViewport({ ratio: 1 })
+      await expect(account.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      await expect(page.getByRole('link', { name: 'Accounts', exact: true })).toBeInViewport({
+        ratio: 1,
+      })
     })
 
     for (const path of ['/settings', '/admin']) {

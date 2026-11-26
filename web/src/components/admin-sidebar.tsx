@@ -1,5 +1,6 @@
 import { useAtomValue } from 'jotai'
-import { NavLink } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { NavLink, useLocation } from 'react-router'
 
 import { useT } from '@/i18n'
 import { canOpenAdminPage } from '@/lib/admin-access'
@@ -13,11 +14,23 @@ export function AdminSidebar() {
   const groups = navGroups
     .map((g) => ({ ...g, items: g.items.filter((i) => canOpenAdminPage(who, i.to)) }))
     .filter((g) => g.items.length > 0)
+  const nav = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const bar = nav.current
+    const active = bar?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!active || !bar?.clientWidth) return
+    const offset = active.getBoundingClientRect().left - bar.getBoundingClientRect().left
+    bar.scrollLeft += offset - (bar.clientWidth - active.offsetWidth) / 2
+  }, [pathname, who])
   const allItems = groups.flatMap((g) => g.items)
   return (
     <>
       {/* mobile: one scrolling row of every page */}
-      <nav className="border-border flex items-center gap-1.5 overflow-x-auto border-b px-3 py-2 select-none md:hidden">
+      <nav
+        className="border-border flex items-center gap-1.5 overflow-x-auto border-b px-3 py-2 select-none md:hidden"
+        ref={nav}
+      >
         {allItems.map((item) => (
           <NavLink
             className={({ isActive }) => linkClass(isActive, true)}
