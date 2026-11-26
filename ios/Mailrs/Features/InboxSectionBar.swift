@@ -28,7 +28,7 @@ struct InboxSectionBar: View {
 
     /// The web's section chips, in the gds neutrals: the chosen one on
     /// `border-strong` in the full text colour and semibold, the others
-    /// on `bg-secondary` in the muted colour. An accent wash read as a
+    /// on `bg-secondary` in the secondary text colour. An accent wash read as a
     /// navy pill in dark mode.
     private func chip(_ title: LocalizedStringKey, section: InboxSection?, id: String) -> some View {
         let chosen = session.inboxSection == section
@@ -52,7 +52,7 @@ struct InboxSectionBar: View {
 
     private static func text(_ chosen: Bool, _ theme: Theme) -> Color {
         if chosen { return theme.fg }
-        return theme.fgMuted
+        return theme.fgSecondary
     }
 
     private static func weight(_ chosen: Bool) -> Font.Weight {

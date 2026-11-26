@@ -165,7 +165,7 @@ function AcceptAll() {
 function chipClass(active: boolean): string {
   const base = 'cursor-pointer rounded-md px-2 py-1 text-xs transition-colors'
   if (active) return `${base} bg-border-strong text-fg font-semibold`
-  return `${base} bg-bg-secondary text-fg-muted hover:bg-bg-tertiary hover:text-fg-secondary`
+  return `${base} bg-bg-secondary text-fg-secondary hover:bg-bg-tertiary hover:text-fg`
 }
 
 function feedText(label: string, inInbox: boolean): string {
