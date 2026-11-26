@@ -246,7 +246,7 @@ When an account exceeds its outbound limits, open **Admin → Queues** as a supe
 
 The queue lifetime runs from the time Mailrs first accepted the message. The default is five days, including time spent on hold. Review held mail before that deadline. When a held message expires, the sender queues a delivery failure notice for the original sender and records `outbound.pause_expired`.
 
-Both actions appear in the administrator audit log under `outbound.resume`. The account's sending limits still apply to new messages.
+Both actions appear in the administrator audit log under `outbound.resume`. The account's sending limits still apply to new messages. The shared Kevy service retains recent audit entries. When the log exceeds 55,000 entries, it keeps the newest 50,000. To recover earlier entries, use a shared-volume backup taken while those entries were still present.
 
 ## Backup and recovery
 

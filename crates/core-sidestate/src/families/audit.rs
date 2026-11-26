@@ -66,15 +66,25 @@ pub fn append(
         detail: detail.to_string(),
     };
     let payload = serde_json::to_vec(&fact).unwrap_or_default();
-    c.lpush(AUDIT_LOG, &[payload.as_slice()])?;
-    // kevy-client has no LTRIM: when the list grows a window past the cap,
-    // rewrite it to the newest CAP rows, once per CAP/10 rows
-    let len = c.llen(AUDIT_LOG)? as i64;
-    if len > CAP + CAP / 10 {
-        let keep = c.lrange(AUDIT_LOG, 0, CAP - 1)?;
-        c.del(&[AUDIT_LOG])?;
-        for row in keep.iter().rev() {
-            c.lpush(AUDIT_LOG, &[row.as_slice()])?;
+    let len = c.lpush(AUDIT_LOG, &[payload.as_slice()])?;
+    // Trim the live list in place so other writers' newest facts survive.
+    if len > (CAP + CAP / 10) as usize {
+        match c {
+            kevy_client::Connection::Embedded(store) => store.ltrim(AUDIT_LOG, 0, CAP - 1)?,
+            kevy_client::Connection::Remote(client) => {
+                let end = (CAP - 1).to_string();
+                let reply =
+                    client.request_borrowed(&[b"LTRIM", AUDIT_LOG, b"0", end.as_bytes()])?;
+                if !matches!(reply, kevy_client::Reply::Simple(ref value) if value == b"OK") {
+                    return Err(std::io::Error::other(format!("trim audit log: {reply:?}")));
+                }
+            }
+            _ => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    "audit retention requires list trimming",
+                ));
+            }
         }
     }
     Ok(())
@@ -233,6 +243,62 @@ impl Purged {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn verify_concurrent_retention(url: &str) {
+        let mut c = kevy_client::Connection::connect(url).unwrap();
+        // Fill to the high watermark in batches, keeping a recognizable old row.
+        let seed = vec![b"existing".as_slice(); 1000];
+        for _ in 0..(CAP + CAP / 10) / 1000 {
+            c.rpush(AUDIT_LOG, &seed).unwrap();
+        }
+        let writers = 8;
+        let start = std::sync::Barrier::new(writers);
+        std::thread::scope(|scope| {
+            for id in 0..writers {
+                let start = &start;
+                scope.spawn(move || {
+                    let mut writer = kevy_client::Connection::connect(url).unwrap();
+                    start.wait();
+                    append(
+                        &mut writer,
+                        "host",
+                        "account.create",
+                        &id.to_string(),
+                        "",
+                        1,
+                    )
+                    .unwrap();
+                });
+            }
+        });
+        let count = c.llen(AUDIT_LOG).unwrap();
+        assert!((CAP as usize..CAP as usize + writers).contains(&count));
+        let mut recent: Vec<_> = c
+            .lrange(AUDIT_LOG, 0, writers as i64 - 1)
+            .unwrap()
+            .iter()
+            .map(|row| serde_json::from_slice::<AuditFact>(row).unwrap().target)
+            .collect();
+        recent.sort();
+        assert_eq!(
+            recent,
+            (0..writers).map(|id| id.to_string()).collect::<Vec<_>>()
+        );
+        assert_eq!(c.lrange(AUDIT_LOG, -1, -1).unwrap(), [b"existing"]);
+    }
+
+    #[test]
+    fn local_retention_preserves_concurrent_facts() {
+        verify_concurrent_retention("mem://audit-concurrent-retention");
+    }
+
+    #[tokio::test]
+    async fn network_retention_preserves_concurrent_facts() {
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        tokio::task::spawn_blocking(move || verify_concurrent_retention(&url))
+            .await
+            .unwrap();
+    }
 
     #[test]
     fn a_purge_writes_one_row_per_account_and_none_when_empty() {
