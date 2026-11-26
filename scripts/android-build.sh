@@ -258,14 +258,15 @@ case "$MODE" in
         # password live only in this process's environment and in a 0600
         # file that is removed when the lane ends, whichever way it ends.
         say "[1/2] assemble release"
+        source scripts/release-repo.sh
+        MAILRS_ANDROID_VERSION_CODE=$(release_read_tree rev-list --count HEAD)
+        export MAILRS_ANDROID_VERSION_CODE
         keystore=$(umask 077; mktemp -t mailrs-release-keystore.XXXXXX)
         trap 'rm -f "$keystore"; stop_stub' EXIT
         devops secrets get mailrs.android.release-keystore | tr -d '\n' | base64 -d > "$keystore"
         MAILRS_ANDROID_KEYSTORE_PASSWORD=$(devops secrets get mailrs.android.release-keystore-password | tr -d '\n')
         export MAILRS_ANDROID_KEYSTORE_PASSWORD
         export MAILRS_ANDROID_KEYSTORE_FILE="$keystore"
-        MAILRS_ANDROID_VERSION_CODE=$(git rev-list --count HEAD)
-        export MAILRS_ANDROID_VERSION_CODE
         (cd android && ./gradlew --no-daemon :app:assembleRelease)
         rm -f "$keystore"
         unset MAILRS_ANDROID_KEYSTORE_PASSWORD MAILRS_ANDROID_KEYSTORE_FILE MAILRS_ANDROID_VERSION_CODE
