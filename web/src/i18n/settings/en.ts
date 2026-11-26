@@ -345,7 +345,7 @@ export const settingsEn = {
   'settings.resetCodes.notCleared':
     'That account still has its password: only an account whose password was cleared gets a code',
   'settings.resetCodes.notConfigured':
-    'Reset codes are not set up on this server (MAILRS_RESET_CODE_KEY)',
+    'Your mail administrator needs to set up reset codes before you can issue one.',
   'settings.resetCodes.staleKey':
     'Made with a key since replaced: it no longer works. Issue a new one.',
   'settings.resetCodes.validUntil': 'Valid until {at}',

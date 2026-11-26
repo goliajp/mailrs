@@ -303,6 +303,7 @@ export const ja: Record<Key, string> = {
   'login.rememberEmail': 'メールアドレスを記憶',
   'login.resetLinkSent':
     'アカウントと再設定用メールアドレスが一致すれば、再設定リンクを送信しました。',
+  'login.resetRequestFailed': '再設定リンクをリクエストできませんでした。もう一度お試しください。',
   'login.resetTitle': 'パスワードの再設定',
   'login.sendResetLink': '再設定リンクを送信',
   'login.signIn': 'サインイン',

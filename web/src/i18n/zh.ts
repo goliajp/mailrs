@@ -292,6 +292,7 @@ export const zh: Record<Key, string> = {
   'login.recoveryPlaceholder': 'your-recovery@gmail.com',
   'login.rememberEmail': '记住邮箱',
   'login.resetLinkSent': '如果账号和找回邮箱对得上，重置链接已经发出。',
+  'login.resetRequestFailed': '未能请求重置链接，请重试。',
   'login.resetTitle': '重置密码',
   'login.sendResetLink': '发送重置链接',
   'login.signIn': '登录',

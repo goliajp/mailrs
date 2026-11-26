@@ -73,7 +73,7 @@ export function Login() {
   const [forgotAddress, setForgotAddress] = useState('')
   const [forgotRecoveryEmail, setForgotRecoveryEmail] = useState('')
   const [forgotLoading, setForgotLoading] = useState(false)
-  const [forgotMessage, setForgotMessage] = useState('')
+  const [recoveryResult, setRecoveryResult] = useState<'accepted' | 'failed' | null>(null)
   // whom to ask for a reset code, from a sign-in to a cleared account
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
@@ -127,12 +127,12 @@ export function Login() {
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault()
     setForgotLoading(true)
-    setForgotMessage('')
+    setRecoveryResult(null)
     try {
-      await wireForgotPassword(forgotAddress, forgotRecoveryEmail || undefined)
-      setForgotMessage(t('login.resetLinkSent'))
+      await wireForgotPassword(forgotAddress, forgotRecoveryEmail)
+      setRecoveryResult('accepted')
     } catch {
-      setForgotMessage(t('login.resetLinkSent'))
+      setRecoveryResult('failed')
     } finally {
       setForgotLoading(false)
     }
@@ -211,9 +211,12 @@ export function Login() {
       <AuthCard onSubmit={handleForgotPassword}>
         <BrandHeader subtitle={t('login.resetTitle')} />
 
-        {forgotMessage && (
-          <Alert role="status" variant="success">
-            {forgotMessage}
+        {recoveryResult && (
+          <Alert
+            role={recoveryResult === 'failed' ? 'alert' : 'status'}
+            variant={recoveryResult === 'failed' ? 'danger' : 'success'}
+          >
+            {t(recoveryResult === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
           </Alert>
         )}
 
@@ -256,7 +259,7 @@ export function Login() {
             className="text-accent text-sm hover:underline"
             onClick={() => {
               setForgotMode(false)
-              setForgotMessage('')
+              setRecoveryResult(null)
             }}
             type="button"
           >
@@ -347,7 +350,7 @@ export function Login() {
           onClick={() => {
             setForgotMode(true)
             setError('')
-            setForgotMessage('')
+            setRecoveryResult(null)
           }}
           type="button"
         >

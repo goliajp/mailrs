@@ -103,7 +103,7 @@ describe('AdminPasswordClear', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
 
     await waitFor(() => expect(screen.getByText('sentori (mk_75fe4…)')).toBeTruthy())
-    expect(screen.getByText(/MAILRS_RESET_ISSUERS is empty/)).toBeTruthy()
+    expect(screen.getByText(/No one is assigned to issue reset codes/)).toBeTruthy()
     expect(screen.getByText(/something runs on them/)).toBeTruthy()
     expect(screen.getByText('no such account')).toBeTruthy()
 

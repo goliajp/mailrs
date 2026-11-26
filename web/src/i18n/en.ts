@@ -304,6 +304,7 @@ export const en = {
   'login.recoveryPlaceholder': 'your-recovery@gmail.com',
   'login.rememberEmail': 'Remember email',
   'login.resetLinkSent': 'If the account and recovery email match, a reset link has been sent.',
+  'login.resetRequestFailed': 'Could not request a reset link. Try again.',
   'login.resetTitle': 'Reset your password',
   'login.sendResetLink': 'Send Reset Link',
   'login.signIn': 'Sign in',

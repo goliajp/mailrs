@@ -345,7 +345,7 @@ export const settingsJa: Record<SettingsKey, string> = {
   'settings.resetCodes.notCleared':
     'このアカウントにはまだパスワードがあります。コードを受け取れるのは、パスワードを消去されたアカウントだけです',
   'settings.resetCodes.notConfigured':
-    'このサーバーでは再設定コードが設定されていません（MAILRS_RESET_CODE_KEY）',
+    '再設定コードを発行するには、メール管理者による設定が必要です。',
   'settings.resetCodes.staleKey':
     '置き換え済みの鍵で作られたため、もう使えません。新しいコードを発行してください。',
   'settings.resetCodes.validUntil': '{at} まで有効',

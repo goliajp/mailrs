@@ -330,7 +330,7 @@ export const settingsZh: Record<SettingsKey, string> = {
   'settings.resetCodes.noAccount': '没有这个地址的账号',
   'settings.resetCodes.noneOut': '这个账号目前没有发出的重置码',
   'settings.resetCodes.notCleared': '这个账号的密码还在：只有密码被清除的账号才能拿到重置码',
-  'settings.resetCodes.notConfigured': '这台服务器没有配置重置码（MAILRS_RESET_CODE_KEY）',
+  'settings.resetCodes.notConfigured': '请联系邮箱管理员启用重置码，然后再试。',
   'settings.resetCodes.staleKey': '这个码是用已被替换的密钥生成的，已经不能用了。请重新生成一个。',
   'settings.resetCodes.validUntil': '有效期到 {at}',
   'settings.resetCodes.wrongTries': '输错次数：{count} / 5',

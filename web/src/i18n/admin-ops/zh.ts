@@ -11,8 +11,7 @@ export const adminOpsZh: Record<AdminOpsKey, string> = {
   'admin.clear.next': '这些账号的本人要用重置码设新密码。在这里生成，当面交给本人。',
   'admin.clear.nextAsk': '这些账号的本人要向可以发放重置码的人领取重置码。',
   'admin.clear.noAccount': '没有这个账号',
-  'admin.clear.noIssuers':
-    '没有人能发放重置码：MAILRS_RESET_ISSUERS 是空的。被清除的账号将无法再登录。',
+  'admin.clear.noIssuers': '尚未指定重置码发放人。如果用户还需要登录，请先指定发放人，再清除密码。',
   'admin.clear.onePerLine': '账号，每行一个',
   'admin.clear.preview': '预览',
   'admin.clear.runsSomething':

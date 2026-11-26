@@ -12,7 +12,7 @@ export const adminOpsEn = {
   'admin.clear.nextAsk': 'Each owner now needs a reset code from someone who may issue them.',
   'admin.clear.noAccount': 'no such account',
   'admin.clear.noIssuers':
-    'Nobody can hand out reset codes: MAILRS_RESET_ISSUERS is empty. A cleared account would have no way back in.',
+    'No one is assigned to issue reset codes. Set up an issuer before clearing passwords for people who need to sign in again.',
   'admin.clear.onePerLine': 'Accounts, one per line',
   'admin.clear.preview': 'Preview',
   'admin.clear.runsSomething':

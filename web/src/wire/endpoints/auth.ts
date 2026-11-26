@@ -88,16 +88,11 @@ export async function wireChangePassword(
 
 // ── password / recovery ────────────────────────────────────────
 
-/**
- * `POST /auth/forgot-password` — backend only requires `address`,
- * `recovery_email` is accepted but ignored by the current backend
- * (`ForgotPasswordRequest` only has `address`). Kept in the wire
- * layer for future compat.
- */
-export async function wireForgotPassword(address: string, recoveryEmail?: string): Promise<void> {
+/** Request a link at the recovery address registered for this mailbox. */
+export async function wireForgotPassword(address: string, recoveryEmail: string): Promise<void> {
   await wireFetch(emptyResponseSchema, {
     allowEmpty: true,
-    body: recoveryEmail ? { address, recovery_email: recoveryEmail } : { address },
+    body: { address, recovery_email: recoveryEmail },
     method: 'POST',
     path: '/auth/forgot-password',
   })

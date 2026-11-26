@@ -15,7 +15,7 @@ export const adminOpsJa: Record<AdminOpsKey, string> = {
     '各アカウントの本人は、発行できる人からリセットコードを受け取る必要があります。',
   'admin.clear.noAccount': '該当アカウントなし',
   'admin.clear.noIssuers':
-    '再設定コードを発行できる人がいません。MAILRS_RESET_ISSUERS が空です。消去したアカウントは二度とサインインできなくなります。',
+    '再設定コードの発行担当者がいません。利用を続けるアカウントのパスワードを消去する前に、発行担当者を設定してください。',
   'admin.clear.onePerLine': 'アカウント（1 行に 1 つ）',
   'admin.clear.preview': 'プレビュー',
   'admin.clear.runsSomething':
