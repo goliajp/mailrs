@@ -118,7 +118,23 @@ python scripts/test-self-host.py "$version" --pull --check-admin
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
-From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. The peer checks the received message and its DKIM signature.
+From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with the Android SDK and the project’s `sim-mailrs-android` emulator. Use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
+
+## Help a user recover their mailbox
+
+To enable administrator-assisted password resets, choose an existing mailbox whose owner will issue codes and a contact the user can reach while signed out. In the installation’s private `.env`, set the following values for your domain:
+
+```dotenv
+MAILRS_RESET_ISSUERS=admin@example.org
+MAILRS_RESET_CONTACT_NAME=Mail administrator
+MAILRS_RESET_CONTACT=help@example.org
+```
+
+Generate the signing key with `openssl rand -hex 32` and store the result as `MAILRS_RESET_CODE_KEY` in the same file. Keep it with the installation backup. Replacing it invalidates outstanding codes. Apply the configuration with `docker compose up -d --wait`. The issuer can open **Settings → Reset codes** after signing in.
+
+1. In **Admin → Clear passwords**, enter the mailbox address, preview the affected account and confirm. This ends its existing sessions.
+2. The designated issuer verifies the user’s identity through your organization’s recovery channel and selects **Issue a code** for that address. Give the user the code through that channel.
+3. At the sign-in screen, the user enters the mailbox address, the code and a new password. Confirm that the user can sign in and open existing mail.
 
 ## Backup and recovery
 

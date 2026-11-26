@@ -1,0 +1,84 @@
+"""Verify both password recovery paths on a provisioned mailbox."""
+from email import policy
+from email.parser import BytesParser
+import json
+import secrets
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+
+from self_host_peer import peer_message, verify_dkim
+
+ADMIN_ADDRESS = "admin@example.test"
+MEMBER_ADDRESS = "member@example.test"
+
+
+def check_code_recovery(stack, base, headers, password):
+    member_token = stack.login(password, MEMBER_ADDRESS)
+    new_password = secrets.token_urlsafe(32) + "aA1!"
+    with urlopen(Request(base + "/admin/password-clear", json.dumps({"addresses": [MEMBER_ADDRESS]}).encode(),
+                         headers), timeout=10):
+        pass
+    try:
+        stack.login(password, MEMBER_ADDRESS)
+    except HTTPError as error:
+        notice = json.load(error)
+        if error.code != 401 or notice.get("error") != "password_cleared" or notice["contact"]["address"] != ADMIN_ADDRESS:
+            raise RuntimeError("the cleared account did not receive the configured recovery contact") from error
+    else:
+        raise RuntimeError("the cleared password still signed in")
+    try:
+        with urlopen(Request(base + "/auth/me", headers={"Authorization": f"Bearer {member_token}"}), timeout=10):
+            pass
+    except HTTPError as error:
+        if error.code != 401:
+            raise
+    else:
+        raise RuntimeError("the cleared account's previous session still worked")
+    with urlopen(Request(base + "/reset-codes/" + MEMBER_ADDRESS, method="POST", headers=headers), timeout=10) as response:
+        code = json.load(response)["code"]
+    reset = {"address": MEMBER_ADDRESS, "code": code, "new_password": new_password}
+    with urlopen(Request(base + "/auth/password-reset", json.dumps(reset).encode(),
+                         {"Content-Type": "application/json"}), timeout=10):
+        pass
+    stack.login(new_password, MEMBER_ADDRESS)
+    print("Verified administrator-assisted recovery, the recovery contact and previous session revocation.", flush=True)
+    return new_password
+
+
+def check_email_recovery(stack, base, password, check_browser):
+    recovery = "recovery@sender.example.test"
+    token = stack.login(password, MEMBER_ADDRESS)
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    for path, payload in [
+        ("/auth/confirm", {"password": password}),
+        ("/auth/recovery-email", {"recovery_email": recovery}),
+    ]:
+        with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
+            pass
+
+    public = {"Content-Type": "application/json"}
+    claim = {"address": MEMBER_ADDRESS, "recovery_email": recovery}
+    with urlopen(Request(base + "/auth/forgot-password", json.dumps(claim).encode(), public), timeout=10):
+        pass
+    raw = peer_message(stack, "Subject", "Password reset request")
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    if received["To"].addresses[0].addr_spec != recovery:
+        raise RuntimeError("password reset mail did not reach the configured recovery address")
+    verify_dkim(raw, stack.install)
+    text = received.get_body(preferencelist=("plain",)).get_content()
+    link, = [urlsplit(line.strip()) for line in text.splitlines() if line.strip().startswith("https://")]
+    if (link.scheme, link.netloc, link.path) != ("https", stack.env["MAILRS_HOSTNAME"], "/reset-password"):
+        raise RuntimeError("password reset mail points to the wrong installation")
+    reset_token, = parse_qs(link.query)["token"]
+    new_password = secrets.token_urlsafe(32) + "aA1!"
+    if check_browser:
+        from self_host_browser import recover_in_browser
+        recover_in_browser(stack, link.geturl(), MEMBER_ADDRESS, new_password)
+    else:
+        reset = {"token": reset_token, "new_password": new_password}
+        with urlopen(Request(base + "/auth/reset-password", json.dumps(reset).encode(), public), timeout=10):
+            pass
+    stack.login(new_password, MEMBER_ADDRESS)
+    print("Verified recovery through the registered address and the installation's reset link.", flush=True)
+    return new_password

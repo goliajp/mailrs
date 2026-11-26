@@ -1,0 +1,59 @@
+"""Run the password-link exercise through a local HTTPS reverse proxy."""
+import base64
+import hashlib
+import json
+import os
+import socket
+import ssl
+import subprocess
+import time
+from pathlib import Path
+
+
+def recover_in_browser(stack, link, address, password):
+    host = stack.env["MAILRS_HOSTNAME"]
+    web_port = stack.port("web", 3100)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    config = stack.install / "Caddyfile.test"
+    config.write_text(f"""{{
+    admin off
+    auto_https disable_redirects
+    persist_config off
+}}
+https://{host}:{port} {{
+    bind 127.0.0.1
+    tls certs/fullchain.pem certs/privkey.pem
+    reverse_proxy 127.0.0.1:{web_port}
+}}
+""")
+    public_key = subprocess.check_output(["openssl", "x509", "-in", stack.install / "certs/fullchain.pem",
+                                          "-pubkey", "-noout"])
+    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key,
+                         capture_output=True, check=True).stdout
+    pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
+    tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
+    proc = subprocess.Popen(["caddy", "run", "--config", str(config), "--adapter", "caddyfile"],
+                            cwd=stack.install, env=dict(os.environ, XDG_DATA_HOME=str(stack.install / "caddy-data"),
+                                                       XDG_CONFIG_HOME=str(stack.install / "caddy-config")),
+                            stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 20
+        while True:
+            if proc.poll() is not None:
+                raise RuntimeError("the test reverse proxy exited during startup")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as raw:
+                    with tls.wrap_socket(raw, server_hostname=host):
+                        break
+            except ConnectionRefusedError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(.1)
+        data = dict(host=host, port=port, pin=pin, link=link, address=address, password=password)
+        script = Path(__file__).resolve().parents[1] / "web/tests/self-host-recovery.mjs"
+        subprocess.run(["node", script], input=json.dumps(data), text=True, check=True, timeout=90)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

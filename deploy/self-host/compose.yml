@@ -4,6 +4,8 @@ x-mail: &mail
   MAILRS_HOSTNAME: ${MAILRS_HOSTNAME:?set the public mail hostname}
   MAILRS_LOCAL_DOMAINS: ${MAILRS_DOMAIN:?set the email domain}
   MAILRS_KEVY_URL: kevy://kevy:6379
+  MAILRS_RESET_CONTACT_NAME: ${MAILRS_RESET_CONTACT_NAME:-}
+  MAILRS_RESET_CONTACT: ${MAILRS_RESET_CONTACT:-}
   MAILRS_MAILDIR: /data/maildir
   MAILRS_SPOOL_ROOT: /data/.spool
 x-core-client: &client
@@ -71,6 +73,8 @@ services:
     entrypoint: [mailrs-webapi]
     environment:
       <<: *client
+      MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
+      MAILRS_RESET_CODE_KEY: ${MAILRS_RESET_CODE_KEY:-}
       MAILRS_WEB_BIND: 0.0.0.0:3100
       MAILRS_PUBLIC_BASE_URL: https://${MAILRS_HOSTNAME}
       MAILRS_WEB_STATIC_DIR: /opt/mailrs/web

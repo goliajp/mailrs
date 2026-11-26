@@ -6,7 +6,6 @@ Run scripts/test-self-host.py VERSION from any directory.
 """
 
 import argparse
-import base64
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -25,10 +24,12 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from self_host_peer import peer_message, verify_dkim, verify_mobile_submission
+from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
+
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
-ADMIN_ADDRESS = "admin@example.test"
-MEMBER_ADDRESS = "member@example.test"
+MEMBER_MESSAGE_ID = "<before-password-recovery@sender.example.test>"
 DELIVERY_ID = "<installation-check@sender.example.test>"
 DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
             f"Message-ID: {DELIVERY_ID}\r\nSubject: Delivery check\r\n\r\nHello from the SMTP peer.\r\n").encode()
@@ -67,7 +68,7 @@ def prepare(directory):
     (install / "leaf.ext").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
                                       "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\n"
                                       "keyUsage=critical,digitalSignature,keyEncipherment\n"
-                                      "subjectAltName=DNS:localhost,DNS:sender.example.test\n")
+                                      "subjectAltName=DNS:localhost,DNS:sender.example.test,DNS:mail.example.test\n")
     run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
          "-CAcreateserial", "-days", "1", "-extfile", "leaf.ext", "-out", "certs/fullchain.pem"],
         cwd=install, stderr=subprocess.DEVNULL)
@@ -138,13 +139,13 @@ def volume_backup(stack, operation, directory, expected_error=None):
     print(f"Confirmed {operation} refuses: {expected_error}", flush=True)
 
 
-def deliver_from_peer(stack, password, tls, message_id):
+def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS):
     with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
         peer.starttls(context=tls)
-        peer.sendmail("sender@sender.example.test", [ADDRESS],
-                      DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()))
+        peer.sendmail("sender@sender.example.test", [address],
+                      DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()).replace(ADDRESS.encode(), address.encode()))
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
-        imap.login(ADDRESS, password)
+        imap.login(address, password)
         delivered = read_delivery(imap, message_id)
         if b"Hello from the SMTP peer." not in delivered:
             raise RuntimeError("delivered message body differs")
@@ -172,26 +173,6 @@ def read_delivery(imap, message_id=DELIVERY_ID):
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
 
 
-def verify_dkim(raw, install):
-    import dkim
-
-    key = run(["openssl", "pkey", "-in", install / "dkim/mail.key", "-pubout", "-outform", "DER"],
-              capture_output=True).stdout
-    record = b"v=DKIM1; k=rsa; p=" + base64.b64encode(key)
-
-    def lookup(name, timeout=5):
-        if name.lower().rstrip(b".") == b"mail._domainkey.example.test":
-            return record
-        return None
-
-    if not dkim.verify(raw, dnsfunc=lookup):
-        raise RuntimeError("the peer could not verify the signature with mail._domainkey.example.test")
-    changed = raw + b"Changed after delivery.\r\n"
-    if dkim.verify(changed, dnsfunc=lookup):
-        raise RuntimeError("the signature accepted a changed message body")
-    print("Peer verified DKIM for example.test and rejected a changed body.", flush=True)
-
-
 def send_reply(stack, password, tls, parent_id):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
@@ -212,23 +193,6 @@ def send_reply(stack, password, tls, parent_id):
             or received.get_content().strip() != reply.get_content().strip()):
         raise RuntimeError("the peer received an unexpected reply")
     verify_dkim(raw, stack.install)
-
-
-def peer_message(stack, field, value):
-    api = f"http://127.0.0.1:{stack.port('peer', 8025)}/api/v1"
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        with urlopen(api + "/messages", timeout=5) as response:
-            messages = json.load(response)["messages"]
-        for entry in messages:
-            actual = entry[field]
-            if field == "MessageID":
-                actual = actual.strip("<>")
-            if actual == value:
-                with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
-                    return response.read()
-        time.sleep(1)
-    raise RuntimeError(f"the SMTP peer did not receive the message with {field} {value}")
 
 
 def verify_mailbox(stack, password, token, tls, message, delivered):
@@ -282,7 +246,7 @@ def verify_image(stack):
     print(f"Verified six healthy services and five Mailrs containers on {version} ({expected}).", flush=True)
 
 
-def check_admin_setup(stack, reader_token):
+def check_admin_setup(stack, reader_token, tls, check_browser):
     password = secrets.token_urlsafe(32)
     run([sys.executable, stack.install / "create-mailbox.py", ADMIN_ADDRESS, "--name", "Administrator"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
@@ -292,10 +256,11 @@ def check_admin_setup(stack, reader_token):
     stack.start()
     admin_token = stack.login(password, ADMIN_ADDRESS)
     verify_admin_access(stack, reader_token, admin_token)
-    return admin_token, create_member(stack, admin_token, password)
+    member_password, original = create_member(stack, admin_token, password, tls, check_browser)
+    return admin_token, member_password, original
 
 
-def create_member(stack, admin_token, admin_password):
+def create_member(stack, admin_token, admin_password, tls, check_browser):
     password = secrets.token_urlsafe(32) + "aA1!"
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
@@ -305,8 +270,9 @@ def create_member(stack, admin_token, admin_password):
     ]:
         with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
             pass
-    stack.login(password, MEMBER_ADDRESS)
-    return password
+    original = deliver_from_peer(stack, password, tls, MEMBER_MESSAGE_ID, MEMBER_ADDRESS)
+    password = check_code_recovery(stack, base, headers, password)
+    return check_email_recovery(stack, base, password, check_browser), original
 
 
 def verify_admin_access(stack, reader_token, admin_token):
@@ -337,18 +303,20 @@ def check_ios_mailbox(stack, password):
     env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
                TEST_RUNNER_MAILRS_INSTALL_ORIGIN=f"http://localhost:{stack.port('web', 3100)}")
     run([ROOT / "scripts/ios-build.sh", "test", "MailrsUITests/SelfHostedMailTests"], cwd=ROOT, env=env)
-    raw = peer_message(stack, "Subject", "Sent from iPhone")
-    received = BytesParser(policy=policy.default).parsebytes(raw)
-    body = received.get_body(preferencelist=("plain", "html"))
-    if (received["From"].addresses[0].addr_spec != ADDRESS
-            or received["To"].addresses[0].addr_spec != "sender@sender.example.test"
-            or body is None or "Mailbox setup confirmed." not in body.get_content()):
-        raise RuntimeError("the iOS submission changed before delivery")
-    verify_dkim(raw, stack.install)
-    print("Verified delivery of the message composed in the iOS app.", flush=True)
+    verify_mobile_submission(stack, "iPhone", ADDRESS)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False):
+def check_android_mailbox(stack, password):
+    # The emulator reaches host loopback at 10.0.2.2. Only the debug app permits HTTP here.
+    env = dict(os.environ)
+    prefix = "ORG_GRADLE_PROJECT_android.testInstrumentationRunnerArguments."
+    env[prefix + "mailrsBaseURL"] = f"http://10.0.2.2:{stack.port('web', 3100)}"
+    env[prefix + "mailrsInstallPassword"] = password
+    run([ROOT / "scripts/android-build.sh", "test", "jp.golia.mailrs.SelfHostedMailTest"], cwd=ROOT, env=env)
+    verify_mobile_submission(stack, "Android", ADDRESS)
+
+
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
@@ -359,7 +327,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False):
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
     if check_admin:
-        admin_token, member_password = check_admin_setup(stack, token)
+        admin_token, member_password, member_message = check_admin_setup(stack, token, tls, check_browser)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -368,6 +336,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False):
     send_reply(stack, password, tls, DELIVERY_ID)
     if check_ios:
         check_ios_mailbox(stack, password)
+    if check_android:
+        check_android_mailbox(stack, password)
     stack.compose("stop")
     volume_backup(stack, "backup", backup)
     # A backup can be checked on a storage host with no Docker or Compose.
@@ -399,7 +369,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False):
     if check_admin:
         verify_admin_access(restored, token, admin_token)
         restored.login(member_password, MEMBER_ADDRESS)
-        print("Verified web-provisioned mailbox sign-in after recovery.", flush=True)
+        with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
+            imap.login(MEMBER_ADDRESS, member_password)
+            if read_delivery(imap, MEMBER_MESSAGE_ID) != member_message:
+                raise RuntimeError("mail received before password recovery changed")
+        print("Verified the recovered credentials and original message after a cold restore.", flush=True)
     if upgrade_to:
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(ADDRESS, password)
@@ -417,9 +391,15 @@ def main():
     parser.add_argument("version", help="mailrs image version already pulled")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
+    parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.check_browser and (not shutil.which("caddy") or not (ROOT / "web/node_modules/playwright").is_dir()):
+        parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
+    if args.check_android and not (ROOT / "android/gradlew").is_file():
+        parser.error("--check-android requires the source checkout with the Android emulator")
     if args.check_ios and (sys.platform != "darwin" or not (ROOT / "ios/project.yml").is_file()):
         parser.error("--check-ios requires the source checkout on a Mac with the iOS simulator")
     try:
@@ -429,7 +409,9 @@ def main():
     if args.upgrade_to == args.version:
         parser.error("choose two different image versions for the upgrade exercise")
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
-               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32))
+               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32),
+               MAILRS_RESET_CODE_KEY=secrets.token_hex(32), MAILRS_RESET_ISSUERS=ADMIN_ADDRESS,
+               MAILRS_RESET_CONTACT_NAME="Mail administrator", MAILRS_RESET_CONTACT=ADMIN_ADDRESS)
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
         install = prepare(directory)
@@ -440,7 +422,7 @@ def main():
                 stack.compose("pull")
                 if args.upgrade_to:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-            exercise(stack, restored, backup, args.upgrade_to, args.check_admin, args.check_ios)
+            exercise(stack, restored, backup, args.upgrade_to, args.check_admin or args.check_browser, args.check_ios, args.check_android, args.check_browser)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

@@ -15,6 +15,16 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** Keep release-review images accessible to adb after the test APK is removed. */
+internal fun MailrsUiTest.saveScreenshot(name: String) {
+    compose.waitForIdle()
+    val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val directory = "/data/local/tmp/mailrs-shots"
+    for (command in listOf("mkdir -p $directory", "screencap -p $directory/$name.png")) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
+    }
+}
+
 /**
  * Pictures of the screens the filing work changed, in each language and
  * both themes, for a person to look at. Not a check: it runs only when
@@ -37,15 +47,7 @@ abstract class ScreenShots(private val tag: String, private val theme: String) :
      * directory is where `adb pull` reads from.
      */
     private fun shot(name: String) {
-        compose.waitForIdle()
-        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-        for (command in listOf("mkdir -p $DIR", "screencap -p $DIR/$tag-$theme-$name.png")) {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
-        }
-    }
-
-    private companion object {
-        const val DIR = "/data/local/tmp/mailrs-shots"
+        saveScreenshot("$tag-$theme-$name")
     }
 
     @Test
