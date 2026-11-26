@@ -23,6 +23,7 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 from self_host_peer import peer_message, verify_dkim, verify_mobile_submission
 from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
@@ -91,7 +92,7 @@ def prepare(directory):
       SSL_CERT_FILE: /peer-ca.pem
     volumes: ["./ca.pem:/peer-ca.pem:ro"]
   receiver:
-    ports: !override ["127.0.0.1::25", "127.0.0.1::587"]
+    ports: !override ["127.0.0.1::25", "127.0.0.1::465", "127.0.0.1::587"]
   core:
     ports: !override ["127.0.0.1::993"]
   web:
@@ -193,6 +194,27 @@ def send_reply(stack, password, tls, parent_id):
             or received.get_content().strip() != reply.get_content().strip()):
         raise RuntimeError("the peer received an unexpected reply")
     verify_dkim(raw, stack.install)
+
+
+def verify_client_settings(stack, address, password, tls):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    expected_host = stack.env["MAILRS_HOSTNAME"]
+    for path in ("/.well-known/autoconfig/mail/config-v1.1.xml", "/mail/config-v1.1.xml"):
+        with urlopen(base + path, timeout=10) as response:
+            provider = ElementTree.parse(response).getroot().find("emailProvider")
+        for tag, protocol, port in (("incomingServer", "imap", 993), ("outgoingServer", "smtp", 465)):
+            server = provider.find(f"{tag}[@type='{protocol}']") if provider is not None else None
+            expected = {"hostname": expected_host, "port": str(port), "socketType": "SSL",
+                        "username": "%EMAILADDRESS%", "authentication": "password-cleartext"}
+            if server is None or any(server.findtext(k) != v for k, v in expected.items()):
+                raise RuntimeError(f"{path} returned unexpected {protocol} settings")
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(address, password)
+        if imap.select("INBOX", readonly=True)[0] != "OK":
+            raise RuntimeError("the advertised IMAP service could not open the inbox")
+    with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
+        smtp.login(address, password)
+    print("Both client discovery documents advertise the installation hostname; IMAPS and SMTPS sign-in passed.", flush=True)
 
 
 def verify_mailbox(stack, password, token, tls, message, delivered):
@@ -326,6 +348,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
+    verify_client_settings(stack, ADDRESS, password, tls)
     if check_admin:
         admin_token, member_password, member_message = check_admin_setup(stack, token, tls, check_browser)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:

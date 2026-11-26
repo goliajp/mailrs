@@ -54,15 +54,16 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. Both commands must complete TLS verification successfully.
+Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. All three commands must complete TLS verification successfully.
 
 ```sh
 host=mail.example.org
 openssl s_client -brief -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
+openssl s_client -brief -connect "$host:465" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
 openssl s_client -brief -starttls smtp -connect "$host:587" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
 ```
 
-If either check fails, inspect the core and receiver logs and check the permissions of both certificate files and their directory before enabling client traffic.
+If any check fails, inspect the core and receiver logs and check the permissions of both certificate files and their directory before enabling client traffic.
 
 For Caddy running on the Docker host, add this site to the Caddyfile. Replace the hostname with `MAILRS_HOSTNAME` and use absolute paths to your certificate and key that the Caddy service can read.
 
@@ -86,6 +87,22 @@ python3 create-mailbox.py reader@example.org --name Reader
 ```
 
 Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, publish the domain's MX record, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
+
+### Connect Thunderbird
+
+For an address such as `reader@example.org`, Thunderbird looks for settings under the email domain `example.org`. Mailrs serves the settings on the webmail host. If the two hosts differ, publish the settings on the email domain as well. For example, add this route inside the existing Caddy site for `example.org` when it runs on the Docker host.
+
+```caddyfile
+reverse_proxy /.well-known/autoconfig/mail/config-v1.1.xml 127.0.0.1:3100
+```
+
+If the domain website runs elsewhere, copy the XML from the mail host and publish it as a static file at the same path on the domain website. Refresh the copy when the mail hostname or connection settings change. Check the public URL from another machine.
+
+```sh
+curl -fsS https://example.org/.well-known/autoconfig/mail/config-v1.1.xml
+```
+
+The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 
 ## Set up the first administrator
 
