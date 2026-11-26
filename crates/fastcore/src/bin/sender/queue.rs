@@ -1,6 +1,6 @@
 //! The outbound queue state machine: claim, recover, promote, requeue.
 //!
-//! `pop_next` uses BRPOP with a bounded wait and a WATCH+CAS check on the
+//! `pop_next` uses BRPOP with a bounded wait and an atomic check on the
 //! row's state, so a crash between the pop and the claim leaves the item
 //! recoverable rather than lost.
 
@@ -10,27 +10,10 @@ use super::config::*;
 use super::*;
 use mailrs_core_sidestate::families::outbound as ob;
 
-/// Blocks up to `wait` waiting for the next id to arrive in pending;
-/// returns `Ok(None)` only when the timer expires with the queue still
-/// empty. v2.2 §2 (2026-07-08) — replaces the earlier
-/// `rpop + sleep(poll_ms)` polling loop with kevy-client 1.14's
-/// wrapped `BRPOP`; the queue-empty case releases the blocking thread
-/// promptly on wake-up, and the queue-arrival case fires the moment
-/// the producer's `LPUSH` lands (no ~poll_ms/2 average wake latency).
+/// Wait for a ready job, then claim it if its row is still pending.
 pub(super) async fn pop_next(cfg: Cfg, wait: Duration) -> std::io::Result<Option<String>> {
     spawn_blocking(move || {
         let mut c = kevy(&cfg.kevy_url)?;
-        // v2.5.3 §P8-B-C: BRPOP the v2 pending-idx. pending-idx may
-        // contain duplicate ids left over from Phase 6.2/7 LPUSH-
-        // without-RPOP semantics — the WATCH+CAS `state=pending` guard
-        // below filters those: only the entry that finds state==pending
-        // wins the CAS, others fall through and loop for the next id.
-        //
-        // BRPOP with the `wait` timer, then a short inner loop that
-        // spends at most (poll_ms * 5) tolerating dup skip until the
-        // outer main loop's brpop_wait window is more accurate. In
-        // practice the pending-idx dup fraction shrinks fast once
-        // Phase 8 lands, since we RPOP one entry per claim now.
         let Some((_key, id_bytes)) = c.brpop(&[PENDING_IDX_KEY], Some(wait))? else {
             super::ops::popped(false);
             return Ok(None);
@@ -50,20 +33,12 @@ pub(super) async fn pop_next(cfg: Cfg, wait: Duration) -> std::io::Result<Option
                 tracing::debug!(%id, %state, "claim skipped: job is not pending");
                 Ok(None)
             }
-            Claim::Lost => {
-                tracing::warn!(%id, "claim lost: the job changed while claiming");
-                Ok(None)
-            }
         }
     })
     .await
     .map_err(|e| std::io::Error::other(format!("join: {e}")))?
 }
 
-/// v2.5.3 §P8-B-C: WATCH+HGET state → MULTI HSET state=inflight CAS
-/// claim. Returns true if we won the CAS (state was pending, we now
-/// own it), false if state was non-pending (dup entry or already-
-/// terminal) or the WATCH aborted (another sender beat us).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Claim {
     Won,
@@ -72,37 +47,32 @@ pub(super) enum Claim {
     Missing,
     /// Inflight or finished: a duplicate id.
     NotPending(String),
-    /// The row changed between the read and the write.
-    Lost,
 }
 
 pub(super) fn try_claim(c: &mut kevy_client::Connection, id: &str) -> std::io::Result<Claim> {
-    let job_k = ob::job_key(id);
-    c.watch(&[job_k.as_bytes()])?;
-    let Some(state) = c.hget(job_k.as_bytes(), b"state")? else {
-        c.unwatch()?;
-        return Ok(Claim::Missing);
-    };
-    if state != b"pending" {
-        c.unwatch()?;
-        return Ok(Claim::NotPending(
-            String::from_utf8_lossy(&state).into_owned(),
-        ));
-    }
+    // Keep the state check and both writes on the job's owning shard. BRPOP
+    // has consumed the index entry, so aborting a claim can strand ready mail.
+    const CLAIM: &[u8] = br#"
+local state = redis.call('HGET', KEYS[1], 'state')
+if not state then return 0 end
+if state ~= 'pending' then return state end
+redis.call('HINCRBY', KEYS[1], 'attempts', 1)
+redis.call('HSET', KEYS[1], 'state', 'inflight', 'claimed_at', ARGV[1])
+return 1
+"#;
+    let key = ob::job_key(id);
     let now = now_secs_str();
-    let mut tx = c.multi()?;
-    tx.queue(&[
-        b"HSET",
-        job_k.as_bytes(),
-        b"state",
-        b"inflight",
-        b"claimed_at",
-        now.as_bytes(),
-    ])?;
-    tx.queue(&[b"HINCRBY", job_k.as_bytes(), b"attempts", b"1"])?;
-    match tx.exec_watched()? {
-        Some(_) => Ok(Claim::Won),
-        None => Ok(Claim::Lost),
+    let replies = c.pipeline(|p| {
+        p.cmd(&[b"EVAL", CLAIM, b"1", key.as_bytes(), now.as_bytes()]);
+    })?;
+    use kevy_client::Reply;
+    match replies.as_slice() {
+        [Reply::Int(1)] => Ok(Claim::Won),
+        [Reply::Int(0)] => Ok(Claim::Missing),
+        [Reply::Bulk(state)] => Ok(Claim::NotPending(
+            String::from_utf8_lossy(state).into_owned(),
+        )),
+        other => Err(std::io::Error::other(format!("claim job {id}: {other:?}"))),
     }
 }
 
@@ -254,4 +224,44 @@ pub(super) async fn requeue(
     })
     .await
     .map_err(|e| std::io::Error::other(format!("join: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn two_senders_claim_the_same_ready_job_only_once() {
+        let (_container, url) = mailrs_test_docker::kevy::kevy_server().await;
+        let mut first = kevy(&url).unwrap();
+        let mut second = kevy(&url).unwrap();
+        for id in 1..=16 {
+            let id = id.to_string();
+            let key = ob::job_key(&id);
+            first
+                .hset(key.as_bytes(), &[(b"state", b"pending")])
+                .unwrap();
+            let barrier = std::sync::Barrier::new(2);
+            let claims = std::thread::scope(|scope| {
+                let contender = scope.spawn(|| {
+                    barrier.wait();
+                    try_claim(&mut second, &id).unwrap()
+                });
+                barrier.wait();
+                [
+                    try_claim(&mut first, &id).unwrap(),
+                    contender.join().unwrap(),
+                ]
+            });
+            assert!(claims.contains(&Claim::Won));
+            assert!(
+                claims.contains(&Claim::NotPending("inflight".into())),
+                "{claims:?}"
+            );
+            assert_eq!(
+                first.hget(key.as_bytes(), b"attempts").unwrap(),
+                Some(b"1".to_vec())
+            );
+        }
+    }
 }
