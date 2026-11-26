@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Back up or restore the two data volumes of a stopped Mailrs Compose installation."""
+"""Back up or restore the data volumes of a stopped Mailrs Compose installation."""
 
 import argparse
 from datetime import datetime, timezone
@@ -10,37 +10,52 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def service_container(service):
+    ids = output("docker", "compose", "ps", "--all", "--quiet", service).splitlines()
+    if len(ids) != 1:
+        raise ValueError(f"expected one {service} container in the selected Compose project")
+    container, = json.loads(output("docker", "inspect", ids[0]))
+    return container
+
+
 def stores(restoring):
-    source = {}
-    volumes = {}
+    core = service_container("core")
+    config = core["Config"]
+    env = dict(entry.split("=", 1) for entry in config["Env"] if "=" in entry)
+    domains = env.get("MAILRS_LOCAL_DOMAINS", "")
+    source = {"project": config["Labels"]["com.docker.compose.project"],
+              "domains": [d.strip().lower() for d in domains.split(",") if d.strip()]}
+    services = [("mailbox", "core", "/data", core),
+                ("shared", "kevy", "/data", service_container("kevy"))]
+    entrypoint = config.get("Entrypoint") or []
+    pg_url = env.get("MAILRS_PG_URL", "")
+    if pg_url or (entrypoint and Path(entrypoint[0]).name == "mailrs-pg-core"):
+        if urlsplit(pg_url).hostname != "postgres":
+            raise ValueError("the volume tool supports the bundled PostgreSQL service; back up an external database separately")
+        services.append(("postgres", "postgres", "/var/lib/postgresql", service_container("postgres")))
+
     images = {}
-    for name, service in (("mailbox", "core"), ("shared", "kevy")):
-        ids = output("docker", "compose", "ps", "--all", "--quiet", service).splitlines()
-        if len(ids) != 1:
-            raise ValueError(f"expected one {service} container in the selected Compose project")
-        container, = json.loads(output("docker", "inspect", ids[0]))
+    volumes = {}
+    for name, service, destination, container in services:
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
-        mount, = [m for m in container["Mounts"] if m["Destination"] == "/data" and m["Type"] == "volume"]
-        volume = mount["Name"]
+        mounts = [m for m in container["Mounts"] if m["Destination"] == destination and m["Type"] == "volume"]
+        if len(mounts) != 1:
+            raise ValueError(f"expected a named volume mounted at {destination} on {service}")
+        volume = mounts[0]["Name"]
         if output("docker", "ps", "--quiet", "--filter", f"volume={volume}"):
             raise ValueError(f"stop all containers using {volume} before continuing")
-        if service == "core":
-            cfg = container["Config"]
-            domains = next((entry.partition("=")[2] for entry in cfg["Env"]
-                            if entry.startswith("MAILRS_LOCAL_DOMAINS=")), "")
-            source = {"project": cfg["Labels"]["com.docker.compose.project"],
-                      "domains": [d.strip().lower() for d in domains.split(",") if d.strip()]}
         volumes[name] = volume
         images[service] = container["Image"]
     if len(set(volumes.values())) != len(volumes):
-        raise ValueError("mailbox and shared must use separate volumes")
+        raise ValueError("each store must use a separate volume")
     return volumes, images, source
 
 
@@ -72,25 +87,30 @@ def backup(directory, volumes, images, source):
         checksums[name] = digest(archive)
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
-        "format": 1, "images": images, "sha256": checksums,
+        "format": 2 if "postgres" in volumes else 1, "images": images, "sha256": checksums,
         "source": source, "started_at": started,
     }, indent=2) + "\n")
 
 
 def verify(directory, expected_domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
-    if not isinstance(manifest, dict) or manifest.get("format") != 1:
+    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2):
         raise ValueError("unsupported backup manifest format")
+    image_names = {"core", "kevy"}
+    archive_names = {"mailbox", "shared"}
+    if manifest["format"] == 2:
+        image_names.add("postgres")
+        archive_names.add("postgres")
     images = manifest.get("images")
-    if not isinstance(images, dict) or set(images) != {"core", "kevy"}:
-        raise ValueError("expected core and kevy image IDs in the manifest")
+    if not isinstance(images, dict) or set(images) != image_names:
+        raise ValueError("backup manifest does not identify every required image")
     for image in images.values():
         if not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
             raise ValueError("invalid image ID in backup manifest")
     checksums = manifest.get("sha256")
-    if not isinstance(checksums, dict) or set(checksums) != {"mailbox", "shared"}:
-        raise ValueError("expected mailbox and shared checksums in the manifest")
-    for name in ("mailbox", "shared"):
+    if not isinstance(checksums, dict) or set(checksums) != archive_names:
+        raise ValueError("backup manifest does not identify every required archive")
+    for name in sorted(archive_names):
         if digest(directory / f"{name}.tar") != checksums[name]:
             raise ValueError(f"checksum mismatch for {name}.tar")
     source = manifest.get("source")
@@ -108,7 +128,7 @@ def verify(directory, expected_domain=None):
 
 def restore(directory, volumes, images, expected_domain=None):
     if verify(directory, expected_domain) != images:
-        raise ValueError("backup core/kevy image IDs differ from the selected containers")
+        raise ValueError("backup store layout or image IDs differ from the selected containers")
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",

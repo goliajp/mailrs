@@ -1,6 +1,6 @@
 # Install Mailrs with Docker Compose
 
-This installation serves a single email domain. The web client, SMTP receiver, mailbox core, outgoing sender, image fetcher and shared kevy service run in separate containers. The core stores mailbox metadata in embedded kevy and messages in Maildir. Both live in the `mailbox` volume. The `shared` volume holds sessions, queued deliveries and shared account state.
+This installation serves a single email domain. The web client, SMTP receiver, mailbox core, outgoing sender, image fetcher and shared kevy service run in separate containers. By default the core stores mailbox metadata in embedded kevy and messages in Maildir. Both live in the `mailbox` volume. The `shared` volume holds sessions, queued deliveries and shared account state.
 
 ## Prepare the host
 
@@ -133,7 +133,7 @@ The XML should advertise your public mail hostname for both incoming IMAP on 993
 
 ## Set up the first administrator
 
-Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to releases that include `mailrs-bootstrap-admin`. The 2.264.0 image predates this command. Check that the executable is present before stopping any services:
+Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to the default Kevy core on releases that include `mailrs-bootstrap-admin`. The 2.264.0 image predates this command. Check that the executable is present before stopping any services:
 
 ```sh
 docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
@@ -193,13 +193,13 @@ Both actions appear in the administrator audit log under `outbound.resume`. The 
 
 ## Backup and recovery
 
-Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and both Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.
+Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and all Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.
 
 ```sh
 docker compose config --images | sort -u | xargs docker image save -o mailrs-images.tar
 ```
 
-From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes two tar files with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
+From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -209,7 +209,7 @@ docker compose up -d --wait
 
 Confirm the command printed `backup complete` before transferring the directory. If it fails, bring the source services back up, resolve the error and retry with a new directory.
 
-After copying the backup, check both transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
+After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
 
 ```sh
 python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
@@ -226,7 +226,7 @@ docker compose create --pull never &&
   docker compose up -d --wait
 ```
 
-The restore verifies both checksums and image IDs before writing either volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
+The restore verifies every checksum and image ID before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
 
 The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, then run from the root of the installation kit or source checkout:
 
@@ -260,6 +260,29 @@ docker pull ghcr.io/goliajp/mailrs:2.263.0
 python3 scripts/test-self-host.py 2.263.0 --upgrade-to 2.264.0
 ```
 
-## PostgreSQL
+## Optional PostgreSQL 18 mailbox storage
 
-The optional PostgreSQL 18 core uses the reference deployment and its `deploy/docker-compose.pg-core.yml` override. That override targets different service names from this installation. Its database requires a separate PostgreSQL backup in addition to Maildir, shared state and keys.
+For a new installation you can use PostgreSQL 18 for mailbox metadata. Maildir still holds message bodies and attachments, and the shared Kevy service still holds cross-service state. The default installation above uses Kevy for mailbox metadata.
+
+Obtain a PostgreSQL core image built for your Mailrs release and CPU. From the matching source checkout, `scripts/build-pg-core.sh --tag "$version"` builds the PostgreSQL image and prints its tag. Use that tag as `pg_image` in the following command, before creating any mailboxes:
+
+```sh
+python3 configure.py --domain example.org --hostname mail.example.org --pg-core-image "$pg_image"
+docker compose config --quiet
+```
+
+Setup records the Compose override and a generated database password in the private `.env`. Continue with DKIM publication, certificate permissions and startup as described above. Compose starts the database on its private network. On the first start, the SQL core creates the mailbox schema. Use `create-mailbox.py` to create a mailbox, sign in and check delivery. Switching an existing mailbox installation between storage engines requires a data migration. The first-administrator command above is specific to the Kevy core.
+
+For a cold backup, stop the whole Compose project and run the same volume backup command. With the bundled PostgreSQL service the backup includes **three** archives: `mailbox.tar`, `shared.tar` and `postgres.tar`. Save all three, the manifest, configuration, keys and exact images together. Restore into a fresh PostgreSQL installation with the same images. The restore checks the backend, all three checksums and the image IDs before extracting any archive.
+
+For a separate logical copy of the database, run the following with PostgreSQL running. Keep message files and shared state in the cold backup.
+
+```sh
+(umask 077 && set -C && docker compose exec -T postgres pg_dump -U mailrs -Fc mailrs > mailrs.pgcustom)
+```
+
+Exercise the installation using a disposable database and volumes from the kit root. This also checks a logical restore into a second database and verifies the recovered mailbox contents.
+
+```sh
+python3 scripts/test-self-host.py "$version" --pg-core-image "$pg_image"
+```

@@ -48,6 +48,18 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(self.key.read_bytes(), material)
 
+    def test_postgres_selection_keeps_its_password_private(self):
+        image = "registry.example.test/mailrs-pg-core:stable"
+        result = self.configure("--pg-core-image", image)
+        self.assertEqual(result.returncode, 0)
+        settings = dict(line.split("=", 1) for line in self.env.read_text().splitlines())
+        self.assertEqual(settings["COMPOSE_FILE"], "compose.yml:compose.pg.yml")
+        self.assertEqual(settings["MAILRS_PG_CORE_IMAGE"], image)
+        password = settings["MAILRS_PG_PASSWORD"]
+        self.assertRegex(password, r"^[a-f0-9]{64}$")
+        self.assertNotIn(password.encode(), result.stdout + result.stderr)
+        self.assertNotEqual(password, settings["MAILRS_CORE_API_SECRET"])
+
     def test_invalid_domain_or_tag_leaves_installation_unconfigured(self):
         for args in [("--domain", "example.org\nOTHER=x"),
                      ("--hostname", "https://mail.example.org"), ("--version", "invalid tag")]:

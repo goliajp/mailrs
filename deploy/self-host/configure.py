@@ -39,7 +39,10 @@ def main():
     parser.add_argument("--domain", required=True, type=dns_name, help="domain for email addresses")
     parser.add_argument("--hostname", required=True, type=dns_name, help="public hostname of the mail server")
     parser.add_argument("--version", help="Mailrs image tag (defaults to VERSION in the installation kit)")
+    parser.add_argument("--pg-core-image", help="select PostgreSQL 18 using this SQL core image")
     args = parser.parse_args()
+    if args.pg_core_image and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./_:@-]*", args.pg_core_image):
+        parser.error("invalid PostgreSQL core image reference")
     install = Path(__file__).resolve().parent
     env = install / ".env"
     if os.path.lexists(env):
@@ -66,6 +69,10 @@ def main():
     (install / "certs").mkdir(mode=0o700, exist_ok=True)
     contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
                 f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")
+    if args.pg_core_image:
+        contents += ("COMPOSE_FILE=compose.yml:compose.pg.yml\n"
+                     f"MAILRS_PG_CORE_IMAGE={args.pg_core_image}\n"
+                     f"MAILRS_PG_PASSWORD={secrets.token_hex(32)}\n")
     write_new(env, contents.encode())
     record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
     chunks = " ".join(f'"{record[i:i + 255]}"' for i in range(0, len(record), 255))

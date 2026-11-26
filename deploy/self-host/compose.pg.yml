@@ -1,0 +1,27 @@
+# Optional PostgreSQL 18 mailbox core. Apply to a fresh self-host installation.
+services:
+  core:
+    image: ${MAILRS_PG_CORE_IMAGE:?set the PostgreSQL core image for this release}
+    entrypoint: [mailrs-pg-core]
+    environment:
+      MAILRS_CORE_RPC_ADDR: 0.0.0.0:3301
+      MAILRS_PG_URL: postgres://mailrs:${MAILRS_PG_PASSWORD:?set a generated database password}@postgres:5432/mailrs
+      MAILRS_KEVY_DATA_DIR: /data/kevy-pg-core
+    depends_on:
+      postgres: {condition: service_healthy}
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    environment:
+      POSTGRES_USER: mailrs
+      POSTGRES_PASSWORD: ${MAILRS_PG_PASSWORD:?set a generated database password}
+      POSTGRES_DB: mailrs
+    volumes: [pg-data:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, mailrs, -d, mailrs]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+volumes:
+  pg-data:

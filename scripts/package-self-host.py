@@ -14,6 +14,7 @@ FILES = (
     "deploy/kevy.toml",
     "deploy/self-host/README.md",
     "deploy/self-host/compose.yml",
+    "deploy/self-host/compose.pg.yml",
     "deploy/self-host/create-mailbox.py",
     "deploy/self-host/configure.py",
     "deploy/self-host/check-mail-ports.py",

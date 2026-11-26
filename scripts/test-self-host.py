@@ -52,7 +52,7 @@ def run(args, **options):
     return subprocess.run(args, check=True, **options)
 
 
-def prepare(directory, version="local-check"):
+def prepare(directory, version="local-check", pg_core_image=None):
     install = directory / "self-host"
     install.mkdir()
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
@@ -61,6 +61,9 @@ def prepare(directory, version="local-check"):
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
     configure = [sys.executable, install / "configure.py", "--version", version,
                  "--domain", "example.test", "--hostname", "mail.example.test"]
+    if pg_core_image:
+        shutil.copyfile(ROOT / "deploy/self-host/compose.pg.yml", install / "compose.pg.yml")
+        configure.extend(["--pg-core-image", pg_core_image])
     output = run(configure, capture_output=True, text=True).stdout
     zone_line, = [line for line in output.splitlines() if " IN TXT " in line]
     (install / "published-dkim.txt").write_text(zone_line)
@@ -118,11 +121,11 @@ class Stack:
     def __init__(self, install, env):
         self.project = "mailrs-install-" + secrets.token_hex(6)
         self.install = install
-        self.env = dict(env, COMPOSE_PROJECT_NAME=self.project, COMPOSE_FILE="compose.yml:test.yml")
+        files = "compose.yml:compose.pg.yml:test.yml" if env.get("MAILRS_PG_CORE_IMAGE") else "compose.yml:test.yml"
+        self.env = dict(env, COMPOSE_PROJECT_NAME=self.project, COMPOSE_FILE=files)
 
     def compose(self, *args, **options):
-        return run(["docker", "compose", "-p", self.project, "-f", "compose.yml",
-                    "-f", "test.yml", *args], cwd=self.install, env=self.env, **options)
+        return run(["docker", "compose", "-p", self.project, *args], cwd=self.install, env=self.env, **options)
 
     def start(self):
         self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
@@ -343,19 +346,48 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
+def verify_pg_dump(stack):
+    cli = ["exec", "-T", "postgres"]
+    query = ("SELECT b.name, m.uid, m.subject FROM mailboxes b JOIN messages m ON b.id=m.mailbox_id "
+             "WHERE b.user_address='reader@example.test' ORDER BY b.name, m.uid, m.id")
+    def inventory(database):
+        return stack.compose(*cli, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "mailrs",
+                             "-d", database, "-c", query, capture_output=True, text=True).stdout
+    original = inventory("mailrs")
+    if "Delivery check" not in original or "Restore check" not in original:
+        raise RuntimeError("live PostgreSQL inventory lacks the SMTP or attachment fixture")
+    with tempfile.TemporaryFile() as dump:
+        stack.compose(*cli, "pg_dump", "-U", "mailrs", "-Fc", "mailrs", stdout=dump)
+        stack.compose(*cli, "createdb", "-U", "mailrs", "recovery_check")
+        dump.seek(0)
+        try:
+            stack.compose(*cli, "pg_restore", "--exit-on-error", "-U", "mailrs", "-d", "recovery_check", stdin=dump)
+            if inventory("recovery_check") != original:
+                raise RuntimeError("pg_restore changed the mailbox message inventory")
+        finally:
+            stack.compose(*cli, "dropdb", "-U", "mailrs", "recovery_check")
+    print("Logical PostgreSQL restore preserved the mailbox names, message UIDs and subjects.", flush=True)
+
+
 def verify_image(stack):
     version = stack.env["MAILRS_VERSION"]
     expected = run(["docker", "image", "inspect", f"ghcr.io/goliajp/mailrs:{version}",
                     "--format", "{{.Id}}"], capture_output=True, text=True).stdout.strip()
     services = {"core", "web", "receiver", "sender", "fetch", "kevy"}
+    pg_core_image = stack.env.get("MAILRS_PG_CORE_IMAGE")
+    expected_core = expected
+    if pg_core_image:
+        services.add("postgres")
+        expected_core = run(["docker", "image", "inspect", pg_core_image, "--format", "{{.Id}}"],
+                            capture_output=True, text=True).stdout.strip()
     ids = stack.compose("ps", "-q", *sorted(services), capture_output=True, text=True).stdout.split()
     if len(ids) != len(services):
-        raise RuntimeError(f"expected six running services, found {len(ids)} containers")
+        raise RuntimeError(f"expected {len(services)} running services, found {len(ids)} containers")
     containers = json.loads(run(["docker", "inspect", *ids], capture_output=True, text=True).stdout)
     healthy = set()
     for container in containers:
         service = container["Config"]["Labels"]["com.docker.compose.service"]
-        if service != "kevy" and container["Image"] != expected:
+        if service not in {"kevy", "postgres"} and container["Image"] != (expected_core if service == "core" else expected):
             raise RuntimeError(f"{service} is not running image {version}")
         health = container["State"].get("Health", {}).get("Status")
         if health != "healthy":
@@ -363,7 +395,7 @@ def verify_image(stack):
         healthy.add(service)
     if healthy != services:
         raise RuntimeError(f"services missing after startup: {sorted(services - healthy)}")
-    print(f"Verified six healthy services and five Mailrs containers on {version} ({expected}).", flush=True)
+    print(f"Verified {len(services)} healthy services and the expected Mailrs image IDs.", flush=True)
 
 
 def check_admin_setup(stack, reader_token, tls, check_browser):
@@ -504,13 +536,14 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
     restored.compose("create", "--pull", "never")
-    # The second archive must pass verification before the first one is extracted.
-    archive = backup / "shared.tar"
+    # No volume can be populated until every archive has passed verification.
+    archive_name = "postgres.tar" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "shared.tar"
+    archive = backup / archive_name
     size = archive.stat().st_size
     with archive.open("ab") as stream:
         stream.write(b"damaged in transit")
-    volume_backup(restored, "verify", backup, expected_error="checksum mismatch for shared.tar")
-    volume_backup(restored, "restore", backup, expected_error="checksum mismatch for shared.tar")
+    for operation in ("verify", "restore"):
+        volume_backup(restored, operation, backup, expected_error=f"checksum mismatch for {archive_name}")
     with archive.open("r+b") as stream:
         stream.truncate(size)
     volume_backup(restored, "restore", backup, expected_error="expected domain", expected_domain="unrelated.test")
@@ -520,6 +553,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_reply(restored, queued_reply)
     print("Delivered the outbound reply that was pending at backup time.", flush=True)
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        verify_pg_dump(restored)
     if check_admin:
         verify_admin_access(restored, token, admin_token)
         restored.login(member_password, MEMBER_ADDRESS)
@@ -546,6 +581,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="mailrs image version already pulled")
+    parser.add_argument("--pg-core-image", help="exercise the PostgreSQL 18 self-host configuration")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
@@ -563,12 +599,18 @@ def main():
         import dkim
     except ModuleNotFoundError:
         parser.error("install scripts/self-host-requirements.txt in the test Python environment")
+    if args.pg_core_image and (args.check_admin or args.check_browser or args.upgrade_to):
+        parser.error("the PostgreSQL exercise currently covers fresh installation and restore only")
     if args.upgrade_to == args.version:
         parser.error("choose two different image versions for the upgrade exercise")
     check_admin = args.check_admin or args.check_browser
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
                MAILRS_HOSTNAME="mail.example.test")
     env.pop("MAILRS_CORE_API_SECRET", None)
+    env.pop("MAILRS_PG_CORE_IMAGE", None)
+    env.pop("MAILRS_PG_PASSWORD", None)
+    if args.pg_core_image:
+        env["MAILRS_PG_CORE_IMAGE"] = args.pg_core_image
     if check_admin:
         env.update(MAILRS_RESET_CODE_KEY=secrets.token_hex(32), MAILRS_RESET_ISSUERS=ADMIN_ADDRESS,
                    MAILRS_RESET_CONTACT_NAME="Mail administrator", MAILRS_RESET_CONTACT=ADMIN_ADDRESS)
@@ -577,7 +619,7 @@ def main():
             env.pop(option, None)
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
-        install = prepare(directory, args.version)
+        install = prepare(directory, args.version, args.pg_core_image)
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
         try:
