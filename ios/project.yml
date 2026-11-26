@@ -6,6 +6,10 @@
 # Regenerate with `xcodegen generate` (or `./scripts/ios-build.sh`,
 # which does it for you).
 name: Mailrs
+configs:
+  Debug: debug
+  MacUITesting: debug
+  Release: release
 options:
   bundleIdPrefix: jp.golia
   developmentLanguage: en
@@ -65,20 +69,8 @@ schemes:
         MailrsMac: all
         MailrsMacUITests: [test]
     test:
+      config: MacUITesting
       targets: [MailrsMacUITests]
-      preActions:
-        - name: start stub API
-          script: |
-            cd "$PROJECT_DIR"
-            pkill -f "Testing/stub-api.py" 2>/dev/null || true
-            sleep 0.3
-            nohup python3 Testing/stub-api.py 6039 >/tmp/mailrs-mac-stub.log 2>&1 &
-          settingsTarget: MailrsMac
-      postActions:
-        - name: stop stub API
-          script: |
-            pkill -f "Testing/stub-api.py" 2>/dev/null || true
-          settingsTarget: MailrsMac
 
   Mailrs:
     build:
@@ -259,6 +251,10 @@ targets:
         # signing and the whole transfer had already succeeded.
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         ENABLE_HARDENED_RUNTIME: "YES"
+
+      configs:
+        MacUITesting:
+          PRODUCT_BUNDLE_IDENTIFIER: jp.golia.mailrs.mac-ui-tests
 
   MailrsMacUITests:
     type: bundle.ui-testing

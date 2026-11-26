@@ -1515,4 +1515,7 @@ if __name__ == "__main__":
     # local speed. It has to be set on the class: `listen()` happens in
     # the constructor, and setting it afterwards changes nothing.
     ThreadingHTTPServer.request_queue_size = 128
-    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+    with ThreadingHTTPServer(("127.0.0.1", port), H) as server:
+        if port == 0:
+            print(server.server_port, flush=True)
+        server.serve_forever()

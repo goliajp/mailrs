@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 
 /// The Mac app's own shell.
@@ -7,17 +8,32 @@ import XCTest
 /// what makes it a Mac app rather than an iOS app that happens to
 /// launch — a source list, three columns at once, a real menu bar, and
 /// the keyboard.
+@MainActor
 final class MacFlowTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    private var stub: Process!
+    private var baseURL: String!
+
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        // The same stub the phone and iPad suites use, so this shows
-        // real mail without an account. `mac-build.sh run` starts it;
-        // the scheme's pre-action does too, so ⌘U from Xcode works.
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Testing")
+        stub = Process()
+        stub.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        stub.arguments = ["stub-api.py", "0"]
+        stub.currentDirectoryURL = fixtures
+        let port = Pipe()
+        stub.standardOutput = port
+        try stub.run()
+        try port.fileHandleForWriting.close()
+        let data = port.fileHandleForReading.availableData
+        let number = try XCTUnwrap(Int(String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)))
+        baseURL = "http://127.0.0.1:\(number)"
         app.launchArguments = [
-            "-mailrsBaseURL", "http://localhost:6039",
+            "-mailrsBaseURL", baseURL,
             "-mailrsToken", "stub-token",
             "-mailrs.language", "en",
             "-mailrsFreshCache",
@@ -25,8 +41,41 @@ final class MacFlowTests: XCTestCase {
         app.launch()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         app.terminate()
+        if stub?.isRunning == true {
+            stub.terminate()
+            stub.waitUntilExit()
+        }
+    }
+
+    func testSigningInOpensTheInbox() {
+        app.terminate()
+        app.launchArguments = ["-mailrsBaseURL", baseURL, "-mailrsSignedOut",
+                               "-mailrsFreshCache", "-mailrs.language", "en"]
+        app.launch()
+        let address = app.textFields["mac.signin.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 15))
+        attachWindow("Mac sign in")
+        address.click()
+        address.typeKey("a", modifierFlags: .command)
+        address.typeText("reader@example.test")
+        let password = app.secureTextFields["mac.signin.password"]
+        password.click()
+        password.typeText("mailrs-fixture")
+        app.buttons["mac.signin.submit"].click()
+        XCTAssertTrue(conversationRows().firstMatch.waitForExistence(timeout: 20))
+        if app.windows.firstMatch.frame.width >= 1_000 {
+            XCTAssertGreaterThan(conversationRows().firstMatch.frame.width, 240)
+        }
+        attachWindow("Mac inbox")
+    }
+
+    private func attachWindow(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// The conversation rows, as things that can be clicked.
@@ -277,19 +326,19 @@ final class MacFlowTests: XCTestCase {
 
     /// Every verb the stub has been sent since it was reset.
     private func postedVerbs() -> [String] {
-        guard let url = URL(string: "http://localhost:6039/debug/verbs") else { return [] }
-        var out: [String] = []
+        guard let url = URL(string: "\(baseURL!)/debug/verbs") else { return [] }
+        let result = Mutex<[String]>([])
         let done = expectation(description: "debug/verbs")
         URLSession.shared.dataTask(with: url) { data, _, _ in
             if let data,
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let verbs = json["verbs"] as? [String] {
-                out = verbs
+                result.withLock { $0 = verbs }
             }
             done.fulfill()
         }.resume()
         wait(for: [done], timeout: 10)
-        return out
+        return result.withLock { $0 }
     }
 
     /// The menu bar offers a way out.
@@ -343,7 +392,7 @@ final class MacFlowTests: XCTestCase {
 
     /// Make the stub refuse one verb, so a failure path can be driven.
     private func refuseVerb(_ verb: String) {
-        guard let url = URL(string: "http://localhost:6039/debug/refuse-verb/\(verb)")
+        guard let url = URL(string: "\(baseURL!)/debug/refuse-verb/\(verb)")
         else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

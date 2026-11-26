@@ -45,7 +45,8 @@ struct MacRootView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } content: {
             conversations
-                .navigationSplitViewColumnWidth(min: 280, ideal: 360, max: 520)
+                .frame(minWidth: 300)
+                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 520)
                 // Resolved in code — see `LocalisedTitle`. A key handed
                 // to `navigationTitle` is resolved in the window's
                 // title bar, outside this app's `\.locale` override,

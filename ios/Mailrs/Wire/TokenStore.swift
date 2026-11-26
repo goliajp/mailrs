@@ -8,7 +8,9 @@ import Security
 /// unencrypted backups. `afterFirstUnlock` rather than `whenUnlocked` so
 /// a background refresh on a locked phone can still use it.
 enum TokenStore {
-    private static let service = "jp.golia.mailrs"
+    // A Mac UI test signs out on the same computer as the installed app.
+    static let service = Bundle.main.bundleIdentifier == "jp.golia.mailrs.mac-ui-tests"
+        ? "jp.golia.mailrs.mac-ui-tests" : "jp.golia.mailrs"
     private static let account = "session-token"
 
     static func save(_ token: String) {

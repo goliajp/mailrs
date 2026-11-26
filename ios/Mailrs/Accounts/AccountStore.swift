@@ -11,7 +11,7 @@ import Security
 /// will remove.
 enum AccountStore {
     private static let rowsKey = "mailrs.accounts.v1"
-    private static let service = "jp.golia.mailrs.account"
+    private static let service = TokenStore.service + ".account"
 
     // MARK: - rows
 

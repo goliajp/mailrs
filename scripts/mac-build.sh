@@ -103,14 +103,16 @@ if [ "$MODE" = "test" ]; then
         echo "!! test build failed (xcodebuild exit $TEST_STATUS); full log: $TEST_LOG"
         exit "$TEST_STATUS"
     fi
-    RUNNER="$DERIVED/Build/Products/Debug/MailrsMacUITests-Runner.app"
+    TEST_PRODUCTS="$DERIVED/Build/Products/MacUITesting"
+    RUNNER="$TEST_PRODUCTS/MailrsMacUITests-Runner.app"
     if [ "${SIGN:-0}" != "1" ]; then
+        codesign --force --sign - --timestamp=none --entitlements ios/MailrsMac/MailrsMac.entitlements "$TEST_PRODUCTS/MailrsMac.app"
         sign_runner "$RUNNER"
     fi
     verify_runner "$RUNNER"
     (cd ios && xcodebuild -project Mailrs.xcodeproj -scheme MailrsMac \
         -destination "platform=macOS" -derivedDataPath "$DERIVED" \
-        "${SIGNING[@]}" test-without-building) \
+        "${SIGNING[@]}" -parallel-testing-enabled NO test-without-building) \
         >> "$TEST_LOG" 2>&1 || TEST_STATUS=$?
     grep -E "✔|✘|error:|\*\* TEST" "$TEST_LOG" | sort -u | head -20 || true
     if [ "$TEST_STATUS" -ne 0 ]; then

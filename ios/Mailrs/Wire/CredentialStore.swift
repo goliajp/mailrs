@@ -15,7 +15,7 @@ import Security
 /// to explain why. Presence accepts the device passcode too, which is
 /// the same bar the phone's own lock screen sets.
 enum CredentialStore {
-    private static let service = "jp.golia.mailrs.credential"
+    private static let service = TokenStore.service + ".credential"
     private static let lastAddressKey = "mailrs.lastAddress"
 
     /// A run that a test is driving, told by the base URL it was
