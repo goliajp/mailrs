@@ -34,13 +34,15 @@ def peer_message(stack, field, value):
     while time.monotonic() < deadline:
         with urlopen(api + "/messages", timeout=5) as response:
             messages = json.load(response)["messages"]
-        for entry in messages:
-            actual = entry[field]
-            if field == "MessageID":
-                actual = actual.strip("<>")
-            if actual == value:
-                with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
-                    return response.read()
+        if field == "MessageID":
+            matches = [entry for entry in messages if entry[field].strip("<>") == value]
+            if len(matches) > 1:
+                raise RuntimeError(f"the SMTP peer received {len(matches)} copies of Message-ID {value}")
+        else:
+            matches = [entry for entry in messages if entry[field] == value]
+        if matches:
+            with urlopen(api + "/message/" + matches[0]["ID"] + "/raw", timeout=5) as response:
+                return response.read()
         time.sleep(1)
     stack.compose("logs", "--no-color", "--tail", "80", "sender", "peer")
     raise RuntimeError(f"the SMTP peer did not receive the message with {field} {value}")
