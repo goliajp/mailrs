@@ -6,6 +6,9 @@ Run scripts/test-self-host.py VERSION from any directory.
 """
 
 import argparse
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
 import imaplib
 import json
 import os
@@ -16,10 +19,14 @@ import smtplib
 import ssl
 import subprocess
 import tempfile
+import time
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
+DELIVERY_ID = "<installation-check@sender.example.test>"
+DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
+            f"Message-ID: {DELIVERY_ID}\r\nSubject: Delivery check\r\n\r\nHello from the SMTP peer.\r\n").encode()
 MESSAGE = b"From: reader@example.test\r\nTo: reader@example.test\r\nSubject: Restore check\r\n\r\nA saved message.\r\n"
 
 
@@ -35,16 +42,40 @@ def prepare(directory):
     (install / "certs").mkdir()
     (install / "dkim").mkdir()
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
-         "-days", "1", "-keyout", "certs/privkey.pem", "-out", "certs/fullchain.pem"],
+         "-subj", "/CN=Mailrs install test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+         "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash",
+         "-days", "1", "-keyout", "ca.key", "-out", "ca.pem"],
+        cwd=install, stderr=subprocess.DEVNULL)
+    run(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes",
+         "-subj", "/CN=localhost", "-keyout", "certs/privkey.pem", "-out", "leaf.csr"],
+        cwd=install, stderr=subprocess.DEVNULL)
+    (install / "leaf.ext").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
+                                      "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\n"
+                                      "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                                      "subjectAltName=DNS:localhost,DNS:sender.example.test\n")
+    run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+         "-CAcreateserial", "-days", "1", "-extfile", "leaf.ext", "-out", "certs/fullchain.pem"],
         cwd=install, stderr=subprocess.DEVNULL)
     run(["openssl", "genrsa", "-out", "dkim/mail.key", "2048"], cwd=install)
     # Disposable keys, inside the mode-0700 temporary directory.
     for key in ["certs/privkey.pem", "dkim/mail.key"]:
         (install / key).chmod(0o644)
     (install / "test.yml").write_text("""services:
+  peer:
+    image: axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    command: ["--smtp", "0.0.0.0:25", "--smtp-require-starttls", "--smtp-tls-cert",
+              "/certs/fullchain.pem", "--smtp-tls-key", "/certs/privkey.pem"]
+    volumes: ["./certs:/certs:ro"]
+    networks:
+      default:
+        aliases: [sender.example.test]
+    ports: ["127.0.0.1::8025"]
+  sender:
+    environment:
+      SSL_CERT_FILE: /peer-ca.pem
+    volumes: ["./ca.pem:/peer-ca.pem:ro"]
   receiver:
-    ports: !override ["127.0.0.1::587"]
+    ports: !override ["127.0.0.1::25", "127.0.0.1::587"]
   core:
     ports: !override ["127.0.0.1::993"]
   web:
@@ -100,21 +131,78 @@ def volume_archive(stack, volume, backup, restore=False):
     run(cmd + operation)
 
 
+def read_delivery(imap):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        result, _ = imap.select("INBOX", readonly=True)
+        if result != "OK":
+            raise RuntimeError("cannot select Inbox")
+        result, data = imap.uid("SEARCH", None, "HEADER", "Message-ID", DELIVERY_ID)
+        if result != "OK":
+            raise RuntimeError("cannot search Inbox")
+        matches = data[0].split()
+        if matches:
+            if len(matches) != 1:
+                raise RuntimeError("delivery duplicated")
+            result, rows = imap.uid("FETCH", matches[0], "(BODY.PEEK[])")
+            if result != "OK" or not isinstance(rows[0], tuple):
+                raise RuntimeError("cannot read delivered message")
+            return rows[0][1]
+        time.sleep(1)
+    raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
+
+
+def send_reply(stack, password, tls):
+    recipient = "sender@sender.example.test"
+    reply = EmailMessage()
+    reply["From"] = ADDRESS
+    reply["To"] = recipient
+    reply["Subject"] = "Re: Delivery check"
+    reply["In-Reply-To"] = DELIVERY_ID
+    reply.set_content("Your message reached our inbox.")
+    with smtplib.SMTP("localhost", stack.port("receiver", 587), timeout=15) as smtp:
+        smtp.starttls(context=tls)
+        smtp.login(ADDRESS, password)
+        smtp.send_message(reply)
+    api = f"http://127.0.0.1:{stack.port('peer', 8025)}/api/v1"
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        with urlopen(api + "/messages", timeout=5) as response:
+            messages = json.load(response)["messages"]
+        if messages:
+            with urlopen(api + "/message/" + messages[0]["ID"] + "/raw", timeout=5) as response:
+                received = BytesParser(policy=policy.default).parsebytes(response.read())
+            if (received["From"] != ADDRESS or received["To"] != recipient
+                    or received["In-Reply-To"] != DELIVERY_ID
+                    or received.get_content().strip() != reply.get_content().strip()
+                    or not received["DKIM-Signature"]):
+                raise RuntimeError("the peer received an unexpected or unsigned reply")
+            return
+        time.sleep(1)
+    raise RuntimeError("the SMTP peer did not receive the submitted reply")
+
+
 def exercise(stack, restored, backup):
     password = secrets.token_urlsafe(32)
-    tls = ssl.create_default_context(cafile=str(stack.install / "certs/fullchain.pem"))
+    tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
     stack.core_request("/v1/admin/domains", {"name": "example.test"})
     stack.core_request("/v1/admin/accounts", {"address": ADDRESS, "display_name": "Reader",
                                               "password": password})
     token = stack.login(password)
-    with smtplib.SMTP("localhost", stack.port("receiver", 587), timeout=10) as smtp:
-        smtp.starttls(context=tls)
-        smtp.login(ADDRESS, password)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, MESSAGE)[0] != "OK":
             raise RuntimeError("message was not saved")
+    with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
+        peer.starttls(context=tls)
+        peer.sendmail("sender@sender.example.test", [ADDRESS], DELIVERY)
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        delivered = read_delivery(imap)
+        if b"Hello from the SMTP peer." not in delivered:
+            raise RuntimeError("delivered message body differs")
+    send_reply(stack, password, tls)
     stack.compose("stop")
     for volume in ("mailbox", "shared"):
         volume_archive(stack, volume, backup)
@@ -133,7 +221,9 @@ def exercise(stack, restored, backup):
         result, data = imap.fetch("1", "(RFC822)")
         if result != "OK" or MESSAGE != data[0][1]:
             raise RuntimeError("restored message differs")
-    print("Restored the mailbox, message bytes and signed-in session on a fresh installation.")
+        if read_delivery(imap) != delivered:
+            raise RuntimeError("the SMTP-delivered message changed during restore")
+    print("Restored the SMTP delivery, IMAP message and web session on a fresh installation.")
 
 
 def main():

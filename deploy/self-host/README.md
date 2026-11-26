@@ -47,13 +47,20 @@ Use Python 3 on the Docker host. The command prompts for the password and create
 python3 create-mailbox.py reader@example.org --name Reader
 ```
 
-Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Test sending to and receiving from a separate mailbox. Check the delivered message's SPF and DKIM alignment, and verify that a message you move or mark read on one device updates on the other. After these checks, publish an MX record pointing to the mail hostname.
+Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, publish the domain's MX record, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
 ## Backup and recovery
 
 Keep a copy of the deployment files, private configuration, TLS and DKIM keys, plus **both** named volumes. Store backups encrypted and keep a recovery copy off the mail host. For a consistent cold backup, stop the stack with `docker compose stop`, archive both volumes with file ownership and permissions intact, and start it again. The mailbox volume includes messages, pending spool files and embedded kevy. A backup of that volume alone omits the shared queue and sessions.
 
-Restore to a separate Compose project with fresh volumes and the same image versions and configuration. Keep it isolated from public mail delivery while verifying recovered accounts, messages and attachments. The repository includes an isolated recovery exercise using synthetic mail. With both release images available locally, run `python3 scripts/test-self-host.py 2.264.0` from the source root.
+Restore to a separate Compose project with fresh volumes and the same image versions and configuration. Keep it isolated from public mail delivery while verifying recovered accounts, messages and attachments. The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. To reproduce it, pull the test images, then run from the source root:
+
+```sh
+docker pull ghcr.io/goliajp/mailrs:2.264.0
+docker pull ghcr.io/goliajp/kevy:7.0.0
+docker pull axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+python3 scripts/test-self-host.py 2.264.0
+```
 
 For upgrades, take and test a backup first, retain the configuration and project name, then change the image pin and recreate the services. If a storage upgrade changes the on-disk format, recover using the previous images **and** the matching pre-upgrade volumes.
 
