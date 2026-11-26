@@ -348,13 +348,31 @@ pub fn held_ids(c: &mut Connection, address: &str, before: i64) -> io::Result<Ve
     Ok(out)
 }
 
-/// Take job `id` out of `address`'s held set and delete it; the blob it
-/// had, for the bounce, when there was one.
+/// Expire a job that is still held, returning its envelope to the sender
+/// that won the expiry decision. The held list may predate an admin release.
 pub fn drop_held(c: &mut Connection, address: &str, id: &str) -> io::Result<Option<Vec<u8>>> {
-    let job = job_key(id);
-    let blob = c.hget(job.as_bytes(), b"blob")?;
-    c.zrem(held_key(address).as_bytes(), &[id.as_bytes()])?;
-    c.del(&[job.as_bytes()])?;
+    const EXPIRE_HELD: &[u8] = br#"
+local state = redis.call('HGET', KEYS[1], 'state')
+if not state then return false end
+if state ~= 'held' then return 0 end
+local blob = redis.call('HGET', KEYS[1], 'blob')
+redis.call('DEL', KEYS[1])
+return blob
+"#;
+    let replies = c.pipeline(|p| {
+        p.cmd(&[b"EVAL", EXPIRE_HELD, b"1", job_key(id).as_bytes()]);
+    })?;
+    let blob = match replies.into_iter().next() {
+        Some(kevy_client::Reply::Bulk(blob)) => Some(blob),
+        Some(kevy_client::Reply::Nil) => None,
+        Some(kevy_client::Reply::Int(0)) => return Ok(None),
+        other => return Err(io::Error::other(format!("expire held job {id}: {other:?}"))),
+    };
+    // The job is gone. A later sweep can remove a stale index member, but
+    // only this caller has the deleted envelope to produce its bounce.
+    if let Err(error) = c.zrem(held_key(address).as_bytes(), &[id.as_bytes()]) {
+        tracing::warn!(%id, %error, "could not remove expired job from held index");
+    }
     Ok(blob)
 }
 

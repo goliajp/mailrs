@@ -472,6 +472,55 @@ mod tests {
             .0
     }
 
+    #[tokio::test]
+    async fn held_mail_expires_or_is_released_once() {
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        let mut admin = kevy_client::Connection::connect(&url).unwrap();
+        let mut sweeper = kevy_client::Connection::connect(&url).unwrap();
+        let account = "owner@example.org";
+        for release_first in [true, false] {
+            let (id, envelope) = job(&mut admin, account, false);
+            pause::pause(&mut admin, account, "hourly limit", 1_000).unwrap();
+            pause::hold(&mut admin, account, &id, 1_000).unwrap();
+            let expired = pause::held_ids(&mut sweeper, account, 2_000).unwrap();
+            assert_eq!(expired.as_slice(), std::slice::from_ref(&id));
+            if release_first {
+                let result = pause::resume(&mut admin, account, true, 2_001)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(result.sent, 1);
+                assert!(
+                    pause::drop_held(&mut sweeper, account, &expired[0])
+                        .unwrap()
+                        .is_none()
+                );
+                let key = mailrs_core_sidestate::families::outbound::job_key(&id);
+                assert_eq!(
+                    admin.hget(key.as_bytes(), b"state").unwrap().as_deref(),
+                    Some(&b"pending"[..])
+                );
+                assert!(pause::take_release(&mut admin, &id).unwrap());
+            } else {
+                let blob = pause::drop_held(&mut sweeper, account, &id)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&blob).unwrap(),
+                    envelope
+                );
+                assert!(
+                    pause::drop_held(&mut sweeper, account, &id)
+                        .unwrap()
+                        .is_none()
+                );
+                let result = pause::resume(&mut admin, account, true, 2_001)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(result.sent, 0);
+            }
+        }
+    }
+
     /// Against a kevy-server: writing a job pipelines, which the in-process
     /// store does not.
     #[tokio::test]

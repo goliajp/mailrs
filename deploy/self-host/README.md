@@ -168,6 +168,8 @@ When an account exceeds its outbound limits, open **Admin → Queues** as a supe
 - **Release and send** returns the held messages to the delivery queue. Use the queue status or the receiving mailbox to confirm delivery.
 - **Release and discard** deletes the held messages and restores the account's ability to send. Confirm this choice only when the held mail should be removed.
 
+The queue lifetime runs from the time Mailrs first accepted the message. The default is five days, including time spent on hold. Review held mail before that deadline. When a held message expires, the sender queues a delivery failure notice for the original sender and records `outbound.pause_expired`.
+
 Both actions appear in the administrator audit log under `outbound.resume`. The account's sending limits still apply to new messages.
 
 ## Backup and recovery
