@@ -235,7 +235,6 @@
     <string name="settings_mail_accounts">邮箱账号</string>
     <string name="settings_admin">管理</string>
     <string name="settings_sign_out">退出登录</string>
-    <string name="signin_tagline">你自己的邮件服务器</string>
     <string name="signin_address_hint">请输入完整地址，例如 name@example.com</string>
     <string name="signin_code">6 位验证码</string>
     <string name="signin_code_hint">输入验证器 App 里的 6 位数字</string>

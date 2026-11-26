@@ -4,9 +4,13 @@ A mail server written in Rust, with a React web client and iOS and Android
 apps. It handles SMTP in and out, IMAP, POP3, JMAP, ManageSieve and
 CalDAV/CardDAV, and exposes a REST API and an MCP server for agents.
 
+Sign in to [Mailrs](https://mail.golia.ai/) with your hosted account, or
+[install Mailrs on your own domain](deploy/self-host/README.md). The
+default installation uses kevy for mailbox metadata and shared state.
+
 ## Architecture
 
-Production runs four processes from one image beside a `kevy-server`:
+Four processes handle the mail path alongside a `kevy-server`:
 
 | process | role |
 |---|---|
@@ -20,7 +24,8 @@ embedded [kevy](https://github.com/goliajp/kevy) store inside fastcore,
 state the processes share lives in `kevy-server`, and mail bodies are
 Maildir files.
 
-The workspace has 70 crates. Most of them are libraries that each own one
+The reference deployment also runs backup, operations monitoring and an
+isolated remote-image fetcher. Most workspace crates are libraries that each own one
 RFC or one concept — SMTP, IMAP, MIME, SPF, DKIM, DMARC, ARC, Sieve,
 iCalendar, JMAP, MTA-STS and more — published on
 [crates.io](https://crates.io/users/golia-jp) and usable on their own.

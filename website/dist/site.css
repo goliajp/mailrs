@@ -1,0 +1,119 @@
+:root {
+  color-scheme: light;
+  --ink: #272622;
+  --muted: #585951;
+  --line: #d9d9d2;
+  --red: #a42229;
+  --paper: #f9faf6;
+  font: 100%/1.55 Inter, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background: white;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+a { color: inherit; text-decoration-thickness: .08em; text-underline-offset: .2em }
+a:hover { color: var(--red) }
+a:focus-visible, article:focus-visible { outline: 3px solid #174e93; outline-offset: 4px }
+.skip { position: absolute; z-index: 5; left: .75rem; top: .75rem; padding: .7rem; background: white; transform: translateY(-160%) }
+.skip:focus { transform: none }
+.wrap, .mast { width: min(calc(100% - 6rem), 71rem); margin-inline: auto }
+.mast, footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.3rem }
+.mast { border-bottom: 1px solid var(--line) }
+.wordmark { display: inline-flex; align-items: center; gap: .55rem; color: var(--ink); font-size: 1.5rem; font-weight: 650; letter-spacing: -.065em; line-height: 1; text-decoration: none }
+nav { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.4rem) }
+nav a, footer a { font-size: .94rem; font-weight: 550; text-decoration: none }
+nav a:hover, nav a[aria-current] { text-decoration: underline }
+h1,h2,h3,p { margin: 0 }
+h1,h2,.recipient { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-weight: 400 }
+h1 { font-size: clamp(3.7rem, 6.7vw, 6.5rem); letter-spacing: -.066em; line-height: .97 }
+em { font-weight: inherit; color: var(--red) }
+h2 { font-size: clamp(2.2rem, 3.5vw, 3.5rem); letter-spacing: -.055em; line-height: 1.08 }
+h3 { font-size: 1.13rem; line-height: 1.35 }
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 2rem; align-items: center; padding-block: clamp(4rem, 6vw, 6.5rem) }
+.intro p { max-width: 29rem; margin-block: 1.5rem; color: var(--muted); font-size: 1.14rem }
+.button { display: inline-block; padding: .65rem 1.1rem; border-radius: .4rem; background: var(--red); color: white; text-decoration: none; font-weight: 600 }
+.button:hover { background: #7c1920; color: white }
+.postal { display: grid; place-items: center; min-height: 22rem; padding: 2rem; border-radius: .25rem; background: repeating-linear-gradient(0deg, #e7e8de 0 1px, transparent 1px 5px), #edefe6 }
+.postal-paper { position: relative; width: min(100%, 24rem); aspect-ratio: 1.6; transform: rotate(-7deg); border: 1px solid #bcbaac; background: #fffefa; box-shadow: 0 13px 17px -11px #6d705c; color: #843235 }
+.stamp { position: absolute; width: 18%; aspect-ratio: .84; top: 8%; right: 6%; padding: 2.5%; display: grid; place-items: center; background: #f4ded9; border: 3px dotted #9f4c4d; outline: 4px solid #fff7eb }
+.stamp img { width: 100%; filter: saturate(.8) }
+.postmark { position: absolute; width: 16%; top: 13%; right: 19%; aspect-ratio: 1; border: 3px double #747269; border-radius: 50%; transform: rotate(-12deg); display: grid; align-content: center; text-align: center; color: #626359; font: 600 clamp(.45rem, .8vw, .7rem)/1.1 monospace; letter-spacing: .06em }
+.recipient { position: absolute; top: 39%; left: 10%; font-size: clamp(1.55rem, 3vw, 2.7rem); line-height: .99; letter-spacing: -.035em }
+.address-lines { position: absolute; left: 11%; bottom: 11%; height: 9%; width: 54%; border-block: 1px solid #cdcac0 }
+.demo-section { padding-block: clamp(2.8rem, 5vw, 5rem); border-block: 1px solid var(--line); background: var(--paper) }
+.section-title { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 2rem }
+.section-title p { font-size: 1rem; color: var(--muted) }
+.mail { overflow: hidden; border: 1px solid #b9bcb7; border-radius: .7rem; background: #fff; box-shadow: 0 .4rem 1.5rem #21231e0b }
+.app-heading { padding: .85rem 1.3rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .9rem }
+.mail-name { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-size: 1.12rem; font-weight: 650; letter-spacing: -.04em }
+.mail-panes { display: grid; grid-template-columns: minmax(14rem, .85fr) 1.3fr }
+.list { padding: 1.25rem 0; border-right: 1px solid var(--line); background: #fcfcfb }
+.list h3 { margin: 0 1.2rem .75rem }
+.row { display: grid; grid-template-columns: 2.35rem minmax(0,1fr) auto; align-items: center; gap: .7rem; padding: 1rem 1.1rem; border-left: 3px solid transparent; text-decoration: none }
+.row[aria-current] { border-color: #386da9; background: #eaf0f7 }
+.row:hover { background: #f0f1ee; color: var(--ink) }
+.row:focus-visible { outline-offset: -4px }
+.row strong, .row b { display: block; font-size: .92rem; font-weight: 500 }
+.row strong { font-weight: 650 }
+.row small { color: var(--muted); align-self: start; font-size: .83rem }
+.avatar { display: grid; place-items: center; width: 2.35rem; aspect-ratio: 1; border-radius: 50%; font-size: .82rem; font-weight: 600 }
+.rose { color: #83293d; background: #f2dce2 }
+.teal { color: #225b56; background: #d9ebe6 }
+.gold { color: #684824; background: #f0e5d0 }
+.reader { padding: clamp(1.35rem, 3vw, 3rem); min-height: 19rem }
+.reader article:not([hidden]) + article:not([hidden]) { margin-top: 1.5rem }
+.reader article:focus:not(:focus-visible) { outline: 0 }
+.reader article[hidden] { display: none }
+.reader .from { font-weight: 650; font-size: .9rem }
+.from span { color: var(--muted); font-weight: 400; margin-left: .3rem }
+.reader h3 { margin: .7rem 0 1.15rem; font-size: clamp(1.3rem, 2.1vw, 1.8rem); letter-spacing: -.04em }
+.reader p + p { margin-top: .7rem }
+.connections { padding-block: clamp(3rem, 7vw, 7rem); display: grid; grid-template-columns: 1fr 1fr; gap: 2rem }
+.features > div { padding-block: 1.2rem; border-top: 1px solid var(--line) }
+.features h3 { margin-bottom: .4rem }
+.features p, .guide p { color: var(--muted) }
+footer { border-top: 1px solid var(--line); padding-block: 1.6rem }
+footer .wordmark { font-size: 1.12rem }
+.guide { max-width: 48rem; padding-block: 4rem }
+.guide h1 { font-size: clamp(3rem, 6vw, 4.8rem) }
+.guide .lead { margin-block: 1.5rem 2.5rem; font-size: 1.15rem }
+.guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }
+.guide h2 { margin-bottom: .7rem; font-size: 2rem }
+.guide table { border-collapse: collapse; width: 100%; margin: 1.3rem 0; font-size: .94rem }
+.guide caption { text-align: left; font-weight: 600; padding-bottom: .5rem }
+.guide th, .guide td { text-align: left; border-bottom: 1px solid var(--line); padding: .5rem .3rem }
+.guide th { font-weight: 550 }
+.guide a { display: inline-block; margin-top: .5rem; color: var(--red) }
+.guide code { overflow-wrap: anywhere; color: var(--ink) }
+@media (max-width: 850px) {
+  .wrap, .mast { width: calc(100% - 3rem) }
+  .postal { min-height: 17rem; padding: 1.3rem }
+  .section-title { flex-direction: column; align-items: start }
+}
+@media (max-width: 650px) {
+  .wrap, .mast { width: calc(100% - 2rem) }
+  .mast { padding-block: 1rem }
+  .wordmark { font-size: 1.32rem }
+  nav a, footer a { font-size: .9rem }
+  .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.75rem }
+  h1 { font-size: clamp(3.6rem, 12vw, 5rem) }
+  .intro p { margin-block: 1rem 1.25rem }
+  .postal { min-height: auto; padding: 1.8rem }
+  .postal-paper { max-width: 19rem }
+  .recipient { font-size: clamp(1.6rem, 7vw, 2.4rem) }
+  .postmark { font-size: .56rem }
+  .mail-panes, .connections { grid-template-columns: 1fr }
+  .list { padding: .8rem 0 0; border-right: 0; border-bottom: 1px solid var(--line) }
+  .row { padding: .65rem 1rem }
+  .reader { min-height: auto }
+  .connections { gap: 1.5rem }
+  .section-title { margin-bottom: 1.25rem }
+  .guide { padding-block: 2.75rem }
+}
+.actions { display: flex; align-items: center; gap: .85rem 1.15rem; flex-wrap: wrap }
+.actions > a + a { font-weight: 600; font-size: .95rem }
+.guide p a { display: inline; margin: 0 }
+.guide pre { max-width: 100%; padding: 1rem; overflow-x: auto; background: #f3f4ee; border-left: 2px solid #737966; font-size: .87rem; line-height: 1.55 }
+.guide pre code { overflow-wrap: normal }
+.guide dt { font-weight: 600; margin-top: .75rem }
+.guide dd { margin: 0; color: var(--muted) }

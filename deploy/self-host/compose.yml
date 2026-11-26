@@ -1,0 +1,108 @@
+name: mailrs-selfhost
+x-image: &image ghcr.io/goliajp/mailrs:${MAILRS_VERSION:?set the mailrs image version}
+x-mail: &mail
+  MAILRS_HOSTNAME: ${MAILRS_HOSTNAME:?set the public mail hostname}
+  MAILRS_LOCAL_DOMAINS: ${MAILRS_DOMAIN:?set the email domain}
+  MAILRS_KEVY_URL: kevy://kevy:6379
+  MAILRS_MAILDIR: /data/maildir
+  MAILRS_SPOOL_ROOT: /data/.spool
+x-core-client: &client
+  <<: *mail
+  MAILRS_CORE_RPC_BASE: http://core:3301
+  MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET:?generate a shared core secret}
+x-tls: &tls
+  MAILRS_TLS_CERT: /certs/fullchain.pem
+  MAILRS_TLS_KEY: /certs/privkey.pem
+
+services:
+  kevy:
+    image: ghcr.io/goliajp/kevy:7.0.0
+    volumes:
+      - shared:/data
+      - ../kevy.toml:/etc/kevy/kevy.toml:ro
+    restart: unless-stopped
+  core:
+    image: *image
+    entrypoint: [mailrs-fastcore]
+    environment:
+      <<: [*client, *tls]
+      MAILRS_FASTCORE_BIND: 0.0.0.0:3301
+      MAILRS_KEVY_DATA_DIR: /data/kevy-fastcore
+      MAILRS_ALIAS_STORE_BACKEND: network
+      MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads
+      MAILRS_FETCH_URL: http://fetch:3500/fetch
+      MAILRS_IMAP_BIND: 0.0.0.0:143
+      MAILRS_IMAPS_BIND: 0.0.0.0:993
+    volumes:
+      - mailbox:/data
+      - ./certs:/certs:ro
+    ports: ["143:143", "993:993", "110:110", "995:995", "4190:4190"]
+    networks: [default, images]
+    depends_on: [kevy]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:3301/v1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+  receiver:
+    image: *image
+    entrypoint: [mailrs-receiver]
+    environment:
+      <<: [*client, *tls]
+      MAILRS_ANTISPAM_ENABLED: "true"
+    volumes:
+      - mailbox:/data
+      - ./certs:/certs:ro
+    ports: ["25:25", "465:465", "587:587"]
+    depends_on:
+      core: {condition: service_healthy}
+    restart: unless-stopped
+  web:
+    image: *image
+    entrypoint: [mailrs-webapi]
+    environment:
+      <<: *client
+      MAILRS_WEB_BIND: 0.0.0.0:3100
+      MAILRS_PUBLIC_BASE_URL: https://${MAILRS_HOSTNAME}
+      MAILRS_WEB_STATIC_DIR: /opt/mailrs/web
+      MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads
+      MAILRS_DKIM_DOMAIN: ${MAILRS_DOMAIN}
+      MAILRS_DKIM_SELECTOR: mail
+    ports: ["127.0.0.1:3100:3100"]
+    volumes: [mailbox:/data]
+    depends_on:
+      core: {condition: service_healthy}
+    restart: unless-stopped
+  sender:
+    image: *image
+    entrypoint: [mailrs-fastcore-sender]
+    environment:
+      <<: *mail
+      MAILRS_HELO_HOSTNAME: ${MAILRS_HOSTNAME}
+      MAILRS_DSN_FROM_DOMAIN: ${MAILRS_DOMAIN}
+      MAILRS_DKIM_DOMAIN: ${MAILRS_DOMAIN}
+      MAILRS_DKIM_SELECTOR: mail
+      MAILRS_DKIM_PRIVATE_KEY: /dkim/mail.key
+    volumes:
+      - mailbox:/data
+      - ./dkim:/dkim:ro
+    depends_on: [kevy]
+    restart: unless-stopped
+  fetch:
+    image: *image
+    entrypoint: [mailrs-fetch]
+    networks: [images]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/data, /certs]
+    mem_limit: 512m
+    pids_limit: 64
+    restart: unless-stopped
+
+volumes:
+  mailbox:
+  shared:
+networks:
+  images: {}

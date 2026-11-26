@@ -91,8 +91,8 @@ TEST_RUNNER_MAILRS_SHOTS=1 TEST_RUNNER_MAILRS_SHOTS_APPEARANCE="$APPEARANCE" \
   -destination "id=$UDID" \
   -only-testing:"MailrsUITests/LayoutShotTests${ONLY:+/$ONLY}" \
   -resultBundlePath "$RESULT" \
-  test 2>/dev/null \
-  | grep -E "✔|✘|error:|\*\* TEST" || true
+  test 2>&1 \
+  | awk '/✔|✘|error:|\*\* TEST/ { print; fflush() }'
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 xcrun xcresulttool export attachments --path "$RESULT" --output-path "$OUT" >/dev/null
@@ -112,6 +112,11 @@ for entry in json.load(open(manifest)):
         name = att.get("suggestedHumanReadableName") or att.get("name") or ""
         if not name or not os.path.exists(src):
             continue
+        with open(src, "rb") as image:
+            is_png = image.read(8) == b"\x89PNG\r\n\x1a\n"
+        if not is_png:
+            os.remove(src)
+            continue
         # The attachment's own name already carries `.png`; appending
         # another produced `01-list.png.png`.
         stem = name[:-4] if name.lower().endswith(".png") else name
@@ -119,7 +124,7 @@ for entry in json.load(open(manifest)):
 os.remove(manifest)
 PY
 
-COUNT=$(ls "$OUT" | wc -l | tr -d ' ')
+COUNT=$(find "$OUT" -type f -name '*.png' | wc -l | tr -d ' ')
 # Zero is a failure, not a result. The first version of this script
 # reported success having taken no pictures at all, which is the same
 # shape as a gate that cannot come out red.

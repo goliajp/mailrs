@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Exercise a fresh kevy installation and restore it to a second Compose project.
+
+Requires Docker Compose, OpenSSL and the release images in the local Docker store.
+Run scripts/test-self-host.py VERSION from any directory.
+"""
+
+import argparse
+import imaplib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import smtplib
+import ssl
+import subprocess
+import tempfile
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+ADDRESS = "reader@example.test"
+MESSAGE = b"From: reader@example.test\r\nTo: reader@example.test\r\nSubject: Restore check\r\n\r\nA saved message.\r\n"
+
+
+def run(args, **options):
+    return subprocess.run(args, check=True, **options)
+
+
+def prepare(directory):
+    install = directory / "self-host"
+    install.mkdir()
+    shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
+    shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
+    (install / "certs").mkdir()
+    (install / "dkim").mkdir()
+    run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+         "-days", "1", "-keyout", "certs/privkey.pem", "-out", "certs/fullchain.pem"],
+        cwd=install, stderr=subprocess.DEVNULL)
+    run(["openssl", "genrsa", "-out", "dkim/mail.key", "2048"], cwd=install)
+    # Disposable keys, inside the mode-0700 temporary directory.
+    for key in ["certs/privkey.pem", "dkim/mail.key"]:
+        (install / key).chmod(0o644)
+    (install / "test.yml").write_text("""services:
+  receiver:
+    ports: !override ["127.0.0.1::587"]
+  core:
+    ports: !override ["127.0.0.1::993"]
+  web:
+    ports: !override ["127.0.0.1::3100"]
+""")
+    return install
+
+
+class Stack:
+    def __init__(self, install, env):
+        self.project = "mailrs-install-" + secrets.token_hex(6)
+        self.install = install
+        self.env = env
+
+    def compose(self, *args, **options):
+        return run(["docker", "compose", "-p", self.project, "-f", "compose.yml",
+                    "-f", "test.yml", *args], cwd=self.install, env=self.env, **options)
+
+    def start(self):
+        self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
+
+    def port(self, service, port):
+        out = self.compose("port", service, str(port), capture_output=True, text=True)
+        return int(out.stdout.strip().rsplit(":", 1)[1])
+
+    def core_request(self, route, data):
+        self.compose("exec", "-T", "core", "sh", "-ec",
+                     'curl -fsS -o /dev/null -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" '
+                     '-H "Content-Type: application/json" --data-binary @- "http://localhost:3301$1"',
+                     "sh", route, input=json.dumps(data).encode())
+
+    def login(self, password):
+        url = f"http://127.0.0.1:{self.port('web', 3100)}/api/auth/login"
+        req = Request(url, json.dumps({"address": ADDRESS, "password": password}).encode(),
+                      {"Content-Type": "application/json"})
+        with urlopen(req, timeout=10) as response:
+            user = json.load(response)
+        if user["address"] != ADDRESS or not user["token"]:
+            raise RuntimeError("web sign-in failed")
+        return user["token"]
+
+
+def volume_archive(stack, volume, backup, restore=False):
+    # Compose creates and labels these volumes before we address them. Quiet all
+    # writers before archiving so the two stores and the Maildir agree.
+    mode = "rw" if restore else "ro"
+    cmd = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--user", "0:0",
+           "-v", f"{stack.project}_{volume}:/volume:{mode}",
+           "-v", f"{backup}:/backup:{'ro' if restore else 'rw'}",
+           "--entrypoint", "tar", f"ghcr.io/goliajp/mailrs:{stack.env['MAILRS_VERSION']}"]
+    operation = ["-xpf", f"/backup/{volume}.tar", "-C", "/volume"] if restore else [
+        "-cpf", f"/backup/{volume}.tar", "-C", "/volume", "."]
+    run(cmd + operation)
+
+
+def exercise(stack, restored, backup):
+    password = secrets.token_urlsafe(32)
+    tls = ssl.create_default_context(cafile=str(stack.install / "certs/fullchain.pem"))
+    stack.start()
+    stack.core_request("/v1/admin/domains", {"name": "example.test"})
+    stack.core_request("/v1/admin/accounts", {"address": ADDRESS, "display_name": "Reader",
+                                              "password": password})
+    token = stack.login(password)
+    with smtplib.SMTP("localhost", stack.port("receiver", 587), timeout=10) as smtp:
+        smtp.starttls(context=tls)
+        smtp.login(ADDRESS, password)
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if imap.append("INBOX", None, None, MESSAGE)[0] != "OK":
+            raise RuntimeError("message was not saved")
+    stack.compose("stop")
+    for volume in ("mailbox", "shared"):
+        volume_archive(stack, volume, backup)
+    restored.compose("create", "--pull", "never")
+    for volume in ("mailbox", "shared"):
+        volume_archive(restored, volume, backup, restore=True)
+    restored.start()
+    restored.login(password)
+    url = f"http://127.0.0.1:{restored.port('web', 3100)}/api/auth/me"
+    with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        if json.load(response)["address"] != ADDRESS:
+            raise RuntimeError("shared session missing after restore")
+    with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        imap.select("INBOX")
+        result, data = imap.fetch("1", "(RFC822)")
+        if result != "OK" or MESSAGE != data[0][1]:
+            raise RuntimeError("restored message differs")
+    print("Restored the mailbox, message bytes and signed-in session on a fresh installation.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version", help="mailrs image version already pulled")
+    args = parser.parse_args()
+    env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
+               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32))
+    with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
+        directory = Path(name)
+        install = prepare(directory)
+        backup = directory / "backup"
+        backup.mkdir()
+        stack, restored = Stack(install, env), Stack(install, env)
+        try:
+            exercise(stack, restored, backup)
+        finally:
+            try:
+                restored.compose("down", "-v", "--remove-orphans")
+            finally:
+                stack.compose("down", "-v", "--remove-orphans")
+
+
+if __name__ == "__main__":
+    main()

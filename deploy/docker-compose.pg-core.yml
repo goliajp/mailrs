@@ -17,7 +17,8 @@ services:
     image: ${MAILRS_PG_CORE_IMAGE:?set MAILRS_PG_CORE_IMAGE in .env}
     entrypoint: ["mailrs-pg-core"]
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
       MAILRS_CORE_RPC_ADDR: 0.0.0.0:3301
       MAILRS_PG_URL: postgres://mailrs:${MAILRS_PG_PASSWORD:?set MAILRS_PG_PASSWORD in .env}@postgres:5432/mailrs
@@ -31,6 +32,12 @@ services:
       POSTGRES_USER: mailrs
       POSTGRES_PASSWORD: ${MAILRS_PG_PASSWORD:?set MAILRS_PG_PASSWORD in .env}
       POSTGRES_DB: mailrs
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mailrs", "-d", "mailrs"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
     volumes:
       - pg-data:/var/lib/postgresql
     restart: unless-stopped

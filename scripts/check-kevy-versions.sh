@@ -41,6 +41,7 @@ fi
 # saying why that must not happen.
 crate_ver=$(awk -F'"' '/^kevy-embedded = "/ { print $2; exit }' Cargo.toml)
 compose_ver=$(awk -F: '/image: ghcr.io\/goliajp\/kevy:/ { print $NF; exit }' deploy/docker-compose.prod.yml)
+selfhost_ver=$(awk -F: '/image: ghcr.io\/goliajp\/kevy:/ { print $NF; exit }' deploy/self-host/compose.yml)
 test_ver=$(awk -F'"' '/env::var\("MAILRS_TEST_KEVY_TAG"\)/ { print $4; exit }' crates/receiver/tests/kevy_network.rs)
 
 if [ "$compose_ver" != "$crate_ver" ]; then
@@ -49,6 +50,10 @@ if [ "$compose_ver" != "$crate_ver" ]; then
 fi
 if [ "$test_ver" != "$compose_ver" ]; then
     echo "!! crates/receiver/tests/kevy_network.rs defaults to $test_ver, prod compose runs $compose_ver"
+    fail=1
+fi
+if [ "$selfhost_ver" != "$crate_ver" ]; then
+    echo "!! self-host compose runs kevy $selfhost_ver, crates ask for $crate_ver"
     fail=1
 fi
 

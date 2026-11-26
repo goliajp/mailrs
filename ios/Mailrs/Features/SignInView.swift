@@ -61,9 +61,6 @@ struct SignInView: View {
                         BrandMark(size: 76)
                         Text("Mailrs")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        Text("GOLIA mail, in your pocket")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)

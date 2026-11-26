@@ -1,4 +1,3 @@
-GET /v1/admin/maintenance:rejudge-status  # owed: the re-judge counts, with the re-judge itself (H2)
 GET /v1/admin/maintenance:template-footprint  # kevy: read-only: how many report fingerprints and findable index rows are stored, the bytes their fields hold, and that per ten thousand messages; for sizing on a copy
 POST /v1/admin/backfill-decode-headers  # history: decode RFC 2047 encoded-words left raw in thread rows and contacts by mail ingested before 2.9.18
 POST /v1/admin/backfill-threading  # history: merge conversations fragmented before reply threading, and seed the Message-ID to thread index
@@ -46,7 +45,6 @@ POST /v1/admin/maintenance:recompute-thread-participants  # kevy: put each reade
 POST /v1/admin/maintenance:recompute-thread-standing  # kevy: put each reader's tab and time back to their own messages and count, per account, the conversations that would move tab or re-sort (dry run unless dry_run=false; skip/limit; all=true for single-reader conversations)
 POST /v1/admin/maintenance:recompute-unread-column  # kevy: put each reader's unread column back to what their own message rows say (dry run unless dry_run=false; skip/limit; all=true for single-reader conversations)
 POST /v1/admin/maintenance:reindex  # kevy: put the maildir's own facts back onto every thread row
-POST /v1/admin/maintenance:rejudge-now  # owed: one re-judge round on demand, with the re-judge itself (H2)
 POST /v1/admin/maintenance:repair-blob-refs  # kevy: give back the file reference to rows listed with an empty blob_ref
 POST /v1/admin/maintenance:rewrite-aof  # kevy: compact the embedded store's AOF from memory (recovery from a corrupt tail frame)
 POST /v1/admin/maintenance:rewrite-threaduser-markers  # kevy: write the sparse index markers onto membership rows written before they existed (paged by offset)

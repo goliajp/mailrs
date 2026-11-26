@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Set up Mailrs with kevy, Docker Compose and your own domain.">
+  <title>Set up your mail server · Mailrs</title>
+  <link rel="icon" href="mailrs.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><a class="wordmark" href="./"><img src="mailrs.svg" width="34" height="34" alt="">Mailrs</a><nav aria-label="Main navigation"><a href="install.html" aria-current="page">Self-hosting</a><a href="guide.html">Setup guide</a></nav></header>
+  <main id="main" class="guide wrap">
+    <h1>Set up your mail server</h1>
+    <p class="lead">The default Mailrs installation uses embedded kevy for mailbox metadata, Maildir files for message bodies and a shared kevy service for sessions and delivery queues.</p>
+    <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose and persistent storage. Check that your provider allows inbound and outbound SMTP. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
+    <section><h2>Configure your installation</h2><p>Use the self-hosting files that accompany your chosen Mailrs release. In the <a href="https://github.com/goliajp/mailrs">source repository</a> these are <code>deploy/self-host/compose.yml</code> and <code>deploy/self-host/README.md</code>. Keep the adjacent <code>deploy/kevy.toml</code> file in place.</p>
+      <dl>
+        <dt>Application image and domain</dt><dd>In <code>deploy/self-host/.env</code> set <code>MAILRS_VERSION</code> to an application image tag available for your CPU, <code>MAILRS_HOSTNAME</code> to the public mail hostname and <code>MAILRS_DOMAIN</code> to the domain used for email addresses.</dd>
+        <dt>Core secret</dt><dd>Generate a random secret for <code>MAILRS_CORE_API_SECRET</code>. Restrict access to the environment file and private keys.</dd>
+        <dt>TLS and signing</dt><dd>Place the certificate chain and private key under <code>certs/fullchain.pem</code> and <code>certs/privkey.pem</code>. The outgoing signer reads <code>dkim/mail.key</code>. Publish the matching DKIM public key under the <code>mail</code> selector and configure SPF and DMARC for the domain.</dd>
+      </dl></section>
+    <section><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
+<pre><code>docker compose config --quiet
+docker compose up -d
+docker compose ps
+curl --fail http://127.0.0.1:3100/api/health</code></pre>
+      <p>Place a TLS reverse proxy in front of the loopback web listener. Follow the account setup instructions supplied with your release. Send and receive a message with a test account, confirm that its reply arrives, then point your domain's MX record at this server.</p></section>
+    <section><h2>Back up your mailbox</h2><p>Keep consistent backups of the mailbox and shared volumes, domain keys, certificates and configuration. Practice restoring the backups on a separate host and verify account access, messages and attachments there before storing live mail.</p><a href="guide.html">Connect a test account</a></section>
+    <section id="postgresql"><h2>Optional PostgreSQL mailbox core</h2><p>PostgreSQL 18 with pgvector can store mailbox metadata. Maildir and shared kevy retain their roles. The PostgreSQL example has its own <code>deploy/docker-compose.pg-core.yml</code> overlay for the reference stack. Its service names differ from the self-hosting file above.</p><p>The repository supplies a Linux ARM64 build script at <code>scripts/build-pg-core.sh</code>. Use the PostgreSQL build and Compose files from the same revision. Include the database in your backup and restore procedure.</p></section>
+  </main>
+  <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><a href="https://github.com/goliajp/mailrs">Source code</a></footer>
+</body>
+</html>

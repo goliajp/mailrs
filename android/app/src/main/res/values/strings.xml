@@ -240,7 +240,6 @@
     <string name="settings_mail_accounts">Mail accounts</string>
     <string name="settings_admin">Administration</string>
     <string name="settings_sign_out">Sign out</string>
-    <string name="signin_tagline">Your own mail server.</string>
     <string name="signin_address_hint">Enter the full address, like name@example.com</string>
     <string name="signin_code">Six-digit code</string>
     <string name="signin_code_hint">Enter the six digits from your authenticator app</string>

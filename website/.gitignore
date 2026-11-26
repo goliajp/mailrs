@@ -1,0 +1,3 @@
+# Buildless site. These static files are its editable source.
+!/dist/
+/qa/

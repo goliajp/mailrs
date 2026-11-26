@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mailrs is an open-source mail server with web, iOS and Android clients, calendar and contacts for your own domain.">
+  <title>Mailrs · Email for your own domain</title>
+  <link rel="icon" href="mailrs.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="inbox.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <a class="wordmark" href="./" aria-label="Mailrs home"><img src="mailrs.svg" width="34" height="34" alt="">Mailrs</a>
+    <nav aria-label="Main navigation"><a href="install.html">Self-hosting</a><a href="guide.html">Setup guide</a></nav>
+  </header>
+  <main id="main">
+    <section class="hero wrap">
+      <div class="intro">
+        <h1>Email for your<br><em>own domain.</em></h1>
+        <p>Read mail in your browser, on your phone or in the mail app you already use. Open the hosted mailbox or run Mailrs on your own server.</p>
+        <div class="actions"><a class="button" href="https://mail.golia.ai/">Open webmail</a><a href="install.html">Set up your server</a></div>
+      </div>
+      <div class="postal" aria-hidden="true">
+        <div class="postal-paper">
+          <div class="stamp"><img src="mailrs.svg" alt=""></div>
+          <div class="postmark">MAILRS<br><span>POST</span></div>
+          <div class="recipient">Orchard Hall<br><i>The Reading Room</i></div>
+          <div class="address-lines"></div>
+        </div>
+      </div>
+    </section>
+    <section id="mailbox" class="demo-section">
+      <div class="wrap">
+        <div class="section-title"><h2>A look inside the inbox</h2><p>Choose a conversation in this sample mailbox.</p></div>
+        <div class="mail">
+          <div class="app-heading"><span class="mail-name"><img src="mailrs.svg" width="26" height="26" alt="">Mailrs</span><span>Studio mailbox</span></div>
+          <div class="mail-panes">
+            <div class="list"><h3>Inbox</h3>
+              <a href="#proof" class="row" data-message="proof"><span class="avatar rose">MK</span><span><strong>Mina Kato</strong><b>The final print proof</b></span><small>10:42</small></a>
+              <a href="#delivery" class="row" data-message="delivery"><span class="avatar teal">JL</span><span><strong>Jules Lane</strong><b>Delivery on Thursday</b></span><small>09:18</small></a>
+              <a href="#gallery" class="row" data-message="gallery"><span class="avatar gold">OH</span><span><strong>Orchard Hall</strong><b>Gallery opening hours</b></span><small>Mon</small></a>
+            </div>
+            <div class="reader" id="reader">
+              <article id="proof" tabindex="-1"><p class="from">Mina Kato <span>to Studio</span></p><h3>The final print proof</h3><p>The lettering on the cover looks lovely. I checked the dates on the last page, too. Everything is ready for the press.</p><p>Will you put aside two copies for the gallery?</p><p>Mina</p></article>
+              <article id="delivery" tabindex="-1"><p class="from">Jules Lane <span>to Studio</span></p><h3>Delivery on Thursday</h3><p>The frames are packed. I can bring them over on Thursday morning, between ten and eleven.</p><p>Let me know if the side entrance is easier for unloading.</p><p>Jules</p></article>
+              <article id="gallery" tabindex="-1"><p class="from">Orchard Hall <span>to Studio</span></p><h3>Gallery opening hours</h3><p>We open at noon on Saturday. The reading room will stay open until six, so there is plenty of time after the talk.</p><p>See you at the gallery,</p><p>The Orchard Hall team</p></article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="connections wrap" aria-labelledby="connections">
+      <div><h2 id="connections">Your account,<br><em>across devices.</em></h2></div>
+      <div class="features">
+        <div><h3>Mail</h3><p>Use the Mailrs web or mobile client, or connect an IMAP app to read your folders and send with SMTP.</p></div>
+        <div><h3>Calendar &amp; contacts</h3><p>Connect a calendar with CalDAV and an address book with CardDAV using the same account.</p></div>
+        <div><h3>Search</h3><p>Look through message text and indexed attachments, including scanned documents when OCR is available on your server.</p></div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><nav aria-label="Footer"><a href="guide.html">Setup guide</a><a href="https://github.com/goliajp/mailrs">Source code</a></nav></footer>
+</body>
+</html>

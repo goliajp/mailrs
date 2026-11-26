@@ -235,7 +235,6 @@
     <string name="settings_mail_accounts">メールアカウント</string>
     <string name="settings_admin">管理</string>
     <string name="settings_sign_out">サインアウト</string>
-    <string name="signin_tagline">あなた自身のメールサーバー</string>
     <string name="signin_address_hint">name@example.com のように完全なアドレスを入力してください</string>
     <string name="signin_code">6 桁のコード</string>
     <string name="signin_code_hint">認証アプリに表示された 6 桁を入力してください</string>

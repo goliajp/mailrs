@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Connect a browser, mail client, calendar or address book to a Mailrs account.">
+  <title>Connect your account · Mailrs</title>
+  <link rel="icon" href="mailrs.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><a class="wordmark" href="./"><img src="mailrs.svg" width="34" height="34" alt="">Mailrs</a><nav aria-label="Main navigation"><a href="install.html">Self-hosting</a><a href="guide.html" aria-current="page">Setup guide</a></nav></header>
+  <main id="main" class="guide wrap">
+    <h1>Connect your account</h1>
+    <p class="lead">Your mail administrator supplies your account address, password and server hostname. The hostname can differ from the part of your address after the @ sign.</p>
+    <section><h2>In a browser</h2><p>Open <a href="https://mail.golia.ai/">Mailrs webmail</a> or your organization's Mailrs web address and sign in with your full email address. If two-factor authentication is enabled, follow the prompt for your verification code.</p></section>
+    <section><h2>In a mail app</h2><p>Start by adding your full email address. If the app asks you to enter the settings yourself, use the hostname and ports provided by your administrator. The reference configuration uses these settings.</p>
+      <table><caption>Mail connection settings</caption><thead><tr><th scope="col">Service</th><th scope="col">Port</th><th scope="col">Encryption</th></tr></thead><tbody><tr><th scope="row">Incoming IMAP</th><td>993</td><td>TLS</td></tr><tr><th scope="row">Outgoing SMTP</th><td>587</td><td>STARTTLS</td></tr><tr><th scope="row">Outgoing SMTP</th><td>465</td><td>TLS</td></tr></tbody></table>
+      <p>Enable authentication for outgoing mail. If your administrator requires an app password, generate one for this device in your account settings. If your app reports a certificate error, check the hostname with your administrator before proceeding.</p></section>
+    <section><h2>Calendar and contacts</h2><p>Add a CalDAV account for your calendar or a CardDAV account for contacts. Use your account address, password and the DAV URL on your Mailrs server, for example <code>https://mail.example.org/dav/</code>.</p></section>
+    <section><h2>For administrators</h2><p>The project's reference deployment documents the services, ports, certificates and persistent storage. Review those settings for your own domain before setting up accounts.</p><a href="install.html">Read the server deployment guide</a></section>
+  </main>
+  <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><a href="https://github.com/goliajp/mailrs">Source code</a></footer>
+</body>
+</html>

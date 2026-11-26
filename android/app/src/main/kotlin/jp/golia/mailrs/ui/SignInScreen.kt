@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import jp.golia.mailrs.wire.looksLikeAddress
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -132,14 +131,7 @@ fun SignInScreen(
             color = theme.fg,
             fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Text(
-            Texts.get(R.string.signin_tagline),
-            color = theme.fgMuted,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp, bottom = 28.dp),
+            modifier = Modifier.padding(top = 14.dp, bottom = 28.dp),
         )
 
         ServerField(chosen, onClick = { picking = true })
