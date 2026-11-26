@@ -38,6 +38,7 @@ MAIL_STUB_SUBMISSION=9587
 MAIL_STUB_UNTRUSTED=9994
 MAIL_STUB_PROBE=9995
 MAIL_STUB_PID=""
+EMULATOR_PID=""
 # the stubs record their pids here, shared with the iOS scripts; a
 # leftover is stopped by that pid, never by matching command lines
 STUB_PIDFILE=/tmp/mailrs-stub-api.pid
@@ -99,7 +100,6 @@ release_stub_lock() {
 }
 
 start_stub() {
-    claim_stub_or_refuse
     # the lock is ours, so a stub still recorded is a crashed run's: stop
     # it by its pid and start this build of the stub
     stop_recorded "$STUB_PIDFILE"
@@ -164,20 +164,43 @@ stop_stub() {
     [ -n "$MAIL_STUB_PID" ] && stop_recorded "$MAIL_STUB_PIDFILE"
     release_stub_lock
 }
-trap stop_stub EXIT
+finish_run() {
+    if [ -n "$EMULATOR_PID" ]; then
+        say "stopping sim-mailrs-android (pid $EMULATOR_PID)"
+        kill "$EMULATOR_PID" 2>/dev/null || true
+        wait "$EMULATOR_PID" 2>/dev/null || true
+    fi
+    stop_stub
+}
+trap finish_run EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 emulator_up() {
-    if adb devices | grep -q "^$EMULATOR_SERIAL[[:space:]]*device"; then
-        say "emulator $EMULATOR_SERIAL already up"
-        return
+    claim_stub_or_refuse
+    if [ "$(adb -s "$EMULATOR_SERIAL" get-state 2>/dev/null || true)" = "device" ]; then
+        avd=$(adb -s "$EMULATOR_SERIAL" emu avd name | tr -d '\r' | head -n 1)
+        if [ "$avd" != "sim-mailrs-android" ]; then
+            echo "!! $EMULATOR_SERIAL belongs to $avd" >&2
+            return 1
+        fi
+        say "using running $avd"
+    else
+        say "starting sim-mailrs-android headless"
+        "$ANDROID_HOME/emulator/emulator" -avd sim-mailrs-android -no-window \
+            -no-snapshot-save -port "${EMULATOR_SERIAL#emulator-}" > /tmp/mailrs-emulator.log 2>&1 &
+        EMULATOR_PID=$!
     fi
-    say "booting sim-mailrs-android"
-    nohup "$ANDROID_HOME/emulator/emulator" -avd sim-mailrs-android \
-        -no-snapshot-save -port "${EMULATOR_SERIAL#emulator-}" > /tmp/mailrs-emulator.log 2>&1 &
     for _ in $(seq 1 60); do
-        [ "$(adb -s "$EMULATOR_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+        if [ -n "$EMULATOR_PID" ] && ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+            echo "!! emulator exited during startup; see /tmp/mailrs-emulator.log" >&2
+            return 1
+        fi
+        [ "$(adb -s "$EMULATOR_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
         sleep 5
     done
+    echo "!! $EMULATOR_SERIAL did not finish booting" >&2
+    return 1
 }
 
 # Costs milliseconds and compiles nothing, so it runs before the build
@@ -210,6 +233,10 @@ case "$MODE" in
                 -Pandroid.testInstrumentationRunnerArguments.shots="${MAILRS_SHOTS:+true}")
         else
             (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew :app:connectedDebugAndroidTest)
+        fi
+        if [ -n "${MAILRS_CHECK_SCREENSHOTS:-}" ]; then
+            mkdir -p "$MAILRS_CHECK_SCREENSHOTS"
+            adb -s "$EMULATOR_SERIAL" pull /data/local/tmp/mailrs-shots/. "$MAILRS_CHECK_SCREENSHOTS"
         fi
         ;;
 
