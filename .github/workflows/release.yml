@@ -19,7 +19,7 @@ env:
 
 jobs:
   gate:
-    name: cargo test + web check
+    name: Rust and web release checks
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -88,6 +88,14 @@ jobs:
       - name: bun run test
         working-directory: web
         run: bun run test
+
+      - name: install chromium
+        working-directory: web
+        run: bunx playwright install --with-deps chromium
+
+      - name: run browser tests against the web build
+        working-directory: web
+        run: bun run test:perf
 
       - name: package the self-host installation
         run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets
@@ -207,9 +215,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  self-host:
+    name: self-host install and restore (${{ matrix.runner }})
+    needs: docker
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: self-host-kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests
+      - name: install and recover the release kit
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          kit="mailrs-self-host-$version"
+          sha256sum -c "$kit.tar.gz.sha256"
+          tar -xzf "$kit.tar.gz"
+          python3 -m venv "$RUNNER_TEMP/mailrs-check"
+          "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
+          digests=(digests/*)
+          [[ ${#digests[@]} == 1 ]]
+          digest=${digests[0]##*/}
+          [[ $digest =~ ^[a-f0-9]{64}$ ]]
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@sha256:$digest" --pull --check-admin
+
   manifest:
     name: merge multi-arch manifest
-    needs: docker
+    needs: [docker, self-host]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -257,32 +300,9 @@ jobs:
         run: |
           docker buildx imagetools inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.version }}
 
-  self-host:
-    name: self-host install and restore (${{ matrix.runner }})
-    needs: manifest
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: self-host-kit
-      - name: install and recover the release kit
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          kit="mailrs-self-host-$version"
-          sha256sum -c "$kit.tar.gz.sha256"
-          tar -xzf "$kit.tar.gz"
-          python3 -m venv "$RUNNER_TEMP/mailrs-check"
-          "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version" --pull --check-admin
-
   deploy:
     name: deploy to prod
-    needs: self-host
+    needs: manifest
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
