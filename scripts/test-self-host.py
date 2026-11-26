@@ -9,6 +9,7 @@ import argparse
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
+import hashlib
 import imaplib
 import json
 import os
@@ -434,6 +435,22 @@ def verify_pg_dump(stack):
     print("Logical PostgreSQL restore preserved the mailbox names, message UIDs and subjects.", flush=True)
 
 
+def verify_release_build(stack, expected_commit, ops_token):
+    version = stack.env["MAILRS_VERSION"].split("@", 1)[0]
+    response = stack.compose("exec", "-T", "core", "curl", "-fsS", "--config", "-",
+                             "http://127.0.0.1:3301/v1/ops/status",
+                             input=f'header = "Authorization: Bearer {ops_token}"\n',
+                             capture_output=True, text=True)
+    build = json.loads(response.stdout)["build"]
+    if (build["version"], build["commit"]) != (version, expected_commit):
+        raise RuntimeError(f"core reports {build['version']} at {build['commit']}, expected {version} at {expected_commit}")
+    with urlopen(f"http://127.0.0.1:{stack.port('web', 3100)}/api/health", timeout=10) as response:
+        web_version = json.load(response)["version"]
+    if web_version != version:
+        raise RuntimeError(f"web service reports {web_version}, expected {version}")
+    print(f"Running web and core report release {version}; core commit {expected_commit}.", flush=True)
+
+
 def verify_image(stack):
     version = stack.env["MAILRS_VERSION"]
     expected = run(["docker", "image", "inspect", f"ghcr.io/goliajp/mailrs:{version}",
@@ -548,12 +565,21 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
+    if expected_commit:
+        ops_token = secrets.token_hex(32)
+        # Only the disposable test core receives the verifier.
+        override = stack.install / "build-check.yml"
+        digest = hashlib.sha256(ops_token.encode()).hexdigest()
+        override.write_text(f'services:\n  core:\n    environment:\n      MAILRS_OPS_TOKEN_SHA256: "{digest}"\n')
+        stack.env["COMPOSE_FILE"] += ":build-check.yml"
     stack.start()
     verify_public_ports(stack, tls)
     verify_image(stack)
+    if expected_commit and not upgrade_to:
+        verify_release_build(stack, expected_commit, ops_token)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
@@ -605,6 +631,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
         stack.start()
         verify_mailbox(stack, password, token, tls, message, delivered)
+        if expected_commit:
+            verify_release_build(stack, expected_commit, ops_token)
         if check_reports:
             check_spoof_report(stack, password, tls)
         if check_ranges:
@@ -676,6 +704,7 @@ def main():
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
+    parser.add_argument("--expect-release-commit", help="verify the running target core reports this commit and both services report the release version")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
@@ -727,7 +756,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
