@@ -1,13 +1,14 @@
 # mailrs API - Full Reference
 
-Base URL: https://mail.golia.ai
-Auth: All requests require `Authorization: Bearer <API_KEY>` header.
+Use https://mail.golia.ai for hosted accounts. For a self-hosted account, use the HTTPS origin of your Mailrs installation. Replace https://mail.example.org in the examples with that origin.
+Protected endpoints accept an API key or session token in the Authorization: Bearer header. Login and health checks are public.
+Mock mailbox examples use mock.example.org. Use the domain configured by the administrator (MAILRS_MOCK_DOMAIN).
 
 ---
 
 ## 1. MCP Integration (recommended for AI agents)
 
-Endpoint: https://mail.golia.ai/mcp
+Endpoint: https://mail.example.org/mcp
 Transport: Streamable HTTP (MCP protocol 2025-03-26)
 
 Config for Claude Code or any MCP client:
@@ -16,7 +17,7 @@ Config for Claude Code or any MCP client:
   "mcpServers": {
     "mailrs": {
       "type": "streamable-http",
-      "url": "https://mail.golia.ai/mcp",
+      "url": "https://mail.example.org/mcp",
       "headers": {
         "Authorization": "Bearer <API_KEY>"
       }
@@ -201,7 +202,7 @@ See "Mock mail" below for how the addresses work.
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| mock_create_namespace | any user (10 each) | Create a namespace; it receives mail for every `{namespace}.{tag}@mock.golia.jp` |
+| mock_create_namespace | any user (10 each) | Create a namespace; it receives mail for every `{namespace}.{tag}@mock.example.org` |
 | mock_list_namespaces | any user | Your namespaces with message and dropped counts (`all` for admins) |
 | mock_delete_namespace | owner / admin | Delete a namespace and its messages |
 | mock_new_address | owner / admin | Hand out an address; omit `tag` for a random one |
@@ -221,7 +222,7 @@ See "Mock mail" below for how the addresses work.
   "body": "Plain text body",
   "html_body": "<p>Optional HTML</p>",
   "cc": ["cc@example.com"],
-  "from": "sender@golia.jp",
+  "from": "sender@example.org",
   "attachments": [
     {"data": "<base64-encoded content>", "filename": "photo.png", "content_type": "image/png"},
     {"data": "https://example.com/report.pdf"},
@@ -237,7 +238,7 @@ Attachment `data` accepts: base64 string, URL (http/https), or server file path.
 {
   "thread_id": "<thread_id from list_conversations or search_conversations>",
   "body": "Reply text",
-  "from": "optional-sender@golia.jp"
+  "from": "optional-sender@example.org"
 }
 ```
 
@@ -269,8 +270,8 @@ Categories: `personal`, `notification`, `promotion`, `general`.
 #### create_account
 ```json
 {
-  "address": "newuser@golia.jp",
-  "domain": "golia.jp",
+  "address": "newuser@example.org",
+  "domain": "example.org",
   "display_name": "New User",
   "password": "initial-password"
 }
@@ -279,7 +280,7 @@ Categories: `personal`, `notification`, `promotion`, `general`.
 #### get_account_permissions
 ```json
 {
-  "address": "user@golia.jp"
+  "address": "user@example.org"
 }
 ```
 Response includes groups, effective permissions, accessible domains, and super status.
@@ -287,7 +288,7 @@ Response includes groups, effective permissions, accessible domains, and super s
 #### add_account_to_group / remove_account_from_group
 ```json
 {
-  "address": "user@golia.jp",
+  "address": "user@example.org",
   "group_id": 1
 }
 ```
@@ -295,31 +296,31 @@ Response includes groups, effective permissions, accessible domains, and super s
 #### add_alias
 ```json
 {
-  "source_address": "team@golia.jp",
-  "target_address": "user@golia.jp"
+  "source_address": "team@example.org",
+  "target_address": "user@example.org"
 }
 ```
-Returns `{"id": "team@golia.jp"}`: an alias is identified by its source address.
+Returns `{"id": "team@example.org"}`: an alias is identified by its source address.
 
 #### remove_alias
 ```json
 {
-  "source_address": "team@golia.jp"
+  "source_address": "team@example.org"
 }
 ```
 
 #### set_account_forwards
 ```json
 {
-  "address": "sentori@golia.jp",
-  "forward_to": ["lihao@golia.jp"]
+  "address": "alerts@example.org",
+  "forward_to": ["admin@example.org"]
 }
 ```
 
 #### list_auth_events
 ```json
 {
-  "account": "lihao@golia.jp",
+  "account": "admin@example.org",
   "result": "bad-password",
   "since": 1792800000,
   "limit": 50
@@ -329,8 +330,8 @@ Returns `{"id": "team@golia.jp"}`: an alias is identified by its source address.
 #### set_account_send_as
 ```json
 {
-  "address": "smstransfer@golia.jp",
-  "send_as": ["noreply@golia.jp"]
+  "address": "support@example.org",
+  "send_as": ["noreply@example.org"]
 }
 ```
 
@@ -362,8 +363,8 @@ Returns `{"id": "team@golia.jp"}`: an alias is identified by its source address.
 #### create_email_group
 ```json
 {
-  "address": "team@golia.jp",
-  "domain": "golia.jp",
+  "address": "team@example.org",
+  "domain": "example.org",
   "name": "Team",
   "description": "Engineering team distribution list"
 }
@@ -373,7 +374,7 @@ Returns `{"id": "team@golia.jp"}`: an alias is identified by its source address.
 ```json
 {
   "group_id": 1,
-  "address": "user@golia.jp"
+  "address": "user@example.org"
 }
 ```
 `group_id` is the number `create_email_group` returns; the same digits as a string (`"1"`) are accepted too. `remove_email_group_member` takes the same parameters, and `get_email_group_members` takes the group as `id`.
@@ -410,14 +411,14 @@ Returns `{"id": "team@golia.jp"}`: an alias is identified by its source address.
 REST equivalents:
 ```
 curl -H "Authorization: Bearer <API_KEY>" \
-     "https://mail.golia.ai/api/admin/greylist/local-lists?kind=domain&list=white"
+     "https://mail.example.org/api/admin/greylist/local-lists?kind=domain&list=white"
 
 curl -X POST -H "Authorization: Bearer <API_KEY>" -H "Content-Type: application/json" \
      -d '{"kind":"domain","list":"white","value":"example.com"}' \
-     https://mail.golia.ai/api/admin/greylist/local-lists
+     https://mail.example.org/api/admin/greylist/local-lists
 
 curl -X DELETE -H "Authorization: Bearer <API_KEY>" \
-     https://mail.golia.ai/api/admin/greylist/local-lists/42
+     https://mail.example.org/api/admin/greylist/local-lists/42
 ```
 
 Error responses:
@@ -472,7 +473,7 @@ Answer with:
 curl -X POST -H "Authorization: Bearer <API_KEY>" \
      -H "Content-Type: application/json" \
      -d '{"partstat":"ACCEPTED"}' \
-     "https://mail.golia.ai/api/invites/{uid}/rsvp"
+     "https://mail.example.org/api/invites/{uid}/rsvp"
 ```
 
 `partstat` is `ACCEPTED`, `TENTATIVE` or `DECLINED`. The choice is
@@ -494,7 +495,7 @@ without touching a real mailbox.
 - A **namespace** belongs to the user who created it (10 per user).
   Names are 3–32 of `a-z 0-9 -` and global, so prefix them with
   something of yours.
-- Every address `{namespace}.{tag}@mock.golia.jp` (or
+- Every address `{namespace}.{tag}@mock.example.org` (or
   `{namespace}+{tag}@…`) delivers into it. Tags need no registration:
   up to 31 of `a-z 0-9 . _ -`. Case is folded.
 - Mock mail is never filed into a real mailbox and never runs sieve,
@@ -505,7 +506,7 @@ without touching a real mailbox.
 - **Nothing is ever sent outward** from the mock domain. `mock_send`
   delivers only to mock recipients and keeps a `captured-out` copy.
 - **SMTP sandbox**: `POST /api/mock/namespaces/{ns}/smtp-token` issues
-  a password for user `{ns}@mock.golia.jp` on port 587 (STARTTLS).
+  a password for user `{ns}@mock.example.org` on port 587 (STARTTLS).
   Point an application's SMTP settings at it: every message that login
   sends, to anyone, is kept in the namespace as `captured-out` and none
   is delivered.
@@ -516,11 +517,11 @@ without touching a real mailbox.
   namespace as `{"event": "mock_message", "timestamp": <unix s>,
   "data": <message>}`, signed and retried like every other webhook;
   the response carries the signing secret. `DELETE` removes it.
-- **IMAP**: log in as `{ns}@mock.golia.jp` with the SMTP password.
+- **IMAP**: log in as `{ns}@mock.example.org` with the SMTP password.
   One read-only INBOX holding the namespace's received mail; writes
   answer `NO [READ-ONLY]`.
 - **Fixed-result addresses**: `bounce@`, `ooto@`, `delay@` and
-  `complaint@mock.golia.jp` (each also with `+tag`) answer with a
+  `complaint@mock.example.org` (each also with `+tag`) answer with a
   failed DSN, an out-of-office auto-reply, a delayed DSN, or an RFC
   5965 abuse report. A signed-in account gets the answer in its own
   INBOX; mail from a sandbox login or `mock_send` gets it in the
@@ -532,7 +533,7 @@ Typical agent flow:
 
 ```
 mock_new_address {"namespace": "myapp-ci"}
-  → {"address": "myapp-ci.3f9a1c22@mock.golia.jp", "tag": "3f9a1c22", "minted_at": 1792195200123}
+  → {"address": "myapp-ci.3f9a1c22@mock.example.org", "tag": "3f9a1c22", "minted_at": 1792195200123}
 # sign up somewhere with that address
 mock_wait_for_message {"namespace": "myapp-ci", "tag": "3f9a1c22"}
   → {"status": "received", "subject": "Verify your email", "codes": ["482913"],
@@ -548,10 +549,10 @@ order numbers are left out. `links` lists verify / confirm / login
 links first.
 
 ```bash
-curl -X POST https://mail.golia.ai/api/mock/namespaces \
+curl -X POST https://mail.example.org/api/mock/namespaces \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"name": "myapp-ci"}'
-curl "https://mail.golia.ai/api/mock/namespaces/myapp-ci/messages/wait?tag=signup&timeout=60" \
+curl "https://mail.example.org/api/mock/namespaces/myapp-ci/messages/wait?tag=signup&timeout=60" \
   -H "Authorization: Bearer $KEY"
 ```
 
@@ -566,10 +567,10 @@ Both require the `admin.domains` permission.
 
 ```
 curl -H "Authorization: Bearer <API_KEY>" \
-     "https://mail.golia.ai/api/admin/dmarc/reports?limit=50"
+     "https://mail.example.org/api/admin/dmarc/reports?limit=50"
 
 curl -H "Authorization: Bearer <API_KEY>" \
-     "https://mail.golia.ai/api/admin/dmarc/sources?domain=golia.jp&days=30"
+     "https://mail.example.org/api/admin/dmarc/sources?domain=example.org&days=30"
 ```
 
 `GET /api/admin/dmarc/reports` — newest reporting window first:
@@ -579,7 +580,7 @@ curl -H "Authorization: Bearer <API_KEY>" \
     "sid": "google.com!1234567890",
     "org_name": "google.com",
     "email": "noreply-dmarc-support@google.com",
-    "policy_domain": "golia.jp",
+    "policy_domain": "example.org",
     "begin": 1784937600,
     "end": 1785023999,
     "p": "quarantine",
@@ -599,7 +600,7 @@ yours or someone spoofing the domain:
     "source_ip": "203.0.113.10",
     "total": 8,
     "passing": 8,
-    "domains": ["golia.jp"]
+    "domains": ["example.org"]
   }],
   "total": 8,
   "passing": 8,
@@ -643,7 +644,7 @@ mailrs uses group-based RBAC (role-based access control).
 ### Groups
 
 - **Global groups** (domain = null): permissions apply across all domains
-- **Domain groups** (domain = "golia.jp"): permissions scoped to that domain
+- **Domain groups** (domain = "example.org"): permissions scoped to that domain
 - **Built-in groups**: `super` (global, all permissions) and `user` (per-domain, mail.send + mail.read)
 
 ### Effective Permission Calculation
@@ -674,16 +675,16 @@ If account is in the `super` group, all permissions on all domains are granted.
 
 ```
 # login (returns session token)
-curl -X POST https://mail.golia.ai/api/auth/login \
+curl -X POST https://mail.example.org/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"address": "user@golia.jp", "password": "..."}'
+  -d '{"address": "user@example.org", "password": "..."}'
 
 # get current user info
-curl https://mail.golia.ai/api/auth/me \
+curl https://mail.example.org/api/auth/me \
   -H "Authorization: Bearer <token>"
 
 # logout
-curl -X POST https://mail.golia.ai/api/auth/logout \
+curl -X POST https://mail.example.org/api/auth/logout \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -711,7 +712,7 @@ it. Agent keys have no password to confirm: these operations answer them 403
 ### Send Email
 
 ```
-curl -X POST https://mail.golia.ai/api/mail/send \
+curl -X POST https://mail.example.org/api/mail/send \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -729,7 +730,7 @@ Response: `{"success": true}`
 ### Send Email with Attachments (multipart)
 
 ```
-curl -X POST https://mail.golia.ai/api/mail/send-multipart \
+curl -X POST https://mail.example.org/api/mail/send-multipart \
   -H "Authorization: Bearer mlrs_..." \
   -F "to=recipient@example.com" \
   -F "subject=Hello with attachment" \
@@ -753,10 +754,10 @@ subscriber and fetching it from a client hands the sender the reader's
 address and network.
 
 ```
-curl -X POST https://mail.golia.ai/api/mail/unsubscribe \
+curl -X POST https://mail.example.org/api/mail/unsubscribe \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"thread_id": "a48529b44b1b190f@golia.jp", "uid": 41}'
+  -d '{"thread_id": "a48529b44b1b190f@example.org", "uid": 41}'
 ```
 
 Response: `{"ok": true, "status": 200}`. 404 when that message offers no
@@ -765,7 +766,7 @@ one-click target — offer its `http` link instead.
 ### List Conversations
 
 ```
-curl "https://mail.golia.ai/api/conversations?limit=20" \
+curl "https://mail.example.org/api/conversations?limit=20" \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -836,7 +837,7 @@ again with `"force": true` to reply a second time on purpose. Undoing the send
 ### Search Emails
 
 ```
-curl "https://mail.golia.ai/api/conversations/search?q=invoice&limit=10" \
+curl "https://mail.example.org/api/conversations/search?q=invoice&limit=10" \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -847,7 +848,7 @@ The search is scoped to a list by the same parameters `GET /api/conversations` t
 ### Mark a List Read
 
 ```
-curl -X POST "https://mail.golia.ai/api/conversations/mark-all-read?pinned=true" \
+curl -X POST "https://mail.example.org/api/conversations/mark-all-read?pinned=true" \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -867,10 +868,10 @@ Marks read every conversation the list named by the query string shows — the s
 ### Saved Searches
 
 ```
-curl https://mail.golia.ai/api/saved-searches -H "Authorization: Bearer mlrs_..."
-curl -X POST https://mail.golia.ai/api/saved-searches -H "Authorization: Bearer mlrs_..." \
+curl https://mail.example.org/api/saved-searches -H "Authorization: Bearer mlrs_..."
+curl -X POST https://mail.example.org/api/saved-searches -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" -d '{"name": "Invoices", "query": "has:attachment invoice"}'
-curl -X DELETE https://mail.golia.ai/api/saved-searches/1 -H "Authorization: Bearer mlrs_..."
+curl -X DELETE https://mail.example.org/api/saved-searches/1 -H "Authorization: Bearer mlrs_..."
 ```
 
 A name is unique per user ignoring case (409 `name_taken`); 400 `invalid_name` / `invalid_query` / `too_many` (100 at most).
@@ -878,7 +879,7 @@ A name is unique per user ignoring case (409 `name_taken`); 400 `invalid_name` /
 ### Forwarding and Vacation Reply
 
 ```
-curl -X PUT https://mail.golia.ai/api/settings/vacation -H "Authorization: Bearer mlrs_..." \
+curl -X PUT https://mail.example.org/api/settings/vacation -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"enabled": true, "subject": "Away", "body": "Back on Monday.", "start": null, "end": null, "days": 7}'
 ```
@@ -894,13 +895,13 @@ curl -X PUT https://mail.golia.ai/api/settings/vacation -H "Authorization: Beare
 A rule is a search query and what to do with the mail it matches. Rules run on mail as it arrives, oldest rule first; held mail is never touched, and mail in Junk only gets `label:`, `read`, `star` or `trash`.
 
 ```
-curl -X POST https://mail.golia.ai/api/rules/preview -H "Authorization: Bearer mlrs_..." \
+curl -X POST https://mail.example.org/api/rules/preview -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" -d '{"query": "from:news@shop.example"}'
-curl -X POST https://mail.golia.ai/api/rules -H "Authorization: Bearer mlrs_..." \
+curl -X POST https://mail.example.org/api/rules -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"name": "Shop", "query": "from:news@shop.example", "actions": ["archive", "label:3"]}'
-curl -X POST https://mail.golia.ai/api/rules/1/apply -H "Authorization: Bearer mlrs_..."
-curl -X POST https://mail.golia.ai/api/rules/runs/7/undo -H "Authorization: Bearer mlrs_..."
+curl -X POST https://mail.example.org/api/rules/1/apply -H "Authorization: Bearer mlrs_..."
+curl -X POST https://mail.example.org/api/rules/runs/7/undo -H "Authorization: Bearer mlrs_..."
 ```
 
 - the query takes the search operators except `in:`, `is:` and `label:` (400 `operator_not_for_rules`)
@@ -914,7 +915,7 @@ curl -X POST https://mail.golia.ai/api/rules/runs/7/undo -H "Authorization: Bear
 ### Read a Message
 
 ```
-curl https://mail.golia.ai/api/mail/messages/12345 \
+curl https://mail.example.org/api/mail/messages/12345 \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -938,14 +939,14 @@ Response:
 ### Delete a Message
 
 ```
-curl -X DELETE https://mail.golia.ai/api/mail/messages/12345 \
+curl -X DELETE https://mail.example.org/api/mail/messages/12345 \
   -H "Authorization: Bearer mlrs_..."
 ```
 
 ### Folders
 
 ```
-curl https://mail.golia.ai/api/mail/folders \
+curl https://mail.example.org/api/mail/folders \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -956,7 +957,7 @@ Each message carries `X-Mailrs-Folder` (INBOX, Sent or Archive) and
 `Status: RO` when read. Needs a recent password confirmation.
 
 ```
-curl https://mail.golia.ai/api/mail/export \
+curl https://mail.example.org/api/mail/export \
   -H "Authorization: Bearer mlrs_..." -o mail.mbox
 ```
 
@@ -968,7 +969,7 @@ filed twice, so an interrupted import can be run again. No filters,
 forwarding, webhooks or notifications run.
 
 ```
-curl -X POST https://mail.golia.ai/api/mail/import \
+curl -X POST https://mail.example.org/api/mail/import \
   -H "Authorization: Bearer mlrs_..." --data-binary @mail.mbox
 ```
 
@@ -994,7 +995,7 @@ The same 50 MiB and quota limits apply. `GET` answers
 resume) or `none`; `report` has the fields above; `error` says why it failed.
 
 ```
-curl -X POST https://mail.golia.ai/api/mail/import/imap \
+curl -X POST https://mail.example.org/api/mail/import/imap \
   -H "Authorization: Bearer mlrs_..." -H "Content-Type: application/json" \
   -d '{"host": "imap.example.com", "port": 993, "username": "me@example.com", "password": "..."}'
 ```
@@ -1003,42 +1004,42 @@ curl -X POST https://mail.golia.ai/api/mail/import/imap \
 
 ```
 # get thread messages
-curl https://mail.golia.ai/api/conversations/threads/{thread_id} \
+curl https://mail.example.org/api/conversations/threads/{thread_id} \
   -H "Authorization: Bearer mlrs_..."
 
 # delete thread
-curl -X DELETE https://mail.golia.ai/api/conversations/threads/{thread_id} \
+curl -X DELETE https://mail.example.org/api/conversations/threads/{thread_id} \
   -H "Authorization: Bearer mlrs_..."
 
 # mark read/unread
-curl -X PUT https://mail.golia.ai/api/conversations/threads/{thread_id}/read \
+curl -X PUT https://mail.example.org/api/conversations/threads/{thread_id}/read \
   -H "Authorization: Bearer mlrs_..."
-curl -X DELETE https://mail.golia.ai/api/conversations/threads/{thread_id}/read \
+curl -X DELETE https://mail.example.org/api/conversations/threads/{thread_id}/read \
   -H "Authorization: Bearer mlrs_..."
 
 # star/unstar
-curl -X PUT https://mail.golia.ai/api/conversations/threads/{thread_id}/star \
+curl -X PUT https://mail.example.org/api/conversations/threads/{thread_id}/star \
   -H "Authorization: Bearer mlrs_..."
-curl -X DELETE https://mail.golia.ai/api/conversations/threads/{thread_id}/star \
+curl -X DELETE https://mail.example.org/api/conversations/threads/{thread_id}/star \
   -H "Authorization: Bearer mlrs_..."
 
 # archive/unarchive
-curl -X PUT https://mail.golia.ai/api/conversations/threads/{thread_id}/archive \
+curl -X PUT https://mail.example.org/api/conversations/threads/{thread_id}/archive \
   -H "Authorization: Bearer mlrs_..."
-curl -X DELETE https://mail.golia.ai/api/conversations/threads/{thread_id}/archive \
+curl -X DELETE https://mail.example.org/api/conversations/threads/{thread_id}/archive \
   -H "Authorization: Bearer mlrs_..."
 
 # snooze/unsnooze
-curl -X PUT https://mail.golia.ai/api/conversations/threads/{thread_id}/snooze \
+curl -X PUT https://mail.example.org/api/conversations/threads/{thread_id}/snooze \
   -H "Authorization: Bearer mlrs_..."
-curl -X DELETE https://mail.golia.ai/api/conversations/threads/{thread_id}/snooze \
+curl -X DELETE https://mail.example.org/api/conversations/threads/{thread_id}/snooze \
   -H "Authorization: Bearer mlrs_..."
 ```
 
 ### Contacts
 
 ```
-curl https://mail.golia.ai/api/contacts \
+curl https://mail.example.org/api/contacts \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1047,32 +1048,32 @@ curl https://mail.golia.ai/api/contacts \
 ```
 # list drafts; with_attachments=true also lists drafts that have files
 # (leave it out if you do not send drafts with draft_id)
-curl "https://mail.golia.ai/api/mail/drafts?with_attachments=true" \
+curl "https://mail.example.org/api/mail/drafts?with_attachments=true" \
   -H "Authorization: Bearer mlrs_..."
 
 # upload a file for a draft; answers {blob_id, name, content_type, size}
-curl -X POST https://mail.golia.ai/api/mail/draft-attachments \
+curl -X POST https://mail.example.org/api/mail/draft-attachments \
   -H "Authorization: Bearer mlrs_..." \
   -F "file=@quote.pdf"
 
 # save draft (id saves in place; attachments absent keeps the draft's
 # files, [] removes them; at most 25 MiB together)
-curl -X POST https://mail.golia.ai/api/mail/drafts \
+curl -X POST https://mail.example.org/api/mail/drafts \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"to": "...", "subject": "...", "body": "...", "attachments": [{"blob_id": "U...", "name": "quote.pdf", "content_type": "application/pdf", "size": 48213}]}'
 
 # download one of your draft files
-curl "https://mail.golia.ai/api/mail/draft-attachments/{blob_id}?name=quote.pdf" \
+curl "https://mail.example.org/api/mail/draft-attachments/{blob_id}?name=quote.pdf" \
   -H "Authorization: Bearer mlrs_..."
 
 # send a draft: its files are attached and the draft is deleted once queued
-curl -X POST https://mail.golia.ai/api/mail/send-multipart \
+curl -X POST https://mail.example.org/api/mail/send-multipart \
   -H "Authorization: Bearer mlrs_..." \
   -F "to=..." -F "subject=..." -F "body=..." -F "draft_id=42"
 
 # delete draft
-curl -X DELETE https://mail.golia.ai/api/mail/drafts/{id} \
+curl -X DELETE https://mail.example.org/api/mail/drafts/{id} \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1080,17 +1081,17 @@ curl -X DELETE https://mail.golia.ai/api/mail/drafts/{id} \
 
 ```
 # list templates
-curl https://mail.golia.ai/api/mail/templates \
+curl https://mail.example.org/api/mail/templates \
   -H "Authorization: Bearer mlrs_..."
 
 # save template
-curl -X POST https://mail.golia.ai/api/mail/templates \
+curl -X POST https://mail.example.org/api/mail/templates \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"name": "...", "subject": "...", "body": "..."}'
 
 # delete template
-curl -X DELETE https://mail.golia.ai/api/mail/templates/{id} \
+curl -X DELETE https://mail.example.org/api/mail/templates/{id} \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1098,13 +1099,13 @@ curl -X DELETE https://mail.golia.ai/api/mail/templates/{id} \
 
 ```
 # polish email text
-curl -X POST https://mail.golia.ai/api/mail/ai/polish \
+curl -X POST https://mail.example.org/api/mail/ai/polish \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"text": "draft text to polish"}'
 
 # suggest reply
-curl -X POST https://mail.golia.ai/api/mail/ai/reply-suggest \
+curl -X POST https://mail.example.org/api/mail/ai/reply-suggest \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"thread_id": "..."}'
@@ -1114,41 +1115,41 @@ curl -X POST https://mail.golia.ai/api/mail/ai/reply-suggest \
 
 ```
 # list accounts
-curl https://mail.golia.ai/api/admin/accounts \
+curl https://mail.example.org/api/admin/accounts \
   -H "Authorization: Bearer mlrs_..."
 
 # create account
-curl -X POST https://mail.golia.ai/api/admin/accounts \
+curl -X POST https://mail.example.org/api/admin/accounts \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "new@golia.jp", "domain": "golia.jp", "display_name": "New User", "password": "secret"}'
+  -d '{"address": "new@example.org", "domain": "example.org", "display_name": "New User", "password": "secret"}'
 
 # copy everything delivered to an account into another account's mailbox
-curl -X PUT https://mail.golia.ai/api/admin/accounts/sentori@golia.jp/forwards \
+curl -X PUT https://mail.example.org/api/admin/accounts/alerts@example.org/forwards \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"forward_to": ["lihao@golia.jp"]}'
+  -d '{"forward_to": ["admin@example.org"]}'
 
 # grant an account one more From address
-curl -X PUT https://mail.golia.ai/api/admin/accounts/smstransfer@golia.jp/send-as \
+curl -X PUT https://mail.example.org/api/admin/accounts/support@example.org/send-as \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"send_as": ["noreply@golia.jp"]}'
+  -d '{"send_as": ["noreply@example.org"]}'
 
 # who tried to sign in to an account, from where, how
-curl "https://mail.golia.ai/api/admin/auth-events?account=lihao@golia.jp&result=bad-password&limit=50" \
+curl "https://mail.example.org/api/admin/auth-events?account=admin@example.org&result=bad-password&limit=50" \
   -H "Authorization: Bearer $TOKEN"
 
 # count mailboxes and message files
-curl -X POST https://mail.golia.ai/api/admin/reconcile-maildir \
+curl -X POST https://mail.example.org/api/admin/reconcile-maildir \
   -H "Authorization: Bearer $TOKEN"
 
 # remove account
-curl -X DELETE https://mail.golia.ai/api/admin/accounts/old@golia.jp \
+curl -X DELETE https://mail.example.org/api/admin/accounts/old@example.org \
   -H "Authorization: Bearer mlrs_..."
 
 # restore it before its purge (super administrator, recent confirmation)
-curl -X POST https://mail.golia.ai/api/admin/accounts/old@golia.jp/restore \
+curl -X POST https://mail.example.org/api/admin/accounts/old@example.org/restore \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1156,17 +1157,17 @@ curl -X POST https://mail.golia.ai/api/admin/accounts/old@golia.jp/restore \
 
 ```
 # list domains
-curl https://mail.golia.ai/api/admin/domains \
+curl https://mail.example.org/api/admin/domains \
   -H "Authorization: Bearer mlrs_..."
 
 # add domain
-curl -X POST https://mail.golia.ai/api/admin/domains \
+curl -X POST https://mail.example.org/api/admin/domains \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"name": "example.com"}'
 
 # remove domain
-curl -X DELETE https://mail.golia.ai/api/admin/domains/example.com \
+curl -X DELETE https://mail.example.org/api/admin/domains/example.com \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1174,17 +1175,17 @@ curl -X DELETE https://mail.golia.ai/api/admin/domains/example.com \
 
 ```
 # list aliases
-curl https://mail.golia.ai/api/admin/aliases \
+curl https://mail.example.org/api/admin/aliases \
   -H "Authorization: Bearer mlrs_..."
 
 # add alias
-curl -X POST https://mail.golia.ai/api/admin/aliases \
+curl -X POST https://mail.example.org/api/admin/aliases \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"source_address": "team@golia.jp", "target_address": "user@golia.jp"}'
+  -d '{"source_address": "team@example.org", "target_address": "user@example.org"}'
 
 # remove alias (by source address; 404 when there is none)
-curl -X DELETE https://mail.golia.ai/api/admin/aliases/team@golia.jp \
+curl -X DELETE https://mail.example.org/api/admin/aliases/team@example.org \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1192,31 +1193,31 @@ curl -X DELETE https://mail.golia.ai/api/admin/aliases/team@golia.jp \
 
 ```
 # list email groups
-curl https://mail.golia.ai/api/admin/email-groups \
+curl https://mail.example.org/api/admin/email-groups \
   -H "Authorization: Bearer mlrs_..."
 
 # create email group
-curl -X POST https://mail.golia.ai/api/admin/email-groups \
+curl -X POST https://mail.example.org/api/admin/email-groups \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "team@golia.jp", "domain": "golia.jp", "name": "Team", "description": "Engineering team"}'
+  -d '{"address": "team@example.org", "domain": "example.org", "name": "Team", "description": "Engineering team"}'
 
 # delete email group
-curl -X DELETE https://mail.golia.ai/api/admin/email-groups/1 \
+curl -X DELETE https://mail.example.org/api/admin/email-groups/1 \
   -H "Authorization: Bearer mlrs_..."
 
 # list members
-curl https://mail.golia.ai/api/admin/email-groups/1/members \
+curl https://mail.example.org/api/admin/email-groups/1/members \
   -H "Authorization: Bearer mlrs_..."
 
 # add member
-curl -X POST https://mail.golia.ai/api/admin/email-groups/1/members \
+curl -X POST https://mail.example.org/api/admin/email-groups/1/members \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "user@golia.jp"}'
+  -d '{"address": "user@example.org"}'
 
 # remove member
-curl -X DELETE https://mail.golia.ai/api/admin/email-groups/1/members/user@golia.jp \
+curl -X DELETE https://mail.example.org/api/admin/email-groups/1/members/user@example.org \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1226,57 +1227,57 @@ Email groups are distribution lists: all members receive copies of incoming mail
 
 ```
 # list all groups
-curl https://mail.golia.ai/api/admin/groups \
+curl https://mail.example.org/api/admin/groups \
   -H "Authorization: Bearer mlrs_..."
 
 # create group
-curl -X POST https://mail.golia.ai/api/admin/groups \
+curl -X POST https://mail.example.org/api/admin/groups \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"name": "editors", "domain": "golia.jp"}'
+  -d '{"name": "editors", "domain": "example.org"}'
 
 # delete group
-curl -X DELETE https://mail.golia.ai/api/admin/groups/1 \
+curl -X DELETE https://mail.example.org/api/admin/groups/1 \
   -H "Authorization: Bearer mlrs_..."
 
 # get/set group permissions
-curl https://mail.golia.ai/api/admin/groups/1/permissions \
+curl https://mail.example.org/api/admin/groups/1/permissions \
   -H "Authorization: Bearer mlrs_..."
 
-curl -X PUT https://mail.golia.ai/api/admin/groups/1/permissions \
+curl -X PUT https://mail.example.org/api/admin/groups/1/permissions \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"permissions": ["mail.send", "mail.read"]}'
 
 # list group members
-curl https://mail.golia.ai/api/admin/groups/1/members \
+curl https://mail.example.org/api/admin/groups/1/members \
   -H "Authorization: Bearer mlrs_..."
 
 # add account to group
-curl -X POST https://mail.golia.ai/api/admin/groups/1/members \
+curl -X POST https://mail.example.org/api/admin/groups/1/members \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "user@golia.jp"}'
+  -d '{"address": "user@example.org"}'
 
 # remove account from group
-curl -X DELETE https://mail.golia.ai/api/admin/groups/1/members/user@golia.jp \
+curl -X DELETE https://mail.example.org/api/admin/groups/1/members/user@example.org \
   -H "Authorization: Bearer mlrs_..."
 
 # list all available permissions
-curl https://mail.golia.ai/api/admin/permissions \
+curl https://mail.example.org/api/admin/permissions \
   -H "Authorization: Bearer mlrs_..."
 
 # get/set account permission overrides
-curl https://mail.golia.ai/api/admin/accounts/user@golia.jp/overrides \
+curl https://mail.example.org/api/admin/accounts/user@example.org/overrides \
   -H "Authorization: Bearer mlrs_..."
 
-curl -X PUT https://mail.golia.ai/api/admin/accounts/user@golia.jp/overrides \
+curl -X PUT https://mail.example.org/api/admin/accounts/user@example.org/overrides \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{"overrides": [{"permission": "admin.aliases", "granted": true}]}'
 
 # get account's groups
-curl https://mail.golia.ai/api/admin/accounts/user@golia.jp/groups \
+curl https://mail.example.org/api/admin/accounts/user@example.org/groups \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1284,24 +1285,24 @@ curl https://mail.golia.ai/api/admin/accounts/user@golia.jp/groups \
 
 ```
 # get/set mailbox quota
-curl https://mail.golia.ai/api/admin/quota \
+curl https://mail.example.org/api/admin/quota \
   -H "Authorization: Bearer mlrs_..."
 
-curl -X POST https://mail.golia.ai/api/admin/quota \
+curl -X POST https://mail.example.org/api/admin/quota \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "user@golia.jp", "quota_mb": 1024}'
+  -d '{"address": "user@example.org", "quota_mb": 1024}'
 
 # get/set/delete sieve script
-curl https://mail.golia.ai/api/admin/sieve \
+curl https://mail.example.org/api/admin/sieve \
   -H "Authorization: Bearer mlrs_..."
 
-curl -X POST https://mail.golia.ai/api/admin/sieve \
+curl -X POST https://mail.example.org/api/admin/sieve \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
-  -d '{"address": "user@golia.jp", "script": "require \"fileinto\"; ..."}'
+  -d '{"address": "user@example.org", "script": "require \"fileinto\"; ..."}'
 
-curl -X DELETE https://mail.golia.ai/api/admin/sieve \
+curl -X DELETE https://mail.example.org/api/admin/sieve \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1309,11 +1310,11 @@ curl -X DELETE https://mail.golia.ai/api/admin/sieve \
 
 ```
 # list queue
-curl https://mail.golia.ai/api/queue \
+curl https://mail.example.org/api/queue \
   -H "Authorization: Bearer mlrs_..."
 
 # retry message
-curl -X POST https://mail.golia.ai/api/queue/{id}/retry \
+curl -X POST https://mail.example.org/api/queue/{id}/retry \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1321,16 +1322,16 @@ curl -X POST https://mail.golia.ai/api/queue/{id}/retry \
 
 ```
 # state: reach is ok, not_configured, unreachable or refused
-curl https://mail.golia.ai/api/admin/ops/state \
+curl https://mail.example.org/api/admin/ops/state \
   -H "Authorization: Bearer mlrs_..."
 
 # silence one rule for an hour (needs a recent confirmation)
-curl -X POST https://mail.golia.ai/api/admin/ops/silences \
+curl -X POST https://mail.example.org/api/admin/ops/silences \
   -H "Authorization: Bearer mlrs_..." -H "Content-Type: application/json" \
   -d '{"rule": "spool_quarantined", "object": "spool", "for_secs": 3600, "reason": "known file"}'
 
 # start maintenance for two hours
-curl -X POST https://mail.golia.ai/api/admin/ops/maintenance \
+curl -X POST https://mail.example.org/api/admin/ops/maintenance \
   -H "Authorization: Bearer mlrs_..." -H "Content-Type: application/json" \
   -d '{"action": "start", "for_secs": 7200, "reason": "upgrade"}'
 ```
@@ -1345,11 +1346,11 @@ available to agent keys or MCP.
 
 ```
 # list: {"count", "items": [{"thread_id", "id_prefix", "messages", "latest_at"}]}
-curl https://mail.golia.ai/api/admin/ownerless-threads \
+curl https://mail.example.org/api/admin/ownerless-threads \
   -H "Authorization: Bearer <session>"
 
 # delete one (409 when somebody holds it, 404 when there is none)
-curl -X DELETE https://mail.golia.ai/api/admin/ownerless-threads/{thread_id} \
+curl -X DELETE https://mail.example.org/api/admin/ownerless-threads/{thread_id} \
   -H "Authorization: Bearer <session>"
 ```
 
@@ -1406,19 +1407,19 @@ rules' hits.
 #          "taken_back", "own_held", "inboxes", "grounds", "waits",
 #          "no_fingerprint", "hold_rule", "rules_version", "at",
 #          "decided_at"}
-curl -X POST https://mail.golia.ai/api/messages/{message_id}/report \
+curl -X POST https://mail.example.org/api/messages/{message_id}/report \
   -H "Authorization: Bearer <token>"
 
 # where your own report stands (404 for anyone else's)
-curl https://mail.golia.ai/api/reports/{report_id} \
+curl https://mail.example.org/api/reports/{report_id} \
   -H "Authorization: Bearer <token>"
 
 # super administrator: what waits, then confirm or dismiss
-curl https://mail.golia.ai/api/admin/reports/pending \
+curl https://mail.example.org/api/admin/reports/pending \
   -H "Authorization: Bearer <session>"
-curl -X POST https://mail.golia.ai/api/admin/reports/{report_id}/confirm \
+curl -X POST https://mail.example.org/api/admin/reports/{report_id}/confirm \
   -H "Authorization: Bearer <session>"
-curl -X POST https://mail.golia.ai/api/admin/reports/{report_id}/dismiss \
+curl -X POST https://mail.example.org/api/admin/reports/{report_id}/dismiss \
   -H "Authorization: Bearer <session>"
 ```
 
@@ -1426,23 +1427,23 @@ curl -X POST https://mail.golia.ai/api/admin/reports/{report_id}/dismiss \
 
 ```
 # server status (authenticated)
-curl https://mail.golia.ai/api/status \
+curl https://mail.example.org/api/status \
   -H "Authorization: Bearer mlrs_..."
 
 # health check (no auth)
-curl https://mail.golia.ai/api/health
+curl https://mail.example.org/api/health
 
 # readiness check (no auth)
-curl https://mail.golia.ai/api/readiness
+curl https://mail.example.org/api/readiness
 
 # where mail is in the server right now (admin)
-curl https://mail.golia.ai/api/admin/flow \
+curl https://mail.example.org/api/admin/flow \
   -H "Authorization: Bearer mlrs_..."
 
 # pushes per channel per UTC day over the last 14 days, summed over every
 # account: {accounts, days: [{day, apns, web, unifiedpush}]}, each channel
 # {sent, failed, suppressed_policy, suppressed_quiet} (admin)
-curl "https://mail.golia.ai/api/admin/push-stats?days=14" \
+curl "https://mail.example.org/api/admin/push-stats?days=14" \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1530,7 +1531,7 @@ websocket, and Fastmail's maskedemail.
 ### Create webhook subscription
 
 ```
-curl -X POST https://mail.golia.ai/api/agent/webhooks \
+curl -X POST https://mail.example.org/api/agent/webhooks \
   -H "Authorization: Bearer mlrs_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -1592,7 +1593,7 @@ Body:
   "version": 1,
   "timestamp": "2026-11-01T09:00:00+00:00",
   "data": {
-    "user": "you@golia.jp",
+    "user": "you@example.org",
     "thread_id": "abc@mail.example",
     "message_id": "abc@mail.example",
     "sender": "Sender <sender@example.com>",
@@ -1614,14 +1615,14 @@ Failed deliveries retry with exponential backoff (60s -> 6h, max 8 attempts).
 ### List webhooks
 
 ```
-curl https://mail.golia.ai/api/agent/webhooks \
+curl https://mail.example.org/api/agent/webhooks \
   -H "Authorization: Bearer mlrs_..."
 ```
 
 ### Delete webhook
 
 ```
-curl -X DELETE https://mail.golia.ai/api/agent/webhooks/1 \
+curl -X DELETE https://mail.example.org/api/agent/webhooks/1 \
   -H "Authorization: Bearer mlrs_..."
 ```
 
@@ -1632,7 +1633,7 @@ curl -X DELETE https://mail.golia.ai/api/agent/webhooks/1 \
 Integrations authenticate with agent keys. A key belongs to the account that created it and acts as that account, limited to the scopes it was created with; a key with an empty scope list is refused. Create one with session auth (web login):
 
 ```
-curl -X POST https://mail.golia.ai/api/agent/keys \
+curl -X POST https://mail.example.org/api/agent/keys \
   -H "Authorization: Bearer <session_token>" \
   -H "Content-Type: application/json" \
   -d '{"name": "my-agent", "scopes": ["mail:read", "mail:write"]}'
@@ -1669,11 +1670,11 @@ Use it as `Authorization: Bearer mk_...` on REST and MCP.
 
 ```
 # list keys (no secrets, only each key's first 8 characters as `prefix`)
-curl https://mail.golia.ai/api/agent/keys \
+curl https://mail.example.org/api/agent/keys \
   -H "Authorization: Bearer <session_token_or_agent_key>"
 
 # revoke key
-curl -X DELETE https://mail.golia.ai/api/agent/keys/1 \
+curl -X DELETE https://mail.example.org/api/agent/keys/1 \
   -H "Authorization: Bearer <session_token>"
 ```
 

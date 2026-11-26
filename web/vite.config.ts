@@ -34,6 +34,14 @@ function stripTagPrefix(ref: string | undefined): string | undefined {
 }
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      input: {
+        app: resolve(import.meta.dirname, 'index.html'),
+        docs: resolve(import.meta.dirname, 'docs.html'),
+      },
+    },
+  },
   define: {
     __WEB_VERSION__: JSON.stringify(WEB_VERSION),
   },

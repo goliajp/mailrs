@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://mail.golia.ai"
+      "url": "/"
     }
   ],
   "security": [

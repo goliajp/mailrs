@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mailrs API reference</title>
+  </head>
+  <body>
+    <noscript>Read the <a href="/llm-full.txt">text reference</a> or download the <a href="/openapi.json">OpenAPI specification</a>.</noscript>
+    <div id="reference"></div>
+    <script type="module">
+      import scalar from './node_modules/@scalar/api-reference/dist/browser/standalone.js?url'
+      const script = document.createElement('script')
+      script.src = scalar
+      script.onload = () => {
+        window.Scalar.createApiReference('#reference', {
+          url: '/openapi.json',
+          servers: [{ url: window.location.origin }],
+          showDeveloperTools: 'never',
+          withDefaultFonts: false,
+          telemetry: false,
+          agent: { disabled: true },
+        })
+      }
+      document.body.appendChild(script)
+    </script>
+  </body>
+</html>

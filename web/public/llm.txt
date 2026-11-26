@@ -1,20 +1,21 @@
-# mailrs - AI Email API
+# Mailrs API
 
 > Full-featured email server API: send, read, search, reply, manage accounts/domains/aliases/groups — via MCP or REST.
 
-Base URL: https://mail.golia.ai
-Auth: Bearer API key or session token on all requests
-Full API docs: https://mail.golia.ai/llm-full.txt
-Interactive docs: https://mail.golia.ai/docs.html
-OpenAPI spec: https://mail.golia.ai/openapi.json
+Use https://mail.golia.ai for hosted accounts. For a self-hosted account, use the HTTPS origin of your Mailrs installation. Replace https://mail.example.org in the examples with that origin.
+Protected endpoints accept a bearer API key or session token. Login and health checks are public.
+Mock mailbox examples use mock.example.org. Use the domain configured by the administrator (MAILRS_MOCK_DOMAIN).
+Full API docs: https://mail.example.org/llm-full.txt
+Interactive docs: https://mail.example.org/docs.html
+OpenAPI spec: https://mail.example.org/openapi.json
 
 ## MCP (recommended)
 
-Streamable HTTP endpoint: https://mail.golia.ai/mcp
+Streamable HTTP endpoint: https://mail.example.org/mcp
 133 tools auto-discovered, grouped by category:
 
 ```json
-{"mcpServers":{"mailrs":{"type":"streamable-http","url":"https://mail.golia.ai/mcp","headers":{"Authorization":"Bearer <API_KEY>"}}}}
+{"mcpServers":{"mailrs":{"type":"streamable-http","url":"https://mail.example.org/mcp","headers":{"Authorization":"Bearer <API_KEY>"}}}}
 ```
 
 **Email:** send_email, read_thread, search_conversations, reply_email, list_conversations, list_mailboxes, get_categories, search_contacts, send_scheduled_email, get_thread_summary, get_inbox_metrics
@@ -115,7 +116,7 @@ Streamable HTTP endpoint: https://mail.golia.ai/mcp
 - POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; read-only (admin)
 
 ### Mock mail (disposable test mailboxes)
-Addresses `{namespace}.{any-tag}@mock.golia.jp` receive mail that never reaches a real mailbox; nothing is ever sent outward from them. Kept 3 days, 500 messages per namespace. An agent key with scope `mock` (or `mock:{namespace}`) reaches only this.
+Addresses `{namespace}.{any-tag}@mock.example.org` receive mail that never reaches a real mailbox; nothing is ever sent outward from them. Kept 3 days, 500 messages per namespace. An agent key with scope `mock` (or `mock:{namespace}`) reaches only this.
 - GET/POST /api/mock/namespaces, DELETE /api/mock/namespaces/{ns} — namespaces (10 per user)
 - POST /api/mock/namespaces/{ns}/addresses — hand out an address (`{"tag": "..."}` optional)
 - GET /api/mock/namespaces/{ns}/messages — list (?tag=&tag_prefix=&to=&from=&subject=&since=&limit=), each with extracted `codes` and `links`
@@ -123,10 +124,10 @@ Addresses `{namespace}.{any-tag}@mock.golia.jp` receive mail that never reaches 
 - GET /api/mock/namespaces/{ns}/messages/latest, /messages/{id}, /messages/{id}/raw
 - DELETE /api/mock/namespaces/{ns}/messages/{id}, DELETE /api/mock/namespaces/{ns}/messages?tag=
 - POST /api/mock/namespaces/{ns}/send — send from the namespace; only mock recipients receive it
-- POST /api/mock/namespaces/{ns}/smtp-token — SMTP password for `{ns}@mock.golia.jp` on 587: everything that login sends is kept in the namespace, never delivered
+- POST /api/mock/namespaces/{ns}/smtp-token — SMTP password for `{ns}@mock.example.org` on 587: everything that login sends is kept in the namespace, never delivered
 - PUT/DELETE /api/mock/namespaces/{ns}/webhook — POST every new message to a URL (`{"url": "https://…"}`; event `mock_message`, signed like other webhooks)
-- IMAP: log in as `{ns}@mock.golia.jp` with the SMTP password to read the namespace read-only (INBOX)
-- Fixed-result addresses: mail to `bounce@`, `ooto@`, `delay@`, `complaint@mock.golia.jp` (also `+tag`) answers the sender with a bounce, an out-of-office reply, a delay notice or an abuse report — in the sender's own INBOX, or in the namespace for sandbox and `send` mail. Nothing reaches the suppression list
+- IMAP: log in as `{ns}@mock.example.org` with the SMTP password to read the namespace read-only (INBOX)
+- Fixed-result addresses: mail to `bounce@`, `ooto@`, `delay@`, `complaint@mock.example.org` (also `+tag`) answers the sender with a bounce, an out-of-office reply, a delay notice or an abuse report — in the sender's own INBOX, or in the namespace for sandbox and `send` mail. Nothing reaches the suppression list
 
 ### Agent
 - POST/GET/DELETE /api/agent/keys — API key management (scopes: admin, mail:read, mail:write, mail:send, mock, mock:{namespace}; a key with no scope is refused)
@@ -135,6 +136,6 @@ Addresses `{namespace}.{any-tag}@mock.golia.jp` receive mail that never reaches 
 ### Status
 - GET /api/status, /api/health, /api/readiness
 
-## Contact
+## Support
 
-Admin: lihao@golia.jp
+For account or domain changes, contact the administrator of your Mailrs installation.
