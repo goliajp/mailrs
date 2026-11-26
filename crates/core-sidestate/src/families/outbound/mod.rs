@@ -185,7 +185,7 @@ fn write_pending_marked(
     let now_str = now.to_string();
     let sched_score = scheduled_at.map(|t| t.to_string());
     let once_ttl = ONCE_TTL_SECS.to_string();
-    conn.pipeline(|p| {
+    let replies = conn.pipeline(|p| {
         if let Some(key) = once_key {
             p.cmd(&[
                 b"SET",
@@ -209,15 +209,23 @@ fn write_pending_marked(
             b"updated_at",
             now_str.as_bytes(),
         ]);
-        match sched_score.as_deref() {
-            Some(score) => {
-                p.cmd(&[b"ZADD", SCHEDULED_IDX, score.as_bytes(), id_str.as_bytes()]);
-            }
-            None => {
-                p.cmd(&[b"LPUSH", PENDING_IDX, id_str.as_bytes()]);
-            }
+        if let Some(score) = sched_score.as_deref() {
+            p.cmd(&[b"ZADD", SCHEDULED_IDX, score.as_bytes(), id_str.as_bytes()]);
         }
     })?;
+    for reply in replies {
+        if let kevy_client::Reply::Error(error) = reply {
+            return Err(std::io::Error::other(format!(
+                "create outbound job: {}",
+                String::from_utf8_lossy(&error)
+            )));
+        }
+    }
+    if scheduled_at.is_none() {
+        // BRPOP can wake a consumer on another shard before the pipelined
+        // HSET is visible there. Publish only after the row is acknowledged.
+        conn.lpush(PENDING_IDX, &[id_str.as_bytes()])?;
+    }
     Ok(id)
 }
 
@@ -238,17 +246,11 @@ pub fn requeue_pending(
     }
     let id_str = id.to_string();
     let now_str = now.to_string();
-    conn.pipeline(|p| {
-        p.cmd(&[
-            b"HSET",
-            job_k.as_bytes(),
-            b"state",
-            b"pending",
-            b"updated_at",
-            now_str.as_bytes(),
-        ]);
-        p.cmd(&[b"LPUSH", PENDING_IDX, id_str.as_bytes()]);
-    })?;
+    conn.hset(
+        job_k.as_bytes(),
+        &[(b"state", b"pending"), (b"updated_at", now_str.as_bytes())],
+    )?;
+    conn.lpush(PENDING_IDX, &[id_str.as_bytes()])?;
     Ok(true)
 }
 
@@ -308,5 +310,23 @@ mod once_tests {
         assert_eq!(c.lrange(PENDING_IDX, 0, -1).unwrap().len(), 2);
         let marker = c.get(once_key("k1").as_bytes()).unwrap();
         assert_eq!(marker, first.map(|id| id.to_string().into_bytes()));
+    }
+
+    #[tokio::test]
+    async fn a_rejected_job_row_never_wakes_the_sender() {
+        let (_kevy, url) = mailrs_test_docker::kevy::kevy_server().await;
+        let mut conn = kevy_client::Connection::connect(&url).unwrap();
+        conn.set(job_key(1).as_bytes(), b"wrong type").unwrap();
+        let job = FreshPending {
+            sender: "a@x.test",
+            recipient: "b@y.test",
+            message_data_base64: "",
+            scheduled_at: None,
+            original_sender: None,
+            send_id: None,
+            account: None,
+        };
+        assert!(write_fresh_pending(&mut conn, &job, 100).is_err());
+        assert_eq!(conn.llen(PENDING_IDX).unwrap(), 0);
     }
 }

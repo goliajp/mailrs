@@ -23,7 +23,17 @@ pub(super) async fn pop_next(cfg: Cfg, wait: Duration) -> std::io::Result<Option
         // The id has left the list whatever the claim says. A job that is
         // still pending afterwards sits in no index, and `recover` puts it
         // back once it is old enough not to be mid-claim.
-        match try_claim(&mut c, &id)? {
+        let mut claim = try_claim(&mut c, &id)?;
+        // An older producer can wake BRPOP before its job hash is visible.
+        // Keep the claim conditional so this also handles duplicate IDs.
+        for delay_ms in [5, 20, 75] {
+            if claim != Claim::Missing {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            claim = try_claim(&mut c, &id)?;
+        }
+        match claim {
             Claim::Won => Ok(Some(id)),
             Claim::Missing => {
                 tracing::info!(%id, "claim skipped: no job row");
@@ -155,18 +165,12 @@ pub(super) fn dual_write_terminal(
 pub(super) fn dual_write_pending(c: &mut kevy_client::Connection, id: &str) -> std::io::Result<()> {
     let job_k = ob::job_key(id);
     let now = now_secs_str();
-    let _ = c.pipeline(|p| {
-        p.cmd(&[
-            b"HSET",
-            job_k.as_bytes(),
-            b"state",
-            b"pending",
-            b"updated_at",
-            now.as_bytes(),
-        ]);
-        p.cmd(&[b"HDEL", job_k.as_bytes(), b"claimed_at"]);
-        p.cmd(&[b"LPUSH", PENDING_IDX, id.as_bytes()]);
-    });
+    c.hset(
+        job_k.as_bytes(),
+        &[(b"state", b"pending"), (b"updated_at", now.as_bytes())],
+    )?;
+    c.hdel(job_k.as_bytes(), &[b"claimed_at"])?;
+    c.lpush(PENDING_IDX, &[id.as_bytes()])?;
     Ok(())
 }
 
