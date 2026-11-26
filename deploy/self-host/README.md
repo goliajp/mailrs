@@ -53,9 +53,34 @@ Sign in at your HTTPS hostname. On the mobile apps, open the server selector and
 
 ## Backup and recovery
 
-Keep a copy of the deployment files, private configuration, TLS and DKIM keys, plus **both** named volumes. Store backups encrypted and keep a recovery copy off the mail host. For a consistent cold backup, stop the stack with `docker compose stop`, archive both volumes with file ownership and permissions intact, and start it again. The mailbox volume includes messages, pending spool files and embedded kevy. A backup of that volume alone omits the shared queue and sessions.
+Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and both Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.
 
-Restore to a separate Compose project with fresh volumes and the same image versions and configuration. Keep it isolated from public mail delivery while verifying recovered accounts, messages and attachments. The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. To reproduce it, pull the test images, then run from the source root:
+```sh
+docker compose config --images | sort -u | xargs docker image save -o mailrs-images.tar
+```
+
+From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes two tar files with ownership and modes intact and a manifest with checksums and image IDs.
+
+```sh
+backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
+docker compose stop && python3 volume-backup.py backup "$backup"
+docker compose up -d --wait
+```
+
+Confirm the command printed `backup complete` before transferring the directory. If it fails, bring the source services back up, resolve the error and retry with a new directory.
+
+On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the original Mailrs and kevy images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
+
+```sh
+export COMPOSE_PROJECT_NAME=mailrs-recovery
+docker compose create --pull never &&
+  python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME &&
+  docker compose up -d --wait
+```
+
+The restore verifies both checksums and image IDs before writing either volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance.
+
+The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. To reproduce it, pull the test images, then run from the source root:
 
 ```sh
 docker pull ghcr.io/goliajp/mailrs:2.264.0

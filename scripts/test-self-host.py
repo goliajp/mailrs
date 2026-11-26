@@ -18,6 +18,7 @@ import shutil
 import smtplib
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.request import Request, urlopen
@@ -27,7 +28,16 @@ ADDRESS = "reader@example.test"
 DELIVERY_ID = "<installation-check@sender.example.test>"
 DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
             f"Message-ID: {DELIVERY_ID}\r\nSubject: Delivery check\r\n\r\nHello from the SMTP peer.\r\n").encode()
-MESSAGE = b"From: reader@example.test\r\nTo: reader@example.test\r\nSubject: Restore check\r\n\r\nA saved message.\r\n"
+
+def saved_message():
+    message = EmailMessage(policy=policy.SMTP)
+    message["From"] = ADDRESS
+    message["To"] = ADDRESS
+    message["Subject"] = "Restore check"
+    message.set_content("A saved message with an attachment.")
+    message.add_attachment(bytes(range(256)), maintype="application", subtype="octet-stream",
+                           filename="sample.bin")
+    return message.as_bytes()
 
 
 def run(args, **options):
@@ -39,6 +49,7 @@ def prepare(directory):
     install.mkdir()
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
     shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
+    shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
     (install / "certs").mkdir()
     (install / "dkim").mkdir()
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -88,7 +99,7 @@ class Stack:
     def __init__(self, install, env):
         self.project = "mailrs-install-" + secrets.token_hex(6)
         self.install = install
-        self.env = env
+        self.env = dict(env, COMPOSE_PROJECT_NAME=self.project, COMPOSE_FILE="compose.yml:test.yml")
 
     def compose(self, *args, **options):
         return run(["docker", "compose", "-p", self.project, "-f", "compose.yml",
@@ -101,12 +112,6 @@ class Stack:
         out = self.compose("port", service, str(port), capture_output=True, text=True)
         return int(out.stdout.strip().rsplit(":", 1)[1])
 
-    def core_request(self, route, data):
-        self.compose("exec", "-T", "core", "sh", "-ec",
-                     'curl -fsS -o /dev/null -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" '
-                     '-H "Content-Type: application/json" --data-binary @- "http://localhost:3301$1"',
-                     "sh", route, input=json.dumps(data).encode())
-
     def login(self, password):
         url = f"http://127.0.0.1:{self.port('web', 3100)}/api/auth/login"
         req = Request(url, json.dumps({"address": ADDRESS, "password": password}).encode(),
@@ -118,17 +123,15 @@ class Stack:
         return user["token"]
 
 
-def volume_archive(stack, volume, backup, restore=False):
-    # Compose creates and labels these volumes before we address them. Quiet all
-    # writers before archiving so the two stores and the Maildir agree.
-    mode = "rw" if restore else "ro"
-    cmd = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--user", "0:0",
-           "-v", f"{stack.project}_{volume}:/volume:{mode}",
-           "-v", f"{backup}:/backup:{'ro' if restore else 'rw'}",
-           "--entrypoint", "tar", f"ghcr.io/goliajp/mailrs:{stack.env['MAILRS_VERSION']}"]
-    operation = ["-xpf", f"/backup/{volume}.tar", "-C", "/volume"] if restore else [
-        "-cpf", f"/backup/{volume}.tar", "-C", "/volume", "."]
-    run(cmd + operation)
+def volume_backup(stack, operation, directory, expected_error=None):
+    command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
+    if expected_error is None:
+        run(command, cwd=stack.install, env=stack.env)
+        return
+    result = subprocess.run(command, cwd=stack.install, env=stack.env, capture_output=True, text=True)
+    if result.returncode == 0 or expected_error not in result.stderr:
+        raise RuntimeError(f"{operation} did not reject the invalid state: {result.stderr}")
+    print(f"Confirmed {operation} refuses: {expected_error}", flush=True)
 
 
 def read_delivery(imap):
@@ -186,13 +189,14 @@ def exercise(stack, restored, backup):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
-    stack.core_request("/v1/admin/domains", {"name": "example.test"})
-    stack.core_request("/v1/admin/accounts", {"address": ADDRESS, "display_name": "Reader",
-                                              "password": password})
+    message = saved_message()
+    volume_backup(stack, "backup", backup, expected_error="stop all containers")
+    run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
+        env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
-        if imap.append("INBOX", None, None, MESSAGE)[0] != "OK":
+        if imap.append("INBOX", None, None, message)[0] != "OK":
             raise RuntimeError("message was not saved")
     with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
         peer.starttls(context=tls)
@@ -204,11 +208,18 @@ def exercise(stack, restored, backup):
             raise RuntimeError("delivered message body differs")
     send_reply(stack, password, tls)
     stack.compose("stop")
-    for volume in ("mailbox", "shared"):
-        volume_archive(stack, volume, backup)
+    volume_backup(stack, "backup", backup)
     restored.compose("create", "--pull", "never")
-    for volume in ("mailbox", "shared"):
-        volume_archive(restored, volume, backup, restore=True)
+    # The second archive must pass verification before the first one is extracted.
+    archive = backup / "shared.tar"
+    size = archive.stat().st_size
+    with archive.open("ab") as stream:
+        stream.write(b"damaged in transit")
+    volume_backup(restored, "restore", backup, expected_error="checksum mismatch for shared.tar")
+    with archive.open("r+b") as stream:
+        stream.truncate(size)
+    volume_backup(restored, "restore", backup)
+    volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
     restored.login(password)
     url = f"http://127.0.0.1:{restored.port('web', 3100)}/api/auth/me"
@@ -219,11 +230,11 @@ def exercise(stack, restored, backup):
         imap.login(ADDRESS, password)
         imap.select("INBOX")
         result, data = imap.fetch("1", "(RFC822)")
-        if result != "OK" or MESSAGE != data[0][1]:
+        if result != "OK" or message != data[0][1]:
             raise RuntimeError("restored message differs")
         if read_delivery(imap) != delivered:
             raise RuntimeError("the SMTP-delivered message changed during restore")
-    print("Restored the SMTP delivery, IMAP message and web session on a fresh installation.")
+    print("Restored the SMTP delivery, IMAP message with binary attachment and web session on a fresh installation.")
 
 
 def main():
@@ -236,7 +247,6 @@ def main():
         directory = Path(name)
         install = prepare(directory)
         backup = directory / "backup"
-        backup.mkdir()
         stack, restored = Stack(install, env), Stack(install, env)
         try:
             exercise(stack, restored, backup)
