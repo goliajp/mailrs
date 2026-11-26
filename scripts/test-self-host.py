@@ -378,10 +378,18 @@ def check_imap_ranges(stack, password, tls):
         saved_uid = uids[0]
         subset = f"{saved_uid},{peer_uid}"
         # The peer's subject (Delivery check) sorts before the saved attachment (Restore check).
-        status, result = imap.uid("SORT", "(SUBJECT)", "UTF-8", "UID", subset,
-                                  "OR", "BODY", '"Hello from the SMTP peer."', "BODY", '"A saved message with an attachment."')
-        if status != "OK" or result != [f"{peer_uid} {saved_uid}".encode()]:
-            raise RuntimeError(f"IMAP body-filtered subject ordering returned {result!r}")
+        # Neither message has a Cc: the reverse modifier must leave the next
+        # criterion and the implicit mailbox order alone.
+        for criteria, expected_order in [
+            ("(SUBJECT)", [peer_uid, saved_uid]),
+            ("(REVERSE CC SUBJECT)", [peer_uid, saved_uid]),
+            ("(REVERSE CC)", [saved_uid, peer_uid]),
+        ]:
+            status, result = imap.uid("SORT", criteria, "UTF-8", "UID", subset,
+                                      "OR", "BODY", '"Hello from the SMTP peer."', "BODY", '"A saved message with an attachment."')
+            expected = " ".join(map(str, expected_order)).encode()
+            if status != "OK" or result != [expected]:
+                raise RuntimeError(f"body-filtered SORT {criteria} expected {expected!r}, got {result!r}")
     print("IMAPS verified wildcard and overlapping UID ranges and sorted body matches by subject.", flush=True)
 
 

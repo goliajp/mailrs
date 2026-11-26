@@ -201,3 +201,44 @@ async fn search_and_sort_mail_with_large_attachments() {
         assert!(tagged(&reply).starts_with("s OK"), "{reply}");
     }
 }
+
+#[tokio::test]
+async fn sort_reverses_only_the_following_key_and_keeps_mailbox_ties() {
+    let mail = directory();
+    for (subject, cc) in [
+        ("Beta", "Zed <alpha@one.test>"),
+        ("Beta", "Alpha <zed@one.test>"),
+        ("Alpha", "Beta <zed@two.test>"),
+        ("Beta", "Zed <alpha@one.test>"),
+    ] {
+        mail.deliver(&format!("Subject: {subject}\r\nCc: {cc}\r\n\r\nbody"));
+    }
+    let (l, addr) = listener().await;
+    tokio::spawn(super::serve_plain(l, mail, None));
+    let mut c = Client::connect(addr).await;
+    c.line().await;
+    c.send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n")).await;
+    assert!(tagged(&c.until("a ").await).starts_with("a OK"));
+    c.send("b EXAMINE INBOX\r\n").await;
+    assert!(tagged(&c.until("b ").await).starts_with("b OK"));
+    for (criteria, sequence) in [
+        ("REVERSE SUBJECT CC", "1 4 2 3"),
+        ("SUBJECT REVERSE CC", "3 2 1 4"),
+        ("REVERSE SUBJECT REVERSE CC", "2 1 4 3"),
+        ("REVERSE ARRIVAL", "1 2 3 4"),
+        ("CC", "1 4 2 3"),
+    ] {
+        c.send(&format!("s UID SORT ({criteria}) UTF-8 ALL\r\n"))
+            .await;
+        let r = c.until("s ").await;
+        assert_eq!(
+            r.lines().next(),
+            Some(format!("* SORT {sequence}").as_str())
+        );
+        assert!(tagged(&r).starts_with("s OK"), "{r}");
+    }
+    for criteria in ["REVERSE", "REVERSE REVERSE DATE", "BOGUS", ""] {
+        c.send(&format!("s SORT ({criteria}) UTF-8 ALL\r\n")).await;
+        assert!(tagged(&c.until("s ").await).starts_with("s BAD"));
+    }
+}

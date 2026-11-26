@@ -1,6 +1,6 @@
 //! SEARCH, SORT, QUOTA, and the sequence-set arithmetic they share.
 
-use mailrs_imap_proto::{SearchKey, format_no, format_ok};
+use mailrs_imap_proto::{SearchKey, format_bad, format_no, format_ok};
 
 use super::search_eval::{self, MsgView};
 use super::session::{State, no};
@@ -87,23 +87,44 @@ pub(super) async fn sort_response<A: Account>(
         return vec![format_no(tag, "not in SELECTED state")];
     };
     let keys = mailrs_imap_proto::parse_search_criteria(search);
-    let (reverse, crits) = search_eval::parse_sort_criteria(criteria);
+    let Some((crits, descending)) = sort_criteria(criteria) else {
+        return vec![format_bad(tag, "invalid SORT criteria")];
+    };
     let content = search_eval::reads_content(&keys) || search_eval::sorts_on_headers(&crits);
     let found = matching(&**account, messages, &keys, content, |v| {
         let number = if by_uid { v.msg().uid } else { v.msg().seqno };
-        (search_eval::sort_key(v, &crits), number)
+        (search_eval::sort_key(v, &crits), v.msg().seqno, number)
     })
     .await;
     let mut rows = match found {
         Ok(rows) => rows,
         Err(e) => return vec![no(tag, "SORT", &e)],
     };
-    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    if reverse {
-        rows.reverse();
-    }
-    let numbers = rows.into_iter().map(|(_, number)| number);
+    rows.sort_unstable_by(|(a, seq_a, _), (b, seq_b, _)| {
+        for ((lhs, rhs), reverse) in a.iter().zip(b).zip(&descending) {
+            let order = if *reverse { rhs.cmp(lhs) } else { lhs.cmp(rhs) };
+            if !order.is_eq() {
+                return order;
+            }
+        }
+        seq_a.cmp(seq_b)
+    });
+    let numbers = rows.into_iter().map(|(_, _, number)| number);
     vec![listing("SORT", numbers), format_ok(tag, "SORT completed")]
+}
+
+/// RFC 5256 applies REVERSE only to the following explicit sort key.
+fn sort_criteria(criteria: &str) -> Option<(Vec<search_eval::SortCrit>, Vec<bool>)> {
+    let mut keys = Vec::new();
+    let mut descending = Vec::new();
+    let mut tokens = criteria.split_whitespace();
+    while let Some(token) = tokens.next() {
+        let reverse = token.eq_ignore_ascii_case("REVERSE");
+        let name = if reverse { tokens.next()? } else { token };
+        keys.push(search_eval::SortCrit::parse(name)?);
+        descending.push(reverse);
+    }
+    (!keys.is_empty()).then_some((keys, descending))
 }
 
 /// `GETQUOTA` / the quota half of `GETQUOTAROOT` (RFC 2087). STORAGE

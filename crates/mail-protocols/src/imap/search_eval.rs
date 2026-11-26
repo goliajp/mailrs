@@ -172,10 +172,27 @@ pub enum SortCrit {
     Subject,
     /// From header, case-folded.
     From,
+    /// First Cc mailbox.
+    Cc,
     /// To header, case-folded.
     To,
     /// Message size.
     Size,
+}
+
+impl SortCrit {
+    pub(super) fn parse(token: &str) -> Option<Self> {
+        match token.to_ascii_uppercase().as_str() {
+            "ARRIVAL" => Some(Self::Arrival),
+            "DATE" => Some(Self::Date),
+            "SUBJECT" => Some(Self::Subject),
+            "FROM" => Some(Self::From),
+            "CC" => Some(Self::Cc),
+            "TO" => Some(Self::To),
+            "SIZE" => Some(Self::Size),
+            _ => None,
+        }
+    }
 }
 
 /// Parse `REVERSE DATE SUBJECT` → (reversed?, criteria list).
@@ -183,15 +200,10 @@ pub fn parse_sort_criteria(s: &str) -> (bool, Vec<SortCrit>) {
     let mut reverse = false;
     let mut crits = Vec::new();
     for tok in s.split_whitespace() {
-        match tok.to_ascii_uppercase().as_str() {
-            "REVERSE" => reverse = true,
-            "ARRIVAL" => crits.push(SortCrit::Arrival),
-            "DATE" => crits.push(SortCrit::Date),
-            "SUBJECT" => crits.push(SortCrit::Subject),
-            "FROM" => crits.push(SortCrit::From),
-            "TO" => crits.push(SortCrit::To),
-            "SIZE" => crits.push(SortCrit::Size),
-            _ => {}
+        if tok.eq_ignore_ascii_case("REVERSE") {
+            reverse = true;
+        } else if let Some(criterion) = SortCrit::parse(tok) {
+            crits.push(criterion);
         }
     }
     if crits.is_empty() {
@@ -217,9 +229,12 @@ fn base_subject(s: &str) -> String {
 
 /// Whether ordering by `crits` reads headers.
 pub fn sorts_on_headers(crits: &[SortCrit]) -> bool {
-    crits
-        .iter()
-        .any(|c| matches!(c, SortCrit::Subject | SortCrit::From | SortCrit::To))
+    crits.iter().any(|c| {
+        matches!(
+            c,
+            SortCrit::Subject | SortCrit::From | SortCrit::To | SortCrit::Cc
+        )
+    })
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -229,9 +244,9 @@ pub(super) enum SortValue {
     Header(String),
 }
 
-/// Keep only the requested fields and the UID tie-breaker after matching.
-pub(super) fn sort_key<K>(view: &MsgView<'_, K>, crits: &[SortCrit]) -> (Vec<SortValue>, u32) {
-    let values = crits
+/// Keep only the requested fields after matching.
+pub(super) fn sort_key<K>(view: &MsgView<'_, K>, crits: &[SortCrit]) -> Vec<SortValue> {
+    crits
         .iter()
         .map(|c| match c {
             SortCrit::Arrival | SortCrit::Date => SortValue::Date(view.msg.internal_date),
@@ -239,13 +254,24 @@ pub(super) fn sort_key<K>(view: &MsgView<'_, K>, crits: &[SortCrit]) -> (Vec<Sor
             SortCrit::Subject => {
                 SortValue::Header(base_subject(&view.header("Subject").unwrap_or_default()))
             }
-            SortCrit::From => {
-                SortValue::Header(view.header("From").unwrap_or_default().to_lowercase())
-            }
-            SortCrit::To => SortValue::Header(view.header("To").unwrap_or_default().to_lowercase()),
+            SortCrit::From => mailbox_key(view, "From"),
+            SortCrit::Cc => mailbox_key(view, "Cc"),
+            SortCrit::To => mailbox_key(view, "To"),
         })
-        .collect();
-    (values, view.msg.uid)
+        .collect()
+}
+
+fn mailbox_key<K>(view: &MsgView<'_, K>, name: &str) -> SortValue {
+    let header = view.header(name).unwrap_or_default();
+    let first = mailrs_rfc5322::split_list(&header)
+        .next()
+        .unwrap_or_default();
+    let spec = mailrs_rfc5322::addr_spec(first);
+    let mailbox = spec
+        .rsplit_once('@')
+        .map(|(local, _)| local)
+        .unwrap_or_default();
+    SortValue::Header(mailbox.trim_matches('"').to_lowercase())
 }
 
 /// Sort filtered messages per criteria; ties fall back to uid order.
@@ -254,7 +280,7 @@ pub fn sort<'a, K>(
     reverse: bool,
     crits: &[SortCrit],
 ) -> Vec<MsgView<'a, K>> {
-    msgs.sort_by_cached_key(|view| sort_key(view, crits));
+    msgs.sort_by_cached_key(|view| (sort_key(view, crits), view.msg.uid));
     if reverse {
         msgs.reverse();
     }
