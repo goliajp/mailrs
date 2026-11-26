@@ -54,17 +54,14 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, verify the certificate on the mail ports from another machine. Set `host` to your public hostname. Check inbound SMTP, IMAPS, and both submission ports. Each connection must pass hostname and chain verification.
+Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. It runs without mailbox credentials.
 
 ```sh
 host=mail.example.org
-openssl s_client -brief -starttls smtp -connect "$host:25" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
-openssl s_client -brief -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
-openssl s_client -brief -connect "$host:465" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
-openssl s_client -brief -starttls smtp -connect "$host:587" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null
+python3 check-mail-ports.py "$host"
 ```
 
-If any check fails, inspect the core and receiver logs and check the permissions of both certificate files and their directory before enabling client traffic.
+Expect an `OK` for inbound SMTP (25), implicit TLS submission (465), STARTTLS submission (587), and IMAPS (993) on each address. A failure names the address and port and makes the command exit with an error. If just one address fails, check its routing, firewall and DNS record. For TLS errors, check the certificate chain, hostname and file permissions and inspect the core and receiver logs. Use a machine with IPv6 connectivity to verify a published AAAA record.
 
 For Caddy running on the Docker host, add this site to the Caddyfile. Replace the hostname with `MAILRS_HOSTNAME` and use absolute paths to your certificate and key that the Caddy service can read.
 
@@ -96,7 +93,7 @@ docker compose restart core receiver
 docker compose up -d --wait
 ```
 
-Repeat the four TLS checks above from another machine. Compare the SHA-256 fingerprint and expiry date served on port 993 with the renewed certificate. If you use the Caddy configuration above, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation), then repeat the fingerprint check on port 443. If verification fails, restore the saved pair, repeat the restart and proxy reload, and check again.
+Repeat the mail port check above from another machine. Compare the SHA-256 fingerprint and expiry date served on port 993 with the renewed certificate. If you use the Caddy configuration above, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation), then repeat the fingerprint check on port 443. If verification fails, restore the saved pair, repeat the restart and proxy reload, and check again.
 
 ```sh
 openssl x509 -in certs/fullchain.pem -noout -enddate -fingerprint -sha256

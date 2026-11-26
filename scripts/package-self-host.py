@@ -15,6 +15,7 @@ FILES = (
     "deploy/self-host/README.md",
     "deploy/self-host/compose.yml",
     "deploy/self-host/create-mailbox.py",
+    "deploy/self-host/check-mail-ports.py",
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
     "scripts/self_host_peer.py",

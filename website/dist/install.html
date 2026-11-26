@@ -26,11 +26,9 @@
 docker compose up -d --wait
 docker compose ps
 curl --fail http://127.0.0.1:3100/api/health</code></pre>
-      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. Open <code>/api/health</code> on your public HTTPS hostname. From another machine, verify both mail ports using your actual hostname.</p>
-<pre><code>host=mail.example.org
-openssl s_client -brief -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error &lt;/dev/null
-openssl s_client -brief -starttls smtp -connect "$host:587" -servername "$host" -verify_hostname "$host" -verify_return_error &lt;/dev/null</code></pre>
-      <p>Both commands should report successful certificate verification.</p></section>
+      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. Open <code>/api/health</code> on your public HTTPS hostname. Copy <code>check-mail-ports.py</code> from the installation kit to another machine with Python 3. Run it with your public mail hostname.</p>
+<pre><code>python3 check-mail-ports.py mail.example.org</code></pre>
+      <p>Look for <code>OK</code> on ports 25, 465, 587 and 993 for each address. If you publish an IPv6 address, run the check from a machine with IPv6 connectivity. Resolve any failures before changing your MX record.</p></section>
     <section><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
 <pre><code>python3 create-mailbox.py reader@example.org --name Reader</code></pre>
       <p>Sign in at your public HTTPS hostname with the full email address. To connect a phone or another mail client, follow the <a href="guide.html">account setup guide</a>. For administrator access, follow “Set up the first administrator” in the installation kit's README for your release.</p></section>

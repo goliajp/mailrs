@@ -13,6 +13,7 @@ import imaplib
 import json
 import os
 from pathlib import Path
+import runpy
 import secrets
 import shutil
 import smtplib
@@ -426,10 +427,25 @@ def check_android_mailbox(stack, password):
     verify_mobile_submission(stack, "Android", ADDRESS)
 
 
+def verify_public_ports(stack, tls):
+    probe = runpy.run_path(str(ROOT / "deploy/self-host/check-mail-ports.py"))
+    for port in probe["PORTS"]:
+        mapped = stack.port("core" if port == 993 else "receiver", port)
+        check = probe["check"]
+        check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped)
+        try:
+            check("different.example.test", "127.0.0.1", port, tls, connect_port=mapped)
+        except ssl.SSLCertVerificationError:
+            continue
+        raise RuntimeError(f"port {port} accepted a certificate with the wrong hostname")
+    print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
+
+
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
+    verify_public_ports(stack, tls)
     verify_image(stack)
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
