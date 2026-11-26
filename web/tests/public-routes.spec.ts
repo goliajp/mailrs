@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 test('the component gallery is absent from the public web client', async ({ page }) => {
@@ -34,3 +35,21 @@ test('an emailed reset link stays open while signed out', async ({ page }) => {
   await expect(page).toHaveURL(/\/reset-password\?token=fixture$/)
   expect(privateRequests).toEqual([])
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`password reset confirmation is readable in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.route('**/api/auth/reset-password', (route) => route.fulfill({ status: 204 }))
+    await page.goto('/reset-password?token=fixture')
+    await page.locator('#reset-password').fill('fixture-password')
+    await page.locator('#reset-confirm').fill('fixture-password')
+    await page.locator('button[type="submit"]').click()
+    await expect(page.getByRole('status')).toContainText('Password reset successfully')
+    const result = await new AxeBuilder({ page })
+      .include('[role="status"]')
+      .withRules(['color-contrast'])
+      .analyze()
+    expect(result.violations).toEqual([])
+    expect(result.passes.some((pass) => pass.id === 'color-contrast')).toBe(true)
+  })
+}

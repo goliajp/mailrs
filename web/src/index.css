@@ -328,3 +328,8 @@ label,
 @utility break-phrase {
   word-break: auto-phrase;
 }
+
+/* Keep the success icon green while giving the message normal reading contrast. */
+[data-component='alert'][data-variant='success'] > div {
+  color: var(--gds-fg);
+}
