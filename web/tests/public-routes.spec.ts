@@ -22,3 +22,15 @@ test('a recovery request can be retried after a lost connection', async ({ page 
   await expect(page.getByRole('status')).toContainText('If the account and recovery email match')
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('an emailed reset link stays open while signed out', async ({ page }) => {
+  const privateRequests: string[] = []
+  await page.route(/\/api\/(settings\/sectioned-inbox|conversations)(?:[/?]|$)/, (route) => {
+    privateRequests.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 401 })
+  })
+  await page.goto('/reset-password?token=fixture', { waitUntil: 'networkidle' })
+  await expect(page.locator('#reset-password')).toBeVisible()
+  await expect(page).toHaveURL(/\/reset-password\?token=fixture$/)
+  expect(privateRequests).toEqual([])
+})

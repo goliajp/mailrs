@@ -145,7 +145,7 @@ function AuthShellLayout() {
   if (isMobile) {
     return (
       <RequireAuth>
-        <LiveEvents />
+        <MailboxControls />
         <LiveAnnouncer />
         <MobileShell>
           <Outlet />
@@ -155,7 +155,7 @@ function AuthShellLayout() {
   }
   return (
     <RequireAuth>
-      <LiveEvents />
+      <MailboxControls />
       <LiveAnnouncer />
       {/* the rail sits on a darker band than the panes (#f4f4f5 / #0a0a0a
           against the surface), and the panes run edge to edge beside it */}
@@ -206,7 +206,8 @@ function initMailrsTheme() {
  * mail page alone, so the status bar showed "connecting" forever on admin,
  * settings and mock mail, and new mail did not refresh anything there.
  */
-function LiveEvents() {
+function MailboxControls() {
+  useDocumentTitle()
   const auth = useAtomValue(authAtom)
   const openThread = useSetAtom(openThreadAtom)
   const navigate = useNavigate()
@@ -218,7 +219,13 @@ function LiveEvents() {
     [openThread, navigate]
   )
   useMailEvents(auth?.address ?? '', open)
-  return null
+  return (
+    <>
+      <CommandPalette />
+      <ShortcutsHost />
+      <ConfirmPasswordHost />
+    </>
+  )
 }
 
 function PageAdmin() {
@@ -291,12 +298,11 @@ function PageSettings() {
 
 /**
  * Root-layout route element. Owns the global side-effect hooks
- * (document title, theme, `<meta name="theme-color">`) plus
- * the persistent chrome (`ToastProvider`, `CommandPalette`) that
+ * (theme and `<meta name="theme-color">`) plus
+ * the toast provider that
  * every route sees. `<Outlet />` renders the child route.
  */
 function RootLayout() {
-  useDocumentTitle()
   useReloadOnNewBuild()
   useThemeEffect()
   // no `useFonts()`: it loads CJK fonts from Google, which hands every
@@ -307,9 +313,6 @@ function RootLayout() {
   return (
     <>
       <ToastProvider position="top-right" />
-      <CommandPalette />
-      <ShortcutsHost />
-      <ConfirmPasswordHost />
       <Outlet />
     </>
   )
@@ -364,6 +367,9 @@ function useDocumentTitle() {
   const unreadCount = useCurrentUnreadCount()
   useEffect(() => {
     document.title = unreadCount > 0 ? `(${unreadCount}) Mailrs` : 'Mailrs'
+    return () => {
+      document.title = 'Mailrs'
+    }
   }, [unreadCount])
 }
 
