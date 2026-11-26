@@ -346,6 +346,36 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
+def check_spoof_report(stack, password, tls):
+    def report():
+        result = stack.compose("exec", "-T", "core", "sh", "-ec",
+                               'curl --fail --silent --show-error -X POST '
+                               '-H "Authorization: Bearer $MAILRS_CORE_API_SECRET" '
+                               'http://127.0.0.1:3301/v1/admin/maintenance:spoof-landing',
+                               capture_output=True, text=True)
+        return json.loads(result.stdout)
+
+    before = report()
+    message = EmailMessage(policy=policy.SMTP)
+    message["From"] = ADDRESS
+    message["To"] = ADDRESS
+    message["Subject"] = "Question about a delivery report"
+    message["Message-ID"] = f"<{secrets.token_hex(12)}@example.test>"
+    message.set_content("What does dmarc=fail mean in a delivery report?")
+    raw = message.as_bytes()
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if imap.append("INBOX", None, None, raw)[0] != "OK" or read_delivery(imap, message["Message-ID"]) != raw:
+            raise RuntimeError("the report fixture could not be read back from the mailbox")
+    after = report()
+    if after["messages_scanned"] != before["messages_scanned"] + 1:
+        raise RuntimeError("the report did not scan exactly one additional mailbox copy")
+    for field in ("file_unreadable", "dmarc_fail", "forged_hosted_domain"):
+        if after[field] != before[field]:
+            raise RuntimeError(f"an ordinary stored question changed {field} in the spoof report")
+    print("The spoof report read the new mailbox copy and counted no authentication failure.", flush=True)
+
+
 def pg_schema_version(stack):
     result = stack.compose("exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
                            "-U", "mailrs", "-d", "mailrs", "-c", "SELECT max(version) FROM schema_version",
@@ -492,7 +522,7 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
@@ -511,6 +541,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
             raise RuntimeError("message was not saved")
+    if check_reports and not upgrade_to:
+        check_spoof_report(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     send_reply(stack, password, tls, DELIVERY_ID)
@@ -545,6 +577,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
         stack.start()
         verify_mailbox(stack, password, token, tls, message, delivered)
+        if check_reports:
+            check_spoof_report(stack, password, tls)
         if initial_schema is not None and pg_schema_version(stack) < initial_schema:
             raise RuntimeError("upgraded core opened an older database schema")
         after_upgrade_id = "<after-upgrade@sender.example.test>"
@@ -611,6 +645,7 @@ def main():
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
@@ -661,7 +696,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
