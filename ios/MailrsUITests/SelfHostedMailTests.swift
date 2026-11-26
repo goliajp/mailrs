@@ -1,0 +1,63 @@
+import XCTest
+
+final class SelfHostedMailTests: MailrsUITestCase {
+    func testSignInReadAndSend() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let origin = env["MAILRS_INSTALL_ORIGIN"] else {
+            throw XCTSkip("Run scripts/test-self-host.py VERSION --check-ios to start a mail server")
+        }
+        let password = try XCTUnwrap(env["MAILRS_INSTALL_PASSWORD"])
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-mailrsBaseURL", origin, "-mailrsFreshCache", "-mailrsSignedOut",
+            "-mailrs.language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+        ]
+        app.launch()
+        signIn(app, as: "reader@example.test", password: password)
+        let delivered = app.staticTexts["Delivery check"].firstMatch
+        XCTAssertTrue(delivered.waitForExistence(timeout: 20))
+        // Start a new process using the saved session. iOS dismisses its
+        // system password-save sheet when the sign-in process closes.
+        app.launchArguments.removeAll { $0 == "-mailrsSignedOut" || $0 == "-mailrsFreshCache" }
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(delivered.waitForExistence(timeout: 20))
+        let systemAlert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if systemAlert.waitForExistence(timeout: 3) {
+            systemAlert.buttons.firstMatch.tap()
+        }
+        capture(app, "Self-hosted inbox")
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Delivery check")).firstMatch
+        row.tap()
+        XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
+        let body = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Hello from the SMTP peer.")
+        ).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 15))
+        capture(app, "Incoming message")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let compose = app.buttons["Compose"]
+        XCTAssertTrue(compose.waitForExistence(timeout: 15))
+        compose.tap()
+        let to = app.textFields["someone@example.com"]
+        to.tap()
+        to.typeText("sender@sender.example.test")
+        let subject = app.textFields["composer-subject"]
+        subject.tap()
+        subject.typeText("Sent from iPhone")
+        let editor = app.textViews.firstMatch
+        editor.tap()
+        editor.typeText("Mailbox setup confirmed.")
+        capture(app, "Outgoing message")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(subject.waitForNonExistence(timeout: 15))
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

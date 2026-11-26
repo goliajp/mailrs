@@ -118,6 +118,8 @@ python scripts/test-self-host.py "$version" --pull --check-admin
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
+From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. The peer checks the received message and its DKIM signature.
+
 ## Backup and recovery
 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and both Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.

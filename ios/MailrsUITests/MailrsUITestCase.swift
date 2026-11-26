@@ -68,7 +68,7 @@ class MailrsUITestCase: XCTestCase {
     /// Types the credentials and taps through. Shared because both tests
     /// need to be signed in, and a helper that fails loudly beats two
     /// copies drifting apart.
-    func signIn(_ app: XCUIApplication) {
+    func signIn(_ app: XCUIApplication, as login: String = "me@golia.jp", password secret: String = "hunter2") {
         let address = app.textFields["you@example.com"]
         XCTAssertTrue(address.waitForExistence(timeout: 10), "sign-in form never appeared")
         address.tap()
@@ -77,10 +77,10 @@ class MailrsUITestCase: XCTestCase {
         if let kept = address.value as? String, !kept.isEmpty, kept != "you@example.com" {
             address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: kept.count))
         }
-        address.typeText("me@golia.jp")
+        address.typeText(login)
         let password = app.secureTextFields["Password"]
         password.tap()
-        password.typeText("hunter2")
+        password.typeText(secret)
         app.buttons["Sign in"].tap()
         dismissPasswordPrompt()
     }

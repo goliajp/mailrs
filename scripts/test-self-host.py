@@ -205,34 +205,50 @@ def send_reply(stack, password, tls, parent_id):
         smtp.starttls(context=tls)
         smtp.login(ADDRESS, password)
         smtp.send_message(reply)
+    raw = peer_message(stack, "MessageID", reply["Message-ID"].strip("<>"))
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    if (received["From"] != ADDRESS or received["To"] != recipient
+            or received["In-Reply-To"] != parent_id
+            or received.get_content().strip() != reply.get_content().strip()):
+        raise RuntimeError("the peer received an unexpected reply")
+    verify_dkim(raw, stack.install)
+
+
+def peer_message(stack, field, value):
     api = f"http://127.0.0.1:{stack.port('peer', 8025)}/api/v1"
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         with urlopen(api + "/messages", timeout=5) as response:
             messages = json.load(response)["messages"]
         for entry in messages:
-            if entry["MessageID"].strip("<>") != reply["Message-ID"].strip("<>"):
-                continue
-            with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
-                raw = response.read()
-            received = BytesParser(policy=policy.default).parsebytes(raw)
-            if (received["From"] != ADDRESS or received["To"] != recipient
-                    or received["In-Reply-To"] != parent_id
-                    or received.get_content().strip() != reply.get_content().strip()):
-                raise RuntimeError("the peer received an unexpected reply")
-            verify_dkim(raw, stack.install)
-            return
+            actual = entry[field]
+            if field == "MessageID":
+                actual = actual.strip("<>")
+            if actual == value:
+                with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
+                    return response.read()
         time.sleep(1)
-    raise RuntimeError("the SMTP peer did not receive the submitted reply")
+    raise RuntimeError(f"the SMTP peer did not receive the message with {field} {value}")
 
 
 def verify_mailbox(stack, password, token, tls, message, delivered):
     verify_image(stack)
     stack.login(password)
-    url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/auth/me"
-    with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+    api = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
+    auth = {"Authorization": f"Bearer {token}"}
+    with urlopen(Request(api + "/auth/me", headers=auth), timeout=10) as response:
         if json.load(response)["address"] != ADDRESS:
             raise RuntimeError("shared session did not survive")
+    for query, expect_delivery in [("peer", True), (secrets.token_hex(16), False)]:
+        request = Request(api + "/conversations/search?folder=inbox&q=" + query, headers=auth)
+        with urlopen(request, timeout=10) as response:
+            hits = json.load(response)
+        if expect_delivery:
+            if DELIVERY_ID.strip("<>") not in {hit["thread_id"] for hit in hits}:
+                raise RuntimeError("inbox search did not return the restored SMTP message")
+        elif hits:
+            raise RuntimeError("inbox search returned messages for an absent term")
+    print("Verified the restored inbox search index using the previous session.", flush=True)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         imap.select("INBOX")
@@ -317,7 +333,22 @@ def verify_admin_access(stack, reader_token, admin_token):
     print("Verified first administrator access, ordinary mailbox permissions and host audit.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin):
+def check_ios_mailbox(stack, password):
+    env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
+               TEST_RUNNER_MAILRS_INSTALL_ORIGIN=f"http://localhost:{stack.port('web', 3100)}")
+    run([ROOT / "scripts/ios-build.sh", "test", "MailrsUITests/SelfHostedMailTests"], cwd=ROOT, env=env)
+    raw = peer_message(stack, "Subject", "Sent from iPhone")
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    body = received.get_body(preferencelist=("plain", "html"))
+    if (received["From"].addresses[0].addr_spec != ADDRESS
+            or received["To"].addresses[0].addr_spec != "sender@sender.example.test"
+            or body is None or "Mailbox setup confirmed." not in body.get_content()):
+        raise RuntimeError("the iOS submission changed before delivery")
+    verify_dkim(raw, stack.install)
+    print("Verified delivery of the message composed in the iOS app.", flush=True)
+
+
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
@@ -335,6 +366,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin):
             raise RuntimeError("message was not saved")
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     send_reply(stack, password, tls, DELIVERY_ID)
+    if check_ios:
+        check_ios_mailbox(stack, password)
     stack.compose("stop")
     volume_backup(stack, "backup", backup)
     # A backup can be checked on a storage host with no Docker or Compose.
@@ -384,8 +417,11 @@ def main():
     parser.add_argument("version", help="mailrs image version already pulled")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.check_ios and (sys.platform != "darwin" or not (ROOT / "ios/project.yml").is_file()):
+        parser.error("--check-ios requires the source checkout on a Mac with the iOS simulator")
     try:
         import dkim
     except ModuleNotFoundError:
@@ -404,7 +440,7 @@ def main():
                 stack.compose("pull")
                 if args.upgrade_to:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-            exercise(stack, restored, backup, args.upgrade_to, args.check_admin)
+            exercise(stack, restored, backup, args.upgrade_to, args.check_admin, args.check_ios)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
