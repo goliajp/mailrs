@@ -16,11 +16,9 @@
     <p class="lead">The default Mailrs installation uses embedded kevy for mailbox metadata, Maildir files for message bodies and a shared kevy service for sessions and delivery queues.</p>
     <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose and persistent storage. Check that your provider allows inbound and outbound TCP port 25. Keep your current MX records in place during setup. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
     <section><h2>Configure your installation</h2><p>Use the self-hosting files that accompany your chosen Mailrs release. In the <a href="https://github.com/goliajp/mailrs">source repository</a> these are <code>deploy/self-host/compose.yml</code> and <code>deploy/self-host/README.md</code>. Keep the adjacent <code>deploy/kevy.toml</code> file in place.</p>
-      <dl>
-        <dt>Application image and domain</dt><dd>In <code>deploy/self-host/.env</code> set <code>MAILRS_VERSION</code> to an application image tag available for your CPU, <code>MAILRS_HOSTNAME</code> to the public mail hostname and <code>MAILRS_DOMAIN</code> to the domain used for email addresses.</dd>
-        <dt>Core secret</dt><dd>Generate a random secret for <code>MAILRS_CORE_API_SECRET</code>. Restrict access to the environment file and private keys.</dd>
-        <dt>TLS and signing</dt><dd>Place the certificate chain and private key under <code>certs/fullchain.pem</code> and <code>certs/privkey.pem</code>. The outgoing signer reads <code>dkim/mail.key</code>. Publish the matching DKIM public key under the <code>mail</code> selector and configure SPF and DMARC for the domain.</dd>
-      </dl></section>
+      <p>In <code>deploy/self-host</code>, run the setup command with your own domain and mail hostname.</p>
+<pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
+      <p>The installation kit selects its release version, creates a private <code>.env</code> and prepares the DKIM signing key. Publish the TXT record it prints. Install your TLS certificate chain and private key in <code>certs/</code> and follow the kit’s README to grant the mail services access. Configure SPF for your senders and DMARC for your domain.</p></section>
     <section><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
 <pre><code>docker compose config --quiet
 docker compose up -d --wait

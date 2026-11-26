@@ -1,9 +1,8 @@
 """Inspect the message received by the installation exercise's isolated SMTP peer."""
-import base64
 from email import policy
 from email.parser import BytesParser
 import json
-import subprocess
+import shlex
 import time
 from urllib.request import urlopen
 
@@ -11,12 +10,13 @@ from urllib.request import urlopen
 def verify_dkim(raw, install):
     import dkim
 
-    key = subprocess.run(["openssl", "pkey", "-in", install / "dkim/mail.key", "-pubout", "-outform", "DER"],
-              check=True, capture_output=True).stdout
-    record = b"v=DKIM1; k=rsa; p=" + base64.b64encode(key)
+    owner, dns_class, kind, *pieces = shlex.split((install / "published-dkim.txt").read_text())
+    if dns_class != "IN" or kind != "TXT" or not pieces or any(len(p) > 255 for p in pieces):
+        raise RuntimeError("setup printed an invalid DKIM TXT record")
+    record = "".join(pieces).encode("ascii")
 
     def lookup(name, timeout=5):
-        if name.lower().rstrip(b".") == b"mail._domainkey.example.test":
+        if name.lower().rstrip(b".") == owner.lower().rstrip(".").encode("ascii"):
             return record
         return None
 

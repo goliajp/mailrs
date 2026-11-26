@@ -52,14 +52,25 @@ def run(args, **options):
     return subprocess.run(args, check=True, **options)
 
 
-def prepare(directory):
+def prepare(directory, version="local-check"):
     install = directory / "self-host"
     install.mkdir()
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
     shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
-    (install / "certs").mkdir()
-    (install / "dkim").mkdir()
+    shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
+    configure = [sys.executable, install / "configure.py", "--version", version,
+                 "--domain", "example.test", "--hostname", "mail.example.test"]
+    output = run(configure, capture_output=True, text=True).stdout
+    zone_line, = [line for line in output.splitlines() if " IN TXT " in line]
+    (install / "published-dkim.txt").write_text(zone_line)
+    initial_config = (install / ".env").read_bytes()
+    retry = subprocess.run(configure, capture_output=True)
+    if retry.returncode == 0 or (install / ".env").read_bytes() != initial_config:
+        raise RuntimeError("setup did not preserve the existing configuration")
+    # The fixture root is private; allow the containers to traverse its bind mounts.
+    for name in ("certs", "dkim"):
+        (install / name).chmod(0o755)
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
          "-subj", "/CN=Mailrs install test CA", "-addext", "basicConstraints=critical,CA:TRUE",
          "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash",
@@ -75,7 +86,6 @@ def prepare(directory):
     run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
          "-CAcreateserial", "-days", "1", "-extfile", "leaf.ext", "-out", "certs/fullchain.pem"],
         cwd=install, stderr=subprocess.DEVNULL)
-    run(["openssl", "genrsa", "-out", "dkim/mail.key", "2048"], cwd=install)
     # Disposable keys, inside the mode-0700 temporary directory.
     for key in ["certs/privkey.pem", "dkim/mail.key"]:
         (install / key).chmod(0o644)
@@ -557,7 +567,8 @@ def main():
         parser.error("choose two different image versions for the upgrade exercise")
     check_admin = args.check_admin or args.check_browser
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
-               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32))
+               MAILRS_HOSTNAME="mail.example.test")
+    env.pop("MAILRS_CORE_API_SECRET", None)
     if check_admin:
         env.update(MAILRS_RESET_CODE_KEY=secrets.token_hex(32), MAILRS_RESET_ISSUERS=ADMIN_ADDRESS,
                    MAILRS_RESET_CONTACT_NAME="Mail administrator", MAILRS_RESET_CONTACT=ADMIN_ADDRESS)
@@ -566,7 +577,7 @@ def main():
             env.pop(option, None)
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
-        install = prepare(directory)
+        install = prepare(directory, args.version)
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
         try:

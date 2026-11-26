@@ -14,38 +14,34 @@ sha256sum -c "mailrs-self-host-${version}.tar.gz.sha256" &&
   cd "mailrs-self-host-${version}/deploy/self-host"
 ```
 
-For a source checkout, work in `deploy/self-host`. Keep `../kevy.toml` in place. Put the certificate chain and corresponding private key for your hostname in `certs/fullchain.pem` and `certs/privkey.pem`. The Mailrs container user (UID/GID 10001) needs read access to the keys. Restrict private keys to their owner and the service group.
-
-Create a dedicated signing key for this installation.
+Work in `deploy/self-host` and keep the adjacent `../kevy.toml` in place. Run the setup command with your email domain and the public mail hostname. The kit reads the image tag from its `VERSION` file. From a source checkout, add `--version` with the image tag you intend to run.
 
 ```sh
-mkdir -p dkim
-(umask 077 && openssl genrsa -out dkim/mail.key 2048)
-sudo chgrp 10001 certs dkim certs/fullchain.pem certs/privkey.pem dkim/mail.key
-sudo chmod 750 certs dkim
-sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
-openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
+python3 configure.py --domain example.org --hostname mail.example.org
 ```
 
-At `mail._domainkey` in your email domain, publish a TXT record with `v=DKIM1; k=rsa; p=` followed by the public key printed above. Some DNS editors split a long TXT value into quoted strings. Those strings must form one record and concatenate to the original value. Query the record after publication:
+Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in `dkim/mail.key`. It reuses a key already present at that path. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
+
+Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. To check the published record and display the local public key again, run:
 
 ```sh
 dig +short TXT mail._domainkey.example.org
+openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
 ```
 
-Replace `example.org` with your mail domain. Compare the full `p=` value with the OpenSSL output above. Configure SPF for all legitimate senders and DMARC for the domain.
+Replace `example.org` with your mail domain. Compare the complete `p=` value with the OpenSSL output. Configure SPF for all legitimate senders and DMARC for the domain.
+
+Install the TLS certificate chain for the mail hostname in `certs/fullchain.pem` and its private key in `certs/privkey.pem`. Grant the Mailrs service group read access to both keys.
+
+```sh
+sudo chgrp 10001 certs dkim certs/fullchain.pem certs/privkey.pem dkim/mail.key
+sudo chmod 750 certs dkim
+sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
+```
 
 ## Start the server
 
-Create a private `.env` file in this directory. Set the image version to a release you have obtained from the registry. Replace the two example names with your own values. In an extracted kit, run `version=$(cat VERSION)`. From a source tree, set the desired version explicitly, for example `version=2.264.0`. Run the following once in a new installation.
-
 ```sh
-(umask 077 && set -C && {
-  printf 'MAILRS_VERSION=%s\n' "${version:?set version to the Mailrs image release}"
-  echo 'MAILRS_HOSTNAME=mail.example.org'
-  echo 'MAILRS_DOMAIN=example.org'
-  printf 'MAILRS_CORE_API_SECRET=%s\n' "$(openssl rand -hex 32)"
-} > .env)
 docker compose config --quiet
 docker compose up -d --wait
 docker compose ps

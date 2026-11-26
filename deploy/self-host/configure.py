@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Prepare a new Mailrs installation and print its public DKIM DNS record."""
+
+import argparse
+import base64
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+
+def dns_name(value):
+    try:
+        name = value.removesuffix(".").encode("idna").decode("ascii").lower()
+    except UnicodeError as error:
+        raise argparse.ArgumentTypeError("invalid DNS name") from error
+    labels = name.split(".")
+    if (len(name) > 253 or len(labels) < 2 or labels[-1].isdigit()
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)):
+        raise argparse.ArgumentTypeError("expected a fully qualified DNS name")
+    return name
+
+
+def write_new(path, data):
+    # Publish the whole file at once. Another invocation can win the link,
+    # but neither a retry nor a concurrent run can replace an installed key.
+    with tempfile.NamedTemporaryFile(dir=path.parent) as pending:
+        pending.write(data)
+        pending.flush()
+        os.fsync(pending.fileno())
+        os.link(pending.name, path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--domain", required=True, type=dns_name, help="domain for email addresses")
+    parser.add_argument("--hostname", required=True, type=dns_name, help="public hostname of the mail server")
+    parser.add_argument("--version", help="Mailrs image tag (defaults to VERSION in the installation kit)")
+    args = parser.parse_args()
+    install = Path(__file__).resolve().parent
+    env = install / ".env"
+    if os.path.lexists(env):
+        parser.exit(1, "This installation already has a .env file. To change its settings, edit it directly.\n")
+    version = args.version
+    if version is None:
+        version_file = install / "VERSION"
+        if not version_file.is_file():
+            parser.error("supply --version when installing from a source checkout")
+        version = version_file.read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(?:@sha256:[a-f0-9]{64})?", version):
+        parser.error("invalid mail image tag")
+
+    key = install / "dkim/mail.key"
+    key.parent.mkdir(mode=0o700, exist_ok=True)
+    if not key.exists():
+        private = subprocess.check_output(["openssl", "genrsa", "2048"])
+        try:
+            write_new(key, private)
+        except FileExistsError:
+            pass
+    public = subprocess.check_output(["openssl", "rsa", "-in", str(key), "-passin", "pass:",
+                                      "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
+    (install / "certs").mkdir(mode=0o700, exist_ok=True)
+    contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
+                f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")
+    write_new(env, contents.encode())
+    record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
+    chunks = " ".join(f'"{record[i:i + 255]}"' for i in range(0, len(record), 255))
+    print(f"Configured {args.hostname} for {args.domain}. Publish this DNS record:\n"
+          f"mail._domainkey.{args.domain}. IN TXT {chunks}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError:
+        sys.exit("OpenSSL could not generate or read the RSA signing key. Check dkim/mail.key and its permissions.")
+    except OSError as error:
+        sys.exit(str(error))
