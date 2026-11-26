@@ -74,7 +74,7 @@ services:
     environment:
       <<: *client
       MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
-      MAILRS_RESET_CODE_KEY: ${MAILRS_RESET_CODE_KEY:-}
+      MAILRS_RESET_CODE_KEY:
       MAILRS_WEB_BIND: 0.0.0.0:3100
       MAILRS_PUBLIC_BASE_URL: https://${MAILRS_HOSTNAME}
       MAILRS_WEB_STATIC_DIR: /opt/mailrs/web

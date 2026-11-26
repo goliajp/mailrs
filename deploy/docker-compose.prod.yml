@@ -42,7 +42,7 @@ x-dkim-identity: &dkim-identity
   # d=golia.jp, which only stays aligned while SPF covers the hop —
   # any forward breaks DMARC. All seven domains publish the same
   # public key, so one file serves them all.
-  MAILRS_DKIM_KEYS: ${MAILRS_DKIM_KEYS:-}
+  MAILRS_DKIM_KEYS:
 
 # where fastcore's IMAP listeners bind, and so the ports webapi-fc's
 # autoconfig tells mail apps to use. one definition so they cannot differ.
@@ -239,7 +239,7 @@ services:
       # from mail our own people submitted; unset, it says so and
       # the rules that need it decline.
       MAILRS_HOSTNAME: mail.golia.ai
-      MAILRS_SRS_SECRET: ${MAILRS_SRS_SECRET:-}
+      MAILRS_SRS_SECRET:
       # Must be an FQDN: it becomes Reporting-MTA in every DSN we
       # originate, and the old "mailrs" default is not resolvable.
       MAILRS_HELO_HOSTNAME: ${MAILRS_HELO_HOSTNAME:-mail.golia.ai}
@@ -332,7 +332,7 @@ services:
       MAILRS_KEVY_SERVER_MEMORY_LIMIT: *kevy-server-memory-limit
       MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET}
       # what reset codes are signed with; webapi-fc alone issues and checks them
-      MAILRS_RESET_CODE_KEY: ${MAILRS_RESET_CODE_KEY:-}
+      MAILRS_RESET_CODE_KEY:
       MAILRS_KEVY_URL: kevy://kevy-server:6379
       # Caddy on the host reaches the published port through docker-proxy,
       # which connects from the network's gateway; only that address may

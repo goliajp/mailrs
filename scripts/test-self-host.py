@@ -449,10 +449,15 @@ def main():
         parser.error("install scripts/self-host-requirements.txt in the test Python environment")
     if args.upgrade_to == args.version:
         parser.error("choose two different image versions for the upgrade exercise")
+    check_admin = args.check_admin or args.check_browser
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
-               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32),
-               MAILRS_RESET_CODE_KEY=secrets.token_hex(32), MAILRS_RESET_ISSUERS=ADMIN_ADDRESS,
-               MAILRS_RESET_CONTACT_NAME="Mail administrator", MAILRS_RESET_CONTACT=ADMIN_ADDRESS)
+               MAILRS_HOSTNAME="mail.example.test", MAILRS_CORE_API_SECRET=secrets.token_hex(32))
+    if check_admin:
+        env.update(MAILRS_RESET_CODE_KEY=secrets.token_hex(32), MAILRS_RESET_ISSUERS=ADMIN_ADDRESS,
+                   MAILRS_RESET_CONTACT_NAME="Mail administrator", MAILRS_RESET_CONTACT=ADMIN_ADDRESS)
+    else:
+        for option in ("MAILRS_RESET_CODE_KEY", "MAILRS_RESET_ISSUERS", "MAILRS_RESET_CONTACT_NAME", "MAILRS_RESET_CONTACT"):
+            env.pop(option, None)
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
         install = prepare(directory)
@@ -463,7 +468,7 @@ def main():
                 stack.compose("pull")
                 if args.upgrade_to:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-            exercise(stack, restored, backup, args.upgrade_to, args.check_admin or args.check_browser, args.check_ios, args.check_android, args.check_browser)
+            exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android, args.check_browser)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
