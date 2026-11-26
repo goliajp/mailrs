@@ -231,17 +231,14 @@ The restore verifies every checksum and image ID before writing any volume and r
 The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, then run from the root of the installation kit or source checkout:
 
 ```sh
-docker pull ghcr.io/goliajp/mailrs:2.264.0
-docker pull ghcr.io/goliajp/kevy:7.0.0
-docker pull axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
-python3 scripts/test-self-host.py 2.264.0
+python3 scripts/test-self-host.py "$version" --pull
 ```
 
 ## Upgrade and roll back
 
-1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Pull the target image before the maintenance window.
-2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of both volumes as described above. Leave the stack stopped after `backup complete`.
-3. Set `MAILRS_VERSION` in `.env` to the target release. Apply its configuration changes, keeping the existing Compose project name and volume mappings. Start the upgraded services:
+1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation.
+2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of all volumes as described above. A bundled PostgreSQL backup must include the database archive. Leave the stack stopped after `backup complete`.
+3. Set `MAILRS_VERSION` in `.env` to the target release. For PostgreSQL, also set `MAILRS_PG_CORE_IMAGE` to the target SQL core image. Keep the database password and PostgreSQL major version in place. Apply the release configuration changes, keeping the existing Compose project name and volume mappings. Start the upgraded services:
 
    ```sh
    docker compose config --quiet &&
@@ -251,13 +248,12 @@ python3 scripts/test-self-host.py 2.264.0
    ```
 
 4. Using a test mailbox, open an existing session, sign in again, read an older email and download its attachment. Send and receive fresh test messages through a controlled peer. Reopen public traffic when those checks pass.
-5. To roll back, stop the upgraded stack and retain its volumes. Follow the recovery procedure with the saved configuration, original images and pre-upgrade backup in a fresh project. Keep public traffic restricted until the recovered instance passes the same checks. Recovery returns the mailbox and queue to the backup time. Reconcile mail accepted or delivered since then before reopening traffic.
+5. To roll back, stop the upgraded stack and retain its volumes. PostgreSQL installations must restore the pre-upgrade database with the original SQL core image. Follow the recovery procedure with the saved configuration, original images and pre-upgrade backup in a fresh project. Keep public traffic restricted until the recovered instance passes the same checks. Recovery returns the mailbox and queue to the backup time. Reconcile mail accepted or delivered since then before reopening traffic.
 
-To exercise the upgrade from 2.263.0 to 2.264.0 and back on disposable volumes, pull the images listed above plus the starting image, then run from the source root:
+Set `old_version` to the installed Mailrs tag and `new_version` to the planned release. To exercise the upgrade and rollback on disposable volumes, run from the installation kit or source root:
 
 ```sh
-docker pull ghcr.io/goliajp/mailrs:2.263.0
-python3 scripts/test-self-host.py 2.263.0 --upgrade-to 2.264.0
+python3 scripts/test-self-host.py "$old_version" --upgrade-to "$new_version" --pull
 ```
 
 ## Optional PostgreSQL 18 mailbox storage
@@ -286,3 +282,12 @@ Exercise the installation using a disposable database and volumes from the kit r
 ```sh
 python3 scripts/test-self-host.py "$version" --pg-core-image "$pg_image"
 ```
+
+To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version and confirms that mail received after the backup is absent.
+
+```sh
+python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image" \
+  --upgrade-to "$new_version" --upgrade-pg-core-image "$new_pg_image"
+```
+
+For a SQL core update on its own, use the same application version in both positions and supply the two distinct SQL core images.

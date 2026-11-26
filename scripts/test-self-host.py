@@ -346,6 +346,15 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
+def pg_schema_version(stack):
+    result = stack.compose("exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+                           "-U", "mailrs", "-d", "mailrs", "-c", "SELECT max(version) FROM schema_version",
+                           capture_output=True, text=True)
+    version = int(result.stdout.strip())
+    print(f"SQL core {stack.env['MAILRS_PG_CORE_IMAGE']} opened schema {version}.", flush=True)
+    return version
+
+
 def verify_pg_dump(stack):
     cli = ["exec", "-T", "postgres"]
     query = ("SELECT b.name, m.uid, m.subject FROM mailboxes b JOIN messages m ON b.id=m.mailbox_id "
@@ -483,12 +492,13 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
     verify_public_ports(stack, tls)
     verify_image(stack)
+    initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
@@ -528,8 +538,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         manifest_path.write_text(manifest_text)
     if upgrade_to:
         stack.env["MAILRS_VERSION"] = upgrade_to
+        if upgrade_pg_core:
+            stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
         stack.start()
         verify_mailbox(stack, password, token, tls, message, delivered)
+        if initial_schema is not None and pg_schema_version(stack) < initial_schema:
+            raise RuntimeError("upgraded core opened an older database schema")
         after_upgrade_id = "<after-upgrade@sender.example.test>"
         deliver_from_peer(stack, password, tls, after_upgrade_id)
         send_reply(stack, password, tls, after_upgrade_id)
@@ -554,6 +568,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     print("Delivered the outbound reply that was pending at backup time.", flush=True)
     verify_mailbox(restored, password, token, tls, message, delivered)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        if initial_schema is not None and pg_schema_version(restored) != initial_schema:
+            raise RuntimeError("rollback did not restore the original SQL schema")
         verify_pg_dump(restored)
     if check_admin:
         verify_admin_access(restored, token, admin_token)
@@ -582,6 +598,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="mailrs image version already pulled")
     parser.add_argument("--pg-core-image", help="exercise the PostgreSQL 18 self-host configuration")
+    parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
@@ -599,10 +616,14 @@ def main():
         import dkim
     except ModuleNotFoundError:
         parser.error("install scripts/self-host-requirements.txt in the test Python environment")
-    if args.pg_core_image and (args.check_admin or args.check_browser or args.upgrade_to):
-        parser.error("the PostgreSQL exercise currently covers fresh installation and restore only")
-    if args.upgrade_to == args.version:
-        parser.error("choose two different image versions for the upgrade exercise")
+    if args.pg_core_image and (args.check_admin or args.check_browser):
+        parser.error("administrator bootstrap is currently available on the Kevy core")
+    if args.upgrade_pg_core_image and not (args.pg_core_image and args.upgrade_to):
+        parser.error("--upgrade-pg-core-image requires --pg-core-image and --upgrade-to")
+    if args.pg_core_image and args.upgrade_to and not args.upgrade_pg_core_image:
+        parser.error("specify the SQL core image for the target release with --upgrade-pg-core-image")
+    if args.upgrade_to == args.version and args.upgrade_pg_core_image == args.pg_core_image:
+        parser.error("choose a different application version or SQL core image for the upgrade exercise")
     check_admin = args.check_admin or args.check_browser
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
                MAILRS_HOSTNAME="mail.example.test")
@@ -627,7 +648,10 @@ def main():
                 stack.compose("pull")
                 if args.upgrade_to:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-            exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android, args.check_browser)
+                if args.upgrade_pg_core_image:
+                    run(["docker", "pull", args.upgrade_pg_core_image])
+            exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
+                     args.check_browser, args.upgrade_pg_core_image)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
