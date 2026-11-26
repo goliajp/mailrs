@@ -529,6 +529,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     manifest_path = backup / "manifest.json"
     manifest_text = manifest_path.read_text()
     legacy = json.loads(manifest_text)
+    legacy["format"] = 2 if legacy.pop("backend") == "postgres" else 1
+    for service in ("receiver", "sender", "web", "fetch"):
+        del legacy["images"][service]
     del legacy["source"], legacy["started_at"]
     manifest_path.write_text(json.dumps(legacy))
     try:
@@ -561,6 +564,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     with archive.open("r+b") as stream:
         stream.truncate(size)
     volume_backup(restored, "restore", backup, expected_error="expected domain", expected_domain="unrelated.test")
+    wrong_image = json.loads(manifest_text)
+    wrong_image["images"]["sender"] = "sha256:" + "0" * 64
+    manifest_path.write_text(json.dumps(wrong_image))
+    try:
+        volume_backup(restored, "restore", backup, expected_error="sender image ID differs")
+    finally:
+        manifest_path.write_text(manifest_text)
     volume_backup(restored, "restore", backup, expected_domain="example.test")
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()

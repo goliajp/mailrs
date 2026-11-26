@@ -13,6 +13,9 @@ import sys
 from urllib.parse import urlsplit
 
 
+APPLICATION_SERVICES = ("receiver", "sender", "web", "fetch")
+
+
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
@@ -56,6 +59,11 @@ def stores(restoring):
         images[service] = container["Image"]
     if len(set(volumes.values())) != len(volumes):
         raise ValueError("each store must use a separate volume")
+    for service in APPLICATION_SERVICES:
+        container = service_container(service)
+        if restoring and container["State"]["Status"] != "created":
+            raise ValueError("restore requires a newly created Compose project")
+        images[service] = container["Image"]
     return volumes, images, source
 
 
@@ -87,18 +95,24 @@ def backup(directory, volumes, images, source):
         checksums[name] = digest(archive)
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
-        "format": 2 if "postgres" in volumes else 1, "images": images, "sha256": checksums,
+        "format": 3, "backend": "postgres" if "postgres" in volumes else "kevy",
+        "images": images, "sha256": checksums,
         "source": source, "started_at": started,
     }, indent=2) + "\n")
 
 
 def verify(directory, expected_domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
-    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2):
+    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3):
         raise ValueError("unsupported backup manifest format")
     image_names = {"core", "kevy"}
     archive_names = {"mailbox", "shared"}
-    if manifest["format"] == 2:
+    version = manifest["format"]
+    if version == 3:
+        if manifest.get("backend") not in ("kevy", "postgres"):
+            raise ValueError("backup manifest does not identify the storage backend")
+        image_names.update(APPLICATION_SERVICES)
+    if version == 2 or (version == 3 and manifest["backend"] == "postgres"):
         image_names.add("postgres")
         archive_names.add("postgres")
     images = manifest.get("images")
@@ -127,8 +141,15 @@ def verify(directory, expected_domain=None):
 
 
 def restore(directory, volumes, images, expected_domain=None):
-    if verify(directory, expected_domain) != images:
-        raise ValueError("backup store layout or image IDs differ from the selected containers")
+    recorded = verify(directory, expected_domain)
+    if ("postgres" in recorded) != ("postgres" in images):
+        raise ValueError("backup store layout differs from the selected containers")
+    for service, image in recorded.items():
+        if images.get(service) != image:
+            raise ValueError(f"{service} image ID differs from the backup")
+    if "sender" not in recorded:
+        print("Legacy backup records only the storage service images. "
+              "Check the application versions against your saved deployment configuration.", file=sys.stderr)
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",
