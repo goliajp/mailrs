@@ -26,7 +26,7 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
   const handleAdd = () => {
     const local = form.address.trim().replace(/@.*$/, '')
     const domain = form.domain.trim()
-    if (!local || !domain || !form.password) return
+    if (addAccount.isPending || !local || !domain || !form.password) return
     addAccount.mutate(
       {
         address: `${local}@${domain}`,
@@ -45,47 +45,60 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
   const incomplete = !form.address.trim() || !form.domain.trim() || !form.password
 
   return (
-    <div className="border-border mb-4 space-y-2 rounded-lg border p-4">
-      <div className="flex gap-2">
-        <input
-          aria-label={t('admin.username')}
-          autoFocus
-          className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
-          onChange={(e) => setForm({ ...form, address: e.target.value })}
-          placeholder={t('admin.usernamePlaceholder')}
-          value={form.address}
-        />
-        <input
-          aria-label={t('admin.col.domain')}
-          className="border-border bg-bg-secondary w-40 rounded-md border px-3 py-1.5 text-sm"
-          onChange={(e) => setForm({ ...form, domain: e.target.value })}
-          placeholder="example.com"
-          value={form.domain}
-        />
-      </div>
-      <div className="flex gap-2">
-        <input
-          aria-label={t('admin.displayName')}
-          className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
-          onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-          placeholder={t('admin.displayName')}
-          value={form.displayName}
-        />
-        <input
-          aria-label={t('admin.password')}
-          autoComplete="new-password"
-          className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-          placeholder={t('admin.password')}
-          type="password"
-          value={form.password}
-        />
+    <form
+      className="border-border mb-4 space-y-3 rounded-lg border p-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        handleAdd()
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
+          {t('admin.username')}
+          <input
+            autoCapitalize="none"
+            autoFocus
+            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            onChange={(e) => setForm({ ...form, address: e.target.value })}
+            spellCheck={false}
+            value={form.address}
+          />
+        </label>
+        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
+          {t('admin.col.domain')}
+          <input
+            autoCapitalize="none"
+            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            onChange={(e) => setForm({ ...form, domain: e.target.value })}
+            placeholder="example.com"
+            spellCheck={false}
+            value={form.domain}
+          />
+        </label>
+        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
+          {t('admin.displayName')}
+          <input
+            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+            value={form.displayName}
+          />
+        </label>
+        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
+          {t('admin.password')}
+          <input
+            autoComplete="new-password"
+            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            type="password"
+            value={form.password}
+          />
+        </label>
       </div>
       <div className="flex gap-2">
         <button
           className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
           disabled={incomplete || addAccount.isPending}
-          onClick={handleAdd}
+          type="submit"
         >
           {t(saveLabel(addAccount.isPending))}
         </button>
@@ -95,11 +108,12 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
             setForm(EMPTY_FORM)
             onDone()
           }}
+          type="button"
         >
           {t('common.cancel')}
         </button>
       </div>
-    </div>
+    </form>
   )
 }
 

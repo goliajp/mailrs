@@ -410,6 +410,35 @@ for (const phone of PHONES) {
       })
     })
 
+    test('a phone can fill and submit the entire new account form', async ({ page }) => {
+      await stubApi(page, true)
+      await page.goto('/admin/accounts')
+      await page.getByRole('button', { name: 'Add account' }).click()
+      const save = page.getByRole('button', { name: 'Save', exact: true })
+      await expect(save).toBeDisabled()
+      const password = crypto.randomUUID()
+      for (const [label, value] of [
+        ['Username', 'new-reader'],
+        ['Domain', 'example.test'],
+        ['Display name', 'New Reader'],
+        ['Password', password],
+      ]) {
+        const field = page.getByLabel(label, { exact: true })
+        await expect(field).toBeInViewport({ ratio: 1 })
+        await field.fill(value)
+      }
+      const submission = page.waitForRequest(
+        (request) => request.url().endsWith('/api/admin/accounts') && request.method() === 'POST'
+      )
+      await save.click()
+      expect((await submission).postDataJSON()).toEqual({
+        address: 'new-reader@example.test',
+        display_name: 'New Reader',
+        password,
+      })
+      await expect(save).toBeHidden()
+    })
+
     for (const path of ['/settings', '/admin']) {
       test(`${path} fits the screen`, async ({ page }) => {
         await stubApi(page)

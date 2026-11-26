@@ -27,6 +27,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
 ADMIN_ADDRESS = "admin@example.test"
+MEMBER_ADDRESS = "member@example.test"
 DELIVERY_ID = "<installation-check@sender.example.test>"
 DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
             f"Message-ID: {DELIVERY_ID}\r\nSubject: Delivery check\r\n\r\nHello from the SMTP peer.\r\n").encode()
@@ -245,7 +246,21 @@ def check_admin_setup(stack, reader_token):
     stack.start()
     admin_token = stack.login(password, ADMIN_ADDRESS)
     verify_admin_access(stack, reader_token, admin_token)
-    return admin_token
+    return admin_token, create_member(stack, admin_token, password)
+
+
+def create_member(stack, admin_token, admin_password):
+    password = secrets.token_urlsafe(32) + "aA1!"
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
+    headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
+    for path, payload in [
+        ("/auth/confirm", {"password": admin_password}),
+        ("/admin/accounts", {"address": MEMBER_ADDRESS, "display_name": "Member", "password": password}),
+    ]:
+        with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
+            pass
+    stack.login(password, MEMBER_ADDRESS)
+    return password
 
 
 def verify_admin_access(stack, reader_token, admin_token):
@@ -282,7 +297,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin):
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
-    admin_token = check_admin_setup(stack, token) if check_admin else None
+    if check_admin:
+        admin_token, member_password = check_admin_setup(stack, token)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -313,8 +329,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin):
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
-    if admin_token:
+    if check_admin:
         verify_admin_access(restored, token, admin_token)
+        restored.login(member_password, MEMBER_ADDRESS)
+        print("Verified web-provisioned mailbox sign-in after recovery.", flush=True)
     if upgrade_to:
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(ADDRESS, password)

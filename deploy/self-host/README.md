@@ -47,6 +47,17 @@ curl --fail http://127.0.0.1:3100/api/health
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
+For Caddy running on the Docker host, add this site to the Caddyfile. Replace the hostname with `MAILRS_HOSTNAME` and use absolute paths to your certificate and key that the Caddy service can read.
+
+```caddyfile
+mail.example.org {
+    tls /srv/mailrs/certs/fullchain.pem /srv/mailrs/certs/privkey.pem
+    reverse_proxy 127.0.0.1:3100
+}
+```
+
+Validate and reload the proxy configuration, then run `curl --fail https://mail.example.org/api/health` using your public hostname. Use that same HTTPS address for the web client. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
+
 Open `/docs.html` on your mail hostname for the interactive REST reference. Its requests go to that installation. The same host serves the OpenAPI document at `/openapi.json` and a text reference at `/llm-full.txt`. Use an API key issued by that installation for authenticated calls.
 
 ## Create and check a mailbox
@@ -75,7 +86,11 @@ docker compose stop web receiver core &&
 docker compose up -d --wait
 ```
 
-Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area. To rehearse on disposable volumes, run `python3 scripts/test-self-host.py "$version" --pull --check-admin` from the kit root. It checks administrator access, ordinary account restrictions and the audit record again after a cold restore.
+Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area.
+
+To create another mailbox, open **Admin → Accounts → Add account**. Enter the username (the part before `@`), your mail domain and a password. You can also enter a display name. Select **Save** and confirm your administrator password when prompted. The new user can sign in with the full email address and password.
+
+To rehearse on disposable volumes, run `python3 scripts/test-self-host.py "$version" --pull --check-admin` from the kit root. It checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
 ## Backup and recovery
 
