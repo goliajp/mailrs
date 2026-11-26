@@ -206,7 +206,7 @@ libraries are published on [crates.io](https://crates.io/users/golia-jp).
 | `mailrs-apns` | Apple push notifications over HTTP/2 |
 | `mailrs-oauth-client` | OAuth 2.0 / OIDC relying-party primitives |
 
-### The SQL core (not deployed)
+### The SQL core
 
 The same core-api can be served by a SQL core instead of fastcore:
 `mailrs-pg-core`, over PostgreSQL or the in-process spg engine. It runs
@@ -215,8 +215,12 @@ in fastcore's place beside the same receiver, webapi and fastcore-sender
 spool through `mailrs-intake`, and serves IMAP, POP3 and ManageSieve
 through `mailrs-mail-protocols`. It is compiled and tested by the deploy
 gate, with the core-api contract and the protocol conversations compared
-against fastcore on both SQL engines, and not run in production. Its
-crates:
+against fastcore on both SQL engines. The hosted service uses fastcore.
+For a self-hosted PostgreSQL deployment, the Compose installation adds
+PostgreSQL 18, keeps message bodies in Maildir, and uses shared Kevy for
+sessions and outbound queues. See the [PostgreSQL installation and recovery guide](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage).
+
+The SQL core uses these crates:
 
 | crate | role |
 |---|---|

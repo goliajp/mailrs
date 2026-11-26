@@ -6,7 +6,8 @@ CalDAV/CardDAV, and exposes a REST API and an MCP server for agents.
 
 Sign in to [Mailrs](https://mail.golia.ai/) with your hosted account, or
 [install Mailrs on your own domain](deploy/self-host/README.md). The
-default installation uses kevy for mailbox metadata and shared state.
+default installation uses Kevy for mailbox metadata and shared state.
+Self-hosted installations can also use PostgreSQL 18 for mailbox metadata.
 
 ## Architecture
 
@@ -68,7 +69,13 @@ targets in their `fuzz/` directories.
 
 ## Running it
 
-### The reference deployment
+### Install on your own domain
+
+Start with the [Docker Compose installation guide](deploy/self-host/README.md#prepare-the-host). It covers host requirements, DNS and TLS, creating a mailbox and checking delivery. Use the default Kevy configuration for the first-administrator setup. If you plan to store mailbox metadata in PostgreSQL, choose the [PostgreSQL 18 configuration](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage) when creating the installation.
+
+For ongoing operations, follow the [backup and recovery procedure](deploy/self-host/README.md#backup-and-recovery) and [rehearse an upgrade and rollback](deploy/self-host/README.md#upgrade-and-roll-back) before changing the running version.
+
+### Hosted service topology
 
 `deploy/docker-compose.prod.yml` is the deployment mailrs itself runs. It
 starts the four processes and `kevy-server` from
