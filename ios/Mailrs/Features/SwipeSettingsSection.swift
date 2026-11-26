@@ -12,7 +12,7 @@ struct SwipeSettingsSection: View {
         } header: {
             Text("Swiping a conversation")
         } footer: {
-            Text("The same setting is used on the web and in the Android app. In the Trash either swipe restores the conversation")
+            Text("Swipe actions sync across devices. In Trash, swipe either way to restore a conversation.")
         }
         .task { await session.loadSwipe() }
     }

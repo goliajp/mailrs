@@ -7692,18 +7692,18 @@
         }
       }
     },
-    "Tabs over the Inbox for mail to reply to, conversations waiting on an answer and new senders. The same setting is used on the web and in the Android app": {
+    "Show inbox tabs for mail to answer, replies you’re waiting for and new senders. This setting syncs across devices.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "受信トレイの上に、返信が必要なメール、返事を待っている会話、新しい差出人のタブを表示します。Web と Android アプリでも同じ設定が使われます"
+            "value": "受信トレイに、要返信、返信待ち、新しい差出人のタブを表示します。この設定は他の端末にも反映されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在收件箱上方显示「我要回复」「等待回复」「新发件人」几个标签。网页和 Android 应用用的是同一个设置"
+            "value": "在收件箱上方显示「我要回复」「等待回复」和「新发件人」标签。此设置会同步到其他设备。"
           }
         }
       }
@@ -8092,18 +8092,18 @@
         }
       }
     },
-    "The same setting is used on the web and in the Android app. In the Trash either swipe restores the conversation": {
+    "Swipe actions sync across devices. In Trash, swipe either way to restore a conversation.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web と Android アプリでも同じ設定が使われます。ゴミ箱ではどちらにスワイプしても会話を元に戻します"
+            "value": "スワイプ操作の設定は他の端末にも反映されます。ゴミ箱では左右どちらにスワイプしても会話を元に戻せます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "网页和 Android 应用也用这个设置。在「已删除邮件」里，往哪边滑都是把会话恢复"
+            "value": "滑动操作会同步到其他设备。在「已删除邮件」中，向左或向右滑动都可恢复会话。"
           }
         }
       }

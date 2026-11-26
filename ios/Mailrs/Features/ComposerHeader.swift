@@ -22,7 +22,7 @@ enum ComposerField: Hashable {
     /// An example, not an instruction: a field showing `copy@example.com`
     /// says both what it wants and what shape it wants it in. Distinct
     /// per field so three address rows are three findable things.
-    var placeholder: LocalizedStringKey {
+    var placeholder: String {
         switch self {
         case .to: return "someone@example.com"
         case .cc: return "copy@example.com"
@@ -34,7 +34,7 @@ enum ComposerField: Hashable {
         // "To" does not: the shape it wants.
         case .subject: return ""
         // The body has no label row; this is the only thing naming it.
-        case .body: return "Message"
+        case .body: return AppText.string("Message")
         }
     }
 
@@ -132,7 +132,7 @@ struct ComposerHeader: View {
                 showsCopies = true
                 focus.wrappedValue = .cc
             } label: {
-                Text(verbatim: "Cc")
+                Text("Cc / Bcc")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -263,7 +263,7 @@ struct ComposerHeader: View {
         _ field: ComposerField, text: Binding<String>
     ) -> some View {
         if field.isAddress {
-            TextField(field.placeholder, text: text)
+            TextField(field.placeholder, text: text, prompt: Text(verbatim: field.placeholder))
                 .textContentType(.emailAddress)
                 .mailKeyboard()
                 .neverCapitalised()

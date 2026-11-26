@@ -13,7 +13,7 @@ struct SectionedInboxSettingsSection: View {
             ))
             .accessibilityIdentifier("settings.sectionedInbox")
         } footer: {
-            Text("Tabs over the Inbox for mail to reply to, conversations waiting on an answer and new senders. The same setting is used on the web and in the Android app")
+            Text("Show inbox tabs for mail to answer, replies you’re waiting for and new senders. This setting syncs across devices.")
         }
         .task { await session.loadSectionedInbox() }
     }
