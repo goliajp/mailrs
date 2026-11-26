@@ -131,8 +131,10 @@ class Stack:
         return user["token"]
 
 
-def volume_backup(stack, operation, directory, expected_error=None):
+def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None):
     command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
+    if expected_domain is not None:
+        command.extend(["--expect-domain", expected_domain])
     if expected_error is None:
         run(command, cwd=stack.install, env=stack.env)
         return
@@ -455,7 +457,17 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(stack, "backup", backup)
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
-    run(checker, cwd=backup, env=dict(os.environ, PATH=""))
+    run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
+    manifest_path = backup / "manifest.json"
+    manifest_text = manifest_path.read_text()
+    legacy = json.loads(manifest_text)
+    del legacy["source"], legacy["started_at"]
+    manifest_path.write_text(json.dumps(legacy))
+    try:
+        run(checker, cwd=backup, env=dict(os.environ, PATH=""))
+        volume_backup(stack, "verify", backup, expected_error="expected domain", expected_domain="example.test")
+    finally:
+        manifest_path.write_text(manifest_text)
     if upgrade_to:
         stack.env["MAILRS_VERSION"] = upgrade_to
         stack.start()
@@ -475,7 +487,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup, expected_error="checksum mismatch for shared.tar")
     with archive.open("r+b") as stream:
         stream.truncate(size)
-    volume_backup(restored, "restore", backup)
+    volume_backup(restored, "restore", backup, expected_error="expected domain", expected_domain="unrelated.test")
+    volume_backup(restored, "restore", backup, expected_domain="example.test")
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
     verify_reply(restored, queued_reply)

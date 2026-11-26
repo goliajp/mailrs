@@ -206,7 +206,7 @@ Back up the deployment directory (including `.env`, certificates and DKIM keys),
 docker compose config --images | sort -u | xargs docker image save -o mailrs-images.tar
 ```
 
-From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes two tar files with ownership and modes intact and a manifest with checksums and image IDs.
+From the installation directory, choose a new backup directory on a filesystem with room for both volumes. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes two tar files with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -219,15 +219,17 @@ Confirm the command printed `backup complete` before transferring the directory.
 After copying the backup, check both transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
 
 ```sh
-python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME
+python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
 ```
+
+Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
 
 On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the original Mailrs and kevy images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
 
 ```sh
 export COMPOSE_PROJECT_NAME=mailrs-recovery
 docker compose create --pull never &&
-  python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME &&
+  python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org &&
   docker compose up -d --wait
 ```
 

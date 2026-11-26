@@ -2,6 +2,7 @@
 """Back up or restore the two data volumes of a stopped Mailrs Compose installation."""
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ def output(*args):
 
 
 def stores(restoring):
+    source = {}
     volumes = {}
     images = {}
     for name, service in (("mailbox", "core"), ("shared", "kevy")):
@@ -29,11 +31,17 @@ def stores(restoring):
         volume = mount["Name"]
         if output("docker", "ps", "--quiet", "--filter", f"volume={volume}"):
             raise ValueError(f"stop all containers using {volume} before continuing")
+        if service == "core":
+            cfg = container["Config"]
+            domains = next((entry.partition("=")[2] for entry in cfg["Env"]
+                            if entry.startswith("MAILRS_LOCAL_DOMAINS=")), "")
+            source = {"project": cfg["Labels"]["com.docker.compose.project"],
+                      "domains": [d.strip().lower() for d in domains.split(",") if d.strip()]}
         volumes[name] = volume
         images[service] = container["Image"]
     if len(set(volumes.values())) != len(volumes):
         raise ValueError("mailbox and shared must use separate volumes")
-    return volumes, images
+    return volumes, images, source
 
 
 def run_in_volume(image, volume, writable, command, *args, **io):
@@ -53,7 +61,8 @@ def digest(path):
     return sha.hexdigest()
 
 
-def backup(directory, volumes, images):
+def backup(directory, volumes, images, source):
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     directory.mkdir(mode=0o700)
     checksums = {}
     for name, volume in volumes.items():
@@ -64,10 +73,11 @@ def backup(directory, volumes, images):
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
         "format": 1, "images": images, "sha256": checksums,
+        "source": source, "started_at": started,
     }, indent=2) + "\n")
 
 
-def verify(directory):
+def verify(directory, expected_domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     if not isinstance(manifest, dict) or manifest.get("format") != 1:
         raise ValueError("unsupported backup manifest format")
@@ -83,11 +93,21 @@ def verify(directory):
     for name in ("mailbox", "shared"):
         if digest(directory / f"{name}.tar") != checksums[name]:
             raise ValueError(f"checksum mismatch for {name}.tar")
+    source = manifest.get("source")
+    if source is not None:
+        if (not isinstance(source, dict) or not isinstance(source.get("project"), str)
+                or not isinstance(source.get("domains"), list)
+                or not all(isinstance(d, str) for d in source["domains"])):
+            raise ValueError("invalid backup source")
+        print(f"Backup project {source['project']!r}, domains {source['domains']!r}, "
+              f"started {manifest.get('started_at')!r}")
+    if expected_domain and (not source or expected_domain.strip().lower() not in source["domains"]):
+        raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
     return images
 
 
-def restore(directory, volumes, images):
-    if verify(directory) != images:
+def restore(directory, volumes, images, expected_domain=None):
+    if verify(directory, expected_domain) != images:
         raise ValueError("backup core/kevy image IDs differ from the selected containers")
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
@@ -104,14 +124,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("backup", "verify", "restore"))
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
     args = parser.parse_args()
+    if args.expect_domain is not None and (args.operation == "backup" or not args.expect_domain.strip()):
+        parser.error("--expect-domain requires verify or restore and a nonempty domain")
     os.umask(0o077)
     if args.operation == "verify":
-        verify(args.directory)
+        verify(args.directory, args.expect_domain)
     else:
         restoring = args.operation == "restore"
-        volumes, images = stores(restoring)
-        (restore if restoring else backup)(args.directory, volumes, images)
+        volumes, images, source = stores(restoring)
+        if restoring:
+            restore(args.directory, volumes, images, args.expect_domain)
+        else:
+            backup(args.directory, volumes, images, source)
     print(f"{args.operation} complete: {args.directory}")
 
 
