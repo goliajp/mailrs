@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# release-tag.sh — cut a tag through git flow and push it, which starts
+# release-tag.sh — cut a release tag from develop and push it, which starts
 # the workflow for that kind of tag:
 #
 #   v<X.Y.Z>                 release.yml (gate + multi-arch image + t02
@@ -35,36 +35,49 @@ else
     exit 1
 fi
 
-if [ "$(git branch --show-current)" != develop ]; then
-    echo "!! release from develop (on '$(git branch --show-current)')"
+source scripts/release-repo.sh
+if [[ $RELEASE_VCS == alt ]]; then
+    branch=$(alt status --json | jq -er .branch)
+else
+    branch=$(git branch --show-current)
+fi
+if [[ $branch != develop ]]; then
+    echo "!! release from develop (on '$branch')"
     exit 1
 fi
+release_require_clean
 
-if [ -n "$(git status --porcelain)" ]; then
-    echo "!! working tree dirty — commit first"
-    exit 1
-fi
-
-if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+if "$RELEASE_VCS" rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
     echo "!! tag $TAG already exists locally"
     exit 1
+fi
+
+release_commit=$(release_head)
+echo "==> $TAG from develop @ ${release_commit:0:12} — starts $WORKFLOW"
+
+if [ "$DRY_RUN" = 1 ]; then
+    echo "==> dry run — would finish $TAG with $RELEASE_VCS flow and push the release"
+    exit 0
+fi
+
+if [[ $RELEASE_VCS == alt && -z ${GH_REPO:-} ]]; then
+    origin=$(alt remote list --json | jq -er '.remotes[] | select(.name == "origin") | .url')
+    GH_REPO=$(python3 -c 'from urllib.parse import urlsplit
+import sys
+u = urlsplit(sys.stdin.read().strip())
+if not u.hostname or not u.path.strip("/"):
+    sys.exit("Set GH_REPO to the GitHub repository for this release")
+print(u.hostname + "/" + u.path.strip("/").removesuffix(".git"))' <<< "$origin")
+    export GH_REPO
 fi
 
 # Two releases racing each other would deploy t02 twice, in an order
 # nobody chose.
 LIVE="$(gh run list --workflow "$WORKFLOW" --limit 20 --json headBranch,status \
-    --jq '[.[] | select(.status=="in_progress" or .status=="queued")] | .[0].headBranch' \
-    2>/dev/null || true)"
+    --jq '[.[] | select(.status=="in_progress" or .status=="queued")] | .[0].headBranch')"
 if [ -n "$LIVE" ] && [ "$LIVE" != "null" ]; then
     echo "!! $WORKFLOW is still running for $LIVE — wait for it or cancel it first"
     exit 1
-fi
-
-echo "==> $TAG from develop @ $(git rev-parse --short HEAD) — starts $WORKFLOW"
-
-if [ "$DRY_RUN" = 1 ]; then
-    echo "==> dry run — would git flow release $TAG and push master, develop and tags"
-    exit 0
 fi
 
 printf '==> about to tag %s and push (starts %s). Continue? [y/N] ' "$TAG" "$WORKFLOW"
@@ -74,18 +87,22 @@ case "$reply" in
     *) echo "aborted"; exit 1 ;;
 esac
 
-echo "==> [1/2] git flow release $TAG"
-git flow release start "$TAG" >/dev/null
-GIT_MERGE_AUTOEDIT=no git flow release finish -m "Release $TAG" "$TAG" >/dev/null
-echo "    $TAG -> $(git rev-list -n1 "$TAG")"
-git checkout -q develop
+echo "==> [1/2] $RELEASE_VCS flow release $TAG"
+if [[ $RELEASE_VCS == alt ]]; then
+    alt flow release start "$TAG"
+    alt flow release finish "$TAG"
+    alt tag -a -m "Release $TAG" "$TAG" master
+else
+    git flow release start "$TAG" >/dev/null
+    GIT_MERGE_AUTOEDIT=no git flow release finish -m "Release $TAG" "$TAG" >/dev/null
+    git checkout -q develop
+fi
 
 echo "==> [2/2] push — this starts $WORKFLOW"
-git push origin master develop --tags
+if [[ $RELEASE_VCS == alt ]]; then
+    alt push origin refs/heads/master refs/heads/develop "refs/tags/$TAG"
+else
+    git push origin master develop --tags
+fi
 
-cat <<EOF
-
-$TAG is building. Watch it with:
-
-  gh run watch \$(gh run list --workflow $WORKFLOW --limit 1 --json databaseId --jq '.[0].databaseId')
-EOF
+echo "Pushed $TAG. Follow $WORKFLOW in the repository's GitHub Actions runs."

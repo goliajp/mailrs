@@ -40,17 +40,9 @@ GHCR="ghcr.io/goliajp/mailrs:$VERSION"
 PROD="root@t02.golia.jp"
 cd "$(dirname "$0")/.."
 
-assert_clean_tree() {
-    if [ -n "$(git status --porcelain)" ]; then
-        echo "!! working tree dirty — commit first (deploys must be reproducible)"
-        echo "!! $(git status --porcelain | wc -l | tr -d ' ') path(s):"
-        git status --porcelain | head -10
-        exit 1
-    fi
-}
-
-HEAD_AT_START="$(git rev-parse HEAD)"
-assert_clean_tree
+source scripts/release-repo.sh
+HEAD_AT_START="$(release_head)"
+release_require_clean
 
 # The inverse of SKIP_WEB, and the reason it had to exist: the browser
 # bundle changes far more often than the binary, and without this the
@@ -240,7 +232,7 @@ elif [ "${SKIP_BUILD:-0}" != 1 ]; then
         --platform linux/arm64 \
         --build-arg VERSION="$VERSION" \
         --build-arg CACHE_BUST="direct-$VERSION" \
-        --build-arg GIT_COMMIT="$(git rev-parse HEAD)" \
+        --build-arg GIT_COMMIT="$HEAD_AT_START" \
         -t "$TAG" \
         --load \
         .
@@ -267,9 +259,10 @@ fi
 # they ran ships code the gate never saw and no commit records. Checking
 # once at the top does not cover that window; this one caught nothing on
 # 2026-07-30 only because the deploy was killed by hand.
-assert_clean_tree
-if [ "$(git rev-parse HEAD)" != "$HEAD_AT_START" ]; then
-    echo "!! HEAD moved during the gate ($HEAD_AT_START -> $(git rev-parse HEAD))"
+release_require_clean
+head_after_gate="$(release_head)"
+if [ "$head_after_gate" != "$HEAD_AT_START" ]; then
+    echo "!! HEAD moved during the gate ($HEAD_AT_START -> $head_after_gate)"
     echo "!! the gate verified a different commit than this would ship"
     exit 1
 fi

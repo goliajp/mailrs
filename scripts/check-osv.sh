@@ -10,10 +10,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+source scripts/release-repo.sh
+if [[ $RELEASE_VCS == alt ]]; then
+    files=$(release_read_tree ls-tree -r --name-only HEAD)
+else
+    files=$(git ls-files)
+fi
 args=()
 while IFS= read -r f; do
-    args+=(--lockfile "$f")
-done < <(git ls-files | grep -E '(^|/)(Cargo\.lock|bun\.lock)$')
+    case "${f##*/}" in Cargo.lock|bun.lock) args+=(--lockfile "$f") ;; esac
+done <<< "$files"
+if [[ ${#args[@]} == 0 ]]; then echo "No tracked lockfiles found" >&2; exit 1; fi
 
 echo "==> osv-scanner over ${#args[@]} lockfile argument(s)"
 osv-scanner scan --config osv-scanner.toml "${args[@]}"
