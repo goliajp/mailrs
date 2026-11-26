@@ -26,7 +26,13 @@ sudo chmod 640 certs/privkey.pem dkim/mail.key
 openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
 ```
 
-At `mail._domainkey` in your email domain, publish a TXT record with `v=DKIM1; k=rsa; p=` followed by the public key printed above. Configure SPF for all legitimate senders and DMARC for the domain.
+At `mail._domainkey` in your email domain, publish a TXT record with `v=DKIM1; k=rsa; p=` followed by the public key printed above. Some DNS editors split a long TXT value into quoted strings. Those strings must form one record and concatenate to the original value. Query the record after publication:
+
+```sh
+dig +short TXT mail._domainkey.example.org
+```
+
+Replace `example.org` with your mail domain. Compare the full `p=` value with the OpenSSL output above. Configure SPF for all legitimate senders and DMARC for the domain.
 
 ## Start the server
 
@@ -90,7 +96,16 @@ Check that setup reported success, then sign in as that mailbox and open the adm
 
 To create another mailbox, open **Admin → Accounts → Add account**. Enter the username (the part before `@`), your mail domain and a password. You can also enter a display name. Select **Save** and confirm your administrator password when prompted. The new user can sign in with the full email address and password.
 
-To rehearse on disposable volumes, run `python3 scripts/test-self-host.py "$version" --pull --check-admin` from the kit root. It checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
+For the disposable installation and recovery exercise, run these commands from the kit root. Use the activated test environment for the upgrade exercise below as well.
+
+```sh
+python3 -m venv .mailrs-check
+. .mailrs-check/bin/activate
+python -m pip install -r scripts/self-host-requirements.txt
+python scripts/test-self-host.py "$version" --pull --check-admin
+```
+
+The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
 ## Backup and recovery
 

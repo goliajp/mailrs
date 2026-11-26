@@ -17,6 +17,7 @@ FILES = (
     "deploy/self-host/create-mailbox.py",
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
+    "scripts/self-host-requirements.txt",
 )
 
 

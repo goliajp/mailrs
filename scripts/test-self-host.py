@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise a fresh kevy installation and restore it to a second Compose project.
 
-Requires Docker Compose, OpenSSL and the release images in the local Docker store.
+Requires Docker Compose, OpenSSL, scripts/self-host-requirements.txt and the release images.
 Run scripts/test-self-host.py VERSION from any directory.
 """
 
 import argparse
+import base64
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -171,6 +172,26 @@ def read_delivery(imap, message_id=DELIVERY_ID):
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
 
 
+def verify_dkim(raw, install):
+    import dkim
+
+    key = run(["openssl", "pkey", "-in", install / "dkim/mail.key", "-pubout", "-outform", "DER"],
+              capture_output=True).stdout
+    record = b"v=DKIM1; k=rsa; p=" + base64.b64encode(key)
+
+    def lookup(name, timeout=5):
+        if name.lower().rstrip(b".") == b"mail._domainkey.example.test":
+            return record
+        return None
+
+    if not dkim.verify(raw, dnsfunc=lookup):
+        raise RuntimeError("the peer could not verify the signature with mail._domainkey.example.test")
+    changed = raw + b"Changed after delivery.\r\n"
+    if dkim.verify(changed, dnsfunc=lookup):
+        raise RuntimeError("the signature accepted a changed message body")
+    print("Peer verified DKIM for example.test and rejected a changed body.", flush=True)
+
+
 def send_reply(stack, password, tls, parent_id):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
@@ -193,12 +214,13 @@ def send_reply(stack, password, tls, parent_id):
             if entry["MessageID"].strip("<>") != reply["Message-ID"].strip("<>"):
                 continue
             with urlopen(api + "/message/" + entry["ID"] + "/raw", timeout=5) as response:
-                received = BytesParser(policy=policy.default).parsebytes(response.read())
+                raw = response.read()
+            received = BytesParser(policy=policy.default).parsebytes(raw)
             if (received["From"] != ADDRESS or received["To"] != recipient
                     or received["In-Reply-To"] != parent_id
-                    or received.get_content().strip() != reply.get_content().strip()
-                    or not received["DKIM-Signature"]):
-                raise RuntimeError("the peer received an unexpected or unsigned reply")
+                    or received.get_content().strip() != reply.get_content().strip()):
+                raise RuntimeError("the peer received an unexpected reply")
+            verify_dkim(raw, stack.install)
             return
         time.sleep(1)
     raise RuntimeError("the SMTP peer did not receive the submitted reply")
@@ -352,6 +374,10 @@ def main():
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    try:
+        import dkim
+    except ModuleNotFoundError:
+        parser.error("install scripts/self-host-requirements.txt in the test Python environment")
     if args.upgrade_to == args.version:
         parser.error("choose two different image versions for the upgrade exercise")
     env = dict(os.environ, MAILRS_VERSION=args.version, MAILRS_DOMAIN="example.test",
