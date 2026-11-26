@@ -90,7 +90,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release -p mailrs-fraud-lua --bins \
     && cargo build --release -p mailrs-receiver --bins \
     && cargo build --release -p mailrs-webapi --bins \
-    && cargo build --release -p mailrs-fastcore --bin mailrs-fastcore --bin mailrs-fastcore-sender --bin mailrs-fastcore-ocr \
+    && cargo build --release -p mailrs-fastcore --bin mailrs-fastcore --bin mailrs-fastcore-sender --bin mailrs-fastcore-ocr --bin mailrs-bootstrap-admin \
     && cargo build --release -p mailrs-parse-worker --bin mailrs-parse-worker \
     && cargo build --release -p mailrs-backup --bin mailrs-backup \
     && cargo build --release -p mailrs-fetch --bin mailrs-fetch \
@@ -100,6 +100,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp /build/target/release/mailrs-webapi /usr/local/bin/mailrs-webapi \
     && cp /build/target/release/mailrs-fastcore /usr/local/bin/mailrs-fastcore \
     && cp /build/target/release/mailrs-fastcore-sender /usr/local/bin/mailrs-fastcore-sender \
+    && cp /build/target/release/mailrs-bootstrap-admin /usr/local/bin/mailrs-bootstrap-admin \
     && cp /build/target/release/mailrs-fastcore-ocr /usr/local/bin/mailrs-fastcore-ocr \
     && cp /build/target/release/mailrs-parse-worker /usr/local/bin/mailrs-parse-worker \
     && cp /build/target/release/mailrs-backup /usr/local/bin/mailrs-backup \
@@ -175,6 +176,7 @@ COPY --from=rust-builder /usr/local/bin/mailrs-fastcore-sender /usr/local/bin/ma
 # them, and deploy/Dockerfile.pg-core builds that lane's own image.
 # Reads text in image and scanned-PDF attachments. fastcore starts one per
 # attachment, so a hostile file can only take this process down.
+COPY --from=rust-builder /usr/local/bin/mailrs-bootstrap-admin /usr/local/bin/mailrs-bootstrap-admin
 COPY --from=rust-builder /usr/local/bin/mailrs-fastcore-ocr /usr/local/bin/mailrs-fastcore-ocr
 COPY --from=rust-builder /usr/local/bin/mailrs-parse-worker /usr/local/bin/mailrs-parse-worker
 COPY --from=rust-builder /usr/local/bin/mailrs-backup /usr/local/bin/mailrs-backup

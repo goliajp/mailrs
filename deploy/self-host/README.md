@@ -59,6 +59,24 @@ python3 create-mailbox.py reader@example.org --name Reader
 
 Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, publish the domain's MX record, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
+## Set up the first administrator
+
+Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to releases that include `mailrs-bootstrap-admin`. The 2.264.0 image predates this command. Check that the executable is present before stopping any services:
+
+```sh
+docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
+```
+
+During a maintenance window, leave shared kevy running and stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
+
+```sh
+docker compose stop web receiver core &&
+  docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core admin@example.org
+docker compose up -d --wait
+```
+
+Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area. To rehearse on disposable volumes, run `python3 scripts/test-self-host.py "$version" --pull --check-admin` from the kit root. It checks administrator access, ordinary account restrictions and the audit record again after a cold restore.
+
 ## Backup and recovery
 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and both Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.

@@ -276,7 +276,7 @@ jobs:
           kit="mailrs-self-host-$version"
           sha256sum -c "$kit.tar.gz.sha256"
           tar -xzf "$kit.tar.gz"
-          python3 "$kit/scripts/test-self-host.py" "$version" --pull
+          python3 "$kit/scripts/test-self-host.py" "$version" --pull --check-admin
 
   deploy:
     name: deploy to prod

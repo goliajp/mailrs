@@ -14,6 +14,10 @@ name = "mailrs-fastcore"
 path = "src/main.rs"
 
 [[bin]]
+name = "mailrs-bootstrap-admin"
+path = "src/bin/bootstrap_admin.rs"
+
+[[bin]]
 name = "mailrs-fastcore-migrate"
 path = "src/bin/migrate.rs"
 

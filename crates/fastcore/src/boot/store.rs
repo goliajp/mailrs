@@ -39,7 +39,7 @@ pub(super) fn open_state(kevy_dir: &str) -> Arc<FastcoreState> {
 }
 
 /// The store configuration, from the data directory and the environment.
-fn kevy_config(kevy_dir: &str) -> Config {
+pub(super) fn kevy_config(kevy_dir: &str) -> Config {
     // v2 Stage B.8: enable the kevy 3.17 change feed so IMAP IDLE (and
     // future JMAP push, WS bridges) can subscribe via changes_since
     // instead of the in-memory tokio broadcast channel. The feed is
@@ -208,7 +208,7 @@ fn publish_account_names(mailbox: &KevyMailboxStore) {
     mailrs_core_sidestate::families::account_names::publish(&mut conn, &names);
 }
 
-fn report_boot(store: &Store) -> bool {
+pub(super) fn report_boot(store: &Store) -> bool {
     let r = store.open_report();
     let intact = !r.corrupt && r.dropped_bytes == 0;
     if intact {

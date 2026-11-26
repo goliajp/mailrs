@@ -105,3 +105,61 @@ fn an_audit_line_that_cannot_be_written_fails_the_import_and_grants_nothing() {
     );
     assert_eq!(stored(&dir), None, "permissions written with no audit line");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_host_can_bootstrap_only_one_active_admin_and_preserves_other_grants() {
+    let (_kevy, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let cfg = || kevy_embedded::Config::default().with_persist(dir);
+    let store = kevy_embedded::Store::open(cfg()).unwrap();
+    let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(std::sync::Arc::new(store));
+    mailbox.ensure_admin_indexes();
+    let other = "other@example.test";
+    let disabled = "disabled@example.test";
+    for name in [ADDRESS, other, disabled] {
+        let account = serde_json::json!({"address": name, "active": name != disabled,
+            "domain": "example.test", "display_name": "", "created_at": 1, "quota_bytes": 0});
+        let perms = serde_json::json!({"address": name, "is_super": false, "permissions": ["mail.read"],
+            "groups": [], "send_as": ["alerts@example.test"], "extension": "preserve"});
+        mailbox.upsert_account(name, &account.to_string()).unwrap();
+        mailbox
+            .upsert_permissions(name, &perms.to_string())
+            .unwrap();
+    }
+    let setup = |address: &str, endpoint: &str| {
+        Command::new(env!("CARGO_BIN_EXE_mailrs-bootstrap-admin"))
+            .arg(address)
+            .env("MAILRS_KEVY_DATA_DIR", dir)
+            .env("MAILRS_KEVY_URL", endpoint)
+            .output()
+            .unwrap()
+    };
+    assert!(
+        !setup(ADDRESS, &url).status.success(),
+        "the running core owns the directory"
+    );
+    drop(mailbox);
+    assert!(!setup("absent@example.test", &url).status.success());
+    assert!(!setup(disabled, &url).status.success());
+    assert!(!setup(ADDRESS, "kevy://127.0.0.1:1").status.success());
+    assert_eq!(stored(dir).unwrap()["is_super"], false);
+    let first = setup(ADDRESS, &url);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    assert!(setup(ADDRESS, &url).status.success());
+    assert!(!setup(other, &url).status.success());
+    let perms = stored(dir).unwrap();
+    assert_eq!(perms["is_super"], true);
+    assert_eq!(perms["permissions"], serde_json::json!(["mail.read"]));
+    assert_eq!(perms["send_as"], serde_json::json!(["alerts@example.test"]));
+    assert_eq!(perms["extension"], "preserve");
+    let facts = audit(&url);
+    assert_eq!(facts.len(), 1);
+    assert_eq!(facts[0].actor, "host");
+    assert_eq!(facts[0].action, "account.permissions_set");
+    assert_eq!(facts[0].target, ADDRESS);
+}

@@ -21,10 +21,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
+ADMIN_ADDRESS = "admin@example.test"
 DELIVERY_ID = "<installation-check@sender.example.test>"
 DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
             f"Message-ID: {DELIVERY_ID}\r\nSubject: Delivery check\r\n\r\nHello from the SMTP peer.\r\n").encode()
@@ -112,13 +114,13 @@ class Stack:
         out = self.compose("port", service, str(port), capture_output=True, text=True)
         return int(out.stdout.strip().rsplit(":", 1)[1])
 
-    def login(self, password):
+    def login(self, password, address=ADDRESS):
         url = f"http://127.0.0.1:{self.port('web', 3100)}/api/auth/login"
-        req = Request(url, json.dumps({"address": ADDRESS, "password": password}).encode(),
+        req = Request(url, json.dumps({"address": address, "password": password}).encode(),
                       {"Content-Type": "application/json"})
         with urlopen(req, timeout=10) as response:
             user = json.load(response)
-        if user["address"] != ADDRESS or not user["token"]:
+        if user["address"] != address or not user["token"]:
             raise RuntimeError("web sign-in failed")
         return user["token"]
 
@@ -233,7 +235,44 @@ def verify_image(stack):
     print(f"Verified five Mailrs services on {version} ({expected}).", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to):
+def check_admin_setup(stack, reader_token):
+    password = secrets.token_urlsafe(32)
+    run([sys.executable, stack.install / "create-mailbox.py", ADMIN_ADDRESS, "--name", "Administrator"],
+        env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
+    stack.compose("stop", "web", "receiver", "core")
+    for _ in range(2):
+        stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin", "core", ADMIN_ADDRESS)
+    stack.start()
+    admin_token = stack.login(password, ADMIN_ADDRESS)
+    verify_admin_access(stack, reader_token, admin_token)
+    return admin_token
+
+
+def verify_admin_access(stack, reader_token, admin_token):
+
+    def get(path, token):
+        url = f"http://127.0.0.1:{stack.port('web', 3100)}{path}"
+        with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+            return json.load(response)
+
+    if not get("/api/auth/me", admin_token)["is_super"] or get("/api/auth/me", reader_token)["is_super"]:
+        raise RuntimeError("unexpected administrator status")
+    if ADDRESS not in {row["address"] for row in get("/api/admin/accounts", admin_token)["items"]}:
+        raise RuntimeError("the administrator cannot see the account directory")
+    try:
+        get("/api/admin/accounts", reader_token)
+    except HTTPError as error:
+        if error.code != 403:
+            raise
+    else:
+        raise RuntimeError("the ordinary mailbox can read the account directory")
+    audit = get("/api/admin/audit-log?actor=host&action=account.permissions_set", admin_token)
+    if len([row for row in audit["items"] if row["target"] == ADMIN_ADDRESS]) != 1:
+        raise RuntimeError("expected one administrator setup audit entry")
+    print("Verified first administrator access, ordinary mailbox permissions and host audit.", flush=True)
+
+
+def exercise(stack, restored, backup, upgrade_to, check_admin):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
@@ -243,6 +282,7 @@ def exercise(stack, restored, backup, upgrade_to):
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
+    admin_token = check_admin_setup(stack, token) if check_admin else None
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -273,6 +313,8 @@ def exercise(stack, restored, backup, upgrade_to):
     volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if admin_token:
+        verify_admin_access(restored, token, admin_token)
     if upgrade_to:
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(ADDRESS, password)
@@ -289,6 +331,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="mailrs image version already pulled")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
+    parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
     if args.upgrade_to == args.version:
@@ -305,7 +348,7 @@ def main():
                 stack.compose("pull")
                 if args.upgrade_to:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-            exercise(stack, restored, backup, args.upgrade_to)
+            exercise(stack, restored, backup, args.upgrade_to, args.check_admin)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

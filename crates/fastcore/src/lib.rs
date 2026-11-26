@@ -27,6 +27,7 @@ mod file_message_id;
 pub mod fraud_backfill;
 mod headers;
 mod hold_facts;
+pub mod host_permissions;
 pub mod image_prefetch;
 mod imap;
 mod importance;

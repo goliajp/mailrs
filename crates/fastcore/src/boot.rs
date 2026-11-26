@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 use crate::*;
 
+mod bootstrap;
 mod store;
+pub use bootstrap::bootstrap_admin;
 mod tasks;
 
 pub async fn run() {
