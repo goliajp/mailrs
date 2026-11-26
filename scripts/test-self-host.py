@@ -6,6 +6,7 @@ Run scripts/test-self-host.py VERSION from any directory.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -485,8 +486,22 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     run([sys.executable, stack.install / "create-mailbox.py", ADMIN_ADDRESS, "--name", "Administrator"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     stack.compose("stop", "web", "receiver", "core")
-    for _ in range(2):
-        stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin", "core", ADMIN_ADDRESS)
+    command = ("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin", "core")
+    if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            attempts = [workers.submit(stack.compose, *command, ADMIN_ADDRESS) for _ in range(2)]
+            for attempt in attempts:
+                attempt.result()
+    else:
+        stack.compose(*command, ADMIN_ADDRESS)
+    stack.compose(*command, ADMIN_ADDRESS)
+    try:
+        stack.compose(*command, ADDRESS, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        if "already has an administrator" not in error.stderr:
+            raise
+    else:
+        raise RuntimeError("a second mailbox was made administrator")
     stack.start()
     admin_token = stack.login(password, ADMIN_ADDRESS)
     verify_admin_access(stack, reader_token, admin_token)
@@ -721,8 +736,6 @@ def main():
         import dkim
     except ModuleNotFoundError:
         parser.error("install scripts/self-host-requirements.txt in the test Python environment")
-    if args.pg_core_image and (args.check_admin or args.check_browser):
-        parser.error("administrator bootstrap is currently available on the Kevy core")
     if args.upgrade_pg_core_image and not (args.pg_core_image and args.upgrade_to):
         parser.error("--upgrade-pg-core-image requires --pg-core-image and --upgrade-to")
     if args.pg_core_image and args.upgrade_to and not args.upgrade_pg_core_image:

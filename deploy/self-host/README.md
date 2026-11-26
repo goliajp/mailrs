@@ -188,13 +188,13 @@ The XML should advertise your public mail hostname for both incoming IMAP on 993
 
 ## Set up the first administrator
 
-Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to the default Kevy core on releases that include `mailrs-bootstrap-admin`. The 2.264.0 image predates this command. Check that the executable is present before stopping any services:
+Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to Kevy and PostgreSQL releases that include `mailrs-bootstrap-admin` in the selected core image. The original 2.264.0 application image predates this command. Check that the executable is present before stopping any services:
 
 ```sh
 docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
 ```
 
-During a maintenance window, leave shared kevy running and stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
+During a maintenance window, leave shared Kevy and the PostgreSQL database (when selected) running. Stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
 
 ```sh
 docker compose stop web receiver core &&
@@ -328,7 +328,7 @@ The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architec
 
 For older releases without a matching published core, use the matching source checkout and run `scripts/build-pg-core.sh --tag "$version"` on ARM64. Pass the tag it prints to `--pg-core-image`.
 
-Setup records the Compose override and a generated database password in the private `.env`. Continue with DKIM publication, certificate permissions and startup as described above. Compose starts the database on its private network. On the first start, the SQL core creates the mailbox schema. Use `create-mailbox.py` to create a mailbox, sign in and check delivery. Switching an existing mailbox installation between storage engines requires a data migration. The first-administrator command above is specific to the Kevy core.
+Setup records the Compose override and a generated database password in the private `.env`. Continue with DKIM publication, certificate permissions and startup as described above. Compose starts the database on its private network. On the first start, the SQL core creates the mailbox schema. Use `create-mailbox.py` to create a mailbox, sign in and check delivery. Switching an existing mailbox installation between storage engines requires a data migration. Use “Set up the first administrator” above to grant an existing active mailbox access. If shared audit delivery is interrupted, repeat the command with the same address to finish publishing its audit record.
 
 For a cold backup, stop the whole Compose project and run the same volume backup command. With the bundled PostgreSQL service the backup includes **three** archives: `mailbox.tar`, `shared.tar` and `postgres.tar`. Save all three, the manifest, configuration, keys and exact images together. Restore into a fresh PostgreSQL installation with the same images. The restore checks the backend, all three checksums and the image IDs before extracting any archive.
 

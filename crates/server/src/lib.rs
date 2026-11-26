@@ -8,6 +8,8 @@ mod attachment_text;
 mod body;
 mod boot;
 mod bootstrap;
+#[cfg(not(feature = "spg"))]
+pub mod bootstrap_admin;
 mod config;
 mod core_rpc;
 mod domain_store;

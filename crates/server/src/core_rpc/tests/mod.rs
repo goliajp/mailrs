@@ -16,6 +16,7 @@
 
 #![cfg(test)]
 
+mod bootstrap_admin;
 mod contract;
 mod pg_core;
 mod real_pg_sync;

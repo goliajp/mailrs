@@ -102,3 +102,7 @@ aws-lc-rs = "1"
 [[bin]]
 name = "mailrs-pg-core"
 path = "src/bin/pg_core.rs"
+
+[[bin]]
+name = "mailrs-pg-bootstrap-admin"
+path = "src/bin/pg_bootstrap_admin.rs"

@@ -30,7 +30,7 @@ COPY --from=planner /build/recipe.json recipe.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo chef cook --release --recipe-path recipe.json -p mailrs-server --bin mailrs-pg-core ${FEATURES:+--features "$FEATURES"} \
+    cargo chef cook --release --recipe-path recipe.json -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin ${FEATURES:+--features "$FEATURES"} \
     && cargo chef cook --release --recipe-path recipe.json -p mailrs-core-sync \
     && cargo chef cook --release --recipe-path recipe.json -p mailrs-parse-worker --bin mailrs-parse-worker \
     && cargo chef cook --release --recipe-path recipe.json -p mailrs-fastcore --bin mailrs-fastcore-ocr
@@ -50,10 +50,11 @@ RUN sed -i "0,/^version = \".*\"/s//version = \"$VERSION\"/" Cargo.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo build --release -p mailrs-server --bin mailrs-pg-core ${FEATURES:+--features "$FEATURES"} \
+    cargo build --release -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin ${FEATURES:+--features "$FEATURES"} \
     && cargo build --release -p mailrs-core-sync \
     && cargo build --release -p mailrs-parse-worker --bin mailrs-parse-worker \
     && cargo build --release -p mailrs-fastcore --bin mailrs-fastcore-ocr \
+    && cp /build/target/release/mailrs-pg-bootstrap-admin /usr/local/bin/mailrs-bootstrap-admin \
     && cp /build/target/release/mailrs-pg-core /usr/local/bin/mailrs-pg-core \
     && cp /build/target/release/mailrs-parse-worker /usr/local/bin/mailrs-parse-worker \
     && cp /build/target/release/mailrs-fastcore-ocr /usr/local/bin/mailrs-fastcore-ocr \
@@ -72,6 +73,7 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=rust-builder /usr/local/bin/mailrs-bootstrap-admin /usr/local/bin/mailrs-bootstrap-admin
 COPY --from=rust-builder /usr/local/bin/mailrs-pg-core /usr/local/bin/mailrs-pg-core
 COPY --from=rust-builder /usr/local/bin/mailrs-core-sync /usr/local/bin/mailrs-core-sync
 # the core parses message bytes in it and will not start without it
