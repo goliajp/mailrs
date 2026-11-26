@@ -52,10 +52,17 @@ services:
     environment:
       <<: [*client, *tls]
       MAILRS_ANTISPAM_ENABLED: "true"
+      MAILRS_OPS_STATE_DIR: /data/ops/receiver
     volumes:
       - mailbox:/data
       - ./certs:/certs:ro
     ports: ["25:25", "465:465", "587:587"]
+    healthcheck:
+      test: [CMD, mailrs-ops, check-alive, /data/ops/receiver, "90"]
+      interval: 30s
+      start_period: 60s
+      timeout: 5s
+      retries: 3
     depends_on:
       core: {condition: service_healthy}
     restart: unless-stopped
@@ -85,6 +92,7 @@ services:
     entrypoint: [mailrs-fastcore-sender]
     environment:
       <<: *mail
+      MAILRS_OPS_STATE_DIR: /data/ops/sender
       MAILRS_HELO_HOSTNAME: ${MAILRS_HOSTNAME}
       MAILRS_DSN_FROM_DOMAIN: ${MAILRS_DOMAIN}
       MAILRS_DKIM_DOMAIN: ${MAILRS_DOMAIN}
@@ -93,6 +101,13 @@ services:
     volumes:
       - mailbox:/data
       - ./dkim:/dkim:ro
+    healthcheck:
+      test: [CMD, mailrs-ops, check-alive, /data/ops/sender, "90"]
+      interval: 30s
+      start_period: 60s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 120s
     depends_on:
       kevy: {condition: service_healthy}
     restart: unless-stopped
@@ -106,6 +121,12 @@ services:
     tmpfs: [/data, /certs]
     mem_limit: 512m
     pids_limit: 64
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:3500/healthz"]
+      interval: 30s
+      start_period: 10s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 
 volumes:

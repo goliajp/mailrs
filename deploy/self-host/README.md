@@ -21,8 +21,9 @@ Create a dedicated signing key for this installation.
 ```sh
 mkdir -p dkim
 (umask 077 && openssl genrsa -out dkim/mail.key 2048)
-sudo chgrp 10001 certs/privkey.pem dkim/mail.key
-sudo chmod 640 certs/privkey.pem dkim/mail.key
+sudo chgrp 10001 certs dkim certs/fullchain.pem certs/privkey.pem dkim/mail.key
+sudo chmod 750 certs dkim
+sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
 openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
 ```
 
@@ -124,6 +125,12 @@ docker compose up -d --wait
 ```
 
 Confirm the command printed `backup complete` before transferring the directory. If it fails, bring the source services back up, resolve the error and retry with a new directory.
+
+After copying the backup, check both transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
+
+```sh
+python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME
+```
 
 On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the original Mailrs and kevy images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
 

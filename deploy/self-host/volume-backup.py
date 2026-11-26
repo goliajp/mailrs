@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -66,13 +67,29 @@ def backup(directory, volumes, images):
     }, indent=2) + "\n")
 
 
-def restore(directory, volumes, images):
+def verify(directory):
     manifest = json.loads((directory / "manifest.json").read_text())
-    if manifest.get("format") != 1 or manifest.get("images") != images:
-        raise ValueError("backup format or core/kevy image IDs differ")
-    for name, volume in volumes.items():
-        if digest(directory / f"{name}.tar") != manifest["sha256"][name]:
+    if not isinstance(manifest, dict) or manifest.get("format") != 1:
+        raise ValueError("unsupported backup manifest format")
+    images = manifest.get("images")
+    if not isinstance(images, dict) or set(images) != {"core", "kevy"}:
+        raise ValueError("expected core and kevy image IDs in the manifest")
+    for image in images.values():
+        if not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+            raise ValueError("invalid image ID in backup manifest")
+    checksums = manifest.get("sha256")
+    if not isinstance(checksums, dict) or set(checksums) != {"mailbox", "shared"}:
+        raise ValueError("expected mailbox and shared checksums in the manifest")
+    for name in ("mailbox", "shared"):
+        if digest(directory / f"{name}.tar") != checksums[name]:
             raise ValueError(f"checksum mismatch for {name}.tar")
+    return images
+
+
+def restore(directory, volumes, images):
+    if verify(directory) != images:
+        raise ValueError("backup core/kevy image IDs differ from the selected containers")
+    for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",
                                "-print", "-quit", stdout=subprocess.PIPE)
@@ -85,13 +102,16 @@ def restore(directory, volumes, images):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("backup", "restore"))
+    parser.add_argument("operation", choices=("backup", "verify", "restore"))
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
-    restoring = args.operation == "restore"
-    volumes, images = stores(restoring)
-    (restore if restoring else backup)(args.directory, volumes, images)
+    if args.operation == "verify":
+        verify(args.directory)
+    else:
+        restoring = args.operation == "restore"
+        volumes, images = stores(restoring)
+        (restore if restoring else backup)(args.directory, volumes, images)
     print(f"{args.operation} complete: {args.directory}")
 
 

@@ -247,15 +247,23 @@ def verify_image(stack):
     version = stack.env["MAILRS_VERSION"]
     expected = run(["docker", "image", "inspect", f"ghcr.io/goliajp/mailrs:{version}",
                     "--format", "{{.Id}}"], capture_output=True, text=True).stdout.strip()
-    ids = stack.compose("ps", "-q", "core", "web", "receiver", "sender", "fetch",
-                        capture_output=True, text=True).stdout.split()
-    if len(ids) != 5:
-        raise RuntimeError("expected five running Mailrs services")
-    actual = run(["docker", "inspect", "--format", "{{.Image}}", *ids],
-                 capture_output=True, text=True).stdout.split()
-    if set(actual) != {expected}:
-        raise RuntimeError(f"not all Mailrs services are running image {version}")
-    print(f"Verified five Mailrs services on {version} ({expected}).", flush=True)
+    services = {"core", "web", "receiver", "sender", "fetch", "kevy"}
+    ids = stack.compose("ps", "-q", *sorted(services), capture_output=True, text=True).stdout.split()
+    if len(ids) != len(services):
+        raise RuntimeError(f"expected six running services, found {len(ids)} containers")
+    containers = json.loads(run(["docker", "inspect", *ids], capture_output=True, text=True).stdout)
+    healthy = set()
+    for container in containers:
+        service = container["Config"]["Labels"]["com.docker.compose.service"]
+        if service != "kevy" and container["Image"] != expected:
+            raise RuntimeError(f"{service} is not running image {version}")
+        health = container["State"].get("Health", {}).get("Status")
+        if health != "healthy":
+            raise RuntimeError(f"{service} failed its readiness check: {health or 'no healthcheck'}")
+        healthy.add(service)
+    if healthy != services:
+        raise RuntimeError(f"services missing after startup: {sorted(services - healthy)}")
+    print(f"Verified six healthy services and five Mailrs containers on {version} ({expected}).", flush=True)
 
 
 def check_admin_setup(stack, reader_token):
@@ -329,6 +337,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin):
     send_reply(stack, password, tls, DELIVERY_ID)
     stack.compose("stop")
     volume_backup(stack, "backup", backup)
+    # A backup can be checked on a storage host with no Docker or Compose.
+    checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
+    run(checker, cwd=backup, env=dict(os.environ, PATH=""))
     if upgrade_to:
         stack.env["MAILRS_VERSION"] = upgrade_to
         stack.start()
@@ -344,6 +355,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin):
     size = archive.stat().st_size
     with archive.open("ab") as stream:
         stream.write(b"damaged in transit")
+    volume_backup(restored, "verify", backup, expected_error="checksum mismatch for shared.tar")
     volume_backup(restored, "restore", backup, expected_error="checksum mismatch for shared.tar")
     with archive.open("r+b") as stream:
         stream.truncate(size)
