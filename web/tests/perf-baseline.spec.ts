@@ -13,9 +13,8 @@
  *   MAILRS_E2E_USER=... MAILRS_E2E_PASS=... bun run test:perf
  * CI leaves the env unset → tier self-skips.
  *
- * INP note: INP needs real user interactions and only settles on
- * pagehide; for the login tier we assert LCP + CLS only. The authed
- * flows interact (click thread, type reply) so INP is sampled there.
+ * The thread test opens the mailbox in a fresh document and measures
+ * one click. With one interaction, its longest event duration is INP.
  */
 
 import type { Page } from '@playwright/test'
@@ -43,7 +42,15 @@ async function armVitals(page: Page) {
     window.__vitals = {};
     webVitals.onLCP((m) => { window.__vitals.lcp = m.value; }, { reportAllChanges: true });
     webVitals.onCLS((m) => { window.__vitals.cls = m.value; }, { reportAllChanges: true });
-    webVitals.onINP((m) => { window.__vitals.inp = m.value; }, { reportAllChanges: true });
+    const interaction = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.interactionId || entry.entryType === 'first-input') {
+          window.__vitals.inp = Math.max(window.__vitals.inp ?? 0, entry.duration);
+        }
+      }
+    });
+    interaction.observe({ type: 'event', buffered: true, durationThreshold: 16 });
+    interaction.observe({ type: 'first-input', buffered: true });
   `)
 }
 
@@ -84,15 +91,22 @@ test.describe('authenticated flows', () => {
 
   async function login(page: Page) {
     await page.goto('/', { waitUntil: 'networkidle' })
-    await page.getByPlaceholder(/email|address|用户/i).fill(E2E_USER!)
-    await page.getByPlaceholder(/password|密码/i).fill(E2E_PASS!)
-    await page.getByRole('button', { name: /sign in|log ?in|登录/i }).click()
-    await page.waitForURL(/dashboard|mail/, { timeout: 15_000 })
+    await page.locator('#login-email').fill(E2E_USER!)
+    await page.locator('#login-password').fill(E2E_PASS!)
+    await page
+      .locator('form')
+      .filter({ has: page.locator('#login-email') })
+      .locator('[type="submit"]')
+      .click()
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15_000 })
+    await expect(page.getByRole('search')).toBeVisible()
   }
 
   test('dashboard load: LCP + CLS within budget', async ({ page }) => {
     await armVitals(page)
     await login(page)
+    await page.reload()
+    await expect(page.getByRole('search')).toBeVisible()
     const vitals = await readVitals(page)
     record('dashboard', vitals)
     expect(vitals.lcp, `LCP ${vitals.lcp}ms`).toBeLessThan(BUDGET.lcp)
@@ -104,14 +118,13 @@ test.describe('authenticated flows', () => {
     await login(page)
     await page.goto('/mail', { waitUntil: 'networkidle' })
     // Click the first conversation row; INP samples the interaction.
-    const row = page.locator('[data-thread-id], [class*="conversation"]').first()
-    await row.click()
+    const row = page.getByRole('listitem').first().locator('button[aria-current]').first()
+    await row.click({ position: { x: 60, y: 24 } })
+    await expect(row).toHaveAttribute('aria-current', 'true')
     await page.waitForTimeout(1500)
     const vitals = await readVitals(page)
     record('open-thread', vitals)
-    if (vitals.inp !== undefined) {
-      expect(vitals.inp, `INP ${vitals.inp}ms`).toBeLessThan(BUDGET.inp)
-    }
+    expect(vitals.inp, `INP ${vitals.inp}ms`).toBeLessThan(BUDGET.inp)
     expect(vitals.cls ?? 0, `CLS ${vitals.cls}`).toBeLessThan(BUDGET.cls)
   })
 })
