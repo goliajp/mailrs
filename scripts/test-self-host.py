@@ -371,7 +371,18 @@ def check_imap_ranges(stack, password, tls):
         expected = [f"{seq} (UID {uid})".encode() for seq, uid in enumerate(uids, 1) if uid >= low]
         if status != "OK" or sorted(result) != sorted(expected):
             raise RuntimeError(f"overlapping UID FETCH ranges should return {expected!r} once, got {result!r}")
-    print("IMAPS selected the highest UID and fetched the two newest messages exactly once.", flush=True)
+        status, result = imap.uid("SEARCH", None, "HEADER", "Message-ID", DELIVERY_ID)
+        if status != "OK" or len(result[0].split()) != 1:
+            raise RuntimeError("could not identify the original peer delivery for sorting")
+        peer_uid = int(result[0])
+        saved_uid = uids[0]
+        subset = f"{saved_uid},{peer_uid}"
+        # The peer's subject (Delivery check) sorts before the saved attachment (Restore check).
+        status, result = imap.uid("SORT", "(SUBJECT)", "UTF-8", "UID", subset,
+                                  "OR", "BODY", '"Hello from the SMTP peer."', "BODY", '"A saved message with an attachment."')
+        if status != "OK" or result != [f"{peer_uid} {saved_uid}".encode()]:
+            raise RuntimeError(f"IMAP body-filtered subject ordering returned {result!r}")
+    print("IMAPS verified wildcard and overlapping UID ranges and sorted body matches by subject.", flush=True)
 
 
 def check_spoof_report(stack, password, tls):

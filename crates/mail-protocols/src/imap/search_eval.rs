@@ -222,37 +222,39 @@ pub fn sorts_on_headers(crits: &[SortCrit]) -> bool {
         .any(|c| matches!(c, SortCrit::Subject | SortCrit::From | SortCrit::To))
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum SortValue {
+    Date(i64),
+    Size(u64),
+    Header(String),
+}
+
+/// Keep only the requested fields and the UID tie-breaker after matching.
+pub(super) fn sort_key<K>(view: &MsgView<'_, K>, crits: &[SortCrit]) -> (Vec<SortValue>, u32) {
+    let values = crits
+        .iter()
+        .map(|c| match c {
+            SortCrit::Arrival | SortCrit::Date => SortValue::Date(view.msg.internal_date),
+            SortCrit::Size => SortValue::Size(view.msg.size),
+            SortCrit::Subject => {
+                SortValue::Header(base_subject(&view.header("Subject").unwrap_or_default()))
+            }
+            SortCrit::From => {
+                SortValue::Header(view.header("From").unwrap_or_default().to_lowercase())
+            }
+            SortCrit::To => SortValue::Header(view.header("To").unwrap_or_default().to_lowercase()),
+        })
+        .collect();
+    (values, view.msg.uid)
+}
+
 /// Sort filtered messages per criteria; ties fall back to uid order.
 pub fn sort<'a, K>(
     mut msgs: Vec<MsgView<'a, K>>,
     reverse: bool,
     crits: &[SortCrit],
 ) -> Vec<MsgView<'a, K>> {
-    msgs.sort_by(|va, vb| {
-        let (a, b) = (va.msg, vb.msg);
-        for c in crits {
-            let ord = match c {
-                SortCrit::Arrival | SortCrit::Date => a.internal_date.cmp(&b.internal_date),
-                SortCrit::Size => a.size.cmp(&b.size),
-                SortCrit::Subject => base_subject(&va.header("Subject").unwrap_or_default())
-                    .cmp(&base_subject(&vb.header("Subject").unwrap_or_default())),
-                SortCrit::From => va
-                    .header("From")
-                    .unwrap_or_default()
-                    .to_lowercase()
-                    .cmp(&vb.header("From").unwrap_or_default().to_lowercase()),
-                SortCrit::To => va
-                    .header("To")
-                    .unwrap_or_default()
-                    .to_lowercase()
-                    .cmp(&vb.header("To").unwrap_or_default().to_lowercase()),
-            };
-            if ord != std::cmp::Ordering::Equal {
-                return ord;
-            }
-        }
-        a.uid.cmp(&b.uid)
-    });
+    msgs.sort_by_cached_key(|view| sort_key(view, crits));
     if reverse {
         msgs.reverse();
     }

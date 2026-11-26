@@ -168,3 +168,36 @@ async fn sequence_sets_use_the_selected_mailbox_and_return_each_message_once() {
         assert_eq!(data, lines, "{command}");
     }
 }
+
+#[tokio::test]
+async fn search_and_sort_mail_with_large_attachments() {
+    let mail = directory();
+    let attachment = "YWFh".repeat(256 * 1024);
+    for uid in 1..=24 {
+        let subject = 25 - uid;
+        mail.deliver(&format!(
+            "Subject: {subject:02}\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\n{attachment}"
+        ));
+    }
+    let (l, addr) = listener().await;
+    tokio::spawn(super::serve_plain(l, mail, None));
+    let mut c = Client::connect(addr).await;
+    c.line().await;
+    c.send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n")).await;
+    assert!(tagged(&c.until("a ").await).starts_with("a OK"));
+    c.send("b EXAMINE INBOX\r\n").await;
+    assert!(tagged(&c.until("b ").await).starts_with("b OK"));
+    for (command, expected) in [
+        ("UID SEARCH BODY YWFh UID 22:*", "* SEARCH 22 23 24"),
+        (
+            "UID SORT (SUBJECT) UTF-8 BODY YWFh UID 22:*",
+            "* SORT 24 23 22",
+        ),
+        ("SORT (SIZE SUBJECT) UTF-8 UID 22:*", "* SORT 24 23 22"),
+    ] {
+        c.send(&format!("s {command}\r\n")).await;
+        let reply = c.until("s ").await;
+        assert_eq!(reply.lines().next(), Some(expected));
+        assert!(tagged(&reply).starts_with("s OK"), "{reply}");
+    }
+}

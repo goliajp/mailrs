@@ -6,40 +6,32 @@ use super::search_eval::{self, MsgView};
 use super::session::{State, no};
 use crate::backend::{Account, Error, Message};
 
-/// Each message with its bytes, read only when `keys` look inside them.
-async fn with_bytes<'a, A: Account>(
+/// Evaluate and project one message at a time so a query never retains the
+/// mailbox's MIME bodies. Metadata-only queries skip the read entirely.
+async fn matching<A: Account, T>(
     account: &A,
-    messages: &'a [Message<A::Key>],
-    content: bool,
-) -> Result<Vec<(&'a Message<A::Key>, Vec<u8>)>, Error> {
-    let mut out = Vec::with_capacity(messages.len());
-    for m in messages {
-        let bytes = match content {
-            true => account.read(m).await?.unwrap_or_default(),
-            false => Vec::new(),
-        };
-        out.push((m, bytes));
-    }
-    Ok(out)
-}
-
-fn matching<'a, K>(
+    messages: &[Message<A::Key>],
     keys: &[SearchKey],
-    loaded: &'a [(&'a Message<K>, Vec<u8>)],
-) -> Vec<&'a (&'a Message<K>, Vec<u8>)> {
-    let highest_uid = loaded
-        .iter()
-        .map(|(message, _)| message.uid)
-        .max()
-        .unwrap_or(0);
-    loaded
-        .iter()
-        .filter(|(m, bytes)| {
-            let v = MsgView::new(m, bytes);
-            keys.iter()
-                .all(|k| search_eval::matches_in_mailbox(k, &v, highest_uid))
-        })
-        .collect()
+    content: bool,
+    project: impl Fn(&MsgView<'_, A::Key>) -> T,
+) -> Result<Vec<T>, Error> {
+    let highest_uid = messages.iter().map(|m| m.uid).max().unwrap_or(0);
+    let mut found = Vec::new();
+    for m in messages {
+        let bytes = if content {
+            account.read(m).await?.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let view = MsgView::new(m, &bytes);
+        if keys
+            .iter()
+            .all(|k| search_eval::matches_in_mailbox(k, &view, highest_uid))
+        {
+            found.push(project(&view));
+        }
+    }
+    Ok(found)
 }
 
 fn listing(word: &str, numbers: impl Iterator<Item = u32>) -> String {
@@ -66,14 +58,17 @@ pub(super) async fn search_response<A: Account>(
     // groups, HEADER / LARGER / SMALLER, dates, UID sets
     let keys = mailrs_imap_proto::parse_search_criteria(criteria);
     let content = search_eval::reads_content(&keys);
-    let loaded = match with_bytes(&**account, messages, content).await {
-        Ok(l) => l,
-        Err(e) => return vec![no(tag, "SEARCH", &e)],
-    };
-    let found = matching(&keys, &loaded)
-        .into_iter()
-        .map(|(m, _)| if by_uid { m.uid } else { m.seqno });
-    vec![listing("SEARCH", found), format_ok(tag, "SEARCH completed")]
+    let found = matching(&**account, messages, &keys, content, |v| {
+        if by_uid { v.msg().uid } else { v.msg().seqno }
+    })
+    .await;
+    match found {
+        Ok(numbers) => vec![
+            listing("SEARCH", numbers.into_iter()),
+            format_ok(tag, "SEARCH completed"),
+        ],
+        Err(e) => vec![no(tag, "SEARCH", &e)],
+    }
 }
 
 /// `SORT (criteria) charset search-keys` (RFC 5256) — filter with the
@@ -94,18 +89,21 @@ pub(super) async fn sort_response<A: Account>(
     let keys = mailrs_imap_proto::parse_search_criteria(search);
     let (reverse, crits) = search_eval::parse_sort_criteria(criteria);
     let content = search_eval::reads_content(&keys) || search_eval::sorts_on_headers(&crits);
-    let loaded = match with_bytes(&**account, messages, content).await {
-        Ok(l) => l,
+    let found = matching(&**account, messages, &keys, content, |v| {
+        let number = if by_uid { v.msg().uid } else { v.msg().seqno };
+        (search_eval::sort_key(v, &crits), number)
+    })
+    .await;
+    let mut rows = match found {
+        Ok(rows) => rows,
         Err(e) => return vec![no(tag, "SORT", &e)],
     };
-    let views: Vec<MsgView<'_, A::Key>> = matching(&keys, &loaded)
-        .into_iter()
-        .map(|(m, bytes)| MsgView::new(m, bytes))
-        .collect();
-    let sorted = search_eval::sort(views, reverse, &crits)
-        .into_iter()
-        .map(|v| if by_uid { v.msg().uid } else { v.msg().seqno });
-    vec![listing("SORT", sorted), format_ok(tag, "SORT completed")]
+    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    if reverse {
+        rows.reverse();
+    }
+    let numbers = rows.into_iter().map(|(_, number)| number);
+    vec![listing("SORT", numbers), format_ok(tag, "SORT completed")]
 }
 
 /// `GETQUOTA` / the quota half of `GETQUOTAROOT` (RFC 2087). STORAGE
