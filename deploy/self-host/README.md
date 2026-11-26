@@ -181,7 +181,7 @@ python -m pip install -r scripts/self-host-requirements.txt
 python scripts/test-self-host.py "$version" --pull --check-admin
 ```
 
-For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. In an upgrade exercise this checks the target core.
+For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core.
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 

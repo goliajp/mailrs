@@ -346,6 +346,32 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
+def check_imap_ranges(stack, password, tls):
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if imap.select("INBOX", readonly=True)[0] != "OK":
+            raise RuntimeError("could not open INBOX for the IMAP range check")
+        status, data = imap.uid("SEARCH", None, "ALL")
+        uids = sorted(int(value) for value in data[0].split()) if status == "OK" else []
+        if len(uids) < 2 or len(set(uids)) != len(uids):
+            raise RuntimeError("the IMAP range check requires at least two distinct INBOX UIDs")
+        low, high = uids[-2:]
+        for command, arguments in [
+            ("SEARCH", (None, "UID", "*")),
+            ("SEARCH", (None, "UID", "4294967295:*")),
+            ("SORT", ("(ARRIVAL)", "UTF-8", "UID", "*")),
+        ]:
+            status, result = imap.uid(command, *arguments)
+            if status != "OK" or result != [str(high).encode()]:
+                raise RuntimeError(f"UID {command} {arguments} should return only {high}, got {result!r}")
+        status, result = imap.uid("FETCH", f"*:{low},{high}", "(UID)")
+        # The server may vary the order of FETCH responses.
+        expected = [f"{seq} (UID {uid})".encode() for seq, uid in enumerate(uids, 1) if uid >= low]
+        if status != "OK" or sorted(result) != sorted(expected):
+            raise RuntimeError(f"overlapping UID FETCH ranges should return {expected!r} once, got {result!r}")
+    print("IMAPS selected the highest UID and fetched the two newest messages exactly once.", flush=True)
+
+
 def check_spoof_report(stack, password, tls):
     def report():
         result = stack.compose("exec", "-T", "core", "sh", "-ec",
@@ -522,7 +548,7 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     stack.start()
@@ -546,6 +572,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     send_reply(stack, password, tls, DELIVERY_ID)
+    if check_ranges and not upgrade_to:
+        check_imap_ranges(stack, password, tls)
     if check_ios:
         check_ios_mailbox(stack, password)
     if check_android:
@@ -579,6 +607,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         verify_mailbox(stack, password, token, tls, message, delivered)
         if check_reports:
             check_spoof_report(stack, password, tls)
+        if check_ranges:
+            check_imap_ranges(stack, password, tls)
         if initial_schema is not None and pg_schema_version(stack) < initial_schema:
             raise RuntimeError("upgraded core opened an older database schema")
         after_upgrade_id = "<after-upgrade@sender.example.test>"
@@ -645,6 +675,7 @@ def main():
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
@@ -696,7 +727,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

@@ -251,7 +251,7 @@ jobs:
           [[ ${#digests[@]} == 1 ]]
           digest=${digests[0]##*/}
           [[ $digest =~ ^[a-f0-9]{64}$ ]]
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@sha256:$digest" --pull --check-admin --check-reports
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@sha256:$digest" --pull --check-admin --check-reports --check-imap-ranges
 
   manifest:
     name: merge multi-arch manifest
