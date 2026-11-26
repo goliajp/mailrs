@@ -42,7 +42,6 @@ const Calendar = lazy(() => import('@/pages/calendar').then((m) => ({ default: m
 const Chat = lazy(() => import('@/pages/chat').then((m) => ({ default: m.Chat })))
 const MockMail = lazy(() => import('@/pages/mock').then((m) => ({ default: m.MockMail })))
 const Dashboard = lazy(() => import('@/pages/dashboard').then((m) => ({ default: m.Dashboard })))
-const Playground = lazy(() => import('@/pages/playground').then((m) => ({ default: m.Playground })))
 const Protocol = lazy(() => import('@/pages/protocol').then((m) => ({ default: m.Protocol })))
 const Settings = lazy(() => import('@/pages/settings').then((m) => ({ default: m.Settings })))
 
@@ -88,15 +87,15 @@ const router = createBrowserRouter([
         errorElement: <RouteErrorFallback />,
         path: '/reset-password',
       },
-      {
-        element: (
-          <Suspense fallback={<LoadingFallback />}>
-            <Playground />
-          </Suspense>
-        ),
-        errorElement: <RouteErrorFallback />,
-        path: '/playground',
-      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              errorElement: <RouteErrorFallback />,
+              path: '/playground',
+              lazy: async () => ({ Component: (await import('@/pages/playground')).Playground }),
+            },
+          ]
+        : []),
       {
         children: [
           { element: <PageProtocol />, errorElement: <RouteErrorFallback />, path: '/protocol' },

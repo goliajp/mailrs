@@ -65,7 +65,7 @@ export default defineConfig({
     // reused and tested instead of this app.
     {
       name: 'live',
-      testMatch: /(live-list|api-reference)\.spec\.ts/,
+      testMatch: /(live-list|api-reference|public-routes)\.spec\.ts/,
       use: { baseURL: 'http://localhost:6038' },
     },
     // axe-core over the built bundle, on the same preview server
