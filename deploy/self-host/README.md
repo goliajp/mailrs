@@ -81,7 +81,15 @@ Open `/docs.html` on your mail hostname for the interactive REST reference. Its 
 
 ### Renew the mail certificate
 
-Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Keep a protected copy of the current pair for rollback. Install both renewed files in `certs/` with the same ownership and permissions as the working files. Check that UID/GID 10001 can read them. Schedule a short interruption for active mail connections, then restart the two mail services from the installation directory.
+Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Check the renewed files before replacing the current pair. From the directory containing the renewed files, run the following with your public hostname. Both public-key fingerprints must match.
+
+```sh
+openssl x509 -in fullchain.pem -noout -checkhost "$host" -enddate
+openssl x509 -in fullchain.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256
+openssl pkey -in privkey.pem -pubout -outform DER | openssl dgst -sha256
+```
+
+Keep a protected copy of the current pair for rollback. Install both renewed files in `certs/` with the same ownership and permissions as the working files. Check that UID/GID 10001 can read them. Schedule a short interruption for active mail connections, then restart the two mail services from the installation directory.
 
 ```sh
 docker compose restart core receiver
