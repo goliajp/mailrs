@@ -67,6 +67,9 @@ jobs:
             [ "$ok" = 1 ] || { echo "::error::docker pull $img failed after 5 attempts"; exit 1; }
           done
 
+      - name: fetch OCR models
+        run: sh scripts/fetch-ocr-models.sh
+
       - name: cargo test --workspace (skip perf_gates — CI noise)
         # See test.yml comment — *_under_budget budgets are M-series-
         # calibrated, ubuntu CI runners are too slow + variable.
