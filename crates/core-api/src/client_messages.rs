@@ -80,6 +80,18 @@ impl Client {
         self.get_authed(path, "list_mailboxes").await
     }
 
+    /// Mailbox listing with the number of stored messages across folders.
+    pub async fn mailbox_totals(
+        &self,
+        user: &str,
+    ) -> ApiResult<method::mailbox::ListMailboxesResponse> {
+        let path = format!(
+            "/v1/users/{}/mailboxes?count_messages=true",
+            Self::enc(user)
+        );
+        self.get_authed(path, "mailbox_totals").await
+    }
+
     /// GET /v1/users/{user}/messages/by-uid/{uid} — fastcore-native
     /// variant. Resolves through the per-user uid index instead of a
     /// per-mailbox scan. Preferred when the caller already knows the

@@ -410,6 +410,15 @@ def verify_client_settings(stack, address, password, tls):
     print("Thunderbird, Outlook and Apple Mail advertise the installation hostname; IMAPS and SMTPS sign-in passed.", flush=True)
 
 
+def verify_dashboard_total(stack, token, expected):
+    api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail/stats"
+    with urlopen(Request(api, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        actual = json.load(response)["total_messages"]
+    if type(actual) is not int or actual != expected:
+        raise RuntimeError(f"Home reports {actual} messages for a test mailbox containing {expected}")
+    print(f"Home counted all {expected} stored messages in the test mailbox.", flush=True)
+
+
 def verify_dashboard_storage(stack, token):
     api = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     auth = {"Authorization": f"Bearer {token}"}
@@ -1120,6 +1129,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                                 folder=old_folder)
             if reused_sample.uid_validity == sample.uid_validity:
                 raise RuntimeError("reusing the renamed folder name retained its old UIDVALIDITY")
+        if expected_commit and not upgrade_to:
+            sample_token = stack.login(sample_password, sample_address)
+            sample_total = sum(len(group.uids) for group in (sample, dotted_sample, reused_sample) if group)
+            verify_dashboard_total(stack, sample_token, sample_total)
         if check_delete:
             recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):

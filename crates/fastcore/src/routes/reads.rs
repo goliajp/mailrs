@@ -278,6 +278,27 @@ pub(crate) async fn list_sent_messages(
     Json(SentMessagesResponse { items })
 }
 
+/// Count filed copies without reading message bodies, parsing headers or assigning UIDs.
+fn stored_messages(root: &str, user: &str) -> std::io::Result<u64> {
+    let home = mailrs_intake::maildir::mailbox_dir(root, user)
+        .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
+    let folders = crate::imap::backend::try_list_mailboxes_in(std::path::Path::new(root), user)?;
+    if !home.try_exists()? {
+        return Ok(0);
+    }
+    let mut total = 0;
+    for folder in folders {
+        for leaf in ["new", "cur"] {
+            for file in std::fs::read_dir(folder.path.join(leaf))? {
+                if file?.file_type()?.is_file() {
+                    total += 1;
+                }
+            }
+        }
+    }
+    Ok(total)
+}
+
 /// `GET /v1/users/{user}/mailboxes` — returns the INBOX + standard IMAP
 /// folders. Counts derived from kevy zsets so no spg touch.
 /// This is a minimum-viable shape — future phase populates true
@@ -286,8 +307,26 @@ pub(crate) async fn list_sent_messages(
 pub(crate) async fn list_mailboxes(
     State(state): State<Arc<FastcoreState>>,
     Path(user): Path<String>,
-) -> Json<mailrs_core_api::method::mailbox::ListMailboxesResponse> {
+    axum::extract::Query(query): axum::extract::Query<
+        mailrs_core_api::method::mailbox::MailboxQuery,
+    >,
+) -> Result<Json<mailrs_core_api::method::mailbox::ListMailboxesResponse>, axum::http::StatusCode> {
     use mailrs_core_api::method::mailbox::{ListMailboxesResponse, MailboxWire};
+    let stored_messages = if query.count_messages {
+        let root = state.maildir_root.clone();
+        let owner = user.clone();
+        Some(
+            tokio::task::spawn_blocking(move || stored_messages(&root, &owner))
+                .await
+                .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)?
+                .map_err(|error| {
+                    tracing::warn!(%user, %error, "mailbox message count failed");
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR
+                })?,
+        )
+    } else {
+        None
+    };
     let total = state
         .mailbox
         .count_thread_ids_by_activity_via_table(&user, mailrs_mailbox_kevy::ArchiveScope::All)
@@ -334,7 +373,10 @@ pub(crate) async fn list_mailboxes(
             highest_modseq: 0,
         },
     ];
-    Json(ListMailboxesResponse { items })
+    Ok(Json(ListMailboxesResponse {
+        items,
+        stored_messages,
+    }))
 }
 
 /// `POST /v1/users/{user}/conversations:by-thread-ids` — hydrate full
@@ -364,4 +406,37 @@ pub(crate) async fn conversations_by_thread_ids(
     let items = crate::sections::with_sections(&state, &user, items);
     let items = crate::shared::with_shared(&state, &user, items);
     Json(conv::ConversationsByIdsResponse { items })
+}
+
+#[cfg(test)]
+mod mailbox_totals_tests {
+    use super::stored_messages;
+    use std::fs;
+
+    #[test]
+    fn stored_copies_survive_folder_moves_and_decrease_on_removal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap();
+        let owner = "reader@example.test";
+        let home = tmp.path().join("example.test/reader");
+        assert_eq!(stored_messages(root, owner).unwrap(), 0);
+        for folder in [&home, &home.join(".Receipts")] {
+            for leaf in ["new", "cur", "tmp"] {
+                fs::create_dir_all(folder.join(leaf)).unwrap();
+            }
+        }
+        fs::write(home.join("new/first"), b"first").unwrap();
+        fs::write(home.join("new/second"), b"second").unwrap();
+        fs::write(home.join("tmp/unfinished"), b"pending").unwrap();
+        assert_eq!(stored_messages(root, owner).unwrap(), 2);
+        fs::copy(home.join("new/second"), home.join(".Receipts/cur/copy:2,S")).unwrap();
+        assert_eq!(stored_messages(root, owner).unwrap(), 3);
+        fs::rename(home.join("new/first"), home.join(".Receipts/new/first")).unwrap();
+        assert_eq!(stored_messages(root, owner).unwrap(), 3);
+        fs::remove_file(home.join("new/second")).unwrap();
+        assert_eq!(stored_messages(root, owner).unwrap(), 2);
+        assert_eq!(stored_messages(root, "other@example.test").unwrap(), 0);
+        fs::remove_dir(home.join("new")).unwrap();
+        assert!(stored_messages(root, owner).is_err());
+    }
 }

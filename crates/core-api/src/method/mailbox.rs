@@ -48,11 +48,21 @@ impl From<mailrs_mailbox::types::Mailbox> for MailboxWire {
 
 // ── req/resp ────────────────────────────────────────────────────────
 
+/// Request the account-wide count only when a caller displays it.
+#[derive(Debug, Default, Deserialize)]
+pub struct MailboxQuery {
+    #[serde(default)]
+    pub count_messages: bool,
+}
+
 /// Response body for `GET /v1/users/{user}/mailboxes`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListMailboxesResponse {
     /// All of the user's mailboxes, ordered by name.
     pub items: Vec<MailboxWire>,
+    /// Stored message copies across physical folders, including Trash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_messages: Option<u64>,
 }
 
 #[cfg(test)]

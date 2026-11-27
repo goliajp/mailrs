@@ -82,21 +82,19 @@ pub async fn get_mail_stats(
         .await
         .map_err(map_core_err)?;
     let unseen = state.core.unseen_count(&user).await.map_err(map_core_err)?;
-    // NOT the sum of `categories`. That sum is structurally an
-    // undercount: the histogram omits junk on purpose, so adding it up
-    // reports a mailbox smaller than the one `/api/mail/folders` shows
-    // one panel lower on the same screen. Take the total from the same
-    // place that panel does.
-    let total: i64 = state
+    let mailboxes = state
         .core
-        .list_mailboxes(&user)
+        .mailbox_totals(&user)
         .await
-        .map_err(map_core_err)?
-        .items
-        .iter()
-        .find(|m| m.name.eq_ignore_ascii_case("INBOX"))
-        .map(|m| i64::from(m.uidnext.saturating_sub(1)))
-        .unwrap_or(0);
+        .map_err(map_core_err)?;
+    // An older core has only the Inbox estimate during a rolling upgrade.
+    let total = mailboxes.stored_messages.unwrap_or_else(|| {
+        mailboxes
+            .items
+            .iter()
+            .find(|m| m.name.eq_ignore_ascii_case("INBOX"))
+            .map_or(0, |m| u64::from(m.uidnext.saturating_sub(1)))
+    });
     let storage_bytes =
         with_kevy(|conn| mailrs_core_sidestate::families::quota_limits::used(conn, &user))?;
     Ok(Json(serde_json::json!({

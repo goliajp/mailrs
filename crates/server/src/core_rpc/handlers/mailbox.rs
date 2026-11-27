@@ -16,6 +16,7 @@ use crate::core_rpc::CoreRpcState;
 pub async fn list_mailboxes(
     State(state): State<Arc<CoreRpcState>>,
     Path(user): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<wire::MailboxQuery>,
 ) -> Result<Json<wire::ListMailboxesResponse>, StatusCode> {
     let rows = state.mailbox.list_mailboxes(&user).await.map_err(|e| {
         tracing::warn!(error = %e, user = %user, "list_mailboxes failed");
@@ -23,7 +24,25 @@ pub async fn list_mailboxes(
     })?;
     let mut items: Vec<wire::MailboxWire> = rows.iter().map(Into::into).collect();
     items.sort_by_key(|m| (folder_rank(&m.name), m.name.clone()));
-    Ok(Json(wire::ListMailboxesResponse { items }))
+    let stored_messages = if query.count_messages {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id WHERE b.user_address = $1",
+        )
+        .bind(&user)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, user = %user, "mailbox message count failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+        Some(count as u64)
+    } else {
+        None
+    };
+    Ok(Json(wire::ListMailboxesResponse {
+        items,
+        stored_messages,
+    }))
 }
 
 /// The default folders first, in the order the kevy core lists them, then
