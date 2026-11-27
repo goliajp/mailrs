@@ -70,23 +70,23 @@ pub async fn run_once<S: AttachmentTextStore>(store: &Arc<S>) -> Round {
                 continue;
             }
         }
-        let raw = match store.raw(&user, &mid).await {
-            Ok(raw) => raw,
-            Err(e) => {
-                tracing::warn!(error = %e, %user, %mid, "attachment text: message read failed; queued for retry");
-                if let Err(e) = store.defer(&user, &mid).await {
-                    tracing::warn!(error = %e, %user, %mid, "attachment text: resetting attempts failed");
-                }
-                continue;
+        let result = match store.raw(&user, &mid).await {
+            Ok(Some(raw)) => process(store, &user, &mid, raw, ocr, &mut round).await,
+            Ok(None) => {
+                round.no_file += 1;
+                Ok(())
             }
+            Err(error) => Err(error),
         };
-        if let Some(raw) = raw {
-            process(store, &user, &mid, raw, ocr, &mut round).await;
-        } else {
-            round.no_file += 1;
-        }
-        if let Err(e) = store.dequeue(&user, &mid).await {
-            tracing::warn!(error = %e, %user, %mid, "attachment text: dequeue failed");
+        let result = match result {
+            Ok(()) => store.dequeue(&user, &mid).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = result {
+            tracing::warn!(%error, %user, %mid, "attachment text: storage unavailable; queued for retry");
+            if let Err(e) = store.defer(&user, &mid).await {
+                tracing::warn!(error = %e, %user, %mid, "attachment text: resetting attempts failed");
+            }
         }
     }
     if round.taken > 0 {
@@ -119,7 +119,8 @@ async fn set_aside<S: AttachmentTextStore>(
         ..Default::default()
     };
     if let Err(e) = store.store(mid, &[], &failed).await {
-        tracing::warn!(error = %e, %user, %mid, "attachment text: storing failed");
+        tracing::warn!(error = %e, %user, %mid, "attachment text: could not persist the failure marker");
+        return;
     }
     match store.set_aside(user, mid).await {
         Ok(()) => round.set_aside += 1,
@@ -134,27 +135,24 @@ async fn process<S: AttachmentTextStore>(
     raw: Vec<u8>,
     ocr: Option<&OcrSetup>,
     round: &mut Round,
-) {
+) -> std::io::Result<()> {
     let now = current_version(ocr);
-    let done = store.state(mid).await.ok().flatten();
+    let done = store.state(mid).await?;
     if let Some(done) = done {
         if extract::covers(done.version, now) {
-            round.already_done += 1;
-            if let Err(e) = store.share(user, mid).await {
-                tracing::warn!(error = %e, %user, %mid, "attachment text: sharing failed");
-            }
+            store.share(user, mid).await?;
             // read for another recipient: this one's history still gets
             // the numbers
-            let texts = store.texts(mid).await.unwrap_or_default();
+            let texts = store.texts(mid).await?;
             numbers::record(store, user, mid, raw, texts).await;
-            return;
+            round.already_done += 1;
+            return Ok(());
         }
         if let Some(setup) = ocr
             && extract::lacks_only_qr(done.version, now)
         {
             let version = done.version | extract::WITH_QR;
-            refresh_qr(store, user, mid, raw, setup, version, round).await;
-            return;
+            return refresh_qr(store, user, mid, raw, setup, version, round).await;
         }
     }
     let setup = ocr.cloned();
@@ -164,16 +162,17 @@ async fn process<S: AttachmentTextStore>(
         (raw, texts, outcome, urls, qr)
     };
     // the parsers run in child processes; a panic here is this code's own
-    let (raw, texts, outcome, urls, qr) = match tokio::task::spawn_blocking(read).await {
+    let (raw, texts, mut outcome, urls, qr) = match tokio::task::spawn_blocking(read).await {
         Ok(done) => done,
         Err(e) => std::panic::resume_unwind(e.into_panic()),
     };
-    if let Err(e) = store.store(mid, &texts, &outcome).await {
-        tracing::warn!(error = %e, %user, %mid, "attachment text: storing failed");
-        return;
-    }
-    if let Err(e) = store.store_qr(mid, &urls).await {
-        tracing::warn!(error = %e, %user, %mid, "attachment text: storing qr codes failed");
+    let version = outcome.version;
+    // Publish QR completion with the addresses, so a failed write can resume
+    // from the text already stored without re-extracting it.
+    outcome.version &= !extract::WITH_QR;
+    store.store(mid, &texts, &outcome).await?;
+    if version & extract::WITH_QR != 0 {
+        store.refresh_qr(mid, &urls, version).await?;
     }
     round.extracted += 1;
     round.stored += u64::from(outcome.stored);
@@ -185,6 +184,7 @@ async fn process<S: AttachmentTextStore>(
     count_qr(user, mid, qr, round);
     let texts: Vec<String> = texts.into_iter().map(|(_, t)| t).collect();
     numbers::record(store, user, mid, raw, texts).await;
+    Ok(())
 }
 
 /// Read only the QR codes of a message whose text is current, store their
@@ -197,8 +197,8 @@ async fn refresh_qr<S: AttachmentTextStore>(
     setup: &OcrSetup,
     version: u32,
     round: &mut Round,
-) {
-    let texts = store.texts(mid).await.unwrap_or_default();
+) -> std::io::Result<()> {
+    let texts = store.texts(mid).await?;
     let setup = setup.clone();
     let numbered: Vec<(usize, String)> = texts.iter().cloned().enumerate().collect();
     let read = move || {
@@ -210,16 +210,12 @@ async fn refresh_qr<S: AttachmentTextStore>(
         Ok(done) => done,
         Err(e) => std::panic::resume_unwind(e.into_panic()),
     };
-    if let Err(e) = store.refresh_qr(mid, &urls, version).await {
-        tracing::warn!(error = %e, %user, %mid, "attachment text: storing qr codes failed");
-        return;
-    }
-    if let Err(e) = store.share(user, mid).await {
-        tracing::warn!(error = %e, %user, %mid, "attachment text: sharing failed");
-    }
+    store.refresh_qr(mid, &urls, version).await?;
+    store.share(user, mid).await?;
     round.qr_refreshed += 1;
     count_qr(user, mid, qr, round);
     numbers::record(store, user, mid, raw, texts).await;
+    Ok(())
 }
 
 fn count_qr(user: &str, mid: &str, qr: Option<mailrs_fraud::qr::QrFacts>, round: &mut Round) {

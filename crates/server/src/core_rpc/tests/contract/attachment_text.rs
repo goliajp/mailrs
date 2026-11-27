@@ -177,6 +177,24 @@ async fn a_pdf_attachment_is_read_alike_by_both_cores() {
         std::fs::remove_file(dir).unwrap();
         std::fs::rename(dir.with_extension("offline"), dir).unwrap();
     }
+    // A failed write must leave the job retryable, even after enough rounds
+    // to set aside a repeatedly interrupted parser. This database is disposable.
+    #[cfg(not(feature = "spg"))]
+    {
+        let pool = pg.mailbox.pool();
+        sqlx::query("ALTER TABLE attachment_text_computed ADD CONSTRAINT test_store_offline CHECK (false) NOT VALID")
+            .execute(pool).await.unwrap();
+        for _ in 0..=mailrs_intake::attachment_text::ATTEMPTS {
+            let round = run_once(&pg).await;
+            assert_eq!((round.taken, round.extracted, round.set_aside), (1, 0, 0));
+            assert!(pg.queued(ALICE, mid).await.unwrap());
+            assert!(pg.state(mid).await.unwrap().is_none());
+        }
+        sqlx::query("ALTER TABLE attachment_text_computed DROP CONSTRAINT test_store_offline")
+            .execute(pool)
+            .await
+            .unwrap();
+    }
     let rounds = (run_once(&fc).await, run_once(&pg).await);
     assert_eq!(rounds.0, rounds.1, "the rounds differ");
     assert_eq!((rounds.0.extracted, rounds.0.stored), (1, 1));
