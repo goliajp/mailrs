@@ -143,6 +143,37 @@ test('an emailed reset link stays open while signed out', async ({ page }) => {
   expect(privateRequests).toEqual([])
 })
 
+test('password recovery counts Unicode characters before submitting', async ({ page }) => {
+  let submitted = 0
+  await page.route('**/api/auth/reset-password', (route) => {
+    submitted++
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/reset-password?token=fixture')
+  for (const count of [11, 12]) {
+    const password = '🔑'.repeat(count)
+    await page.locator('#reset-password').fill(password)
+    await page.locator('#reset-confirm').fill(password)
+    await page.locator('button[type="submit"]').click()
+    if (count === 11) {
+      await expect(page.getByRole('alert')).toContainText('at least 12 characters')
+      expect(submitted).toBe(0)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        const result = await new AxeBuilder({ page })
+          .include('[role="alert"]')
+          .withRules(['color-contrast'])
+          .analyze()
+        expect(result.violations).toEqual([])
+        expect(result.passes.some((pass) => pass.id === 'color-contrast')).toBe(true)
+      }
+    } else {
+      await expect(page.getByRole('status')).toContainText('Password reset successfully')
+      expect(submitted).toBe(1)
+    }
+  }
+})
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`password reset confirmation is readable in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })

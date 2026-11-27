@@ -296,6 +296,10 @@ label,
   }
 }
 
+.auth-card [role='alert'].text-danger {
+  color: color-mix(in srgb, var(--gds-danger) 70%, var(--gds-fg));
+}
+
 @media (pointer: coarse) {
   .auth-card :is(button, a, input:not([type='checkbox'])) {
     min-height: 44px;

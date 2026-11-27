@@ -25,7 +25,7 @@ export function ResetPassword() {
     e.preventDefault()
     setError('')
 
-    if (password.length < 12) {
+    if (Array.from(password).length < 12) {
       setError(t('reset.tooShort'))
       return
     }

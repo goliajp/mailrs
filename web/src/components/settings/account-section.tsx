@@ -76,7 +76,7 @@ export function AccountSection() {
       toast.error(t('settings.account.mismatch'))
       return
     }
-    if (pw.next.length < 12) {
+    if (Array.from(pw.next).length < 12) {
       toast.error(t('reset.tooShort'))
       return
     }
