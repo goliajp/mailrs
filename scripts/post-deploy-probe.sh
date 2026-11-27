@@ -48,6 +48,7 @@ PROBES=$(cat <<'TABLE'
 GET  /api/health                                200
 PROPFIND /.well-known/caldav                      308
 PROPFIND /.well-known/carddav                     308
+PROPFIND /dav/                                    401
 GET  /api/conversations                         401
 GET  /api/conversations/categories              401
 GET  /api/conversations/unseen-count            401
@@ -82,10 +83,22 @@ TABLE
 # almost nothing and calls it success, which is the class of defect this
 # script exists to catch.
 run() {
-    if [ "$BASE" = "localhost:3103" ]; then
-        ssh -n "$PROD" "curl -s -m10 -o /dev/null -w '%{http_code}' -X $1 -H 'content-type: application/json' -d '{}' 'http://$BASE$2'"
+    local method=$1 path=$2 want=$3
+    local format='%{http_code}'
+    local args=(-s -m10 -o /dev/null -X "$method")
+    if [[ $method == PROPFIND ]]; then
+        args+=(-H 'Depth: 0')
+        if [[ $want == 308 ]]; then format+=' %{redirect_url}'; fi
     else
-        curl -s -m10 -o /dev/null -w '%{http_code}' -X "$1" -H 'content-type: application/json' -d '{}' "http://$BASE$2"
+        args+=(-H 'content-type: application/json' -d '{}')
+    fi
+    args+=(-w "$format" "http://$BASE$path")
+    if [ "$BASE" = "localhost:3103" ]; then
+        local command
+        printf -v command '%q ' curl "${args[@]}"
+        ssh -n "$PROD" "$command"
+    else
+        curl "${args[@]}"
     fi
 }
 
@@ -97,7 +110,8 @@ while IFS= read -r line; do
     method=$(echo "$line" | awk '{print $1}')
     path=$(echo "$line" | awk '{print $2}')
     want=$(echo "$line" | awk '{print $3}')
-    got=$(run "$method" "$path" || echo 000)
+    got=$(run "$method" "$path" "$want" || echo 000)
+    if [[ $want == 308 ]]; then want+=" http://$BASE/dav/"; fi
     checked=$((checked + 1))
     if [ "$got" != "$want" ]; then
         printf '    !! %-6s %-48s want %s got %s\n' "$method" "$path" "$want" "$got"
