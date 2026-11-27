@@ -20,8 +20,7 @@ pub struct Inputs {
     pub our_stamp: Option<String>,
     /// The text read out of the message's attachments.
     pub attachment_texts: Vec<String>,
-    /// The web addresses its QR codes carry. Always empty on the SQL core,
-    /// which does not read images for them.
+    /// The web addresses read from QR codes in stored attachments.
     pub qr_urls: Vec<String>,
 }
 
@@ -65,7 +64,13 @@ pub(super) fn in_force<S: ReportStore + ?Sized>(
         tracing::warn!(%mid, "report: the message's file is gone, so no rule can hold it");
         return None;
     };
-    let inputs = core.fraud_inputs(mid);
+    let inputs = match core.fraud_inputs(mid) {
+        Ok(inputs) => inputs,
+        Err(error) => {
+            tracing::warn!(%mid, %error, "report: could not read the evidence for a hold rule");
+            return None;
+        }
+    };
     let mut hist = core.net_conn();
     let judged = mailrs_fraud_lua::stored::judge_with(
         raw,

@@ -225,6 +225,16 @@ async fn a_pdf_attachment_is_read_alike_by_both_cores() {
     assert_eq!(pg_evidence.texts, fc_evidence.texts);
     assert_eq!(fc_evidence.qr_urls, urls);
     assert_eq!(pg_evidence.qr_urls, urls);
+    tokio::task::block_in_place(|| {
+        use mailrs_core_routes::store::IntakeStore;
+        use mailrs_intake::scam_report::ReportStore;
+        let fc = c.fastcore_state.intake_core().fraud_inputs(mid).unwrap();
+        let pg = c.pg_core_state.intake_core().fraud_inputs(mid).unwrap();
+        for report in [fc, pg] {
+            assert_eq!(report.attachment_texts, texts.0);
+            assert_eq!(report.qr_urls, urls);
+        }
+    });
     let history = given(FC);
     assert_eq!(
         history

@@ -99,8 +99,8 @@ impl ReportStore for Fake {
             .map(|(u, _)| u.clone())
             .collect())
     }
-    fn fraud_inputs(&self, _mid: &str) -> hold_rule::Inputs {
-        hold_rule::Inputs::default()
+    fn fraud_inputs(&self, _mid: &str) -> io::Result<hold_rule::Inputs> {
+        Ok(hold_rule::Inputs::default())
     }
     fn scan(
         &self,

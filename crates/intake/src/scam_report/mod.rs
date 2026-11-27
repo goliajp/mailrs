@@ -39,7 +39,7 @@ pub trait ReportStore {
     /// What judging `mid` again reads besides its file: the policy (with
     /// this core's account names), the `authserv-id`, and the text of its
     /// attachments.
-    fn fraud_inputs(&self, mid: &str) -> hold_rule::Inputs;
+    fn fraud_inputs(&self, mid: &str) -> io::Result<hold_rule::Inputs>;
     /// The fraud rules in force on `facts`: the receiver's own entry, the
     /// bundle in `MAILRS_FRAUD_RULES_FILE`. Screening rules are not fraud
     /// rules.

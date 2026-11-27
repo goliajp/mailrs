@@ -103,36 +103,23 @@ impl ReportStore for PgCore {
             .map_err(io)
     }
 
-    /// The same inputs the kevy core reads: account display names from
-    /// this core's accounts, its `authserv-id`, and the attachment text it
-    /// has. A part it cannot read is left empty, which only ever makes a
-    /// rule less likely to hold.
-    fn fraud_inputs(&self, mid: &str) -> hold_rule::Inputs {
-        let names = match self.dir.rt.block_on(self.dir.domain.list_accounts()) {
-            Ok(accounts) => accounts
-                .into_iter()
-                .map(|a| a.display_name.trim().to_string())
-                .filter(|n| !n.is_empty())
-                .collect(),
-            Err(e) => {
-                tracing::warn!(error = %e, "report: the account names were not read");
-                Vec::new()
-            }
-        };
-        let attachment_texts = match self.dir.rt.block_on(self.mailbox.attachment_texts_of(mid)) {
-            Ok(texts) => texts,
-            Err(e) => {
-                tracing::warn!(%mid, error = %e, "report: the attachment text was not read");
-                Vec::new()
-            }
-        };
-        hold_rule::Inputs {
+    fn fraud_inputs(&self, mid: &str) -> io::Result<hold_rule::Inputs> {
+        let names = self
+            .dir
+            .rt
+            .block_on(self.dir.domain.list_accounts())
+            .map_err(|e| io::Error::other(e.to_string()))?
+            .into_iter()
+            .map(|a| a.display_name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .collect();
+        let extracted = mailrs_intake::rejudge::RejudgeStore::extracted(self, mid)?;
+        Ok(hold_rule::Inputs {
             policy: hold_rule::policy(names),
             our_stamp: self.dir.authserv_id.clone(),
-            attachment_texts,
-            // this core reads no images for QR codes
-            qr_urls: Vec::new(),
-        }
+            attachment_texts: extracted.texts,
+            qr_urls: extracted.qr_urls,
+        })
     }
 
     fn hold(&self, user: &str, tid: &str) -> io::Result<()> {

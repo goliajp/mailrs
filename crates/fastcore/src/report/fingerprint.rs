@@ -83,14 +83,15 @@ impl ReportStore for crate::sent::Store {
     }
 
     /// As the re-scan of stored mail reads it.
-    fn fraud_inputs(&self, mid: &str) -> hold_rule::Inputs {
+    fn fraud_inputs(&self, mid: &str) -> io::Result<hold_rule::Inputs> {
         use crate::maintenance::fraud_rescan::config;
-        hold_rule::Inputs {
+        let extracted = mailrs_intake::rejudge::RejudgeStore::extracted(&*self.0, mid)?;
+        Ok(hold_rule::Inputs {
             policy: hold_rule::policy(config::account_display_names(&self.0)),
             our_stamp: config::our_authserv_id(),
-            attachment_texts: self.0.mailbox.attachment_texts(mid).unwrap_or_default(),
-            qr_urls: self.0.mailbox.attachment_qr_urls(mid).unwrap_or_default(),
-        }
+            attachment_texts: extracted.texts,
+            qr_urls: extracted.qr_urls,
+        })
     }
 
     /// Asked only of a conversation not held already; the report writes the
