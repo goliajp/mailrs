@@ -156,6 +156,18 @@ class Stack:
     def start(self):
         self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
 
+    def report_failure(self):
+        # Services and their health disappear when the disposable project is removed.
+        fields = '{{.Label "com.docker.compose.service"}}  {{.Status}}'
+        try:
+            result = run(["docker", "ps", "--all", "--filter", f"label=com.docker.compose.project={self.project}",
+                          "--format", fields], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            print(f"{self.project}: container status unavailable", file=sys.stderr)
+            return
+        if result.stdout.strip():
+            print(f"{self.project} before cleanup:\n{result.stdout.rstrip()}", file=sys.stderr)
+
     def port(self, service, port):
         out = self.compose("port", service, str(port), capture_output=True, text=True)
         return int(out.stdout.strip().rsplit(":", 1)[1])
@@ -955,6 +967,9 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.start()
         send_reply(stack, password, tls, DELIVERY_ID)
         print("Peer verified a new message against the replacement signing key after recovery.", flush=True)
+    except Exception:
+        stack.report_failure()
+        raise
     finally:
         stack.compose("down", "-v", "--remove-orphans")
 
@@ -1346,6 +1361,10 @@ def main():
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
                      args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3)
+        except Exception:
+            stack.report_failure()
+            restored.report_failure()
+            raise
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
