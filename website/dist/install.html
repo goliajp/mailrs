@@ -57,9 +57,12 @@
 <pre><code>docker compose config --quiet
 docker compose up -d --wait
 docker compose ps
-web=http://127.0.0.1:3100
-curl -f "$web/api/readiness"</code></pre>
-      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. Check <code>/api/readiness</code> on your public HTTPS hostname. HTTP 503 means the mailbox core is unavailable or its storage is not ready. Copy <code>check-mail-ports.py</code> from the installation kit to another machine with Python 3. Run it with your public mail hostname.</p>
+curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
+      <p>Look for <code>"status":"ready"</code> in the JSON response. If the server returns HTTP 503, inspect the mailbox core with <code>docker compose logs core</code>.</p>
+      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
+<pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
+      <p>The public response should also show <code>"status":"ready"</code>. If it opens a website or a login page, check the proxy route for <code>/api/readiness</code>.</p>
+      <p>On the same external machine, use Python 3 and the kit’s <code>check-mail-ports.py</code> to verify the public mail ports.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org</code></pre>
       <p>Look for <code>OK</code> on ports 25, 465, 587 and 993 for each address. To test a new address before publishing DNS, add <code>--address</code> followed by its IP. Use a machine with IPv6 connectivity for an IPv6 address. Once the DNS records are live, repeat the check without that option. Resolve any failures before changing your MX record.</p></section>
     <section id="first-mailbox"><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
