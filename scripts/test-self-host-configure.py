@@ -121,6 +121,9 @@ class ConfigureTests(unittest.TestCase):
         shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", checker)
         configured = self.configure()
         self.assertEqual(configured.returncode, 0)
+        self.assertIn(b"with Kevy mailbox storage", configured.stdout)
+        self.assertIn(b"python3 check-tls.py mail.example.org", configured.stdout)
+        self.assertIn(b"python3 check-dkim.py example.org", configured.stdout)
         txt = configured.stdout.decode().split(" IN TXT ")[1].strip()
         private = self.key.read_bytes()
         settings = self.env.read_bytes()
@@ -178,7 +181,9 @@ class ConfigureTests(unittest.TestCase):
 
     def test_postgres_uses_the_release_in_the_kit(self):
         (self.install / "VERSION").write_text("3.0.0-rc.1\n")
-        self.assertEqual(self.configure("--postgres").returncode, 0)
+        result = self.configure("--postgres")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(b"with PostgreSQL 18 mailbox storage", result.stdout)
         self.assertIn("MAILRS_PG_CORE_IMAGE=ghcr.io/goliajp/mailrs-pg-core:3.0.0-rc.1-pg\n",
                       self.env.read_text())
 

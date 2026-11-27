@@ -126,7 +126,12 @@ def main():
                      f"MAILRS_PG_CORE_IMAGE={pg_image}\n"
                      f"MAILRS_PG_PASSWORD={secrets.token_hex(32)}\n")
     write_new(env, contents.encode())
-    print(f"Configured {args.hostname} for {args.domain}. Publish this DNS record:")
+    backend = "PostgreSQL 18" if pg_image else "Kevy"
+    print(f"Configured {args.hostname} for {args.domain} with {backend} mailbox storage.")
+    print("Install the certificate chain in certs/fullchain.pem and its key in certs/privkey.pem.")
+    print(f"Follow the file permissions in README.md, then run: python3 check-tls.py {args.hostname}")
+    print(f"After publishing the record below, check it with: python3 check-dkim.py {args.domain}")
+    print("Publish this DNS record:")
     print(dkim_record(args.domain, public))
 
 

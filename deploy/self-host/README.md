@@ -2,7 +2,7 @@
 
 This installation serves a single email domain. The web client, SMTP receiver, mailbox core, outgoing sender, image fetcher and shared kevy service run in separate containers. By default the core stores mailbox metadata in embedded kevy and messages in Maildir. Both live in the `mailbox` volume. The `shared` volume holds sessions, queued deliveries and shared account state.
 
-For a new server, [prepare the host](#prepare-the-host), [start the services](#start-the-server), [create a mailbox and check delivery](#create-and-check-a-mailbox), then [grant the first administrator access](#set-up-the-first-administrator). Choose the [PostgreSQL 18 configuration](#optional-postgresql-18-mailbox-storage) during setup if you want to use it for mailbox metadata.
+For a new server, [prepare the host](#prepare-the-host), [start the services](#start-the-server), [create a mailbox and check delivery](#create-and-check-a-mailbox), then [grant the first administrator access](#set-up-the-first-administrator). Once delivery and administration work, [connect your mail clients](#connect-mail-clients). Choose the [PostgreSQL 18 configuration](#optional-postgresql-18-mailbox-storage) during setup if you want to use it for mailbox metadata.
 
 For an existing installation, follow [Upgrade and roll back](#upgrade-and-roll-back) to keep the current configuration and mailbox volumes. To move a backup to another host, start with [Backup and recovery](#backup-and-recovery).
 
@@ -227,6 +227,28 @@ Use an address on the configured email domain. If the command reports that the d
 
 Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
+## Set up the first administrator
+
+Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to Kevy and PostgreSQL releases that include `mailrs-bootstrap-admin` in the selected core image. The original 2.264.0 application image predates this command. Check that the executable is present before stopping any services:
+
+```sh
+docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
+```
+
+During a maintenance window, leave shared Kevy and the PostgreSQL database (when selected) running. Stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
+
+```sh
+docker compose stop web receiver core &&
+  docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core admin@example.org
+docker compose up -d --wait
+```
+
+Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area.
+
+To create another mailbox, open **Admin → Accounts → Add account**. Enter the username (the part before `@`), your mail domain and a password. You can also enter a display name. Select **Save** and confirm your administrator password when prompted. The new user can sign in with the full email address and password.
+
+## Connect mail clients
+
 ### Connect the Mailrs app on iPhone or Android
 
 1. Open your public webmail address in the phone’s browser, for example `https://mail.example.org`. Check that the sign-in page opens and that the phone trusts its certificate.
@@ -281,47 +303,6 @@ python3 check-dav.py mail.example.org
 ```
 
 Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 with a Basic authentication challenge so the client can prompt for the account. A proxy that strips the challenge can prevent sign-in even when the HTTP status looks correct. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
-
-## Set up the first administrator
-
-Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to Kevy and PostgreSQL releases that include `mailrs-bootstrap-admin` in the selected core image. The original 2.264.0 application image predates this command. Check that the executable is present before stopping any services:
-
-```sh
-docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
-```
-
-During a maintenance window, leave shared Kevy and the PostgreSQL database (when selected) running. Stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
-
-```sh
-docker compose stop web receiver core &&
-  docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core admin@example.org
-docker compose up -d --wait
-```
-
-Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area.
-
-To create another mailbox, open **Admin → Accounts → Add account**. Enter the username (the part before `@`), your mail domain and a password. You can also enter a display name. Select **Save** and confirm your administrator password when prompted. The new user can sign in with the full email address and password.
-
-For the disposable installation and recovery exercise, run these commands from the kit root. Use the activated test environment for the upgrade exercise below as well.
-
-```sh
-python3 -m venv .mailrs-check
-. .mailrs-check/bin/activate
-python -m pip install -r scripts/self-host-requirements.txt
-python scripts/test-self-host.py --kit-backend kevy --pull --check-admin
-```
-
-Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
-
-Add `--check-forwarding` to confirm forwarding with a disposable destination mailbox. The exercise verifies its DKIM signature and first-hop ARC chain, checks that the original mailbox retains the message, then disables forwarding.
-
-For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. For an upgrade and rollback exercise, both versions must support saved subscriptions.
-
-For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise checks that both the web service and the mailbox core report the chosen release version and full source commit. A version match alone can occur when two candidate images were built from different revisions. The exercise enrolls an authenticator and temporarily stops shared Kevy in the disposable installation. It checks that sign-in fails during the outage, that the first password sign-in after restart requests the second factor, and that an authenticator code works. It also verifies that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP and DAV access, revokes it and checks that all three services reject new logins with that password.
-
-The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
-
-From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
 
 ## Help a user recover their mailbox
 
@@ -527,7 +508,7 @@ New backups record the image ID for every service, including the receiver, sende
 
 For releases with DAV discovery support, add `--check-dav` to the exercise below to discover both collections, save an event and a contact, and verify their contents after cold recovery.
 
-The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above and run from the root of the installation kit:
+The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the [rehearsal environment](#rehearse-an-installation) and run from the root of the installation kit:
 
 ```sh
 python3 scripts/test-self-host.py --kit-backend kevy --pull
@@ -634,3 +615,26 @@ python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image"
 ```
 
 For a SQL core update on its own, use the same application version in both positions and supply the two distinct SQL core images.
+
+## Rehearse an installation
+
+Run the installation and recovery exercise on a Docker host using the extracted kit. From its root directory (the directory containing `scripts/` and `deploy/`), create a Python environment. Use this environment for the recovery and upgrade exercises in this guide.
+
+```sh
+python3 -m venv .mailrs-check
+. .mailrs-check/bin/activate
+python -m pip install -r scripts/self-host-requirements.txt
+python scripts/test-self-host.py --kit-backend kevy --pull --check-admin
+```
+
+Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
+
+Add `--check-forwarding` to confirm forwarding with a disposable destination mailbox. The exercise verifies its DKIM signature and first-hop ARC chain, checks that the original mailbox retains the message, then disables forwarding.
+
+For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. For an upgrade and rollback exercise, both versions must support saved subscriptions.
+
+For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise checks that both the web service and the mailbox core report the chosen release version and full source commit. A version match alone can occur when two candidate images were built from different revisions. The exercise enrolls an authenticator and temporarily stops shared Kevy in the disposable installation. It checks that sign-in fails during the outage, that the first password sign-in after restart requests the second factor, and that an authenticator code works. It also verifies that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP and DAV access, revokes it and checks that all three services reject new logins with that password.
+
+The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
+
+From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
