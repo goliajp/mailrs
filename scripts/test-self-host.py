@@ -1062,10 +1062,16 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     image_directory = backup.parent / "recovery-images"
     volume_backup(stack, "save-images", image_directory)
     # Keep an accepted message pending while the source volumes are captured.
+    sender_stop_started = time.monotonic()
     stack.compose("stop", "sender")
+    sender_stop_seconds = time.monotonic() - sender_stop_started
+    print(f"Source sender stopped in {sender_stop_seconds:.2f}s.", flush=True)
     queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
+    services_stop_started = time.monotonic()
     stack.compose("stop")
     copy_started = time.monotonic()
+    services_stop_seconds = copy_started - services_stop_started
+    print(f"Remaining source services stopped in {services_stop_seconds:.2f}s.", flush=True)
     volume_backup(stack, "backup", backup, image_directory=image_directory)
     copy_seconds = time.monotonic() - copy_started
     # Rebuild the deployment from its own copy of the installation files.
@@ -1263,6 +1269,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         "source_image": restored.env["MAILRS_VERSION"],
         "archive_bytes": sizes,
         **sample_result,
+        "source_sender_stop_seconds": round(sender_stop_seconds, 2),
+        "source_remaining_services_stop_seconds": round(services_stop_seconds, 2),
         "backup_copy_seconds": round(copy_seconds, 2),
         "volume_restore_seconds": round(volumes_restored - recovery_started, 2),
         "restore_to_verified_mailbox_seconds": round(mailbox_verified - recovery_started, 2),
