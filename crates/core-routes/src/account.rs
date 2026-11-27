@@ -111,8 +111,10 @@ pub async fn add_account<S: AccountStore>(
         created_at: at,
         quota_bytes: adm::DEFAULT_QUOTA_BYTES,
     };
-    if let Err(e) = state.insert_account(&new).await {
-        return failed(e, &req.address);
+    match state.insert_account(&new).await {
+        Ok(true) => {}
+        Ok(false) => return StatusCode::CONFLICT.into_response(),
+        Err(e) => return failed(e, &req.address),
     }
     audit::record_by_core(
         &*state,

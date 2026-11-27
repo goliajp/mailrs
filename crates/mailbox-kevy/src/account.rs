@@ -46,12 +46,24 @@ impl KevyMailboxStore {
     /// derived and safe to overwrite on every upsert (they mirror the
     /// row's identity).
     pub fn upsert_account(&self, address: &str, blob_json: &str) -> io::Result<()> {
+        self.write_account(address, blob_json, false).map(|_| ())
+    }
+
+    /// Insert a new account without changing an existing account's fields.
+    pub fn insert_account(&self, address: &str, blob_json: &str) -> io::Result<bool> {
+        self.write_account(address, blob_json, true)
+    }
+
+    fn write_account(&self, address: &str, blob_json: &str, only_new: bool) -> io::Result<bool> {
         let key = keys::account(address);
         let domain = address.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
         let active = extract_active(blob_json);
         let created_at = extract_created_at(blob_json).to_string();
         self.store()
             .atomic(|ctx| {
+                if only_new && ctx.hget(key.as_bytes(), b"blob")?.is_some() {
+                    return Ok(false);
+                }
                 ctx.hset(
                     key.as_bytes(),
                     &[
@@ -64,7 +76,7 @@ impl KevyMailboxStore {
                 // v2.6.2 §P6 legacy drop: `mailrs:accounts:index` no longer
                 // written — `list_account_addresses` walks
                 // `accounts_by_active` idx instead.
-                Ok(())
+                Ok(true)
             })
             .map_err(std::io::Error::from)
     }

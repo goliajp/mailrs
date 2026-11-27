@@ -53,25 +53,25 @@ impl DomainStore {
         display_name: &str,
         password_hash: &str,
         _now: i64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let pool = self.pg()?;
-        let (active, created_epoch, quota_bytes, recovery_email): (bool, i64, i64, String) =
-            sqlx::query_as(
-                "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes) \
+        let inserted: Option<(bool, i64, i64, String)> = sqlx::query_as(
+            "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes) \
              VALUES ($1, $2, $3, $4, $5) \
-             ON CONFLICT (address) DO UPDATE SET \
-             domain = EXCLUDED.domain, display_name = EXCLUDED.display_name, \
-             password_hash = EXCLUDED.password_hash, \
-             password_cleared_at = NULL, password_cleared_by = NULL \
+             ON CONFLICT (address) DO NOTHING \
              RETURNING active, EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, recovery_email",
-            )
-            .bind(address)
-            .bind(domain)
-            .bind(display_name)
-            .bind(password_hash)
-            .bind(mailrs_core_api::method::admin::DEFAULT_QUOTA_BYTES)
-            .fetch_one(pool)
-            .await?;
+        )
+        .bind(address)
+        .bind(domain)
+        .bind(display_name)
+        .bind(password_hash)
+        .bind(mailrs_core_api::method::admin::DEFAULT_QUOTA_BYTES)
+        .fetch_optional(pool)
+        .await?;
+
+        let Some((active, created_epoch, quota_bytes, recovery_email)) = inserted else {
+            return Ok(false);
+        };
 
         // update caches with actual PG state
         let account = Account {
@@ -95,7 +95,7 @@ impl DomainStore {
         );
         self.kevy_del(&format!("acct:{address}"));
 
-        Ok(())
+        Ok(true)
     }
 
     pub async fn update_account_display_name(

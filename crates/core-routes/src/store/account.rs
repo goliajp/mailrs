@@ -49,8 +49,12 @@ pub trait AccountStore: NetKevy {
     fn accounts(&self) -> impl Future<Output = StoreResult<Vec<AccountWire>>> + Send;
 
     /// Make the account, its domain if the store keeps domains, and an empty
-    /// permission set if it keeps those beside the account.
-    fn insert_account(&self, new: &NewAccount<'_>) -> impl Future<Output = StoreResult<()>> + Send;
+    /// permission set if it keeps those beside the account. Return false if
+    /// another account already occupies this address.
+    fn insert_account(
+        &self,
+        new: &NewAccount<'_>,
+    ) -> impl Future<Output = StoreResult<bool>> + Send;
 
     /// `false` when there is no account at `address`.
     fn patch_account(

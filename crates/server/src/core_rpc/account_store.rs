@@ -53,7 +53,7 @@ impl AccountStore for CoreRpcState {
         Ok(rows.into_iter().map(wire).collect())
     }
 
-    async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<()> {
+    async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<bool> {
         // the accounts row references its domain, which a freshly migrated
         // core may not have yet
         if !new.domain.is_empty() {

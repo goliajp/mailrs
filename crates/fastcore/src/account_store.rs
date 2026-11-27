@@ -51,7 +51,7 @@ impl AccountStore for FastcoreState {
         Ok(items)
     }
 
-    async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<()> {
+    async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<bool> {
         let blob = serde_json::json!({
             "address": new.address,
             "domain": new.domain,
@@ -62,8 +62,12 @@ impl AccountStore for FastcoreState {
             "recovery_email": null,
             "password_hash": new.password_hash,
         });
-        self.mailbox
-            .upsert_account(new.address, &blob.to_string())?;
+        if !self
+            .mailbox
+            .insert_account(new.address, &blob.to_string())?
+        {
+            return Ok(false);
+        }
         // the domain dropdowns read the domain index
         if !new.domain.is_empty()
             && let Err(e) = self.mailbox.upsert_domain(new.domain, new.created_at)
@@ -83,7 +87,7 @@ impl AccountStore for FastcoreState {
         {
             tracing::warn!(error = %e, address = %new.address, "empty permission set not written");
         }
-        Ok(())
+        Ok(true)
     }
 
     fn maildir_root(&self) -> &std::path::Path {

@@ -604,6 +604,22 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
+def check_duplicate_mailbox(stack, password, tls, delivered):
+    replacement = secrets.token_urlsafe(32)
+    result = subprocess.run(
+        [sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Replacement"],
+        env=stack.env, start_new_session=True, text=True, capture_output=True,
+        input=f"{replacement}\n{replacement}\n",
+    )
+    if result.returncode == 0 or "already in use or awaiting deletion" not in result.stderr:
+        raise RuntimeError("creating an existing mailbox did not report an address conflict")
+    stack.login(password)
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if read_delivery(imap) != delivered:
+            raise RuntimeError("the saved message changed after a duplicate mailbox request")
+
+
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
@@ -639,6 +655,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_spoof_report(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
+    if not upgrade_to:
+        check_duplicate_mailbox(stack, password, tls, delivered)
     send_reply(stack, password, tls, DELIVERY_ID)
     if check_ranges and not upgrade_to:
         check_imap_ranges(stack, password, tls)
@@ -675,6 +693,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
         stack.start()
         verify_mailbox(stack, password, token, tls, message, delivered)
+        check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token)
         if check_reports:

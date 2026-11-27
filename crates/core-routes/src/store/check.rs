@@ -266,7 +266,13 @@ pub async fn check_account_store<S: super::AccountStore>(store: &S, address: &st
         !store.exists(address).await.unwrap(),
         "exists before it is made"
     );
-    store.insert_account(&new).await.unwrap();
+    assert!(store.insert_account(&new).await.unwrap());
+    let duplicate = NewAccount {
+        display_name: "Second request",
+        password_hash: "hash-2",
+        ..new
+    };
+    assert!(!store.insert_account(&duplicate).await.unwrap());
     assert!(
         store.exists(address).await.unwrap(),
         "the new account does not exist"
