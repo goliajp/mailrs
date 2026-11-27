@@ -135,3 +135,8 @@ footer .wordmark { font-size: 1.12rem }
 .shell-example button { justify-self: end; min-height: 44px; min-width: 44px; padding: .25rem .85rem; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer }
 .shell-example button:hover, .shell-example button:focus-visible { color: var(--ink); text-decoration: underline }
 .guide .shell-example pre { min-width: 0; margin: 0; border: 0; padding-top: 0 }
+
+.profile-download { display: grid; gap: .5rem; max-width: 24rem; margin-block: 1rem }
+.profile-download label { font-weight: 600 }
+.profile-download input { min-width: 0; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--muted); border-radius: .4rem; font: inherit }
+.profile-download button { justify-self: start; min-height: 44px; border: 0; font: inherit; font-weight: 600; cursor: pointer }

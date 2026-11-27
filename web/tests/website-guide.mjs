@@ -34,3 +34,25 @@ for (const { file, menu, link, hash } of guides) {
     }
   })
 }
+
+test('the hosted Apple Mail form submits only the full mailbox address', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+    const guide = new URL('../../website/dist/guide.html#apple-mail', import.meta.url).href
+    const endpoint = 'https://mail.golia.ai/.well-known/apple-mobileconfig'
+    await page.route(endpoint + '*', route => route.fulfill({ body: 'Profile response' }))
+    await page.goto(guide)
+    const address = page.getByLabel('Hosted mailbox address')
+    await page.getByRole('button', { name: 'Download mail profile' }).click()
+    assert.equal(page.url(), guide)
+    assert.equal(await address.evaluate(input => input.validity.valueMissing), true)
+    await address.fill('reader+travel@golia.jp')
+    await address.press('Enter')
+    await page.waitForURL(endpoint + '*')
+    const url = new URL(page.url())
+    assert.deepEqual([...url.searchParams], [['emailaddress', 'reader+travel@golia.jp']])
+  } finally {
+    await browser.close()
+  }
+})
