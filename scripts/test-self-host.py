@@ -1226,6 +1226,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if check_browser:
+        from self_host_browser import check_web_mailbox
+        check_web_mailbox(restored, ADDRESS, password)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")
@@ -1316,7 +1319,7 @@ def main():
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
     parser.add_argument("--check-fraud-rescan", action="store_true", help="verify the target core previews a historical fraud match and preserves its Inbox copy")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
-    parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
+    parser.add_argument("--check-browser", action="store_true", help="check administrator setup, password recovery and mail exchange in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")

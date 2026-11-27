@@ -1,14 +1,33 @@
 """Run browser installation checks through a local HTTPS reverse proxy."""
 import base64
 from contextlib import contextmanager
+from email import policy
+from email.parser import BytesParser
 import hashlib
 import json
 import os
+import secrets
 import socket
 import ssl
 import subprocess
 import time
 from pathlib import Path
+
+
+def check_web_mailbox(stack, address, password):
+    from self_host_peer import peer_message, verify_dkim
+
+    subject = "Web mail check " + secrets.token_hex(8)
+    browser_check(stack, "self-host-mailbox.mjs", dict(address=address, password=password, subject=subject))
+    raw = peer_message(stack, "Subject", subject)
+    message = BytesParser(policy=policy.default).parsebytes(raw)
+    body = message.get_body(preferencelist=("plain",))
+    if ([item.addr_spec for item in message["From"].addresses] != [address]
+            or [item.addr_spec for item in message["To"].addresses] != ["sender@sender.example.test"]
+            or body is None or body.get_content().strip() != "Sent from the web inbox."):
+        raise RuntimeError("SMTP peer received unexpected mail from the web inbox")
+    verify_dkim(raw, stack.install)
+    print("Web sign-in, incoming mail and DKIM-signed web submission verified.", flush=True)
 
 
 def recover_in_browser(stack, link, address, password):
