@@ -8,7 +8,7 @@ import imaplib
 import os
 import re
 
-FOLDER = "INBOX"
+CUSTOM_FOLDER = '"Project receipts"'
 SAMPLE_FLAGS = ((), (br"\Seen",), (br"\Flagged",), (br"\Seen", br"\Flagged"))
 
 
@@ -19,10 +19,11 @@ class Sample:
     internal_dates: dict[bytes, bytes]
     digests: list[bytes]
     total_bytes: int
+    folder: str
 
 
-def inventory(imap):
-    status, _ = imap.select(FOLDER, readonly=True)
+def inventory(imap, folder):
+    status, _ = imap.select(folder, readonly=True)
     if status != "OK":
         raise RuntimeError("could not select the recovery sample folder")
     _, validity = imap.response("UIDVALIDITY")
@@ -59,12 +60,15 @@ def confirm_flags(uids, flags):
             raise RuntimeError(f"unexpected persistent flags on recovery sample UID {uid.decode()}")
 
 
-def seed(stack, address, password, tls, count):
+def seed(stack, address, password, tls, count, *, create_folder=False):
+    folder = CUSTOM_FOLDER if create_folder else "INBOX"
     digests = []
     total = 0
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
         imap.login(address, password)
-        if inventory(imap)[1]:
+        if create_folder and imap.create(folder)[0] != "OK":
+            raise RuntimeError("could not create the recovery sample folder over IMAP")
+        if inventory(imap, folder)[1]:
             raise RuntimeError("expected an empty mailbox for the recovery sample")
         imap.close()
         for index in range(count):
@@ -78,23 +82,27 @@ def seed(stack, address, password, tls, count):
                                subtype="octet-stream", filename=f"sample-{index}.bin")
             raw = msg.as_bytes()
             flags = b"(" + b" ".join(SAMPLE_FLAGS[index % len(SAMPLE_FLAGS)]) + b")"
-            if imap.append(FOLDER, flags.decode("ascii"), None, raw)[0] != "OK":
+            if imap.append(folder, flags.decode("ascii"), None, raw)[0] != "OK":
                 raise RuntimeError(f"could not append recovery sample {index}")
             digests.append(hashlib.sha256(raw).digest())
             total += len(raw)
-        validity, uids = inventory(imap)
+        validity, uids = inventory(imap, folder)
         if len(uids) != count or len(set(uids)) != count:
             raise RuntimeError("source folder did not retain all recovery samples")
         dates, flags = message_metadata(imap, uids)
         confirm_flags(uids, flags)
-    print(f"Stored {count} recovery messages ({total} RFC 5322 bytes).", flush=True)
-    return Sample(validity, uids, dates, digests, total)
+    print(f"Stored {count} recovery messages in {folder} ({total} RFC 5322 bytes).", flush=True)
+    return Sample(validity, uids, dates, digests, total, folder)
 
 
 def verify(stack, address, password, tls, sample):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
         imap.login(address, password)
-        if inventory(imap) != (sample.uid_validity, sample.uids):
+        if sample.folder == CUSTOM_FOLDER:
+            status, rows = imap.list('""', sample.folder)
+            if status != "OK" or not any(isinstance(row, bytes) and row.endswith(sample.folder.encode()) for row in rows):
+                raise RuntimeError("restored client folder is missing from LIST")
+        if inventory(imap, sample.folder) != (sample.uid_validity, sample.uids):
             raise RuntimeError("cold restore changed the sample folder's UIDVALIDITY or message UIDs")
         dates, flags = message_metadata(imap, sample.uids)
         confirm_flags(sample.uids, flags)
