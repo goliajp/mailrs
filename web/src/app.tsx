@@ -352,22 +352,28 @@ function StatusBar() {
   const location = useLocation()
   const [health, setHealth] = useState<null | StatusBarHealth>(null)
 
-  const fetchHealth = useCallback(async () => {
-    try {
-      const res = await http('/api/health')
-      if (res.ok) setHealth(await res.json())
-    } catch {
-      // The status bar treats fetch errors as "still contacting" — the
-      // view renders a neutral dot rather than a red one on transient
-      // network hiccups.
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      let result: StatusBarHealth = {}
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+        const res = await http('/api/health', { signal })
+        if (res.ok) result = (await res.json()) ?? {}
+      } catch {
+        // A failed check invalidates the previous reading.
+      }
+      if (controller.signal.aborted) return
+      setHealth(result)
+      timer = setTimeout(refresh, 30000)
+    }
+    void refresh()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
     }
   }, [])
-
-  useEffect(() => {
-    void fetchHealth()
-    const id = setInterval(fetchHealth, 30000)
-    return () => clearInterval(id)
-  }, [fetchHealth])
 
   const webVersion =
     typeof __WEB_VERSION__ !== 'undefined' && __WEB_VERSION__ !== '0.0.0' ? __WEB_VERSION__ : 'dev'

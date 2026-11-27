@@ -136,7 +136,13 @@ impl Handler for CoreRpcState {
             ready,
             memory: mailrs_core_api::memory::cgroup(),
             spool: Some(self.spool_health()),
-            set_aside: Some(self.set_aside().await),
+            // This counter also queries PostgreSQL. Return the failed probe
+            // promptly when the pool is unavailable.
+            set_aside: if ready {
+                Some(self.set_aside().await)
+            } else {
+                None
+            },
             parsing: Some(mailrs_core_sidestate::parsing::health()),
         }
     }

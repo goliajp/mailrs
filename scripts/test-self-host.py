@@ -453,6 +453,36 @@ def verify_pg_dump(stack):
     print("Logical PostgreSQL restore preserved the mailbox names, message UIDs and subjects.", flush=True)
 
 
+def verify_backend_health(stack):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    postgres = bool(stack.env.get("MAILRS_PG_CORE_IMAGE"))
+
+    def verify(ready, pg):
+        with urlopen(base + "/api/health", timeout=10) as response:
+            health = json.load(response)
+        expected = ("healthy" if ready else "degraded", ready, True, pg)
+        observed = tuple(health[key] for key in ("status", "ok", "kevy", "pg"))
+        if observed != expected:
+            raise RuntimeError(f"mailbox backend health {observed}, expected {expected}")
+        try:
+            with urlopen(base + "/api/readiness", timeout=10) as response:
+                status = response.status
+        except HTTPError as error:
+            status = error.code
+        if status != (200 if ready else 503):
+            raise RuntimeError(f"readiness returned {status} with ready={ready}")
+
+    verify(True, True if postgres else None)
+    for service in (["postgres", "core"] if postgres else ["core"]):
+        stack.compose("stop", service)
+        try:
+            verify(False, False if service == "postgres" else None)
+        finally:
+            stack.start()
+        verify(True, True if postgres else None)
+    print("Verified mailbox backend health, dependency failure and recovery.", flush=True)
+
+
 def verify_release_build(stack, expected_commit, ops_token):
     version = stack.env["MAILRS_VERSION"].split("@", 1)[0]
     response = stack.compose("exec", "-T", "core", "curl", "-fsS", "--config", "-",
@@ -463,9 +493,11 @@ def verify_release_build(stack, expected_commit, ops_token):
     if (build["version"], build["commit"]) != (version, expected_commit):
         raise RuntimeError(f"core reports {build['version']} at {build['commit']}, expected {version} at {expected_commit}")
     with urlopen(f"http://127.0.0.1:{stack.port('web', 3100)}/api/health", timeout=10) as response:
-        web_version = json.load(response)["version"]
+        health = json.load(response)
+    web_version = health["version"]
     if web_version != version:
         raise RuntimeError(f"web service reports {web_version}, expected {version}")
+    verify_backend_health(stack)
     print(f"Running web and core report release {version}; core commit {expected_commit}.", flush=True)
 
 

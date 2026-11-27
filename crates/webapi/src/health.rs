@@ -24,10 +24,9 @@ use crate::{WebState, handlers};
 ///   - `kevy` reporting the real ping status (this handler round-trips
 ///     a kevy op to compute the boolean, so it's not just a config
 ///     flag).
-///   - `pg` being `null` in the fastcore lane (no PostgreSQL backend
-///     exists), so the frontend can hide the PG pill instead of
-///     drawing it as "down". In the spg-backed lane the same handler
-///     ships with `pg` set to a real probe.
+///   - `pg` reporting database readiness when a PostgreSQL core answers,
+///     or null when no PostgreSQL result is available.
+///   - `ok` requiring both the shared store and the mailbox core to be ready.
 pub(crate) async fn health_handler(
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,
 ) -> axum::Json<serde_json::Value> {
@@ -44,6 +43,11 @@ pub(crate) async fn health_handler(
             .ok()
             .flatten();
     let core_health = core_health(&state).await;
+    let ok = kevy_ok && core_health.as_ref().is_some_and(|core| core.ready);
+    let pg = core_health
+        .as_ref()
+        .filter(|core| core.backend == mailrs_core_api::types::BackendKind::Pg)
+        .map(|core| core.ready);
     let core_memory = core_memory(core_health.as_ref());
     let (spool, set_aside) = loop_health(core_health.as_ref());
     let parsing = parsing(
@@ -62,13 +66,13 @@ pub(crate) async fn health_handler(
             })
             .unwrap_or(serde_json::Value::Null);
     axum::Json(serde_json::json!({
-        "status": if kevy_ok { "healthy" } else { "degraded" },
-        "ok": kevy_ok,
+        "status": if ok { "healthy" } else { "degraded" },
+        "ok": ok,
         "service": "mailrs-webapi",
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_secs": uptime_secs,
         "kevy": kevy_ok,
-        "pg": serde_json::Value::Null,
+        "pg": pg,
         "reputation": screening["reputation"],
         "attachment_scan": screening["attachment_scan"],
         "screening_rules": screening["screening_rules"],
@@ -258,8 +262,7 @@ fn with_staleness(mut value: serde_json::Value, now: i64) -> serde_json::Value {
 /// The core's own health answer; `None` when it does not answer within two
 /// seconds.
 async fn core_health(state: &WebState) -> Option<mailrs_core_api::types::HealthResponse> {
-    let answer =
-        tokio::time::timeout(std::time::Duration::from_secs(2), state.core.healthz()).await;
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(2), state.core.readyz()).await;
     answer.ok().and_then(Result::ok)
 }
 

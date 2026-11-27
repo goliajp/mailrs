@@ -194,31 +194,27 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ready": {
-                      "type": "boolean"
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready"
+                      ]
+                    },
+                    "core_version": {
+                      "type": "string",
+                      "description": "Core RPC protocol version."
                     }
                   },
                   "required": [
-                    "ready"
+                    "status",
+                    "core_version"
                   ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service is not ready",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ready": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
+            "description": "Mailbox core unavailable or reports that it is not ready."
           }
         }
       }
@@ -10147,53 +10143,14 @@
           "Status"
         ],
         "security": [],
-        "description": "Same handler as /api/health. Pings the network kevy; `status` is `healthy` when the ping succeeds and `degraded` otherwise. Always 200.",
+        "description": "Returns the same diagnostic report as /api/health, including when the mailbox backend is degraded.",
         "responses": {
           "200": {
             "description": "Health",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "healthy",
-                        "degraded"
-                      ]
-                    },
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "service": {
-                      "type": "string",
-                      "const": "mailrs-webapi"
-                    },
-                    "version": {
-                      "type": "string"
-                    },
-                    "uptime_secs": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "kevy": {
-                      "type": "boolean"
-                    },
-                    "pg": {
-                      "type": "null",
-                      "description": "Always null in this process (no PostgreSQL backend)"
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "ok",
-                    "service",
-                    "version",
-                    "uptime_secs",
-                    "kevy",
-                    "pg"
-                  ]
+                  "$ref": "#/components/schemas/HealthResponse"
                 }
               }
             }
@@ -17369,11 +17326,11 @@
               "healthy",
               "degraded"
             ],
-            "description": "`healthy` when a kevy ping succeeds, otherwise `degraded`"
+            "description": "Healthy when the shared Kevy store responds and the mailbox core reports ready. Otherwise degraded."
           },
           "ok": {
             "type": "boolean",
-            "description": "Same as `kevy`"
+            "description": "True when status is healthy."
           },
           "service": {
             "type": "string",
@@ -17395,8 +17352,11 @@
             "description": "Result of a kevy ping made by this request"
           },
           "pg": {
-            "type": "null",
-            "description": "Always null: this lane has no PostgreSQL backend"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "PostgreSQL readiness reported by the mailbox core. Null for Kevy mailboxes or when the core cannot report its backend."
           },
           "audit_chain": {
             "type": "object",

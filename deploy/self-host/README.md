@@ -68,8 +68,10 @@ sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
 docker compose config --quiet
 docker compose up -d --wait
 docker compose ps
-curl --fail http://127.0.0.1:3100/api/health
+curl --fail http://127.0.0.1:3100/api/readiness
 ```
+
+The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. For diagnostics, `/api/health` reports the shared Kevy connection and, on PostgreSQL installations, the database probe. Its `ok` field summarizes backend health.
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
@@ -91,7 +93,7 @@ mail.example.org {
 }
 ```
 
-Validate and reload the proxy configuration, then run `curl --fail https://mail.example.org/api/health` using your public hostname. Use that same HTTPS address for the web client. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
+Validate and reload the proxy configuration, then run `curl --fail https://mail.example.org/api/readiness` using your public hostname. Use that same HTTPS address for the web client. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
 
 Open `/docs.html` on your mail hostname for the interactive REST reference. Its requests go to that installation. The same host serves the OpenAPI document at `/openapi.json` and a text reference at `/llm-full.txt`. Use an API key issued by that installation for authenticated calls.
 
@@ -388,7 +390,7 @@ python3 scripts/test-self-host.py "$version" --pull
    python3 "$target/check-release.py" &&
      docker compose up -d --pull never --wait &&
      python3 "$target/check-release.py" --running &&
-     curl --fail http://127.0.0.1:3100/api/health
+     curl --fail http://127.0.0.1:3100/api/readiness
    ```
 
    For older kits, validate with `docker compose config --quiet`, start with `docker compose up -d --pull never --wait`, and compare `docker compose images` with the saved release references.

@@ -5267,7 +5267,7 @@ export interface paths {
         };
         /**
          * Health check (alias of /api/health)
-         * @description Same handler as /api/health. Pings the network kevy; `status` is `healthy` when the ping succeeds and `degraded` otherwise. Always 200.
+         * @description Returns the same diagnostic report as /api/health, including when the mailbox backend is degraded.
          */
         get: operations["getHealthShort"];
         put?: never;
@@ -7817,11 +7817,11 @@ export interface components {
         };
         HealthResponse: {
             /**
-             * @description `healthy` when a kevy ping succeeds, otherwise `degraded`
+             * @description Healthy when the shared Kevy store responds and the mailbox core reports ready. Otherwise degraded.
              * @enum {string}
              */
             status: "healthy" | "degraded";
-            /** @description Same as `kevy` */
+            /** @description True when status is healthy. */
             ok: boolean;
             /** @enum {string} */
             service: "mailrs-webapi";
@@ -7833,8 +7833,8 @@ export interface components {
             uptime_secs: number;
             /** @description Result of a kevy ping made by this request */
             kevy: boolean;
-            /** @description Always null: this lane has no PostgreSQL backend */
-            pg: null;
+            /** @description PostgreSQL readiness reported by the mailbox core. Null for Kevy mailboxes or when the core cannot report its backend. */
+            pg: boolean | null;
             /** @description The last daily check of the audit hash chain; null before the first. Each audit row is sealed into a SHA-256 chain a few seconds after it is written; once a day (MAILRS_AUDIT_VERIFY_AT, 03:30 UTC by default) the chain is recomputed and compared with the replica in MAILRS_AUDIT_REPLICA_DIR. ok false means a row was changed, removed or added after it was sealed, or the store disagrees with the replica; an alert is raised. */
             audit_chain?: {
                 /** @description Unix seconds */
@@ -9086,20 +9086,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        ready: boolean;
+                        /** @enum {string} */
+                        status: "ready";
+                        /** @description Core RPC protocol version. */
+                        core_version: string;
                     };
                 };
             };
-            /** @description Service is not ready */
+            /** @description Mailbox core unavailable or reports that it is not ready. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        ready?: boolean;
-                    };
-                };
+                content?: never;
             };
         };
     };
@@ -15099,19 +15098,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "healthy" | "degraded";
-                        ok: boolean;
-                        /** @constant */
-                        service: "mailrs-webapi";
-                        version: string;
-                        /** Format: int64 */
-                        uptime_secs: number;
-                        kevy: boolean;
-                        /** @description Always null in this process (no PostgreSQL backend) */
-                        pg: null;
-                    };
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
         };
