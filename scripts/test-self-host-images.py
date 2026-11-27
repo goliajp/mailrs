@@ -34,6 +34,16 @@ class RecoveryImageTests(unittest.TestCase):
                     self.assertEqual("-i" in run.call_args.args[0], "stdin" in streams)
                     self.assertEqual(run.call_args.kwargs["stdin"], expected)
 
+    def test_volume_helper_uses_archived_core_platform_when_available(self):
+        for platform in (None, "linux/arm64"):
+            with self.subTest(platform=platform), patch("subprocess.run") as run:
+                tool["run_in_volume"]("core-image", "mailbox", False, "find", "/volume", platform=platform)
+                argv = run.call_args.args[0]
+                if platform:
+                    self.assertEqual(argv[argv.index("--platform") + 1], platform)
+                else:
+                    self.assertNotIn("--platform", argv)
+
     def test_index_uses_installed_platform(self):
         self.assertEqual(self.select("index", "amd-manifest")["ids"], self.paths[1][0])
 
@@ -127,7 +137,7 @@ class RecoveryImageTests(unittest.TestCase):
             checksums = archive / "SHA256SUMS"
             checksums.write_text("".join(f"{tool['digest'](p)}  {p.name}\n" for p in [image, mapping]))
             original = {p.name: p.read_bytes() for p in archive.iterdir()}
-            expected = {"services": {"core": {"image": source}}}
+            expected = {"services": {"core": {"image": source, "platform": platform}}}
             inspected = subprocess.CompletedProcess([], 0, stdout=f"{source} {platform}\n")
             with patch.object(subprocess, "run", return_value=inspected):
                 archive.chmod(0o555)

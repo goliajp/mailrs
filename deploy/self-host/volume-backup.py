@@ -89,13 +89,14 @@ def stores(restoring):
     return volumes, images, source, applications["sender"]
 
 
-def run_in_volume(image, volume, writable, command, *args, **io):
+def run_in_volume(image, volume, writable, command, *args, platform=None, **io):
     mount = f"type=volume,source={volume},target=/volume,volume-nocopy"
     if not writable:
         mount += ",readonly"
     attach_input = ["-i"] if "stdin" in io else []
+    select_platform = ["--platform", platform] if platform else []
     io.setdefault("stdin", subprocess.DEVNULL)
-    return subprocess.run(["docker", "run", "--rm", *attach_input, "--pull=never", "--network=none",
+    return subprocess.run(["docker", "run", "--rm", *select_platform, *attach_input, "--pull=never", "--network=none",
                     "--user=0:0", "--mount", mount, "--entrypoint", command,
                     image, *args], check=True, **io)
 
@@ -230,7 +231,7 @@ def load_images(directory, override_dir=None):
             result = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", image],
                                     capture_output=True, text=True)
             if result.returncode == 0 and result.stdout.strip() == f"{image} {identity['platform']}":
-                services[name] = {"image": image}
+                services[name] = {"image": image, "platform": identity["platform"]}
                 break
         else:
             raise ValueError(f"no local image matches the saved {name} image")
@@ -298,10 +299,11 @@ def backup(directory, volumes, images, source, sender, image_directory=None):
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     directory.mkdir(mode=0o700)
     checksums = {}
+    platform = identities["core"]["platform"] if identities else None
     for name, volume in volumes.items():
         archive = directory / f"{name}.tar"
         with archive.open("xb") as stream:
-            run_in_volume(images["core"], volume, False, "tar", "-cpf", "-", "-C", "/volume", ".", stdout=stream)
+            run_in_volume(images["core"], volume, False, "tar", "-cpf", "-", "-C", "/volume", ".", platform=platform, stdout=stream)
         checksums[name] = digest(archive)
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
@@ -476,15 +478,16 @@ def restore(directory, volumes, images, domains, sender, expected_domain=None, a
     check_target(manifest, images, domains)
     if "dkim_public_sha256" in manifest:
         check_signing_key(manifest, sender_key_digest(sender), allow_rotation)
+    platform = manifest.get("offline_images", {}).get("core", {}).get("platform")
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",
-                               "-print", "-quit", stdout=subprocess.PIPE)
+                               "-print", "-quit", platform=platform, stdout=subprocess.PIPE)
         if result.stdout:
             raise ValueError(f"restore requires a fresh {name} volume")
     for name, volume in volumes.items():
         with (directory / f"{name}.tar").open("rb") as stream:
-            run_in_volume(images["core"], volume, True, "tar", "-xpf", "-", "-C", "/volume", stdin=stream)
+            run_in_volume(images["core"], volume, True, "tar", "-xpf", "-", "-C", "/volume", platform=platform, stdin=stream)
 
 
 def main():
