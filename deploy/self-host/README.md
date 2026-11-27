@@ -96,7 +96,7 @@ If an IMAP client can sign in but cannot list or open a mailbox on a Kevy instal
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials.
+Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On ports 25 and 587 it checks that the server waits for TLS before advertising PLAIN or LOGIN. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials.
 
 ```sh
 host=mail.example.org

@@ -32,6 +32,17 @@ class MailPortTests(unittest.TestCase):
         self.assertEqual(out.getvalue().count("OK    "), 7)
         self.assertIn("::1  587", errors.getvalue())
 
+    def test_password_authentication_is_only_advertised_after_tls(self):
+        check = probe["check"]
+        for service in (25, 587):
+            smtp = Mock(esmtp_features={"auth": "plain LOGIN"})
+            smtp.ehlo.return_value = (250, b"ok")
+            with self.subTest(service=service), patch.dict(check.__globals__, AddressSMTP=Mock(return_value=smtp)):
+                with self.assertRaisesRegex(ValueError, "before STARTTLS"):
+                    check("mail.example.org", "127.0.0.1", service, Mock())
+                smtp.starttls.assert_not_called()
+                smtp.close.assert_called_once()
+
     def test_greeting_alone_or_a_rejected_capability_cannot_pass(self):
         for reply in (b"", b"a1 OK done\r\n", b"* CAPABILITY IMAP4rev1\r\na1 NO denied\r\n"):
             with self.subTest(reply=reply), self.assertRaises(ValueError):

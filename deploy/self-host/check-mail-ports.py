@@ -82,6 +82,9 @@ def check(host, address, service, context, *, connect_port=None, expected=None):
         if smtp.ehlo()[0] != 250:
             raise ValueError("SMTP EHLO failed")
         if service != 465:
+            advertised = smtp.esmtp_features.get("auth", "").upper().split()
+            if {"LOGIN", "PLAIN"}.intersection(advertised):
+                raise ValueError("SMTP advertises password authentication before STARTTLS")
             smtp.starttls(context=context)
             if smtp.ehlo()[0] != 250:
                 raise ValueError("SMTP EHLO after STARTTLS failed")
