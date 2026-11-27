@@ -42,31 +42,37 @@ pub use mailrs_core_sidestate::smtp_monitor::{STATS_CHANNEL, TRACE_CHANNEL};
 /// reader has to know the envelope's shape — a second place for the wire
 /// format to be spelled, and the one that goes wrong silently.
 pub struct KevyTracePublisher {
-    client: Arc<KevyNetClient>,
+    queue: std::sync::mpsc::SyncSender<Vec<u8>>,
 }
 
 impl KevyTracePublisher {
     pub fn new(client: Arc<KevyNetClient>) -> Self {
-        Self { client }
+        // One writer preserves the receiver's command/reply order. A slow monitor
+        // may miss frames when the queue fills, without blocking SMTP delivery.
+        let (queue, frames) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
+        if let Err(error) = std::thread::Builder::new()
+            .name("smtp-trace".into())
+            .spawn(move || {
+                for frame in frames {
+                    let _ = client.with_conn(|c| {
+                        c.publish(TRACE_CHANNEL, &frame)
+                            .map(|_| ())
+                            .map_err(std::io::Error::from)
+                    });
+                }
+            })
+        {
+            tracing::warn!(%error, "SMTP monitor publisher unavailable");
+        }
+        Self { queue }
     }
 }
 
 impl mailrs_core::event_bus::EventPublisher for KevyTracePublisher {
     fn publish(&self, event: &SmtpEvent) {
-        let Ok(json) = serde_json::to_vec(event) else {
-            return;
-        };
-        let client = self.client.clone();
-        tokio::spawn(async move {
-            let _ = tokio::task::spawn_blocking(move || {
-                client.with_conn(|c| {
-                    c.publish(TRACE_CHANNEL, &json)
-                        .map(|_| ())
-                        .map_err(std::io::Error::from)
-                })
-            })
-            .await;
-        });
+        if let Ok(frame) = serde_json::to_vec(event) {
+            let _ = self.queue.try_send(frame);
+        }
     }
 }
 
@@ -243,34 +249,49 @@ mod tests {
     /// page's `switch` would silently drop every frame — connected, and
     /// still empty.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_trace_lands_on_the_wire_as_a_bare_event() {
+    async fn trace_frames_reach_the_wire_in_session_order_as_bare_events() {
         use mailrs_core::event_bus::EventPublisher;
 
         let url = "mem://trace-shape-test";
         let (tx, rx) = std::sync::mpsc::channel();
+        let mut sub = Subscriber::connect_channels(url, &[TRACE_CHANNEL]).unwrap();
         std::thread::spawn(move || {
-            if let Ok(mut sub) = Subscriber::connect_channels(url, &[TRACE_CHANNEL])
-                && let Ok((chan, payload)) = sub.recv_message()
-            {
-                let _ = tx.send((chan, payload));
+            for _ in 0..64 {
+                tx.send(sub.recv_message().unwrap()).unwrap();
             }
         });
-        tokio::time::sleep(Duration::from_millis(200)).await;
 
-        let client = Arc::new(KevyNetClient::new(url));
-        KevyTracePublisher::new(client).publish(&SmtpEvent::CommandReceived {
-            id: 7,
-            command: "EHLO example.net".into(),
-            state_before: "Connected".into(),
-        });
-
-        let (chan, payload) = rx
-            .recv_timeout(Duration::from_secs(3))
-            .expect("trace should reach the channel");
-        assert_eq!(chan, TRACE_CHANNEL);
-        let event: SmtpEvent =
-            serde_json::from_slice(&payload).expect("payload must be a bare SmtpEvent");
-        assert!(matches!(event, SmtpEvent::CommandReceived { id: 7, .. }));
+        let publisher = KevyTracePublisher::new(Arc::new(KevyNetClient::new(url)));
+        for n in 0..32 {
+            publisher.publish(&SmtpEvent::CommandReceived {
+                id: 7,
+                command: format!("EHLO mx{n}.example.test"),
+                state_before: "Connected".into(),
+            });
+            publisher.publish(&SmtpEvent::ResponseSent {
+                id: 7,
+                response: format!("250 mx{n}.example.test"),
+                state_after: "Ready".into(),
+            });
+        }
+        for n in 0..32 {
+            for expected in [
+                format!("EHLO mx{n}.example.test"),
+                format!("250 mx{n}.example.test"),
+            ] {
+                let (chan, payload) = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+                assert_eq!(chan, TRACE_CHANNEL);
+                let frame = serde_json::from_slice::<SmtpEvent>(&payload).unwrap();
+                let text = match frame {
+                    SmtpEvent::CommandReceived { id: 7, command, .. } => command,
+                    SmtpEvent::ResponseSent {
+                        id: 7, response, ..
+                    } => response,
+                    _ => panic!("unexpected SMTP trace frame"),
+                };
+                assert_eq!(text, expected);
+            }
+        }
     }
 
     /// And the counters, on their own channel, in the shape the reader
