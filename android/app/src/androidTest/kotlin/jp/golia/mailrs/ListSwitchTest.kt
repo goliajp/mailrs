@@ -106,10 +106,6 @@ class ListSwitchTest : MailrsUiTest() {
     /** Pictures for a person, only when the run asks (`shots=true`). */
     private fun shot(name: String) {
         if (InstrumentationRegistry.getArguments().getString("shots") != "true") return
-        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val dir = "/data/local/tmp/mailrs-shots"
-        for (command in listOf("mkdir -p $dir", "screencap -p $dir/list-switch-$name.png")) {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
-        }
+        saveScreenshot("list-switch-$name")
     }
 }

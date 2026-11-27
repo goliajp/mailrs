@@ -39,6 +39,7 @@ MAIL_STUB_UNTRUSTED=9994
 MAIL_STUB_PROBE=9995
 MAIL_STUB_PID=""
 EMULATOR_PID=""
+shot_run=""
 # the stubs record their pids here, shared with the iOS scripts; a
 # leftover is stopped by that pid, never by matching command lines
 STUB_PIDFILE=/tmp/mailrs-stub-api.pid
@@ -203,6 +204,9 @@ stop_stub() {
     release_stub_lock
 }
 finish_run() {
+    if [ -n "$shot_run" ]; then
+        adb -s "$EMULATOR_SERIAL" shell rm -rf "/data/local/tmp/mailrs-shots-$shot_run" || true
+    fi
     restore_forwards
     if [ "$test_ca_updated" = 1 ]; then
         cp "$CERT_DIR/ca.pem" android/app/src/debug/res/raw/mailrs_test_ca.pem
@@ -267,18 +271,21 @@ case "$MODE" in
         emulator_up
         start_stub
         say "instrumented: ${FILTER:-all}"
+        test_args=(:app:connectedDebugAndroidTest)
         if [ -n "$FILTER" ]; then
-            # MAILRS_SHOTS=1 lets the screenshot tests take their pictures
-            # (jp.golia.mailrs.ScreenShots); they skip otherwise.
-            (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew :app:connectedDebugAndroidTest \
-                -Pandroid.testInstrumentationRunnerArguments.class="$FILTER" \
-                -Pandroid.testInstrumentationRunnerArguments.shots="${MAILRS_SHOTS:+true}")
-        else
-            (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew :app:connectedDebugAndroidTest)
+            test_args+=("-Pandroid.testInstrumentationRunnerArguments.class=$FILTER")
+        fi
+        if [ -n "${MAILRS_SHOTS:-}" ]; then
+            test_args+=("-Pandroid.testInstrumentationRunnerArguments.shots=true")
         fi
         if [ -n "${MAILRS_CHECK_SCREENSHOTS:-}" ]; then
+            shot_run=$(uuidgen)
+            test_args+=("-Pandroid.testInstrumentationRunnerArguments.shotRun=$shot_run")
+        fi
+        (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew "${test_args[@]}")
+        if [ -n "$shot_run" ]; then
             mkdir -p "$MAILRS_CHECK_SCREENSHOTS"
-            adb -s "$EMULATOR_SERIAL" pull /data/local/tmp/mailrs-shots/. "$MAILRS_CHECK_SCREENSHOTS"
+            adb -s "$EMULATOR_SERIAL" pull "/data/local/tmp/mailrs-shots-$shot_run/." "$MAILRS_CHECK_SCREENSHOTS"
         fi
         ;;
 

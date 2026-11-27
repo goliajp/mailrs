@@ -19,9 +19,17 @@ import org.junit.runner.RunWith
 internal fun MailrsUiTest.saveScreenshot(name: String) {
     compose.waitForIdle()
     val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-    val directory = "/data/local/tmp/mailrs-shots"
+    val run = InstrumentationRegistry.getArguments().getString("shotRun")
+    require(run == null || run.matches(Regex("[a-zA-Z0-9-]+")))
+    val directory = if (run == null) "/data/local/tmp/mailrs-shots" else "/data/local/tmp/mailrs-shots-$run"
     for (command in listOf("mkdir -p $directory", "screencap -p $directory/$name.png")) {
         android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
+    }
+    val size = ui.executeShellCommand("wc -c $directory/$name.png")
+    android.os.ParcelFileDescriptor.AutoCloseInputStream(size).bufferedReader().use {
+        check((it.readText().trim().substringBefore(' ').toLongOrNull() ?: 0) > 0) {
+            "The emulator did not capture $name.png"
+        }
     }
 }
 
