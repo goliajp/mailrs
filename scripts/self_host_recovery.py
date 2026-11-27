@@ -54,7 +54,7 @@ def check_code_recovery(stack, base, headers, password):
         pass
     stack.login(new_password, MEMBER_ADDRESS)
     print("Verified administrator-assisted recovery, the recovery contact and previous session revocation.", flush=True)
-    return new_password
+    return new_password, member_token
 
 
 def check_email_recovery(stack, base, password, check_browser):

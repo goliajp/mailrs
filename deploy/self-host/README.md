@@ -601,6 +601,8 @@ New backups record the image ID for every service, including the receiver, sende
 
 For a planned move, keep the original installation stopped from the final cold backup through cutover. If it resumed service after a rehearsal backup, take a new cold backup and restore that copy into a fresh project. Record the UTC cutoff so you can account for the last mail and account changes on the original host.
 
+Access rights, passwords, sessions and device credentials return to their state at the backup cutoff. Before enabling public access, compare the restored account directory with your incident and change records. Reapply any administrator removals, password resets and credential revocations made since that cutoff. Sign in with an authorized administrator to check the directory and audit log, then confirm that an ordinary mailbox has no administrative access.
+
 For disaster recovery, isolate the original host before it can come back online. Compare the backup cutoff with any surviving delivery records. A reply queued at backup time may already have reached its recipient before the outage. Review those deliveries before enabling outbound SMTP on the recovered host.
 
 If the outbound IP changes, confirm with the new provider that the host can send on TCP 25. Use the actual public egress address, including any NAT gateway. Ask the provider to set its PTR to your mail hostname. Check that your existing SPF policy will authorize that address at cutover. If the policy lists individual IPs, add the new address to the same record in advance. Check IPv6 as well if the sender uses it.
@@ -739,6 +741,8 @@ python scripts/test-self-host.py --kit-backend kevy --pull --check-admin
 ```
 
 Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
+
+With `--check-admin`, the exercise compares the first administrator’s grant record before backup and after recovery. It checks that an ordinary mailbox still receives HTTP 403 from the account directory and that a session revoked by password recovery still receives HTTP 401 after the restore.
 
 Add `--check-forwarding` to confirm forwarding with a disposable destination mailbox. The exercise verifies its DKIM signature and first-hop ARC chain, checks that the original mailbox retains the message, then disables forwarding.
 

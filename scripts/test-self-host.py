@@ -810,10 +810,9 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     if not refused.returncode or "already has an administrator" not in refused.stderr:
         raise RuntimeError("unexpected result setting up a second administrator")
     admin_token = stack.login(password, ADMIN_ADDRESS)
-    verify_admin_access(stack, reader_token, admin_token)
-    member_password, original = create_member(stack, admin_token, password, tls, check_browser)
+    member_password, original, revoked_member_token = create_member(stack, admin_token, password, tls, check_browser)
     check_paused_mail(stack, admin_token, reader_token, member_password, tls, password if check_browser else None)
-    return admin_token, member_password, original
+    return admin_token, member_password, original, revoked_member_token
 
 
 def create_member(stack, admin_token, admin_password, tls, check_browser):
@@ -827,11 +826,11 @@ def create_member(stack, admin_token, admin_password, tls, check_browser):
         with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
             pass
     original = deliver_from_peer(stack, password, tls, MEMBER_MESSAGE_ID, MEMBER_ADDRESS)
-    password = check_code_recovery(stack, base, headers, password)
-    return check_email_recovery(stack, base, password, check_browser), original
+    password, revoked_token = check_code_recovery(stack, base, headers, password)
+    return check_email_recovery(stack, base, password, check_browser), original, revoked_token
 
 
-def verify_admin_access(stack, reader_token, admin_token):
+def verify_admin_access(stack, reader_token, admin_token, revoked_member_token):
 
     def get(path, token):
         url = f"http://127.0.0.1:{stack.port('web', 3100)}{path}"
@@ -849,10 +848,20 @@ def verify_admin_access(stack, reader_token, admin_token):
             raise
     else:
         raise RuntimeError("the ordinary mailbox can read the account directory")
+    try:
+        get("/api/auth/me", revoked_member_token)
+    except HTTPError as error:
+        if error.code != 401:
+            raise
+    else:
+        raise RuntimeError("the session revoked by password recovery regained access")
     audit = get("/api/admin/audit-log?actor=host&action=account.permissions_set", admin_token)
-    if len([row for row in audit["items"] if row["target"] == ADMIN_ADDRESS]) != 1:
+    grants = [row for row in audit["items"] if row["actor"] == "host"
+              and row["action"] == "account.permissions_set" and row["target"] == ADMIN_ADDRESS]
+    if len(grants) != 1:
         raise RuntimeError("expected one administrator setup audit entry")
-    print("Verified first administrator access, ordinary mailbox permissions and host audit.", flush=True)
+    print("Verified administrator access, ordinary mailbox restrictions and the revoked session.", flush=True)
+    return grants[0]
 
 
 def check_ios_mailbox(stack, password):
@@ -1016,7 +1025,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if check_tls_renewal and not upgrade_to:
         check_renewal(stack, tls, ADDRESS, password)
     if check_admin:
-        admin_token, member_password, member_message = check_admin_setup(stack, token, tls, check_browser)
+        admin_token, member_password, member_message, revoked_member_token = check_admin_setup(stack, token, tls, check_browser)
+        grant = verify_admin_access(stack, token, admin_token, revoked_member_token)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -1231,7 +1241,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_backlog_search(restored, token)
         verify_pg_dump(restored)
     if check_admin:
-        verify_admin_access(restored, token, admin_token)
+        if verify_admin_access(restored, token, admin_token, revoked_member_token) != grant:
+            raise RuntimeError("cold restore changed the original administrator grant audit entry")
+        print("Cold restore preserved the complete administrator grant audit entry.", flush=True)
         restored.login(member_password, MEMBER_ADDRESS)
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(MEMBER_ADDRESS, member_password)
