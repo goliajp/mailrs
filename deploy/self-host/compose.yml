@@ -16,6 +16,14 @@ x-tls: &tls
   MAILRS_TLS_CERT: /certs/fullchain.pem
   MAILRS_TLS_KEY: /certs/privkey.pem
 
+# Core initializes the empty mailbox volume with the service user's ownership.
+# The other processes only mount it, including when Compose creates them concurrently.
+x-mailbox-mount: &mailbox-mount
+  type: volume
+  source: mailbox
+  target: /data
+  volume: {nocopy: true}
+
 services:
   kevy:
     image: ghcr.io/goliajp/kevy:7.0.0
@@ -56,7 +64,7 @@ services:
       MAILRS_ANTISPAM_ENABLED: "true"
       MAILRS_OPS_STATE_DIR: /data/ops/receiver
     volumes:
-      - mailbox:/data
+      - *mailbox-mount
       - ./certs:/certs:ro
     ports: ["25:25", "465:465", "587:587"]
     healthcheck:
@@ -87,7 +95,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-    volumes: [mailbox:/data]
+    volumes: [*mailbox-mount]
     depends_on:
       core: {condition: service_healthy}
     restart: unless-stopped
@@ -103,7 +111,7 @@ services:
       MAILRS_DKIM_SELECTOR: mail
       MAILRS_DKIM_PRIVATE_KEY: /dkim/mail.key
     volumes:
-      - mailbox:/data
+      - *mailbox-mount
       - ./dkim:/dkim:ro
     healthcheck:
       test: [CMD, mailrs-ops, check-alive, /data/ops/sender, "90"]
@@ -113,7 +121,7 @@ services:
       retries: 3
     stop_grace_period: 120s
     depends_on:
-      kevy: {condition: service_healthy}
+      core: {condition: service_started}
     restart: unless-stopped
   fetch:
     image: *image
