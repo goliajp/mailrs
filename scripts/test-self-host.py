@@ -470,6 +470,21 @@ def verify_pg_dump(stack):
     print("Logical PostgreSQL restore preserved the mailbox names, message UIDs and subjects.", flush=True)
 
 
+def verify_release_storage(stack):
+    checker = [sys.executable, ROOT / "deploy/self-host/check-release.py", "--running"]
+    run(checker, cwd=stack.install, env=stack.env)
+    storage = "postgres" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "kevy"
+    stack.compose("stop", storage)
+    try:
+        result = subprocess.run(checker, cwd=stack.install, env=stack.env, capture_output=True, text=True)
+        if result.returncode == 0 or f"{storage}:" not in result.stderr or "has status exited" not in result.stderr:
+            raise RuntimeError(f"release check did not identify the stopped {storage} container: {result.stderr}")
+    finally:
+        stack.start()
+    run(checker, cwd=stack.install, env=stack.env)
+    print(f"Release check detected the stopped {storage} service and verified its recovery.", flush=True)
+
+
 def verify_backend_health(stack):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}"
     postgres = bool(stack.env.get("MAILRS_PG_CORE_IMAGE"))
@@ -729,8 +744,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_public_ports(stack, tls)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
-        run([sys.executable, ROOT / "deploy/self-host/check-release.py", "--running"],
-            cwd=stack.install, env=stack.env)
+        verify_release_storage(stack)
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token, release_version)
         check_app_password(stack, tls)

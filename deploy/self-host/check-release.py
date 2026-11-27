@@ -14,6 +14,24 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
+def running_problems(name, expected):
+    containers = docker("compose", "ps", "--all", "--quiet", name).splitlines()
+    if not containers:
+        return [f"{name}: no container exists in this Compose project"]
+    image = docker("image", "inspect", "--format", "{{.Id}}", expected)
+    fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+    problems = []
+    for container in containers:
+        state, current, health = docker("inspect", "--format", fields, container).split()
+        if state != "running":
+            problems.append(f"{name}: container {container[:12]} has status {state}")
+        elif current != image:
+            problems.append(f"{name}: container {container[:12]} is running a different image")
+        elif health != "healthy":
+            problems.append(f"{name}: container {container[:12]} health check status is {health}")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -43,24 +61,16 @@ def main():
         if services.get(name, {}).get("image") != expected:
             problems.append(f"{name}: Compose configuration must select {expected}")
         elif args.running:
-            containers = docker("compose", "ps", "--all", "--quiet", name).splitlines()
-            if not containers:
-                problems.append(f"{name}: no container exists in this Compose project")
-                continue
-            image = docker("image", "inspect", "--format", "{{.Id}}", expected)
-            for container in containers:
-                fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
-                state, current, health = docker("inspect", "--format", fields, container).split()
-                if state != "running":
-                    problems.append(f"{name}: container {container[:12]} has status {state}")
-                elif current != image:
-                    problems.append(f"{name}: container {container[:12]} is running a different image")
-                elif health != "healthy":
-                    problems.append(f"{name}: container {container[:12]} health check status is {health}")
+            problems.extend(running_problems(name, expected))
+    storage = [name for name in ("kevy", "postgres") if name in services]
+    if args.running:
+        for name in storage:
+            problems.extend(running_problems(name, services[name]["image"]))
     if problems:
         raise ValueError("\n".join(problems))
-    checked = "configuration and healthy running containers" if args.running else "configuration"
-    print(f"Mailrs {version}: all five Mailrs service images match the release in the {checked}.")
+    print(f"Mailrs {version}: all five Mailrs service images match the release configuration.")
+    if args.running:
+        print(f"Verified {5 + len(storage)} healthy Compose services against their configured images.")
 
 
 if __name__ == "__main__":

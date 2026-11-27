@@ -45,8 +45,9 @@ const POOL_SIZE: usize = 8;
 
 struct Pool {
     url: String,
-    slots: Vec<Mutex<Option<Connection>>>,
+    slots: Vec<Mutex<Option<(usize, Connection)>>>,
     next: AtomicUsize,
+    generation: AtomicUsize,
 }
 
 /// One pool per process, built on first use from `MAILRS_KEVY_URL`.
@@ -65,6 +66,7 @@ fn pool() -> Option<&'static Pool> {
             url,
             slots,
             next: AtomicUsize::new(0),
+            generation: AtomicUsize::new(0),
         })
     })
     .as_ref()
@@ -91,28 +93,117 @@ pub fn with_conn<F, T>(f: F) -> io::Result<T>
 where
     F: FnOnce(&mut Connection) -> io::Result<T>,
 {
-    let p = pool().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "MAILRS_KEVY_URL is unset — no network kevy configured",
-        )
-    })?;
-    let idx = p.next.fetch_add(1, Ordering::Relaxed) % p.slots.len();
-    let mut slot = p.slots[idx].lock().unwrap_or_else(|e| e.into_inner());
-    if slot.is_none() {
-        *slot = Some(Connection::connect(&p.url)?);
+    with_pool(false, f)
+}
+
+/// Validate a reused socket before a sign-in reads credentials. A failed probe
+/// retires other connections to that server. The caller's operation runs once.
+pub(crate) fn with_checked_conn<T>(
+    f: impl FnOnce(&mut Connection) -> io::Result<T>,
+) -> io::Result<T> {
+    with_pool(true, f)
+}
+
+fn with_pool<T>(check: bool, f: impl FnOnce(&mut Connection) -> io::Result<T>) -> io::Result<T> {
+    let p = pool()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "MAILRS_KEVY_URL is unset"))?;
+    p.run(check, f)
+}
+
+impl Pool {
+    fn run<T>(
+        &self,
+        check: bool,
+        f: impl FnOnce(&mut Connection) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let idx = self.next.fetch_add(1, Ordering::Relaxed) % self.slots.len();
+        let mut slot = self.slots[idx].lock().unwrap_or_else(|e| e.into_inner());
+        let generation = self.generation.load(Ordering::Acquire);
+        if let Some((opened, conn)) = slot.as_mut() {
+            if *opened != generation {
+                *slot = None;
+            } else if check && conn.ping().is_err() {
+                self.retire(generation);
+                *slot = None;
+            }
+        }
+        if slot.is_none() {
+            let generation = self.generation.load(Ordering::Acquire);
+            *slot = Some((generation, Connection::connect(&self.url)?));
+        }
+        let (opened, conn) = slot.as_mut().expect("connection is open");
+        match f(conn) {
+            Ok(value) => {
+                mailrs_ops_report::kevy_contact();
+                Ok(value)
+            }
+            Err(error) => {
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::BrokenPipe
+                        | io::ErrorKind::ConnectionReset
+                        | io::ErrorKind::ConnectionAborted
+                ) {
+                    self.retire(*opened);
+                }
+                *slot = None;
+                Err(error)
+            }
+        }
     }
-    let conn = slot.as_mut().expect("just ensured Some");
-    match f(conn) {
-        Ok(v) => {
-            mailrs_ops_report::kevy_contact();
-            Ok(v)
-        }
-        Err(e) => {
-            // Possibly broken — a half-consumed RESP reply would desync
-            // every later op on this socket, which is worse than a reconnect.
-            *slot = None;
-            Err(e)
-        }
+
+    fn retire(&self, generation: usize) {
+        let _ = self.generation.compare_exchange(
+            generation,
+            generation.wrapping_add(1),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn checked_use_replaces_dead_connections_before_the_operation() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("kevy://{}", listener.local_addr().unwrap());
+        let slots = (0..2)
+            .map(|_| {
+                let connection = Connection::connect(&url).unwrap();
+                let (peer, _) = listener.accept().unwrap();
+                drop(peer);
+                Mutex::new(Some((0, connection)))
+            })
+            .collect();
+        drop(listener);
+        let mut pool = Pool {
+            url: "mem://pool-after-restart".into(),
+            slots,
+            next: AtomicUsize::new(0),
+            generation: AtomicUsize::new(0),
+        };
+
+        pool.run(true, |c| Ok(c.set(b"session", b"active")?))
+            .unwrap();
+        let session = pool.run(false, |c| Ok(c.get(b"session")?)).unwrap();
+        assert_eq!(session.as_deref(), Some(b"active".as_slice()));
+
+        // A failed operation must never be repeated on another connection.
+        assert!(
+            pool.run(false, |_| Err::<(), _>(
+                io::ErrorKind::ConnectionReset.into()
+            ))
+            .is_err()
+        );
+        pool.url = url;
+        assert!(
+            pool.run(true, |_| -> io::Result<()> { panic!("store unavailable") })
+                .is_err()
+        );
     }
 }
