@@ -306,14 +306,14 @@ class MailrsClient(private val store: TokenStore) {
     } catch (e: IOException) {
         // Distinguished from a server error on purpose: one is worth
         // retrying where you are, the other is not.
-        Outcome.Err(Texts.get(R.string.error_unreachable, e.message))
+        Outcome.Err(Texts.get(R.string.error_unreachable))
     } catch (e: IllegalArgumentException) {
         // A URL this library will not parse. Narrow on purpose — this
         // is the one non-IO failure the boundary can produce, and it
         // used to leave `viewModelScope.launch` uncaught, which takes
         // the app down rather than showing a message. Found by a test
         // that built a view model with no server set.
-        Outcome.Err(Texts.get(R.string.error_bad_server, e.message))
+        Outcome.Err(Texts.get(R.string.error_bad_server))
     }
 
     /**

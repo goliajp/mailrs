@@ -55,6 +55,6 @@ suspend fun MailrsClient.draftFile(a: DraftAttachment): MailrsClient.Outcome<Byt
             }
         }
     } catch (e: IOException) {
-        MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable, e.message))
+        MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable))
     }
 }

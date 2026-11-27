@@ -245,8 +245,10 @@ class MailViewModel(
      * rows only if the fetch fails.
      */
     fun refresh(switching: Boolean = false) {
+        val session = client.session ?: return
         val list = _state.value.list
         val axes = _state.value.axes()
+        val requestedAxes = testFolder ?: axes
         val cacheKey = _state.value.listKey()
         val cached = when (_state.value.conversations.isEmpty() && !switching) {
             true -> cache.readConversations(cacheKey)
@@ -262,15 +264,16 @@ class MailViewModel(
             conversations = cached ?: _state.value.conversations,
         ) }
         viewModelScope.launch {
-            when (val r = client.conversations(testFolder ?: axes)) {
+            when (val r = client.conversations(requestedAxes)) {
                 is MailrsClient.Outcome.Ok -> {
+                    if (client.session != session) return@launch
                     cache.writeConversations(r.value, cacheKey)
                     // The home-screen widget draws what was last
                     // fetched and never fetches itself — it is redrawn
                     // on every launcher scroll. Written here because
                     // this is where the list is already in hand.
                     // The widget shows the whole Inbox, never one section of it.
-                    if (axes.section == null) {
+                    if (requestedAxes == MailList.Inbox.axes) {
                         WidgetState.write(getApplication(), signedIn = true, conversations = r.value)
                         viewModelScope.launch { refreshInboxWidgets(getApplication()) }
                     }

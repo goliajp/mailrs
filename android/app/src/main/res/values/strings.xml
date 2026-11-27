@@ -335,8 +335,8 @@
     <string name="error_signed_out">Signed out — the server rejected this session.</string>
     <string name="error_confirm_required">Enter your password to continue.</string>
     <string name="error_status">The server answered %1$s.</string>
-    <string name="error_unreachable">Could not reach the server: %1$s</string>
-    <string name="error_bad_server">That server address is not one this app can use: %1$s</string>
+    <string name="error_unreachable">Could not reach the mail server. Check your connection and try again.</string>
+    <string name="error_bad_server">Check the mail server address and try again.</string>
     <string name="error_wrong_password">That address and password did not match.</string>
     <string name="signin_unavailable">Sign-in is temporarily unavailable. Try again in a moment.</string>
     <string name="signin_code_refused">Check your authenticator or recovery code and try again.</string>

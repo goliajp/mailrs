@@ -330,8 +330,8 @@
     <string name="error_signed_out">サインアウトしました。サーバーがこのセッションを拒否しました</string>
     <string name="error_confirm_required">続けるにはパスワードを入力してください</string>
     <string name="error_status">サーバーの応答：%1$s</string>
-    <string name="error_unreachable">サーバーに接続できませんでした：%1$s</string>
-    <string name="error_bad_server">このサーバーアドレスはこのアプリでは使えません：%1$s</string>
+    <string name="error_unreachable">メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください</string>
+    <string name="error_bad_server">メールサーバーのアドレスを確認して、もう一度お試しください</string>
     <string name="error_wrong_password">アドレスとパスワードが一致しません</string>
     <string name="signin_unavailable">現在サインインできません。しばらくしてからもう一度お試しください</string>
     <string name="signin_code_refused">認証コードまたはリカバリーコードを確認して、もう一度入力してください</string>

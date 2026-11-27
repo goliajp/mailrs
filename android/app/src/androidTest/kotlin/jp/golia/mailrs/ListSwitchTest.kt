@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import jp.golia.mailrs.widget.WidgetState
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,9 +30,13 @@ class ListSwitchTest : MailrsUiTest() {
     fun switching_back_shows_placeholders_not_the_saved_rows() {
         signIn()
         waitForTag("list.conversations", "the inbox never listed")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val inbox = WidgetState.read(context)
+        assertTrue("the inbox widget should be populated", inbox.rows.isNotEmpty())
         shot("1-inbox")
         open("drawer.item.Starred")
         waitForText("Starred thread", "starred never listed")
+        assertEquals("opening Starred changed the inbox widget", inbox, WidgetState.read(context))
 
         setDelay(2500)
         open("drawer.item.Inbox")

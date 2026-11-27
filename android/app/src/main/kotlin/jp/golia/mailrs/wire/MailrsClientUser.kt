@@ -50,7 +50,7 @@ suspend fun MailrsClient.attachment(uid: Int, index: Int): MailrsClient.Outcome<
             }
         }
     } catch (e: IOException) {
-        MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable, e.message))
+        MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable))
     }
 }
 
@@ -212,6 +212,6 @@ suspend fun MailrsClient.senderIcon(domain: String): MailrsClient.Outcome<ByteAr
                 }
             }
         } catch (e: IOException) {
-            MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable, e.message))
+            MailrsClient.Outcome.Err(Texts.get(R.string.error_unreachable))
         }
     }
