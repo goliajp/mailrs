@@ -210,8 +210,16 @@ impl RealAccount {
         mailbox: &FcMailbox,
         bytes: &[u8],
         flags: &[Flag],
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
-        let (uid, _) = backend::append(&self.state, &self.user, mailbox, bytes, flags)?;
+        let (uid, _) = backend::append(
+            &self.state,
+            &self.user,
+            mailbox,
+            bytes,
+            flags,
+            internal_date,
+        )?;
         self.index_flags(uid, flags);
         Ok(self.filed(mailbox, uid))
     }

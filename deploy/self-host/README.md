@@ -240,7 +240,7 @@ Sign in to the destination mailbox in the web client. Under **Settings → Accou
 
 Mailrs recognizes the standard read marker, Mailrs folder headers and Gmail Takeout labels for Inbox, Sent, archived mail, Spam and Trash. Custom Gmail labels do not create folders. Check the import report for skipped, oversized or failed messages. If the upload stops or the mailbox reaches its quota, resolve the cause and upload the same file again. Mailrs skips messages whose Message-ID already exists in that mailbox. Entries without a Message-ID can be imported again.
 
-Open a few messages from the old mailbox and compare the body, attachments and read state. Check Sent and archived mail separately before switching the domain's MX. In an IMAP client that uses server-side sorting, sort by sent date to compare the original chronology across time zones. Messages without a usable Date header are ordered by their mailbox arrival time.
+Open a few messages from the old mailbox and compare the body, attachments and read state. When migrating with an IMAP client, choose its option to preserve received dates if it offers one. Compare a message’s received date on both servers as well as its sent date. Check Sent and archived mail separately before switching the domain's MX. In an IMAP client that uses server-side sorting, sort by sent date to compare the original chronology across time zones. Messages without a usable Date header are ordered by their mailbox arrival time.
 
 On versions with IMAP label folders, you can organize imported mail with labels created in webmail. Refresh your mail app’s folder list after creating a label. Copy a message into that folder and check that it appears there as well as in its original mailbox.
 

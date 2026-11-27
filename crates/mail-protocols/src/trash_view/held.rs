@@ -311,9 +311,14 @@ impl<A: Account> Account for HeldView<A> {
         old: Filed,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         match mailbox {
-            HeldMailbox::Filed(m) => self.inner.replace_submitted(m, old, bytes, flags).await,
+            HeldMailbox::Filed(m) => {
+                self.inner
+                    .replace_submitted(m, old, bytes, flags, internal_date)
+                    .await
+            }
             HeldMailbox::Review { .. } => refused(),
         }
     }
@@ -323,9 +328,10 @@ impl<A: Account> Account for HeldView<A> {
         mailbox: &Self::Mailbox,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         match mailbox {
-            HeldMailbox::Filed(m) => self.inner.append(m, bytes, flags).await,
+            HeldMailbox::Filed(m) => self.inner.append(m, bytes, flags, internal_date).await,
             HeldMailbox::Review { .. } => refused(),
         }
     }

@@ -3,7 +3,7 @@
 
 use futures_util::{SinkExt, StreamExt};
 use mailrs_imap_codec::ImapInput;
-use mailrs_imap_proto::{format_no, format_ok};
+use mailrs_imap_proto::{format_bad, format_no, format_ok};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::flags::parse_imap_flags;
@@ -38,6 +38,9 @@ where
             &format!("[TOOBIG] messages are limited to {limit} bytes"),
         )];
     }
+    let Some((flags, internal_date)) = attributes(flags.unwrap_or_default()) else {
+        return vec![format_bad(tag, "invalid APPEND flags or date")];
+    };
     framed.codec_mut().expect_literal(literal_size);
     if framed
         .send(b"+ Ready for literal data\r\n".to_vec())
@@ -50,10 +53,7 @@ where
         Some(Ok(ImapInput::LiteralData(bytes))) => bytes,
         _ => return vec![format_no(tag, "expected literal data")],
     };
-    let flags = flags
-        .map(flag_list)
-        .map(parse_imap_flags)
-        .unwrap_or_default();
+    let flags = parse_imap_flags(flags);
     // RFC 8601 §5: the client wrote this message; a header in it naming
     // this server was not this server's
     let bytes =
@@ -72,10 +72,10 @@ where
     let filed = match existing {
         Some(copy) => {
             account
-                .replace_submitted(&dest, copy.filed, bytes, flags)
+                .replace_submitted(&dest, copy.filed, bytes, flags, internal_date)
                 .await
         }
-        None => account.append(&dest, bytes, flags).await,
+        None => account.append(&dest, bytes, flags, internal_date).await,
     };
     match filed {
         Ok(filed) => vec![appended(tag, filed)],
@@ -96,27 +96,20 @@ fn appended(tag: &str, filed: Filed) -> String {
     )
 }
 
-/// The flag list of what the parser leaves between the mailbox and the
-/// literal, `(\Seen) "22-Oct-2026 10:00:00 +0000"`: the date is not a flag.
-fn flag_list(between: &str) -> &str {
-    let between = between.trim_start();
-    match between.strip_prefix('(') {
-        Some(rest) => rest.split_once(')').map_or(rest, |(list, _)| list),
-        None => "",
+/// APPEND accepts an optional parenthesized flag list followed by an
+/// optional quoted date-time. Parse both before requesting the literal.
+fn attributes(input: &str) -> Option<(&str, Option<i64>)> {
+    let input = input.trim();
+    let (flags, date) = match input.strip_prefix('(') {
+        Some(rest) => rest.split_once(')')?,
+        None => ("", input),
+    };
+    let date = date.trim();
+    if date.is_empty() {
+        return Some((flags, None));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::flag_list;
-
-    #[test]
-    fn the_date_after_the_flags_is_not_read_as_flags() {
-        assert_eq!(
-            flag_list("(\\Seen \\Flagged) \"22-Oct-2026 10:00:00 +0000\""),
-            "\\Seen \\Flagged"
-        );
-        assert_eq!(flag_list("(\\Seen)"), "\\Seen");
-        assert_eq!(flag_list("\"22-Oct-2026 10:00:00 +0000\""), "");
-    }
+    let value = date.strip_prefix('"')?.strip_suffix('"')?;
+    let parsed =
+        chrono::DateTime::parse_from_str(value.trim_start(), "%d-%b-%Y %H:%M:%S %z").ok()?;
+    Some((flags, Some(parsed.timestamp())))
 }

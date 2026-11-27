@@ -326,9 +326,12 @@ impl<A: Account> Account for TrashView<A> {
         old: Filed,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         let m = Self::filed_mailbox(mailbox)?;
-        self.inner.replace_submitted(m, old, bytes, flags).await
+        self.inner
+            .replace_submitted(m, old, bytes, flags, internal_date)
+            .await
     }
 
     async fn append(
@@ -336,9 +339,10 @@ impl<A: Account> Account for TrashView<A> {
         mailbox: &Self::Mailbox,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         let m = Self::filed_mailbox(mailbox)?;
-        self.inner.append(m, bytes, flags).await
+        self.inner.append(m, bytes, flags, internal_date).await
     }
 
     async fn vanished_since(&self, mailbox: &Self::Mailbox, modseq: u64) -> Result<Vec<u32>> {

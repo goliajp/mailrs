@@ -232,16 +232,23 @@ impl Account for FastcoreAccount {
         old: Filed,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.replace_submitted(mailbox, old, &bytes, &flags),
+            Self::Real(a) => a.replace_submitted(mailbox, old, &bytes, &flags, internal_date),
             Self::Mock(_) => refused(),
         }
     }
 
-    async fn append(&self, mailbox: &FcMailbox, bytes: Vec<u8>, flags: Vec<Flag>) -> Result<Filed> {
+    async fn append(
+        &self,
+        mailbox: &FcMailbox,
+        bytes: Vec<u8>,
+        flags: Vec<Flag>,
+        internal_date: Option<i64>,
+    ) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.append(mailbox, &bytes, &flags),
+            Self::Real(a) => a.append(mailbox, &bytes, &flags, internal_date),
             Self::Mock(_) => refused(),
         }
     }

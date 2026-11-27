@@ -257,13 +257,26 @@ impl Account for PgAccount {
         old: Filed,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
-        self.replace_filed(mailbox, old, &bytes, &flags).await
+        self.replace_filed(mailbox, old, &bytes, &flags, internal_date)
+            .await
     }
 
-    async fn append(&self, mailbox: &Mailbox, bytes: Vec<u8>, flags: Vec<Flag>) -> Result<Filed> {
+    async fn append(
+        &self,
+        mailbox: &Mailbox,
+        bytes: Vec<u8>,
+        flags: Vec<Flag>,
+        internal_date: Option<i64>,
+    ) -> Result<Filed> {
         let uid = self
-            .deliver(mailbox, &bytes, maildir_flags_to_bitmask(&flags))
+            .deliver(
+                mailbox,
+                &bytes,
+                maildir_flags_to_bitmask(&flags),
+                internal_date,
+            )
             .await?;
         Ok(Filed {
             uidvalidity: mailbox.uidvalidity,

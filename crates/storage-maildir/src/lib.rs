@@ -238,7 +238,17 @@ impl Maildir {
     /// proportionally more on rotating storage); on macOS the call
     /// degenerates to `fsync` and is identical to `sync_all`.
     pub fn deliver(&self, data: &[u8]) -> io::Result<MessageId> {
-        let filename = self.generate_filename();
+        self.deliver_at(data, None)
+    }
+
+    /// Keep an imported arrival timestamp in the name while retaining the
+    /// complete unique filename generated for this delivery.
+    pub fn deliver_at(&self, data: &[u8], internal_date: Option<i64>) -> io::Result<MessageId> {
+        let unique = self.generate_filename();
+        let filename = match internal_date {
+            Some(epoch) => format!("{epoch}.I{unique}"),
+            None => unique,
+        };
         let tmp_path = self.root.join("tmp").join(&filename);
         let new_path = self.root.join("new").join(&filename);
 

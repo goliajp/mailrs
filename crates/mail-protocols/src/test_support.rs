@@ -17,8 +17,8 @@ use crate::backend::{
 pub(crate) const USER: &str = "alice@golia.example.test";
 pub(crate) const PASSWORD: &str = "correct horse";
 
-/// An INBOX in memory: `(uid, flags, bytes)`.
-type Inbox = Arc<Mutex<Vec<(u32, Vec<Flag>, Vec<u8>)>>>;
+/// An INBOX in memory: `(uid, flags, bytes, internal_date)`.
+type Inbox = Arc<Mutex<Vec<(u32, Vec<Flag>, Vec<u8>, i64)>>>;
 
 /// Uids whose conversation is in the Trash (each message its own
 /// conversation here), and a clock that ticks once per move there.
@@ -63,14 +63,14 @@ impl Memory {
     }
 
     pub(crate) fn deliver(&self, raw: &str) {
-        file(&self.inbox, raw.as_bytes().to_vec(), Vec::new());
+        file(&self.inbox, raw.as_bytes().to_vec(), Vec::new(), 0);
     }
 }
 
-fn file(inbox: &Inbox, bytes: Vec<u8>, flags: Vec<Flag>) -> Filed {
+fn file(inbox: &Inbox, bytes: Vec<u8>, flags: Vec<Flag>, internal_date: i64) -> Filed {
     let mut inbox = inbox.lock().unwrap();
     let uid = inbox.last().map_or(0, |m| m.0) + 1;
-    inbox.push((uid, flags, bytes));
+    inbox.push((uid, flags, bytes, internal_date));
     Filed {
         uidvalidity: 7,
         uid,
@@ -135,11 +135,11 @@ impl MemoryAccount {
         let inbox = self.inbox.lock().unwrap();
         (1u32..)
             .zip(inbox.iter())
-            .map(|(seqno, (uid, flags, bytes))| Message {
+            .map(|(seqno, (uid, flags, bytes, internal_date))| Message {
                 uid: *uid,
                 seqno,
                 flags: flags.clone(),
-                internal_date: 0,
+                internal_date: *internal_date,
                 size: bytes.len() as u64,
                 modseq: 1,
                 key: *uid,
@@ -231,7 +231,7 @@ impl Account for MemoryAccount {
 
     async fn copy(&self, _: &(), m: &Message<u32>, _: &()) -> Result<Filed> {
         let bytes = self.read(m).await?.unwrap_or_default();
-        Ok(file(&self.inbox, bytes, m.flags.clone()))
+        Ok(file(&self.inbox, bytes, m.flags.clone(), m.internal_date))
     }
 
     async fn move_to(&self, _: &(), m: &Message<u32>, _: &()) -> Result<Filed> {
@@ -269,14 +269,27 @@ impl Account for MemoryAccount {
         Ok(None)
     }
 
-    async fn replace_submitted(&self, _: &(), _: Filed, _: Vec<u8>, _: Vec<Flag>) -> Result<Filed> {
+    async fn replace_submitted(
+        &self,
+        _: &(),
+        _: Filed,
+        _: Vec<u8>,
+        _: Vec<Flag>,
+        _: Option<i64>,
+    ) -> Result<Filed> {
         Err(Error::Refused(
             "nothing here is filed for a submission".into(),
         ))
     }
 
-    async fn append(&self, _: &(), bytes: Vec<u8>, flags: Vec<Flag>) -> Result<Filed> {
-        Ok(file(&self.inbox, bytes, flags))
+    async fn append(
+        &self,
+        _: &(),
+        bytes: Vec<u8>,
+        flags: Vec<Flag>,
+        internal_date: Option<i64>,
+    ) -> Result<Filed> {
+        Ok(file(&self.inbox, bytes, flags, internal_date.unwrap_or(0)))
     }
 
     async fn vanished_since(&self, _: &(), _: u64) -> Result<Vec<u32>> {

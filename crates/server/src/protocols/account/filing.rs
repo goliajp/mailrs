@@ -8,7 +8,13 @@ use super::{PgAccount, filed};
 
 impl PgAccount {
     /// `bytes` as a new body in `to`'s folder, indexed there with `flags`.
-    pub(super) async fn deliver(&self, to: &Mailbox, bytes: &[u8], flags: u32) -> Result<u32> {
+    pub(super) async fn deliver(
+        &self,
+        to: &Mailbox,
+        bytes: &[u8],
+        flags: u32,
+        internal_date: Option<i64>,
+    ) -> Result<u32> {
         let store = self.message_store.as_ref();
         let blob = crate::body::deliver(
             store,
@@ -19,7 +25,7 @@ impl PgAccount {
             bytes,
         )
         .await?;
-        let now = chrono::Utc::now().timestamp();
+        let now = internal_date.unwrap_or_else(|| chrono::Utc::now().timestamp());
         self.mailbox
             .index_delivered(&self.user, &to.name, &blob, bytes, flags, now)
             .await

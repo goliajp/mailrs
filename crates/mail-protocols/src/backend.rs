@@ -287,6 +287,7 @@ pub trait Account: Send + Sync + 'static {
         old: Filed,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> impl Future<Output = Result<Filed>> + Send;
 
     /// A new message carrying `flags`.
@@ -295,6 +296,7 @@ pub trait Account: Send + Sync + 'static {
         mailbox: &Self::Mailbox,
         bytes: Vec<u8>,
         flags: Vec<Flag>,
+        internal_date: Option<i64>,
     ) -> impl Future<Output = Result<Filed>> + Send;
 
     /// Uids expunged after `modseq`, ascending (QRESYNC).

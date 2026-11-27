@@ -221,20 +221,21 @@ pub(crate) fn try_list_messages(
             seen.insert(uid);
         }
         let size = std::fs::metadata(&e.path).map(|m| m.len()).unwrap_or(0);
-        let internal_date =
-            e.id.0
-                .split('.')
-                .next()
-                .and_then(|s| s.parse::<i64>().ok())
-                .filter(|n| *n > 946_684_800)
-                .or_else(|| {
-                    std::fs::metadata(&e.path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs() as i64)
-                })
-                .unwrap_or(0);
+        let (seconds, suffix) = e.id.0.split_once('.').unwrap_or((&e.id.0, ""));
+        // Dated imports explicitly encode their timestamp, including dates
+        // before 2000. Keep the existing mtime fallback for legacy filenames.
+        let internal_date = seconds
+            .parse::<i64>()
+            .ok()
+            .filter(|epoch| *epoch > 946_684_800 || suffix.starts_with('I'))
+            .or_else(|| {
+                std::fs::metadata(&e.path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+            })
+            .unwrap_or(0);
         out.push(ImapMessage {
             uid,
             seqno: 0, // assigned after the uid sort below

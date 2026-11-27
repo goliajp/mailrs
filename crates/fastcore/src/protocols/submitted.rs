@@ -56,6 +56,7 @@ impl RealAccount {
         old: Filed,
         bytes: &[u8],
         flags: &[Flag],
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         let message_id = mailrs_intake::headers::message_id_of(bytes);
         let gone = self
@@ -63,7 +64,7 @@ impl RealAccount {
             .filter(|m| m.uid == old.uid)
             .ok_or_else(|| Error::Store(format!("the copy of {message_id} to replace is gone")))?;
         let doomed = Doomed::read(mailbox, &gone.key);
-        let filed = self.append(mailbox, bytes, flags)?;
+        let filed = self.append(mailbox, bytes, flags, internal_date)?;
         backend::remove_message(&self.state, &self.user, &to_imap(&gone))?;
         let modseq = backend::bump_modseq(&self.state, &self.user);
         if filed.uid != gone.uid {

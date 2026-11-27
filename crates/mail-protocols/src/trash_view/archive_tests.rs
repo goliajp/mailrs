@@ -109,7 +109,7 @@ async fn all_mail_is_read_only_but_copies_out() {
     assert!(v.move_to(&all, &listed[0], &inbox).await.is_err());
     assert!(v.expunge(&all, &listed).await.failed.is_some());
     assert!(
-        v.append(&all, b"Subject: x\r\n\r\nx".to_vec(), Vec::new())
+        v.append(&all, b"Subject: x\r\n\r\nx".to_vec(), Vec::new(), None)
             .await
             .is_err()
     );

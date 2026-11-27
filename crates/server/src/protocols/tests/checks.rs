@@ -92,7 +92,14 @@ pub(super) async fn uidplus<D: Directory>(dir: Arc<D>) -> Vec<String> {
     };
 
     let raw = message("eight", "eighth");
-    let r = c.append("k1", "Sent", "(\\Seen \\Flagged)", &raw).await;
+    let r = c
+        .append(
+            "k1",
+            "Sent",
+            "(\\Seen \\Flagged) \" 1-Jan-1969 01:30:00 +0230\"",
+            &raw,
+        )
+        .await;
     let Some(appended) = code(&r, "[APPENDUID ") else {
         check(false, "APPEND names the message", &r);
         return diffs;
@@ -104,7 +111,14 @@ pub(super) async fn uidplus<D: Directory>(dir: Arc<D>) -> Vec<String> {
         "APPENDUID's uidvalidity is Sent's",
         &sel,
     );
-    let r = c.cmd("k3", &format!("UID FETCH {uid} (FLAGS)")).await;
+    let r = c
+        .cmd("k3", &format!("UID FETCH {uid} (FLAGS INTERNALDATE)"))
+        .await;
+    check(
+        r.contains("31-Dec-1968 23:00:00 +0000"),
+        "APPEND preserves the provided instant",
+        &r,
+    );
     let kept =
         r.contains(&format!("UID {uid} ")) && r.contains("\\Seen") && r.contains("\\Flagged");
     check(kept, "the appended message keeps its flags", &r);
@@ -125,7 +139,14 @@ pub(super) async fn uidplus<D: Directory>(dir: Arc<D>) -> Vec<String> {
         "COPYUID's uidvalidity is Drafts'",
         &sel,
     );
-    let r = c.cmd("k7", &format!("UID FETCH {cuid} (FLAGS)")).await;
+    let r = c
+        .cmd("k7", &format!("UID FETCH {cuid} (FLAGS INTERNALDATE)"))
+        .await;
+    check(
+        r.contains("31-Dec-1968 23:00:00 +0000"),
+        "COPY preserves the source internal date",
+        &r,
+    );
     check(
         r.contains(&format!("UID {cuid} ")),
         "the copy is where COPYUID says",

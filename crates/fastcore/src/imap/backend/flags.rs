@@ -60,9 +60,10 @@ fn deliver_flagged(
     dir: &Path,
     bytes: &[u8],
     flags: &[Flag],
+    internal_date: Option<i64>,
 ) -> std::io::Result<(MessageId, PathBuf)> {
     let maildir = Maildir::create(dir)?;
-    let id = maildir.deliver(bytes)?;
+    let id = maildir.deliver_at(bytes, internal_date)?;
     if flags.is_empty() {
         let path = dir.join("new").join(&id.0);
         return Ok((id, path));
@@ -88,7 +89,7 @@ pub fn copy_to(
     dest: &MailboxInfo,
 ) -> std::io::Result<u32> {
     let bytes = read_message(msg).ok_or_else(|| std::io::Error::other("source missing"))?;
-    let (id, path) = deliver_flagged(&dest.path, &bytes, &msg.flags)?;
+    let (id, path) = deliver_flagged(&dest.path, &bytes, &msg.flags, Some(msg.internal_date))?;
     crate::ingest_delivered_file(
         state,
         user,
@@ -161,11 +162,12 @@ pub fn append(
     mb: &MailboxInfo,
     bytes: &[u8],
     flags: &[Flag],
+    internal_date: Option<i64>,
 ) -> std::io::Result<(u32, PathBuf)> {
     if crate::live_sync::quota_exceeded_on(state.net_conn().as_mut(), user) {
         return Err(std::io::Error::other("over quota"));
     }
-    let (id, path) = deliver_flagged(&mb.path, bytes, flags)?;
+    let (id, path) = deliver_flagged(&mb.path, bytes, flags, internal_date)?;
     // Write-through to the thread index, which also counts the bytes
     // against the user's usage, exactly like spool_drain does
     // for inbound mail. Without this an APPEND (a client filing its own
@@ -293,7 +295,7 @@ mod tests {
         let m = mb(tmp.path());
         let raw = b"Message-ID: <appended@test>\r\nFrom: a@x.y\r\nSubject: hi\r\n\r\nbody";
 
-        append(&st, "u@x.y", &m, raw, &[]).unwrap();
+        append(&st, "u@x.y", &m, raw, &[], None).unwrap();
 
         // the thread index must know about it immediately — no waiting
         // for the periodic maildir self-heal
@@ -308,31 +310,28 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_keeps_the_flags_the_message_had() {
+    fn an_imported_message_keeps_its_date_and_flags_on_copy() {
         let tmp = tempfile::tempdir().unwrap();
         let st = state();
         let inbox = mb(tmp.path());
         let raw = b"Message-ID: <read@test>\r\nSubject: hi\r\n\r\nbody";
         let flags = [Flag::Seen, Flag::Flagged];
-        let (uid, path) = append(&st, "u@x.y", &inbox, raw, &flags).unwrap();
+        let date = -31_539_600;
+        append(&st, "u@x.y", &inbox, raw, &flags, Some(date)).unwrap();
+        let source = try_list_messages(&st, "u@x.y", &inbox)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(source.internal_date, date);
         let trash = MailboxInfo {
             name: "Trash".into(),
             path: tmp.path().join(".Trash"),
         };
-        let msg = ImapMessage {
-            uid,
-            seqno: 1,
-            path,
-            flags: flags.to_vec(),
-            internal_date: 0,
-            size: raw.len() as u64,
-            modseq: 0,
-        };
-
-        copy_to(&st, "u@x.y", &msg, &trash).unwrap();
+        copy_to(&st, "u@x.y", &source, &trash).unwrap();
 
         let copies = try_list_messages(&st, "u@x.y", &trash).unwrap();
         assert_eq!(copies.len(), 1);
+        assert_eq!(copies[0].internal_date, date);
         let kept = flags.iter().all(|f| copies[0].flags.contains(f));
         assert!(
             kept,

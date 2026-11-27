@@ -362,3 +362,32 @@ async fn subscription_survives_reconnect_and_leaves_mailbox_selectable() {
         assert!(tagged(&c.until("e ").await).starts_with("e OK"));
     }
 }
+
+#[tokio::test]
+async fn append_preserves_a_dated_literal_and_rejects_an_invalid_date_before_continuation() {
+    let cert = cert();
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_tls(listener, directory(), cert.server.clone()));
+    let mut client = Client::connect_tls(addr, &cert).await;
+    client.line().await;
+    client
+        .send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n"))
+        .await;
+    assert!(tagged(&client.until("a ").await).starts_with("a OK"));
+
+    client
+        .send("b APPEND INBOX \"31-Feb-2020 12:00:00 +0000\" {8}\r\n")
+        .await;
+    assert!(client.line().await.starts_with("b BAD"));
+    client
+        .send("c APPEND INBOX \" 1-Jan-1969 01:30:00 +0230\" {8}\r\n")
+        .await;
+    assert!(client.line().await.starts_with('+'));
+    client.send("body1234\r\n").await;
+    assert!(tagged(&client.until("c ").await).starts_with("c OK"));
+    client.send("d SELECT INBOX\r\n").await;
+    assert!(tagged(&client.until("d ").await).starts_with("d OK"));
+    client.send("e FETCH 1 INTERNALDATE\r\n").await;
+    let fetched = client.until("e ").await;
+    assert!(fetched.contains("31-Dec-1968 23:00:00 +0000"), "{fetched}");
+}

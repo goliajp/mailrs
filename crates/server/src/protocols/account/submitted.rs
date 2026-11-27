@@ -51,6 +51,7 @@ impl PgAccount {
         old: Filed,
         bytes: &[u8],
         flags: &[Flag],
+        internal_date: Option<i64>,
     ) -> Result<Filed> {
         let message_id = mailrs_intake::headers::message_id_of(bytes);
         let gone = self
@@ -60,7 +61,12 @@ impl PgAccount {
             .find(|m| m.uid == old.uid)
             .ok_or_else(|| Error::Store(format!("the copy of {message_id} to replace is gone")))?;
         let uid = self
-            .deliver(mailbox, bytes, maildir_flags_to_bitmask(flags))
+            .deliver(
+                mailbox,
+                bytes,
+                maildir_flags_to_bitmask(flags),
+                internal_date,
+            )
             .await?;
         // an expunge takes only rows marked deleted
         self.mailbox
