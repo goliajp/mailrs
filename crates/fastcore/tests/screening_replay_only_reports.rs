@@ -243,4 +243,30 @@ async fn the_replay_reports_both_samples_and_moves_nothing() {
         })
         .collect();
     assert_eq!(before, after, "the estimate moved something");
+
+    let offline = tmp.path().join("offline-maildir");
+    std::fs::rename(&maildir, &offline).unwrap();
+    for scope in ["all", "newest"] {
+        let response = mailrs_fastcore::build_router(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(format!(
+                        "/v1/admin/maintenance:screening-replay?skip=1&scope={scope}"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(report["next_skip"], 1);
+        assert!(report.get("clean").is_none());
+    }
+    std::fs::rename(&offline, &maildir).unwrap();
+    assert_eq!(replay(&state, "").await.0, StatusCode::OK);
 }

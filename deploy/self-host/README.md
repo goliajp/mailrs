@@ -323,6 +323,23 @@ docker compose exec -T core sh -ec '
 
 The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes. HTTP 503 means the core could not access the training store. If a request fails, check the core logs and store health before retrying.
 
+## Review screening rules against stored mail on Kevy
+
+Before applying a screening rule change, you can replay the rules over existing mail. The report groups matches by conversations in Junk, conversations held for review, and the remaining conversations. Review matches in the remaining conversations for possible false positives. The replay leaves the messages and their folders untouched.
+
+Run this from the installation directory to review the built-in rules against mail received in the last 30 days. Each request examines up to 100 conversations. By default it checks every message in those conversations, including attachments in earlier replies.
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS -X POST \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    "http://localhost:3301/v1/admin/maintenance:screening-replay?days=30&limit=100&skip=0"'
+```
+
+If the response contains `stopped_early: true`, repeat with the returned `next_skip` as `skip`. Keep the same time window and rule bundle across requests. Check the report’s `errors` before relying on its totals. A match marked `after_the_fact` relies on evidence recorded after that message arrived.
+
+If a request returns HTTP 503, inspect the core logs, the shared Kevy service and the mailbox volume. An unreadable indexed message makes the page incomplete. Once storage is available, retry with the same `skip` and count that page once.
+
 ## Update attachment search on Kevy
 
 After upgrading a Kevy installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position after each batch. From the installation directory, start or resume it with the following command.

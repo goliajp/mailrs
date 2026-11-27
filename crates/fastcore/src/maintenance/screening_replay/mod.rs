@@ -24,11 +24,11 @@
 use std::collections::BTreeMap;
 
 mod coverage;
+mod reading;
 #[cfg(test)]
 mod tests;
 mod timing;
 
-use super::fraud_rescan::reading::{newest_raw, raw_for_message};
 use super::prelude::*;
 use coverage::Coverage;
 use mailrs_fraud_lua::stored::header_value;
@@ -209,24 +209,28 @@ fn replay(
         if walked.is_multiple_of(PAUSE_EVERY) {
             std::thread::sleep(std::time::Duration::from_millis(q.pause_ms));
         }
-        let row = state.mailbox.get_thread_for_user(user, tid).ok().flatten();
-        let is_held = row.as_ref().is_some_and(|t| t.quarantined);
-        let in_junk = row.as_ref().is_some_and(|t| {
-            mailrs_mailbox_kevy::scope::bucket_of(&t.category)
-                == mailrs_mailbox_kevy::scope::Bucket::Junk
-        });
+        let row = match state.mailbox.get_thread_for_user(user, tid) {
+            Ok(Some(row)) => row,
+            Ok(None) => continue,
+            Err(error) => return read_failure(q.skip, &error),
+        };
+        let is_held = row.quarantined;
+        let in_junk = mailrs_mailbox_kevy::scope::bucket_of(&row.category)
+            == mailrs_mailbox_kevy::scope::Bucket::Junk;
         let which = match (is_held, in_junk) {
             (true, _) => 2,
             (false, true) => 1,
             (false, false) => 0,
         };
-        for (message_id, raw) in messages(state, user, tid, q.scope) {
-            let arrived = mailrs_inbound::dates::received_epoch(&raw).unwrap_or(0);
-            if now - arrived > q.days * DAY {
+        if let Err(error) = reading::visit(state, user, tid, q.scope, |message_id, raw| {
+            let arrived = mailrs_inbound::dates::received_epoch(raw).unwrap_or(0);
+            if now.saturating_sub(arrived) > q.days.saturating_mul(DAY) {
                 w.out_of_window += 1;
-                continue;
+                return;
             }
-            w.message(state, which, user, &message_id, &raw, arrived);
+            w.message(state, which, user, message_id, raw, arrived);
+        }) {
+            return read_failure(q.skip, &error);
         }
     }
     let [clean, junk, held] = w.samples;
@@ -257,24 +261,16 @@ fn replay(
 
 const SAMPLE_NAMES: [&str; 3] = ["clean", "junk", "held"];
 
-/// The messages of `tid` the replay reads: every one this user holds, or
-/// only the newest.
-fn messages(
-    state: &Arc<FastcoreState>,
-    user: &str,
-    tid: &str,
-    scope: Scope,
-) -> Vec<(String, Vec<u8>)> {
-    match scope {
-        Scope::Newest => newest_raw(state, user, tid).into_iter().collect(),
-        Scope::All => state
-            .mailbox
-            .user_thread_message_ids(user, tid)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|mid| raw_for_message(state, user, &mid).map(|raw| (mid, raw)))
-            .collect(),
-    }
+fn read_failure(skip: u64, error: &dyn std::fmt::Display) -> axum::response::Response {
+    tracing::warn!(%error, "screening replay could not read stored mail");
+    (
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        Json(serde_json::json!({
+            "error": "Stored mail could not be read. Retry this page.",
+            "next_skip": skip,
+        })),
+    )
+        .into_response()
 }
 
 /// One replay's running totals.
