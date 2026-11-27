@@ -690,6 +690,15 @@ New backups record the image ID for every service, including the receiver, sende
 
 To verify delivery to multiple mailboxes, send one message with a unique Message-ID to two designated test accounts before the backup. Sign in to each account separately. In each Inbox, record its UIDVALIDITY, the UID found by searching for that Message-ID, and the SHA-256 digest of the full message returned by `UID FETCH` with `BODY.PEEK[]`. After restoring, repeat the lookup in both accounts. Each must find exactly one copy and match its own three recorded values. The installation rehearsal performs this comparison with `--check-admin`. For an upgrade rehearsal, it checks the same two mailboxes immediately after the upgrade and again after rolling back to the original images from backup. Add `--check-pop3` to verify that a POP3 client can still identify its previously downloaded message at both stages.
 
+For a recovered Kevy installation, the private core can compare the indexed flags and file references with each account’s Maildir. Run the read-only comparison on the recovered copy before reopening traffic. The following prints totals and leaves mailbox addresses and message samples out of the terminal output.
+
+```sh
+docker compose exec -T core sh -ec 'curl -fsS -X POST -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" http://localhost:3301/v1/admin/maintenance:read-state-shadow' |
+  python3 -c 'import json,sys; r=json.load(sys.stdin); print({k:r[k] for k in ("still","messages_compared","missing_message_facts","index_row_has_no_blob_ref","blob_ref_names_no_file","unread_count_unavailable","unread_count_differs")})'
+```
+
+An HTTP 503 means the comparison could not read the storage. Check the mounted volumes and core logs, then repeat. A nonzero `missing_message_facts` or `blob_ref_names_no_file` calls for investigation in the recovered copy. `unread_count_unavailable` counts conversations whose unread total could not be verified. If `still` is false, the index changed during the scan. A null value means the core could not measure changes. Use the two-mailbox UID and message digest check above to confirm delivery to the intended recipients.
+
 ### Move public traffic to the recovered host
 
 For a planned move, keep the original installation stopped from the final cold backup through cutover. If it resumed service after a rehearsal backup, take a new cold backup and restore that copy into a fresh project. Record the UTC cutoff so you can account for the last mail and account changes on the original host.

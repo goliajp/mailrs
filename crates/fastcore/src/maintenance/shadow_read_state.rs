@@ -25,6 +25,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use std::{io, path::Path};
+
 use mailrs_core_api::method::message::{FLAG_FLAGGED, FLAG_SEEN};
 use mailrs_maildir::{Flag, Maildir};
 
@@ -44,36 +46,43 @@ fn base_id(blob_ref: &str) -> &str {
 /// One filesystem pass per mailbox rather than a `locate` per message:
 /// `locate` would be correct but is O(mailbox) per lookup, and a user with
 /// thirty thousand messages makes that quadratic.
-fn flags_on_disk(state: &Arc<FastcoreState>, user: &str) -> HashMap<String, Vec<Flag>> {
+fn flags_on_disk(root: &Path, user: &str) -> io::Result<HashMap<String, Vec<Flag>>> {
     let mut out = HashMap::new();
-    for mb in crate::imap::backend::list_mailboxes(state, user) {
+    for mb in crate::imap::backend::try_list_mailboxes_in(root, user)? {
+        // Accounts can exist before their first delivery creates a Maildir.
+        if mb.name == "INBOX" && !mb.path.try_exists()? {
+            continue;
+        }
         let md = Maildir::open(&mb.path);
-        let entries = md
-            .scan_new()
-            .unwrap_or_default()
-            .into_iter()
-            .chain(md.scan_cur().unwrap_or_default());
-        for e in entries {
-            out.insert(e.id.0, e.flags);
+        for entry in md.scan_new()?.into_iter().chain(md.scan_cur()?) {
+            out.insert(entry.id.0, entry.flags);
         }
     }
-    out
+    Ok(out)
 }
 
 /// `POST /v1/admin/maintenance:read-state-shadow` — read-only.
 pub(crate) async fn read_state_shadow_route(
     State(state): State<Arc<FastcoreState>>,
 ) -> axum::response::Response {
-    // What the store did while this ran. A zero below means something
-    // different depending on the answer — see `store_motion`.
-    let motion = crate::store_motion::begin(&state);
-    let users = match state.mailbox.list_account_addresses() {
-        Ok(u) => u,
-        Err(e) => {
-            tracing::error!(err = %e, "list_account_addresses failed");
-            return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    match read_state_report(&state, &crate::imap::backend::maildir_root()) {
+        Ok(report) => Json(report).into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "read-state comparison incomplete");
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "Could not read the complete mailbox index and Maildir",
+            )
+                .into_response()
         }
-    };
+    }
+}
+
+fn read_state_report(state: &Arc<FastcoreState>, root: &Path) -> io::Result<serde_json::Value> {
+    let motion = crate::store_motion::begin(state);
+    let users = state.mailbox.list_account_addresses()?;
+    // Verify the mount even when the account directory is empty.
+    std::fs::read_dir(root)?;
 
     let mut compared = 0u64;
     let mut seen_agrees = 0u64;
@@ -96,6 +105,8 @@ pub(crate) async fn read_state_shadow_route(
     // Threads whose stored `unread_count` disagrees with the count derived
     // from the file names. This is the number the badge and the list draw,
     // so it is the user-visible form of the two directional counters.
+    let mut missing_message_facts = 0u64;
+    let mut unread_count_unavailable = 0u64;
     let mut threads_compared = 0u64;
     let mut unread_count_agrees = 0u64;
     let mut unread_count_differs = 0u64;
@@ -120,33 +131,30 @@ pub(crate) async fn read_state_shadow_route(
     };
 
     for user in &users {
-        let disk = flags_on_disk(&state, user);
+        let disk = flags_on_disk(root, user)?;
         let mut u_disk = 0u64;
         let mut u_index = 0u64;
         let mut u_counts = 0u64;
 
-        for tid in state
-            .mailbox
-            .all_thread_ids_for_user(user)
-            .unwrap_or_default()
-        {
+        for tid in state.mailbox.all_thread_ids_for_user(user)? {
             threads_compared += 1;
             let mut unread_on_disk = 0i64;
+            let mut complete = true;
 
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
-            {
-                let Ok(Some(facts)) = state.mailbox.user_message_facts(user, &mid) else {
+            for mid in state.mailbox.user_thread_message_ids(user, &tid)? {
+                let Some(facts) = state.mailbox.user_message_facts(user, &mid)? else {
+                    missing_message_facts += 1;
+                    complete = false;
                     continue;
                 };
                 if facts.blob_ref.is_empty() {
+                    complete = false;
                     index_row_has_no_blob_ref += 1;
                     push(&mut no_ref_samples, user, mid.clone());
                     continue;
                 }
                 let Some(disk_flags) = disk.get(base_id(&facts.blob_ref)) else {
+                    complete = false;
                     blob_ref_names_no_file += 1;
                     // The ref, not the message id: a dangling reference is
                     // diagnosed by looking for the file it names.
@@ -186,9 +194,10 @@ pub(crate) async fn read_state_shadow_route(
             // `unread_count` is a derivation of the `S` bits; comparing it
             // against the disk-derived count is the same fact at the
             // granularity a person actually sees.
-            match state.mailbox.get_thread_for_user(user, &tid) {
-                Ok(Some(row)) if row.unread_count == unread_on_disk => unread_count_agrees += 1,
-                Ok(Some(row)) => {
+            match state.mailbox.get_thread_for_user(user, &tid)? {
+                _ if !complete => unread_count_unavailable += 1,
+                Some(row) if row.unread_count == unread_on_disk => unread_count_agrees += 1,
+                Some(row) => {
                     unread_count_differs += 1;
                     u_counts += 1;
                     push(
@@ -197,7 +206,7 @@ pub(crate) async fn read_state_shadow_route(
                         format!("{tid} index={} disk={unread_on_disk}", row.unread_count),
                     );
                 }
-                _ => {}
+                None => unread_count_unavailable += 1,
             }
         }
 
@@ -213,7 +222,7 @@ pub(crate) async fn read_state_shadow_route(
         }
     }
 
-    Json(crate::store_motion::with_motion(
+    Ok(crate::store_motion::with_motion(
         serde_json::json!({
         "messages_compared": compared,
         "seen_agrees": seen_agrees,
@@ -223,6 +232,8 @@ pub(crate) async fn read_state_shadow_route(
         "flagged_only_in_index": flagged_only_in_index,
         "index_row_has_no_blob_ref": index_row_has_no_blob_ref,
         "blob_ref_names_no_file": blob_ref_names_no_file,
+        "missing_message_facts": missing_message_facts,
+        "unread_count_unavailable": unread_count_unavailable,
         "threads_compared": threads_compared,
         "unread_count_agrees": unread_count_agrees,
         "unread_count_differs": unread_count_differs,
@@ -235,9 +246,8 @@ pub(crate) async fn read_state_shadow_route(
             "unread_count_differs": count_samples,
         },
         }),
-        motion.finish(&state),
+        motion.finish(state),
     ))
-    .into_response()
 }
 
 #[cfg(test)]

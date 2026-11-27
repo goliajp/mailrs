@@ -27,6 +27,8 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use tower::ServiceExt;
 
+static MAILDIR_ENV: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 const USER: &str = "bob@x.com";
 
 fn store(feed: bool) -> mailrs_mailbox_kevy::KevyMailboxStore {
@@ -45,8 +47,8 @@ fn store(feed: bool) -> mailrs_mailbox_kevy::KevyMailboxStore {
     s
 }
 
-async fn shadow(state: &Arc<mailrs_fastcore::FastcoreState>) -> serde_json::Value {
-    let res = mailrs_fastcore::build_router(state.clone())
+async fn shadow_response(state: &Arc<mailrs_fastcore::FastcoreState>) -> axum::response::Response {
+    mailrs_fastcore::build_router(state.clone())
         .oneshot(
             Request::builder()
                 .method(Method::POST)
@@ -55,7 +57,11 @@ async fn shadow(state: &Arc<mailrs_fastcore::FastcoreState>) -> serde_json::Valu
                 .expect("req"),
         )
         .await
-        .expect("call");
+        .expect("call")
+}
+
+async fn shadow(state: &Arc<mailrs_fastcore::FastcoreState>) -> serde_json::Value {
+    let res = shadow_response(state).await;
     assert_eq!(res.status(), StatusCode::OK);
     serde_json::from_slice(
         &axum::body::to_bytes(res.into_body(), 1 << 20)
@@ -85,6 +91,7 @@ const SWEEPS: &[&str] = &[
 
 #[tokio::test]
 async fn every_sweep_reports_whether_the_store_was_still() {
+    let _guard = MAILDIR_ENV.lock().await;
     let tmp = tempfile::tempdir().expect("tmp");
     unsafe { std::env::set_var("MAILRS_MAILDIR", tmp.path()) };
     let state = Arc::new(mailrs_fastcore::FastcoreState::new(store(true)));
@@ -116,6 +123,7 @@ async fn every_sweep_reports_whether_the_store_was_still() {
 
 #[tokio::test]
 async fn a_still_store_is_reported_as_still_and_a_moving_one_is_not() {
+    let _guard = MAILDIR_ENV.lock().await;
     let tmp = tempfile::tempdir().expect("tmp");
     unsafe { std::env::set_var("MAILRS_MAILDIR", tmp.path()) };
 
@@ -157,4 +165,57 @@ async fn a_still_store_is_reported_as_still_and_a_moving_one_is_not() {
         "a store that cannot see its own writes claimed the sweep was \
          still: {report}"
     );
+}
+
+#[tokio::test]
+async fn incomplete_maildir_reads_cannot_report_a_clean_comparison() {
+    let _guard = MAILDIR_ENV.lock().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("maildir");
+    unsafe { std::env::set_var("MAILRS_MAILDIR", &root) };
+    let state = Arc::new(mailrs_fastcore::FastcoreState::new(store(true)));
+    assert_eq!(
+        shadow_response(&state).await.status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
+    std::fs::create_dir(&root).unwrap();
+    // A provisioned account may not yet have received its first message.
+    assert_eq!(shadow(&state).await["messages_compared"], 0);
+    let inbox = root.join("x.com/bob");
+    std::fs::create_dir_all(inbox.join("new")).unwrap();
+    std::fs::write(inbox.join("cur"), b"not a directory").unwrap();
+    assert_eq!(
+        shadow_response(&state).await.status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    std::fs::remove_file(inbox.join("cur")).unwrap();
+    std::fs::create_dir(inbox.join("cur")).unwrap();
+    assert_eq!(shadow(&state).await["unread_count_unavailable"], 0);
+
+    state
+        .mailbox
+        .record_message_arrival(&mailrs_mailbox_kevy::MessageArrival {
+            user: USER,
+            thread_id: "conversation",
+            subject: "",
+            category: "inbox",
+            latest_preview: "",
+            senders_csv: "",
+            latest_date: 1,
+            is_own: false,
+            unread: false,
+        })
+        .unwrap();
+    let ids = mailrs_mailbox_kevy::keys::thread_user_messages(USER, "conversation");
+    state
+        .mailbox
+        .store_ref()
+        .zadd(ids.as_bytes(), &[(1.0, b"orphan")])
+        .unwrap();
+    let report = shadow(&state).await;
+    assert_eq!(report["missing_message_facts"], 1);
+    assert_eq!(report["unread_count_unavailable"], 1);
+    assert_eq!(report["unread_count_agrees"], 0);
+    assert_eq!(report["unread_count_differs"], 0);
 }
