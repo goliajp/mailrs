@@ -99,6 +99,34 @@ release_stub_lock() {
     return 0
 }
 
+# A developer may already have forwards on a running emulator. Restore each
+# prior destination only while our own mapping is still installed.
+reverse_changes=()
+test_ca_updated=0
+forward_port() {
+    local remote="tcp:$1" local_port="tcp:$2" previous
+    previous=$(adb -s "$EMULATOR_SERIAL" reverse --list | awk -v port="$remote" '$2 == port { print $3 }')
+    if [ "$previous" = "$local_port" ]; then
+        return 0
+    fi
+    adb -s "$EMULATOR_SERIAL" reverse "$remote" "$local_port" >/dev/null
+    reverse_changes+=("$remote $local_port $previous")
+}
+
+restore_forwards() {
+    local i remote installed previous current
+    for ((i=${#reverse_changes[@]}-1; i>=0; i--)); do
+        read -r remote installed previous <<< "${reverse_changes[i]}"
+        current=$(adb -s "$EMULATOR_SERIAL" reverse --list 2>/dev/null | awk -v port="$remote" '$2 == port { print $3 }') || continue
+        [ "$current" = "$installed" ] || continue
+        if [ -n "$previous" ]; then
+            adb -s "$EMULATOR_SERIAL" reverse "$remote" "$previous" >/dev/null || true
+        else
+            adb -s "$EMULATOR_SERIAL" reverse --remove "$remote" >/dev/null || true
+        fi
+    done
+}
+
 start_stub() {
     # the lock is ours, so a stub still recorded is a crashed run's: stop
     # it by its pid and start this build of the stub
@@ -123,7 +151,7 @@ start_stub() {
         echo "!! HTTP fixture did not become ready; see /tmp/mailrs-stub.log" >&2
         return 1
     fi
-    adb -s "$EMULATOR_SERIAL" reverse "tcp:$STUB_PORT" "tcp:$host_port" >/dev/null
+    forward_port "$STUB_PORT" "$host_port"
     say "HTTP fixture ready on emulator port $STUB_PORT (pid $STUB_PID)"
 
     # --- a mail server over real TLS -----------------------------
@@ -146,8 +174,9 @@ start_stub() {
     mkdir -p android/app/src/debug/res/raw
     cp "$CERT_DIR/ca.pem" android/app/src/debug/res/raw/mailrs_test_ca.pem
     if [ -n "${MAILRS_ANDROID_TEST_CA:-}" ]; then
+        test_ca_updated=1
         cat "$MAILRS_ANDROID_TEST_CA" >> android/app/src/debug/res/raw/mailrs_test_ca.pem
-        adb -s "$EMULATOR_SERIAL" reverse "tcp:$MAILRS_ANDROID_HTTPS_PORT" "tcp:$MAILRS_ANDROID_HTTPS_PORT" >/dev/null
+        forward_port "$MAILRS_ANDROID_HTTPS_PORT" "$MAILRS_ANDROID_HTTPS_PORT"
     fi
     stop_recorded "$MAIL_STUB_PIDFILE"
     python3 ios/Testing/tls-mail-stub.py "$CERT_DIR" \
@@ -163,7 +192,7 @@ start_stub() {
     if adb devices | grep -q "^$EMULATOR_SERIAL[[:space:]]*device"; then
         for p in "$MAIL_STUB_IMAPS" "$MAIL_STUB_SUBMISSION" "$MAIL_STUB_UNTRUSTED" \
                  "$MAIL_STUB_PROBE"; do
-            adb -s "$EMULATOR_SERIAL" reverse "tcp:$p" "tcp:$p" >/dev/null
+            forward_port "$p" "$p"
         done
     fi
     say "tls mail stub up (imaps $MAIL_STUB_IMAPS, submission $MAIL_STUB_SUBMISSION)"
@@ -174,8 +203,8 @@ stop_stub() {
     release_stub_lock
 }
 finish_run() {
-    if [ -n "${STUB_PID:-}" ] && [ -n "${MAILRS_ANDROID_TEST_CA:-}" ]; then
-        adb -s "$EMULATOR_SERIAL" reverse --remove "tcp:$MAILRS_ANDROID_HTTPS_PORT" >/dev/null 2>&1 || true
+    restore_forwards
+    if [ "$test_ca_updated" = 1 ]; then
         cp "$CERT_DIR/ca.pem" android/app/src/debug/res/raw/mailrs_test_ca.pem
     fi
     if [ -n "$EMULATOR_PID" ]; then
