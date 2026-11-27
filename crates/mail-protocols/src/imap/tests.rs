@@ -134,6 +134,43 @@ async fn without_a_certificate_143_takes_logins_in_clear() {
 }
 
 #[tokio::test]
+async fn sent_search_uses_the_calendar_day_on_the_message() {
+    let mail = directory();
+    mail.deliver("Date: Wed, 31 Dec 1969 23:30:00 -0500\r\n\r\nold");
+    mail.deliver(&format!(
+        "{}Date: Fri, 2 Jan 1970\r\n 00:30:00 +0900\r\n\r\nnew",
+        "Received: from relay.example.test\r\n".repeat(512)
+    ));
+    mail.deliver("Subject: undated\r\n\r\nno date");
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_plain(listener, mail, None));
+    let mut client = Client::connect(addr).await;
+    client.line().await;
+    client
+        .send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n"))
+        .await;
+    assert!(tagged(&client.until("a ").await).starts_with("a OK"));
+    client.send("b EXAMINE INBOX\r\n").await;
+    assert!(tagged(&client.until("b ").await).starts_with("b OK"));
+    for (criteria, expected) in [
+        ("ON 1-Jan-1970", "* SEARCH 1 2 3"),
+        ("SENTON 1-Jan-1970", "* SEARCH"),
+        ("SENTON \"31-Dec-1969\"", "* SEARCH 1"),
+        ("SENTBEFORE 1-Jan-1970", "* SEARCH 1"),
+        ("SENTSINCE 2-Jan-1970", "* SEARCH 2"),
+    ] {
+        client.send(&format!("s UID SEARCH {criteria}\r\n")).await;
+        let reply = client.until("s ").await;
+        assert!(tagged(&reply).starts_with("s OK"), "{reply}");
+        assert_eq!(
+            reply.lines().find(|line| line.starts_with("* SEARCH")),
+            Some(expected),
+            "{criteria}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn recipient_search_uses_only_the_requested_address_field() {
     let mail = directory();
     for field in ["To", "Cc", "Bcc"] {

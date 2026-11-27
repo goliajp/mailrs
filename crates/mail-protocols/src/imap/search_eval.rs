@@ -71,6 +71,18 @@ impl<'a, K> MsgView<'a, K> {
             .unwrap_or(false)
     }
 
+    fn sent_day(&self) -> Option<i64> {
+        let message = mailrs_rfc5322::Message::new(self.raw);
+        let date = chrono::DateTime::parse_from_rfc2822(message.header_str("Date")?).ok()?;
+        // IMAP sent-date searches compare the sender's calendar day, ignoring the zone.
+        Some(
+            date.date_naive()
+                .and_hms_opt(0, 0, 0)?
+                .and_utc()
+                .timestamp(),
+        )
+    }
+
     fn has_flag(&self, f: Flag) -> bool {
         self.msg.flags.contains(&f)
     }
@@ -126,6 +138,9 @@ pub fn matches_in_mailbox<K>(key: &SearchKey, v: &MsgView<'_, K>, highest_uid: u
         SearchKey::Since(ts) => v.msg.internal_date >= *ts,
         SearchKey::Before(ts) => v.msg.internal_date < *ts,
         SearchKey::On(ts) => v.msg.internal_date >= *ts && v.msg.internal_date < *ts + 86_400,
+        SearchKey::SentSince(ts) => v.sent_day().is_some_and(|day| day >= *ts),
+        SearchKey::SentBefore(ts) => v.sent_day().is_some_and(|day| day < *ts),
+        SearchKey::SentOn(ts) => v.sent_day() == Some(*ts),
         SearchKey::Larger(n) => v.msg.size > *n as u64,
         SearchKey::Smaller(n) => v.msg.size < *n as u64,
         SearchKey::Uid(spec) => spec
@@ -150,6 +165,9 @@ fn reads(key: &SearchKey) -> bool {
         SearchKey::From(_)
         | SearchKey::To(_)
         | SearchKey::Subject(_)
+        | SearchKey::SentSince(_)
+        | SearchKey::SentBefore(_)
+        | SearchKey::SentOn(_)
         | SearchKey::Header(..)
         | SearchKey::Text(_)
         | SearchKey::Body(_) => true,

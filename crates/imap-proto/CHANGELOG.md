@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Sent-date searches have dedicated `SentSince`, `SentBefore` and `SentOn` variants. Downstream exhaustive matches must handle these alongside the existing internal-date variants.
+
 ## [2.0.1] - 2026-10-22
 
 ### Changed

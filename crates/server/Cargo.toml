@@ -39,7 +39,7 @@ axum = "0.8"
 dashmap = "6"
 mailrs-smtp-codec = { path = "../smtp-codec", version = "1" }
 mailrs-mail-protocols = { path = "../mail-protocols" }
-mailrs-imap-proto = { path = "../imap-proto", version = "2" }
+mailrs-imap-proto = { path = "../imap-proto", version = "3" }
 mailrs-intelligence = { path = "../intelligence", version = "4" }
 mailrs-mailbox = { path = "../mailbox", version = "2" }
 mailrs-alias-store = { path = "../alias-store" }

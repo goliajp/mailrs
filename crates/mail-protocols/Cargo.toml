@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
-mailrs-imap-proto = { path = "../imap-proto", version = "2" }
+mailrs-imap-proto = { path = "../imap-proto", version = "3" }
 mailrs-imap-codec = { path = "../imap-codec" }
 mailrs-imap-format = { path = "../imap-format" }
 mailrs-maildir = { path = "../storage-maildir" }

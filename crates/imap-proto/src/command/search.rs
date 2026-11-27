@@ -43,6 +43,12 @@ pub enum SearchKey {
     Before(i64),
     /// `ON <date>` — internal date matches that day (epoch seconds, start of day).
     On(i64),
+    /// Date-header calendar day on or after the given UTC midnight.
+    SentSince(i64),
+    /// Date-header calendar day before the given UTC midnight.
+    SentBefore(i64),
+    /// Date-header calendar day equal to the given UTC midnight.
+    SentOn(i64),
     /// `UID <sequence-set>` — match specific UIDs.
     Uid(String),
     /// `HEADER <field> <string>` — substring match on a named header.
@@ -186,18 +192,15 @@ fn parse_one_key(tokens: &[String], i: &mut usize) -> Option<SearchKey> {
         }
         b"SINCE" | b"BEFORE" | b"ON" | b"SENTSINCE" | b"SENTBEFORE" | b"SENTON" => {
             if *i + 1 < tokens.len() {
-                let ts = parse_imap_date(&tokens[*i + 1]);
-                let is_since = matches!(kw, b"SINCE" | b"SENTSINCE");
-                let is_before = matches!(kw, b"BEFORE" | b"SENTBEFORE");
+                let ts = parse_imap_date(&unquote(&tokens[*i + 1]));
                 *i += 2;
-                return ts.map(|t| {
-                    if is_since {
-                        SearchKey::Since(t)
-                    } else if is_before {
-                        SearchKey::Before(t)
-                    } else {
-                        SearchKey::On(t)
-                    }
+                return ts.map(|t| match kw {
+                    b"SINCE" => SearchKey::Since(t),
+                    b"BEFORE" => SearchKey::Before(t),
+                    b"ON" => SearchKey::On(t),
+                    b"SENTSINCE" => SearchKey::SentSince(t),
+                    b"SENTBEFORE" => SearchKey::SentBefore(t),
+                    _ => SearchKey::SentOn(t),
                 });
             }
             *i += 1;
@@ -330,15 +333,15 @@ fn parse_imap_date(s: &str) -> Option<i64> {
         [b'D', b'E', b'C'] => 12,
         _ => return None,
     };
-    let year: i64 = parts[2].parse().ok()?;
-
-    // simple date-to-epoch conversion (UTC, no leap second handling)
-    let mut days: i64 = 0;
-    // years since epoch
-    for y in 1970..year {
-        days += if is_leap_year(y) { 366 } else { 365 };
+    if parts[2].len() != 4 || !parts[2].bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    // months in current year
+    let year: i64 = parts[2].parse().ok()?;
+    let leap_days_before = |year: i64| {
+        let prior = year - 1;
+        prior.div_euclid(4) - prior.div_euclid(100) + prior.div_euclid(400)
+    };
+    let mut days = 365 * (year - 1970) + leap_days_before(year) - leap_days_before(1970);
     let days_in_months = [
         31,
         28 + if is_leap_year(year) { 1 } else { 0 },
@@ -353,6 +356,9 @@ fn parse_imap_date(s: &str) -> Option<i64> {
         30,
         31,
     ];
+    if day == 0 || day > days_in_months[(month - 1) as usize] {
+        return None;
+    }
     for d in days_in_months.iter().take((month - 1) as usize) {
         days += *d as i64;
     }
