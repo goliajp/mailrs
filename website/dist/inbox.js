@@ -21,6 +21,7 @@ for (const row of rows) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     const id = row.dataset.message
+    if (location.hash !== row.hash) history.pushState(null, '', row.hash)
     selectMessage(id)
     const article = document.getElementById(id)
     article.focus({ preventScroll: true })
