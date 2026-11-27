@@ -28,6 +28,66 @@ impl RealAccount {
         Ok((home, lock))
     }
 
+    /// Provision the physical destinations advertised to mail clients, preserving
+    /// existing folder names, contents and UID generations.
+    pub(super) fn ensure_default_folders(&self) -> Result<()> {
+        let marker = format!("mailrs:user:{}:imap:standard_folders", self.user);
+        let store = self.state.mailbox.store_ref();
+        let initialized = store
+            .get(marker.as_bytes())
+            .map_err(std::io::Error::other)?
+            .is_some();
+        let folders = backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?;
+        // Trash is a conversation view and already exists for every account.
+        let missing: Vec<_> = ["Sent", "Drafts", "Junk"]
+            .into_iter()
+            .filter(|name| !folders.iter().any(|m| m.name.eq_ignore_ascii_case(name)))
+            .collect();
+        if initialized && !missing.is_empty() {
+            return Err(Error::Store(format!(
+                "missing standard folders: {}",
+                missing.join(", ")
+            )));
+        }
+        if missing.is_empty() {
+            if !initialized {
+                store
+                    .set(marker.as_bytes(), b"1")
+                    .map_err(std::io::Error::other)?;
+            }
+            return Ok(());
+        }
+
+        let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
+        let indexed = self
+            .state
+            .mailbox
+            .store_ref()
+            .get(counter.as_bytes())
+            .map_err(std::io::Error::other)?
+            .is_some();
+        let (home, lock) = if indexed {
+            // A missing inbox for an established account is a storage failure.
+            let inbox = folders
+                .iter()
+                .find(|m| m.name == "INBOX")
+                .ok_or_else(|| Error::Store("missing INBOX".into()))?;
+            let lock = File::open(&inbox.path)?;
+            lock.lock()?;
+            mailrs_maildir::Maildir::open(&inbox.path).check_delivery_directories()?;
+            (inbox.path.clone(), lock)
+        } else {
+            self.lock_home()?
+        };
+        for name in missing {
+            self.create_folder_locked(name, &home, &lock)?;
+        }
+        store
+            .set(marker.as_bytes(), b"1")
+            .map_err(std::io::Error::other)?;
+        Ok(())
+    }
+
     pub(crate) fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
         let (home, _lock) = self.lock_home()?;
         let boxes = backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?;

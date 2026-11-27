@@ -271,6 +271,8 @@ To create another mailbox, open **Admin → Accounts → Add account**. Enter th
 
 ## Connect mail clients
 
+On the first IMAP connection, the client can discover Sent, Drafts, Junk and Trash by their folder roles. If your client asks you to choose a drafts or sent folder, select the matching server folder so you can open the same messages from your other devices.
+
 Mailrs groups Trash by conversation. In an IMAP client, moving a reply to Trash also puts the original message and copies filed in other folders into Trash. Clients that mark messages for deletion apply this change when they expunge a folder such as Inbox. Expunging a draft removes that draft. To bring the conversation back, move a message from Trash to Inbox. An ordinary IMAP EXPUNGE inside Trash permanently removes every copy marked for deletion there. Clients can use UID EXPUNGE to remove just the selected copies.
 
 ### Connect the Mailrs app on iPhone or Android

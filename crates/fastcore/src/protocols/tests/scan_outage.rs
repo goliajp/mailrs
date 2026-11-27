@@ -29,8 +29,21 @@ async fn unreadable_maildir_does_not_report_an_empty_or_partial_inbox() {
     assert!(!partial.contains(" EXISTS"), "{partial}");
     std::fs::rename(home.join("saved-cur"), home.join("cur")).unwrap();
 
+    use mailrs_mail_protocols::backend::{Directory, Protocol};
+    let absent = home.join(".Drafts");
+    let saved = root.path().join("saved-drafts");
+    std::fs::rename(&absent, &saved).unwrap();
+    assert!(directory.open(USER, Protocol::Imap).await.is_err());
+    assert!(!absent.exists());
+    std::fs::rename(&saved, &absent).unwrap();
+
     let removed = root.path().join("removed-mailbox");
     std::fs::rename(&home, &removed).unwrap();
+    assert!(directory.open(USER, Protocol::Imap).await.is_err());
+    assert!(
+        !home.exists(),
+        "signing in recreated a missing indexed mailbox"
+    );
     let missing = client.cmd("SELECT INBOX").await;
     assert!(tagged(&missing).contains(" NO "), "{missing}");
     std::fs::rename(&removed, &home).unwrap();

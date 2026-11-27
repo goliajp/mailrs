@@ -31,6 +31,7 @@ pub(super) async fn list_response<A: Account>(
         Ok(n) => n,
         Err(e) => return vec![no(tag, word, &e)],
     };
+    let has_junk = names.iter().any(|name| name.eq_ignore_ascii_case("Junk"));
     if word == "LSUB" {
         let hidden: std::collections::HashSet<_> = match account.unsubscribed().await {
             Ok(names) => names.into_iter().collect(),
@@ -38,12 +39,18 @@ pub(super) async fn list_response<A: Account>(
         };
         names.retain(|name| !hidden.contains(name));
     }
-    let mut out = list_entries(&names, reference, pattern, word);
+    let mut out = list_entries(&names, reference, pattern, word, has_junk);
     out.push(format_ok(tag, &format!("{word} completed")));
     out
 }
 
-fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) -> Vec<String> {
+fn list_entries(
+    names: &[String],
+    reference: &str,
+    pattern: &str,
+    word: &str,
+    has_junk: bool,
+) -> Vec<String> {
     use std::collections::{BTreeMap, HashSet};
 
     let mut parents = BTreeMap::new();
@@ -69,7 +76,7 @@ fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) ->
             "\\HasNoChildren"
         };
         // Only Mailrs's top-level system folders have delivery or filing roles.
-        let role = if name.contains(['/', '.']) {
+        let role = if name.contains(['/', '.']) || (has_junk && name.eq_ignore_ascii_case("Spam")) {
             ""
         } else {
             special_use_flag(name)
@@ -314,7 +321,7 @@ mod listing_tests {
             "W%/Exact",
         ]
         .map(String::from);
-        let rows = list_entries(&names, "Work/", "%", "LIST");
+        let rows = list_entries(&names, "Work/", "%", "LIST", false);
         assert_eq!(
             rows,
             [
@@ -322,18 +329,18 @@ mod listing_tests {
                 "* LIST (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",
             ]
         );
-        assert!(list_entries(&names, "Absent/", "*", "LIST").is_empty());
+        assert!(list_entries(&names, "Absent/", "*", "LIST", false).is_empty());
         assert_eq!(
-            list_entries(&names, "W%/", "*", "LSUB"),
+            list_entries(&names, "W%/", "*", "LSUB", false),
             ["* LSUB (\\HasNoChildren) \"/\" \"W%/Exact\"\r\n",]
         );
         assert!(
-            list_entries(&names, "", "%", "LIST")
+            list_entries(&names, "", "%", "LIST", false)
                 .iter()
                 .any(|row| row.contains("(\\HasChildren)") && row.ends_with(" Work\r\n"))
         );
         for pattern in ["*", "Old", "O*d"] {
-            let rows = list_entries(&names, "Work/", pattern, "LIST");
+            let rows = list_entries(&names, "Work/", pattern, "LIST", false);
             assert_eq!(
                 rows.iter()
                     .filter(|row| row.ends_with(" Work/Old\r\n"))
@@ -342,15 +349,15 @@ mod listing_tests {
                 "{pattern}: {rows:?}"
             );
         }
-        assert!(list_entries(&names, "Work/", "Old", "LSUB").is_empty());
+        assert!(list_entries(&names, "Work/", "Old", "LSUB", false).is_empty());
         let mixed_case = ["Projects", "projects/Travel", "PROJECTS/Orders"].map(String::from);
         assert_eq!(
-            list_entries(&mixed_case, "", "%", "LIST"),
+            list_entries(&mixed_case, "", "%", "LIST", false),
             ["* LIST (\\HasChildren) \"/\" Projects\r\n"]
         );
         let subscribed = ["Work/Old/2025".to_owned()];
         assert_eq!(
-            list_entries(&subscribed, "Work/", "%", "LSUB"),
+            list_entries(&subscribed, "Work/", "%", "LSUB", false),
             ["* LSUB (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",]
         );
     }

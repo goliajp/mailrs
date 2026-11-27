@@ -33,6 +33,15 @@ impl Threads for Store {
 }
 
 impl SentStore for Store {
+    fn sent_subfolder(&self, user: &str) -> io::Result<String> {
+        crate::protocols::real::RealAccount {
+            state: self.0.clone(),
+            user: user.into(),
+            maildir_root: self.0.maildir_root.clone().into(),
+        }
+        .fileinto_folder("Sent")
+        .map_err(io::Error::other)
+    }
     fn maildir_root(&self) -> &str {
         &self.0.maildir_root
     }

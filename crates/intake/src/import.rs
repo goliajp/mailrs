@@ -46,15 +46,22 @@ pub fn file<S: SentStore + ?Sized>(
         .unwrap_or_default()
         .to_string();
     let own = mailrs_rfc5322::list_contains(&from, user);
-    let (dir, folder) = match own {
-        true => (crate::sent::sent_dir(root, user)?, "Sent"),
-        false => (inbox_dir(root, user)?, "INBOX"),
+    let (dir, folder, component) = match own {
+        true => {
+            let component = core.sent_subfolder(user)?;
+            (
+                crate::sent::sent_dir(root, user, &component)?,
+                "Sent",
+                Some(component),
+            )
+        }
+        false => (inbox_dir(root, user)?, "INBOX", None),
     };
     let md = mailrs_maildir::Maildir::create(&dir)?;
     let id = md.deliver(body)?;
-    let blob_ref = match own {
-        true => format!("{}/{}", crate::sent::SENT_FOLDER, id.0),
-        false => id.0.clone(),
+    let blob_ref = match component {
+        Some(folder) => format!("{folder}/{}", id.0),
+        None => id.0.clone(),
     };
     let mut a = derive(
         core,

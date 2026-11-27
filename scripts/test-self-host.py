@@ -410,6 +410,22 @@ def verify_client_settings(stack, address, password, tls):
     print("Thunderbird, Outlook and Apple Mail advertise the installation hostname; IMAPS and SMTPS sign-in passed.", flush=True)
 
 
+def verify_standard_folders(stack, address, password, tls):
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
+        imap.login(address, password)
+        status, rows = imap.list()
+        if status != "OK":
+            raise RuntimeError("could not list the new mailbox")
+        for role in ("Sent", "Drafts", "Junk", "Trash"):
+            flag = b"\\" + role.encode()
+            matches = [row for row in rows if flag in row.partition(b")")[0].lstrip(b"(").split()]
+            if len(matches) != 1:
+                raise RuntimeError(f"expected one selectable folder for the {role} role")
+            folder = matches[0].split(b' "/" ', 1)[1].decode("ascii")
+            if imap.select(folder, readonly=True)[0] != "OK":
+                raise RuntimeError(f"could not open the {role} folder")
+
+
 def verify_dashboard_total(stack, token, expected):
     api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail/stats"
     with urlopen(Request(api, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
@@ -1078,6 +1094,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
+    if expected_commit and not upgrade_to:
+        verify_standard_folders(stack, ADDRESS, password, tls)
     if not upgrade_to:
         verify_client_settings(stack, ADDRESS, password, tls)
     saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None

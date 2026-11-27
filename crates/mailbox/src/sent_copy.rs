@@ -13,8 +13,8 @@ pub const SENT_FOLDER: &str = ".Sent";
 /// for INBOX) is filed in Sent.
 pub fn is_sent_copy(blob_ref: &str) -> bool {
     blob_ref
-        .strip_prefix(SENT_FOLDER)
-        .is_some_and(|rest| rest.starts_with('/'))
+        .split_once('/')
+        .is_some_and(|(folder, _)| folder.eq_ignore_ascii_case(SENT_FOLDER))
 }
 
 /// Whether `user` sent the message filed as `blob_ref` with this `From:`.
@@ -31,6 +31,7 @@ mod tests {
         let me = "me@example.test";
         assert!(sent_by("Me <me@example.test>", "1.M1.host", me));
         assert!(sent_by("Me <me@old.example>", ".Sent/1.M1.host", me));
+        assert!(sent_by("Me <me@old.example>", ".sent/1.M1.host", me));
         assert!(!sent_by("Erin <erin@example.test>", "1.M1.host", me));
         assert!(!sent_by("Erin <erin@example.test>", ".Junk/1.M1.host", me));
         assert!(!sent_by(

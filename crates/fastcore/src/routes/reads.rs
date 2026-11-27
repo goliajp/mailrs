@@ -388,14 +388,14 @@ pub(crate) async fn folder_status(
     use mailrs_mail_protocols::backend::{Directory, Protocol};
     let directory =
         crate::protocols::FastcoreDirectory::new(state.clone(), state.maildir_root.clone().into());
+    let account = directory
+        .open(&user, Protocol::Imap)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         runtime.block_on(async {
-            let account = directory
-                .open(&user, Protocol::Imap)
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                .ok_or(StatusCode::NOT_FOUND)?;
             let folders = mailrs_core_routes::folder_status::list(&account)
                 .await
                 .map_err(|error| {

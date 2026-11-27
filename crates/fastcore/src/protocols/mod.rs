@@ -123,19 +123,30 @@ impl Directory for FastcoreDirectory {
         self.open(user, protocol).await
     }
 
-    async fn open(&self, user: &str, _: Protocol) -> Result<Option<Self::Account>> {
+    async fn open(&self, user: &str, protocol: Protocol) -> Result<Option<Self::Account>> {
         // the mock namespace signs in with its own token, never an app password
         if mock_store::is_mock(user)
             || !matches!(self.state.mailbox.get_account_blob(user), Ok(Some(_)))
         {
             return Ok(None);
         }
+        let account = real::RealAccount {
+            state: self.state.clone(),
+            user: user.to_string(),
+            maildir_root: self.maildir_root.clone(),
+        };
+        let account = if protocol == Protocol::Imap {
+            tokio::task::spawn_blocking(move || {
+                account.ensure_default_folders()?;
+                Ok::<_, mailrs_mail_protocols::backend::Error>(account)
+            })
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))??
+        } else {
+            account
+        };
         Ok(Some(TrashView::new(HeldView::new(FastcoreAccount::Real(
-            real::RealAccount {
-                state: self.state.clone(),
-                user: user.to_string(),
-                maildir_root: self.maildir_root.clone(),
-            },
+            account,
         )))))
     }
 }

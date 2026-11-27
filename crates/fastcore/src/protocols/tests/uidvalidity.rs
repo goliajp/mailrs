@@ -197,3 +197,50 @@ async fn a_failed_subtree_rename_keeps_every_child_in_its_original_location() {
         "{list}"
     );
 }
+
+#[tokio::test]
+async fn first_imap_sessions_share_standard_folders_and_keep_an_existing_sent_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    mailrs_maildir::Maildir::create(home.join(".sent")).unwrap();
+    mailrs_maildir::Maildir::create(home.join(".Spam")).unwrap();
+    std::fs::write(
+        home.join(".sent/new/1000000000.first"),
+        b"Subject: prior mail\r\n\r\nhello",
+    )
+    .unwrap();
+    let dir = directory(state(), tmp.path());
+    let login = format!("LOGIN {USER} \"{PASSWORD}\"");
+    let mut a = Imap::connect(&dir).await;
+    let mut b = Imap::connect(&dir).await;
+    let (one, two) = tokio::join!(a.cmd(&login), b.cmd(&login));
+    for response in [one, two] {
+        assert!(super::tagged(&response).contains(" OK "), "{response}");
+    }
+    let list = a.cmd("LIST \"\" *").await;
+    for role in ["Sent", "Drafts", "Junk", "Trash"] {
+        assert_eq!(list.matches(&format!("\\{role})")).count(), 1, "{list}");
+        let selected = a.cmd(&format!("EXAMINE {role}")).await;
+        let again = b.cmd(&format!("EXAMINE {role}")).await;
+        let generation = |s: &str| {
+            s.lines()
+                .find(|l| l.contains("[UIDVALIDITY "))
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(generation(&selected), generation(&again));
+        assert!(
+            selected.contains(if role == "Sent" {
+                "* 1 EXISTS"
+            } else {
+                "* 0 EXISTS"
+            }),
+            "{selected}"
+        );
+    }
+    assert!(list.lines().any(|line| line.ends_with(" sent")), "{list}");
+    assert!(list.lines().any(|line| line.ends_with(" Spam")), "{list}");
+    a.cmd("UNSUBSCRIBE Junk").await;
+    let subscribed = a.cmd("LSUB \"\" *").await;
+    assert!(!subscribed.contains("\\Junk)"), "{subscribed}");
+}

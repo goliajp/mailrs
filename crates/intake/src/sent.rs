@@ -23,6 +23,10 @@ const CONTACTS_CAP: usize = 2000;
 /// A core's store, as filing a sent copy or an imported message writes to it.
 pub trait SentStore: Threads {
     fn maildir_root(&self) -> &str;
+    /// Physical Maildir component for the user's Sent folder.
+    fn sent_subfolder(&self, _user: &str) -> io::Result<String> {
+        Ok(SENT_FOLDER.into())
+    }
     fn net_conn(&self) -> Option<Connection>;
     /// This server's authserv-id, the name its receiver writes into
     /// `Authentication-Results:`; `None` when it was not told its name.
@@ -90,10 +94,11 @@ pub fn file<S: SentStore + ?Sized>(
 ) -> io::Result<Filed> {
     let body = &*without_forged_results(core, body);
     let root = core.maildir_root();
-    let folder = sent_dir(root, user)?;
+    let subfolder = core.sent_subfolder(user)?;
+    let folder = sent_dir(root, user, &subfolder)?;
     let md = mailrs_maildir::Maildir::create(&folder)?;
     let id = md.deliver(body)?;
-    let blob_ref = format!("{SENT_FOLDER}/{}", id.0);
+    let blob_ref = format!("{subfolder}/{}", id.0);
     let mut a = derive(
         core,
         core.net_conn(),
@@ -156,7 +161,7 @@ pub(crate) fn without_forged_results<'a, S: SentStore + ?Sized>(
     mailrs_rfc5322::auth_results::without_claiming(body, core.authserv_id())
 }
 
-pub(crate) fn sent_dir(root: &str, user: &str) -> io::Result<PathBuf> {
+pub(crate) fn sent_dir(root: &str, user: &str, subfolder: &str) -> io::Result<PathBuf> {
     let Some((local, domain)) = user.split_once('@') else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -166,10 +171,7 @@ pub(crate) fn sent_dir(root: &str, user: &str) -> io::Result<PathBuf> {
     if !ensure_maildir(root, user) {
         return Err(io::Error::other(format!("no maildir for {user}")));
     }
-    Ok(PathBuf::from(root)
-        .join(domain)
-        .join(local)
-        .join(SENT_FOLDER))
+    Ok(PathBuf::from(root).join(domain).join(local).join(subfolder))
 }
 
 /// Remember who the user wrote to, for address autocomplete. Mock
