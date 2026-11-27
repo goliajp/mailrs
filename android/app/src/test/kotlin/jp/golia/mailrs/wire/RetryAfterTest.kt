@@ -10,6 +10,9 @@ class RetryAfterTest {
         assertEquals(1_000L, retryAfterMs("1"))
         assertEquals(5_000L, retryAfterMs(" 5 "))
         assertEquals(30_000L, retryAfterMs("3600"))
+        assertEquals(30_000L, retryAfterMs(Long.MAX_VALUE.toString()))
+        assertEquals(30_000L, retryAfterMs("9".repeat(50)))
+        assertEquals(2_000L, retryAfterMs("0000002"))
     }
 
     @Test

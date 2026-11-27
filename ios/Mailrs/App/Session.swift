@@ -184,6 +184,7 @@ final class Session {
     /// account's rights changed, so it reads them again then; it reads them
     /// now too, without holding up the first screen.
     private func adopt(_ client: MailrsClient) async {
+        if let previous = self.client, previous !== client { await previous.setToken(nil) }
         self.client = client
         await client.setOnForbidden { [weak self] in
             Task { @MainActor in await self?.refreshRole() }
@@ -307,11 +308,15 @@ final class Session {
 
     func signOut() {
         // the server ends the session and with it this phone's pushes
-        if let leaving = client { Task { try? await leaving.logout() } }
-        clearSession()
+        clearSession(logOutOnServer: true)
     }
 
-    private func clearSession() {
+    private func clearSession(logOutOnServer: Bool = false) {
+        if let leaving = client {
+            Task {
+                if logOutOnServer { try? await leaving.logout() } else { await leaving.setToken(nil) }
+            }
+        }
         PushRemoval.shared.forget()
         cache.clear()
         clearUndo()

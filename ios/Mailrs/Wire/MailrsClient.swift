@@ -221,7 +221,8 @@ actor MailrsClient {
         if body != nil {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
-        if authorized, let token {
+        let requestToken = token
+        if authorized, let token = requestToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         let answer: (Data, URLResponse)
@@ -241,7 +242,8 @@ actor MailrsClient {
         guard http.statusCode == 503 else { return answer }
         guard method == "GET", !retried else { throw MailrsError.restarting }
         let wait = Self.retryAfterMs(http.value(forHTTPHeaderField: "Retry-After"))
-        try? await Task.sleep(for: .milliseconds(wait))
+        try await Task.sleep(for: .milliseconds(wait))
+        if authorized, token != requestToken { throw CancellationError() }
         return try await send(
             method, url: url, body: body, authorized: authorized,
             contentType: contentType, retried: true
@@ -256,9 +258,12 @@ actor MailrsClient {
     /// How long a read waits before asking a restarting server again: its
     /// `Retry-After` in seconds, at most thirty; five when it gives none.
     nonisolated static func retryAfterMs(_ header: String?) -> Int {
-        guard let seconds = header.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }),
-              seconds > 0 else { return 5_000 }
-        return min(seconds * 1000, 30_000)
+        guard let value = header?.trimmingCharacters(in: .whitespaces), !value.isEmpty,
+              value.utf8.allSatisfy({ (48...57).contains($0) }) else { return 5_000 }
+        let digits = value.drop(while: { $0 == "0" })
+        guard !digits.isEmpty else { return 5_000 }
+        guard digits.count <= 2, let seconds = Int(digits) else { return 30_000 }
+        return min(seconds, 30) * 1000
     }
 }
 

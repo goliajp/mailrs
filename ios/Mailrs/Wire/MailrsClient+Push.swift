@@ -23,7 +23,10 @@ extension MailrsClient {
     /// `POST /api/auth/logout` — end this session on the server too, which
     /// also stops pushes to this phone.
     func logout() async throws {
-        try await verb("POST", "/api/auth/logout")
+        guard let leavingToken = token else { return }
+        token = nil
+        let leaving = MailrsClient(baseURL: baseURL, session: session, token: leavingToken)
+        try await leaving.verb("POST", "/api/auth/logout")
     }
 }
 

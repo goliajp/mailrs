@@ -29,9 +29,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const MAX_WAIT_MS = 30_000
 
 export async function http(input: string, init?: RequestInit): Promise<Response> {
+  const owner = csrfToken()
   let res = await send(input, init)
   if (res.status === 503 && SAFE_METHODS.has((init?.method ?? 'GET').toUpperCase())) {
-    await new Promise((done) => setTimeout(done, retryAfterMs(res)))
+    await waitForRetry(retryAfterMs(res), init?.signal)
+    if (csrfToken() !== owner) throw new DOMException('Session changed', 'AbortError')
     res = await send(input, init)
   }
   if (res.status !== 403 || (await errorCode(res)) !== 'confirm_required') return res
@@ -40,6 +42,7 @@ export async function http(input: string, init?: RequestInit): Promise<Response>
 }
 
 function csrfToken(): null | string {
+  if (typeof document === 'undefined') return null
   for (const part of document.cookie.split(';')) {
     const [name, ...rest] = part.trim().split('=')
     if (name === CSRF_COOKIE) return rest.join('=')
@@ -57,9 +60,9 @@ async function errorCode(res: Response): Promise<unknown> {
 }
 
 function retryAfterMs(res: Response): number {
-  const seconds = Number(res.headers.get('Retry-After'))
-  if (!Number.isFinite(seconds) || seconds <= 0) return 5_000
-  return Math.min(seconds * 1000, MAX_WAIT_MS)
+  const value = res.headers.get('Retry-After')?.trim()
+  if (!value || !/^\d+$/.test(value) || Number(value) === 0) return 5_000
+  return Math.min(Number(value) * 1000, MAX_WAIT_MS)
 }
 
 async function send(input: string, init?: RequestInit): Promise<Response> {
@@ -69,6 +72,21 @@ async function send(input: string, init?: RequestInit): Promise<Response> {
   const first = await fetch(input, withToken(init))
   if (first.status !== 403 || (await errorCode(first)) !== 'csrf_missing') return first
   return fetch(input, withToken(init))
+}
+
+function waitForRetry(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    function abort() {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+  })
 }
 
 function withToken(init: RequestInit): RequestInit {

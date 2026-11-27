@@ -20,11 +20,15 @@ internal fun MailrsClient.restarting(
 ): MailrsClient.Outcome<String> {
     if (request.method != "GET" || retried) return MailrsClient.Outcome.Err(RESTARTING, "restarting")
     Thread.sleep(retryAfterMs(retryAfter))
+    if (!canRetry(request)) return MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
     return send(request, retried = true)
 }
 
 internal fun retryAfterMs(header: String?): Long {
-    val seconds = header?.trim()?.toLongOrNull() ?: return 5_000L
-    if (seconds <= 0) return 5_000L
-    return minOf(seconds * 1000, MAX_WAIT_MS)
+    val value = header?.trim().orEmpty()
+    if (value.isEmpty() || value.any { it !in '0'..'9' }) return 5_000L
+    val digits = value.trimStart('0')
+    if (digits.isEmpty()) return 5_000L
+    if (digits.length > 2) return MAX_WAIT_MS
+    return minOf(digits.toLong() * 1000, MAX_WAIT_MS)
 }

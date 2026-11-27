@@ -1143,6 +1143,10 @@ class H(BaseHTTPRequestHandler):
             return
         if stub_role.handle(self) or stub_role.refused(self) or stub_reset.handle(self) or stub_triage.post(self, VERBS) or stub_verdict.arm(self) or stub_invite.arm(self) or stub_compose.post(self) or stub_draft_files.post(self) or stub_sections.post(self) or stub_settings.post(self) or stub_upush.post(self) or stub_block.post(self, SPAM_LISTS, VERBS):
             return
+        if self.path == "/api/auth/logout":
+            bearer = self.headers.get("Authorization", "")
+            self._send({}, 200 if bearer.startswith("Bearer ") and bearer[7:] else 401)
+            return
         if self.path.split("?")[0] == "/api/auth/confirm":
             stub_confirm.answer(self)
             return

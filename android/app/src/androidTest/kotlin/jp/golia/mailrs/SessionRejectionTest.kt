@@ -8,6 +8,8 @@ import jp.golia.mailrs.wire.TokenStore
 import jp.golia.mailrs.wire.withSession
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -32,6 +34,36 @@ class SessionRejectionTest {
             assertEquals(200, conn.responseCode)
         } finally {
             conn.disconnect()
+        }
+    }
+
+    @Test
+    fun a_cancelled_read_stays_cancelled_after_a_restart() = abandonedRead(changeSession = false)
+
+    @Test
+    fun a_signed_out_read_is_not_retried_after_a_restart() = abandonedRead(changeSession = true)
+
+    private fun abandonedRead(changeSession: Boolean) = runBlocking {
+        fixture("reset")
+        store.write(TokenStore.Session(server, "fixture", "old@example.test"))
+        val app = MailrsClient(store)
+        fun state() = org.json.JSONObject(URL("$server/debug/restart-state").readText())
+        try {
+            fixture("restarting/1?path=/api/status")
+            val read = async(start = CoroutineStart.UNDISPATCHED) { app.get("/api/status") }
+            kotlinx.coroutines.withTimeout(5000) {
+                while (state().getInt("remaining") > 0) delay(10)
+            }
+            if (changeSession) {
+                app.signOut()
+                assertTrue(read.await() is MailrsClient.Outcome.Err)
+            } else {
+                read.cancelAndJoin()
+            }
+            assertEquals(0, state().getInt("served_after"))
+        } finally {
+            fixture("reset")
+            store.clear()
         }
     }
 

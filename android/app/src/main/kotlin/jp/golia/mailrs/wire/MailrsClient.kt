@@ -2,6 +2,7 @@ package jp.golia.mailrs.wire
 
 import jp.golia.mailrs.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -284,7 +285,7 @@ class MailrsClient(private val store: TokenStore) {
 
     internal suspend fun <T> withActiveSession(block: (TokenStore.Session) -> Outcome<T>): Outcome<T> {
         val owner = session ?: return Outcome.Err(Texts.get(R.string.error_not_signed_in))
-        return withContext(Dispatchers.IO) {
+        return runInterruptible(Dispatchers.IO) {
             if (session === owner) block(owner) else Outcome.Err(Texts.get(R.string.error_not_signed_in))
         }
     }
@@ -293,6 +294,11 @@ class MailrsClient(private val store: TokenStore) {
         withContext(Dispatchers.IO) {
             send(Request.Builder().url(url).post(body.toRequestBody(JSON_MEDIA)).build())
         }
+
+    internal fun canRetry(request: Request): Boolean {
+        val owner = request.tag(RequestSession::class.java)?.session ?: return true
+        return session === owner && store.read() == owner
+    }
 
     internal fun send(request: Request, retried: Boolean = false): Outcome<String> = try {
         http.newCall(request).execute().use { response ->

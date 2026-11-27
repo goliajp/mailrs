@@ -136,6 +136,44 @@ describe('http', () => {
     }
   })
 
+  it.each(['cancel', 'sign out'])('abandons a waiting read on %s', async (action) => {
+    vi.useFakeTimers()
+    try {
+      const mock = vi.fn(async () => new Response('', { status: 503 }))
+      vi.stubGlobal('fetch', mock)
+      const controller = new AbortController()
+      const pending = http('/api/conversations', { signal: controller.signal })
+      const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+      await vi.advanceTimersByTimeAsync(1)
+      if (action === 'cancel') controller.abort()
+      else document.cookie = 'mailrs_csrf=; max-age=0; path=/'
+      if (action === 'sign out') await vi.advanceTimersByTimeAsync(5_000)
+      await rejected
+      expect(mock).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('caps arbitrarily long delay values at thirty seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      const mock = vi.fn(
+        async () => new Response('', { headers: { 'Retry-After': '9'.repeat(400) }, status: 503 })
+      )
+      vi.stubGlobal('fetch', mock)
+      const pending = http('/api/conversations')
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(mock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect((await pending).status).toBe(503)
+      expect(mock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('repeats a read only once', async () => {
     vi.useFakeTimers()
     try {
