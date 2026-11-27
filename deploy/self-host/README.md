@@ -82,7 +82,7 @@ dig +short -x 192.0.2.25
 
 ### Install the TLS certificate
 
-Install the TLS certificate chain for the mail hostname in `certs/fullchain.pem` and its private key in `certs/privkey.pem`. Grant the Mailrs service group read access to both keys.
+Use a certificate that lists the public mail hostname in its Subject Alternative Name (SAN). Install the TLS certificate chain in `certs/fullchain.pem` and its private key in `certs/privkey.pem`. Grant the Mailrs service group read access to both keys.
 
 ```sh
 sudo chgrp 10001 certs dkim certs/fullchain.pem certs/privkey.pem dkim/mail.key

@@ -14,7 +14,8 @@ def check(host, cert, key, ca_file):
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(cert, key, password=encrypted_key)
     client = ssl.create_default_context(cafile=ca_file)
-    client.hostname_checks_common_name = False
+    if ssl.HAS_NEVER_CHECK_COMMON_NAME:
+        client.hostname_checks_common_name = False
     # Exchange a TLS handshake in memory. The client sees the exact chain to
     # be installed, even if DNS still points to the previous mail server.
     client_input, client_output = ssl.MemoryBIO(), ssl.MemoryBIO()
@@ -24,6 +25,8 @@ def check(host, cert, key, ca_file):
     while True:
         try:
             verifier.do_handshake()
+            if not ssl.HAS_NEVER_CHECK_COMMON_NAME:
+                ssl.match_hostname({"subjectAltName": verifier.getpeercert().get("subjectAltName", ())}, host)
             return
         except ssl.SSLWantReadError:
             server_input.write(client_output.read())

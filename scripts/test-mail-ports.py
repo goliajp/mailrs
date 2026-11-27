@@ -61,8 +61,23 @@ class MailPortTests(unittest.TestCase):
                 return probe["check"](*args, connect_port=listener.getsockname()[1], **options)
 
             trust = ["--ca-file", str(install / "ca.pem")]
-            for host, options, expected in [("mail.example.test", trust, 0), ("mail.example.test", [], 1),
-                                             ("wrong.example.test", trust, 1)]:
+            legacy_cert = install / "cn-only.pem"
+            legacy_extensions = install / "cn-only.ext"
+            legacy_extensions.write_text("\n".join(line for line in (install / "leaf.ext").read_text().splitlines()
+                                                   if not line.startswith("subjectAltName=")) + "\n")
+            subprocess.run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+                            "-days", "1", "-extfile", legacy_extensions, "-out", legacy_cert],
+                           cwd=install, check=True, capture_output=True)
+            checker = Path(__file__).resolve().parents[1] / "deploy/self-host/check-tls.py"
+            local = subprocess.run([sys.executable, checker, "localhost", "--ca-file", "ca.pem",
+                                    "--cert", legacy_cert], cwd=install, capture_output=True)
+            self.assertEqual(local.returncode, 1, local.stderr)
+            self.assertIn(b"TLS check failed", local.stderr)
+            cases = [("mail.example.test", trust, 0), ("mail.example.test", [], 1),
+                     ("wrong.example.test", trust, 1), ("localhost", trust, 1)]
+            for host, options, expected in cases:
+                if host == "localhost":
+                    server.load_cert_chain(legacy_cert, install / "certs/privkey.pem")
                 with self.subTest(host=host, options=options), ThreadPoolExecutor(1) as pool:
                     peer = pool.submit(serve)
                     with patch.dict(main.__globals__, PORTS={993: "IMAPS"}, check=connect), \
@@ -91,7 +106,8 @@ class MailPortTests(unittest.TestCase):
 
     def test_minimum_certificate_validity_includes_the_exact_deadline(self):
         tls = Mock()
-        tls.getpeercert.return_value = {"notAfter": "Jan  2 00:00:00 2030 GMT"}
+        tls.server_hostname = "mail.example.test"
+        tls.getpeercert.return_value = {"subjectAltName": (("DNS", tls.server_hostname),), "notAfter": "Jan  2 00:00:00 2030 GMT"}
         tls.version.return_value = "TLSv1.3"
         expires = 1893542400
         for offset, ok in [(86401, True), (86400, True), (86399, False)]:

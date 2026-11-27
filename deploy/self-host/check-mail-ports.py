@@ -45,6 +45,9 @@ class CertificateMismatch(ValueError):
 
 
 def tls_summary(tls, expected, min_valid_days):
+    if not ssl.HAS_NEVER_CHECK_COMMON_NAME:
+        # Older LibreSSL builds always allow Common Name fallback in the handshake.
+        ssl.match_hostname({"subjectAltName": tls.getpeercert().get("subjectAltName", ())}, tls.server_hostname)
     if expected is not None:
         actual = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
         if actual != expected:
@@ -128,6 +131,8 @@ def main():
         if not addresses:
             parser.exit(1, f"{args.hostname}: no mail server addresses resolved\n")
         context = ssl.create_default_context(cafile=args.ca_file)
+        if ssl.HAS_NEVER_CHECK_COMMON_NAME:
+            context.hostname_checks_common_name = False
     except OSError as error:
         parser.exit(1, f"{args.hostname}: {error}\n")
 
