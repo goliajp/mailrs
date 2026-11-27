@@ -78,6 +78,26 @@ pub fn judge_with(
     scan: &mut Scanner<'_>,
 ) -> Result<Judged, String> {
     let msg = Reading::of_extracted(raw, our_stamp, extracted);
+    let facts = stored_facts(&msg, raw, reader, policy, hist);
+    let scan = scan(&facts, policy)?;
+    let mut verdict = rescan_verdict(raw, &scan.findings);
+    verdict.rules_version = scan.version;
+    Ok(Judged {
+        holds: mailrs_inbound::holds(&scan.findings),
+        findings: scan.findings,
+        verdict,
+    })
+}
+
+/// Facts for a stored message, including the sender and site history the
+/// receiver has recorded. Looking up a past landing never visits the site.
+pub fn stored_facts<'a>(
+    msg: &'a Reading,
+    raw: &[u8],
+    reader: Option<(&str, relation::Counted)>,
+    policy: &mailrs_fraud::Policy,
+    hist: &mut Option<kevy_client::Connection>,
+) -> mailrs_fraud::Facts<'a> {
     let seen = domain_seen(hist.as_mut(), &msg.from);
     let rotation = reply_rotation(hist, &msg.host, &msg.reply_to);
     // new as of when the message arrived, not as of the re-judging
@@ -106,7 +126,7 @@ pub fn judge_with(
         &msg.link_hosts,
         at,
     );
-    let new_qr_domain = qr_domain::new_domain(hist.as_mut(), &msg, at);
+    let new_qr_domain = qr_domain::new_domain(hist.as_mut(), msg, at);
     let mut facts = mailrs_fraud::Facts {
         novelty,
         new_qr_domain,
@@ -122,14 +142,7 @@ pub fn judge_with(
     facts.site_elsewhere = site.elsewhere;
     facts.landing_known_domain = site.landing_known_domain;
     facts.copies_someone_known = site.copies_someone_known;
-    let scan = scan(&facts, policy)?;
-    let mut verdict = rescan_verdict(raw, &scan.findings);
-    verdict.rules_version = scan.version;
-    Ok(Judged {
-        holds: mailrs_inbound::holds(&scan.findings),
-        findings: scan.findings,
-        verdict,
-    })
+    facts
 }
 
 /// The burner-domain facts of one message

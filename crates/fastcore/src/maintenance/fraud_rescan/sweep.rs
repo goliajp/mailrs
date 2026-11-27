@@ -88,8 +88,7 @@ pub(crate) fn walk(
     // One connection for the whole sweep. The brand check needs to
     // know how familiar each sender's domain is, and connecting per
     // thread would be 34,000 connections.
-    let hist = crate::live_sync::network_kevy_url()
-        .and_then(|u| kevy_client::Connection::connect(&u).ok());
+    let hist = state.net_conn();
     if hist.is_none() {
         tracing::warn!(
             "fraud rescan: no network kevy — the brand check cannot tell a \
@@ -180,66 +179,13 @@ impl Sweep<'_> {
         raw: Vec<u8>,
         msg: Reading,
     ) {
-        // The count as it stands, **not** minus this message.
-        //
-        // It was minus one, reasoning that the sweep re-plays the
-        // moment the mail arrived and its own arrival should not
-        // make its sender look familiar. That is the wrong job:
-        // a sweep is not a re-enactment, it is a fresh judgement
-        // with everything known today. The subtraction only made
-        // every domain one message less familiar than it is, and
-        // on 2026-08-30 that pushed a legitimate sender off the
-        // edge — `three` messages from `rooms-online.jp`, the
-        // 三井住友銀行 appointment confirmations, read as `two`
-        // and were held.
-        //
-        // A threshold with a subtraction under it is a different
-        // threshold, and not the one the corpus was measured
-        // against.
-        let seen = mailrs_fraud_lua::stored::domain_seen(self.hist.as_mut(), &msg.from);
-        // Read, not recorded. The sweep walks the same message
-        // more than once over its life, and a set does not care
-        // — but the live path is the one that owns the writing,
-        // and a sweep that also wrote would make "how many
-        // domains" depend on how often the sweep had run.
-        let reply_rotation =
-            mailrs_fraud_lua::stored::reply_rotation(&mut self.hist, &msg.host, &msg.reply_to);
-        // the reader's history counts this message already: a sweep
-        // reads stored mail
-        let rel = mailrs_fraud_lua::stored::relation::relation(
-            self.hist.as_mut(),
-            user,
-            &msg.from,
-            &msg.reply_to,
-            mailrs_fraud_lua::stored::relation::Counted::After,
+        let facts = mailrs_fraud_lua::stored::stored_facts(
+            &msg,
+            &raw,
+            Some((user, mailrs_fraud_lua::stored::relation::Counted::After)),
+            self.policy,
+            &mut self.hist,
         );
-        // new as of when the message arrived, as `stored::judge_for` reads it
-        let at = msg
-            .arrived
-            .unwrap_or_else(|| chrono::Utc::now().timestamp());
-        let rel = mailrs_fraud::relation::Relation {
-            account_changed: mailrs_fraud_lua::stored::relation::account_changed(
-                self.hist.as_mut(),
-                user,
-                &msg.from,
-                msg.account_keys(),
-                at,
-            ),
-            ..rel
-        };
-        let novelty = mailrs_core_sidestate::families::domain_first::novelty(
-            self.hist.as_mut(),
-            &msg.host,
-            &msg.link_hosts,
-            at,
-        );
-        let new_qr_domain =
-            mailrs_fraud_lua::stored::qr_domain::new_domain(self.hist.as_mut(), &msg, at);
-        let facts = mailrs_fraud::Facts {
-            novelty,
-            new_qr_domain,
-            ..msg.facts(seen, reply_rotation, rel)
-        };
         let scan = match self.scan(&facts) {
             Ok(scan) => scan,
             Err(error) => {

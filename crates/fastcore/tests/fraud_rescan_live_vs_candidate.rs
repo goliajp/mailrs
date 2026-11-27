@@ -289,3 +289,48 @@ async fn a_conversation_an_older_binary_left_unheld_counts_as_a_new_hold() {
     let out: serde_json::Value = serde_json::from_slice(&body).expect("json");
     assert_eq!(out["from_stored"]["would_release"], 1, "{out}");
 }
+
+#[tokio::test]
+async fn historical_rescan_reads_the_senders_stored_site_landing() {
+    use mailrs_fraud::burner_domain::Landing;
+    let root = tempfile::tempdir().unwrap();
+    let md_dir = root.path().join("x.com/bob");
+    for leaf in ["cur", "new", "tmp"] {
+        std::fs::create_dir_all(md_dir.join(leaf)).unwrap();
+    }
+    let db = kevy_embedded::Store::open(Default::default()).unwrap();
+    let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(Arc::new(db));
+    mailbox.ensure_thread_table();
+    mailbox.ensure_admin_indexes();
+    mailbox
+        .upsert_account(USER, r#"{"address":"bob@x.com","active":true}"#)
+        .unwrap();
+    let mut state = mailrs_fastcore::FastcoreState::new(mailbox);
+    state.maildir_root = root.path().to_str().unwrap().to_owned();
+    state.net_url = Some("mem://rescan-stored-site".into());
+    let state = Arc::new(state);
+    let mut history = state.net_conn().unwrap();
+    let md = mailrs_maildir::Maildir::open(&md_dir);
+    let raw = message(
+        "From: Carol <carol@hotel.example>\r\nMessage-ID: <invitation@mail.gmail.com>\r\nSubject: Conference invitation\r\n",
+    );
+    add(&state, &md, "invitation", "inbox", &raw);
+    for (host, score) in [("hotel.example", 0), ("conference.test", 1)] {
+        mailrs_core_sidestate::families::site_landing::put(
+            &mut history,
+            "hotel.example",
+            &Landing::At(host.to_owned()),
+        )
+        .unwrap();
+        let (status, body) = rescan(&state, "pause_ms=0").await;
+        assert_eq!(status, StatusCode::OK);
+        let out: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            out["scored_by_reason"]["burner-domain-outreach"]
+                .as_u64()
+                .unwrap_or(0),
+            score,
+            "{out}"
+        );
+    }
+}
