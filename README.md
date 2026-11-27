@@ -9,6 +9,24 @@ Sign in to [Mailrs](https://mail.golia.ai/) with your hosted account, or
 default installation uses Kevy for mailbox metadata and shared state.
 Self-hosted installations can also use PostgreSQL 18 for mailbox metadata.
 
+## Connect a mail app to your hosted mailbox
+
+Sign in to [webmail](https://mail.golia.ai/), open **Settings → Security → App passwords**,
+and create a password named for your device. Copy it when it appears.
+
+In your mail app, add an IMAP account and choose manual setup if prompted.
+Use your full email address and the device’s app password for both servers.
+Enable authentication for outgoing mail.
+
+| Service | Server | Port | Connection security |
+|---|---|---:|---|
+| Incoming IMAP | `mail.golia.ai` | 993 | SSL/TLS |
+| Outgoing SMTP | `mail.golia.ai` | 465 | SSL/TLS |
+| Outgoing SMTP (alternate) | `mail.golia.ai` | 587 | STARTTLS |
+
+Send a message to another mailbox and reply from there to check both directions.
+When you stop using the device, revoke its app password in webmail.
+
 ## Architecture
 
 Four processes handle the mail path alongside a `kevy-server`:
