@@ -23,6 +23,21 @@ export function recipientSearchTerm(value: string): string {
   return term.slice(1).replace(/"$/, '').replace(/\\(.)/g, '$1')
 }
 
+/** A follow-up to mail I sent goes to its original To addresses. */
+export function replyAddressees(
+  message: undefined | { cc?: null | string; recipients: string; sender: string },
+  myEmail: string
+) {
+  const sender = extractEmail(message?.sender ?? '').trim()
+  const mine = myEmail.trim().toLowerCase()
+  const to = splitAddressList(message?.recipients ?? '').map(extractEmail)
+  const cc = splitAddressList(message?.cc ?? '').map(extractEmail)
+  const others = (addresses: string[]) =>
+    [...new Set(addresses)].filter((address) => address && address !== mine).join(', ')
+  const reply = mine && sender === mine ? others(to) || (to.includes(mine) ? mine : '') : sender
+  return { reply, replyAll: others([sender, ...to, ...cc]) || reply }
+}
+
 /**
  * One entry per addressee, keeping both halves.
  *

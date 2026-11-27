@@ -24,7 +24,7 @@ import { MPane, MPaneGroup } from '@/layouts/pane'
 import { toggle } from '@/lib/actions'
 import { extractEmail } from '@/lib/avatar'
 import { formatFullDate } from '@/lib/format'
-import { splitAddressList } from '@/lib/recipients'
+import { replyAddressees } from '@/lib/recipients'
 import { authAtom } from '@/store/auth'
 import {
   composeReplySourceAtom,
@@ -51,6 +51,7 @@ const EMPTY_MESSAGES: readonly ThreadMessage[] = []
 export function ThreadView() {
   const t = useT()
   const auth = useAtomValue(authAtom)
+  const myEmail = auth?.address ?? ''
   const selection = useCurrentSelection()
   const selectedId = selection?.threadId ?? null
   // v2.1 2026-07-08: read `messages` straight from the RQ cache. The
@@ -183,6 +184,10 @@ export function ThreadView() {
         internalDate: msg.internal_date,
         messageId: msg.message_id,
         originalTo: [msg.recipients, msg.cc].filter(Boolean).join(', '),
+        replyRecipients:
+          myEmail && extractEmail(msg.sender) === myEmail.toLowerCase()
+            ? replyAddressees(msg, myEmail).reply
+            : undefined,
         sender: msg.sender,
         subject: msg.subject || '',
         textBody: msg.text_body || msg.clean_text || null,
@@ -191,7 +196,7 @@ export function ThreadView() {
       })
       setComposingNew(true)
     },
-    [selectedId, setComposeReplySource, setComposingNew]
+    [myEmail, selectedId, setComposeReplySource, setComposingNew]
   )
 
   useEffect(() => {
@@ -317,19 +322,7 @@ export function ThreadView() {
 
   const subject = messages[0]?.subject ?? ''
   const lastMsg = messages[messages.length - 1]
-  const myEmail = auth?.address ?? ''
-  const replyRecipients = lastMsg ? extractEmail(lastMsg.sender) : ''
-  const replyAllRecipients = lastMsg
-    ? (() => {
-        const senderEmail = extractEmail(lastMsg.sender)
-        const recipientEmails = splitAddressList(
-          [lastMsg.recipients, lastMsg.cc].filter(Boolean).join(', ')
-        ).map(extractEmail)
-        const all = new Set([senderEmail, ...recipientEmails])
-        all.delete(myEmail.toLowerCase())
-        return [...all].join(', ')
-      })()
-    : ''
+  const recipients = replyAddressees(lastMsg, myEmail)
 
   const lastMsgBody = lastMsg?.clean_text || lastMsg?.text_body || ''
   const lastMsgDate = lastMsg ? formatFullDate(lastMsg.internal_date) : ''
@@ -353,8 +346,8 @@ export function ThreadView() {
     originalFrom: fwdOriginalFrom,
     originalHtmlBody: fwdOriginalHtml,
     originalTo: [lastMsg?.recipients, lastMsg?.cc].filter(Boolean).join(', '),
-    replyAllRecipients: replyAllRecipients || extractEmail(messages[0]?.sender ?? ''),
-    replyRecipients: replyRecipients || extractEmail(messages[0]?.sender ?? ''),
+    replyAllRecipients: recipients.replyAll,
+    replyRecipients: recipients.reply,
     subject: fwdSubject,
     threadId: selectedId,
   }

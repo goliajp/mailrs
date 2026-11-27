@@ -191,6 +191,7 @@ export type ComposeReplySource = {
   internalDate: number
   messageId: string
   originalTo?: string
+  replyRecipients?: string
   sender: string
   subject: string
   textBody: null | string

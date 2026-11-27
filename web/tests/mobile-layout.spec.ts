@@ -363,6 +363,19 @@ for (const phone of PHONES) {
         .toBe(true)
     })
 
+    test('following up on sent mail addresses the original recipient', async ({ page }) => {
+      await stubApi(page)
+      await page.route('**/api/conversations/t1', (route) =>
+        route.fulfill({
+          json: [{ ...MESSAGES[0], sender: 'A <a@golia.jp>', recipients: 'Pat <pat@example.org>' }],
+        })
+      )
+      await page.goto('/mail')
+      await openFirstRow(page)
+      await page.getByRole('button', { name: /reply/i }).first().click()
+      await expect(page.getByText('to pat@example.org', { exact: true })).toBeVisible()
+    })
+
     /**
      * The Send button has to stay reachable while the keyboard is up.
      *

@@ -126,7 +126,7 @@ export function initialTo(s: ComposerStart): string {
     case 'redraft':
       return s.redraft.to
     case 'reply':
-      return extractReplyAddress(s.reply.sender)
+      return s.reply.replyRecipients ?? extractReplyAddress(s.reply.sender)
   }
 }
 

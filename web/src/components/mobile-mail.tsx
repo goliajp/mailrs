@@ -23,7 +23,7 @@ import { useT } from '@/i18n'
 import { extractEmail, extractName } from '@/lib/avatar'
 import { formatDate, formatFullDate } from '@/lib/format'
 import { ownName } from '@/lib/own-name'
-import { splitAddressList } from '@/lib/recipients'
+import { replyAddressees } from '@/lib/recipients'
 import { verifiedSender } from '@/lib/sender-identity'
 import { authAtom } from '@/store/auth'
 import { mobileViewAtom, selectedDomainsAtom } from '@/store/ui'
@@ -165,14 +165,8 @@ function MobileReplyView() {
   }, [shouldBounce, setMobileView])
   if (shouldBounce) return null
 
-  const senderEmail = extractEmail(lastMsg.sender)
-  const replyRecipients = senderEmail
+  const recipients = replyAddressees(lastMsg, auth?.address ?? '')
   const originalTo = [lastMsg.recipients, lastMsg.cc].filter(Boolean).join(', ')
-  const allRecipients = [
-    ...new Set([senderEmail, ...splitAddressList(originalTo).map(extractEmail)]),
-  ]
-    .filter((email) => email && email !== auth?.address.toLowerCase())
-    .join(', ')
 
   return (
     <div className="flex h-full flex-col">
@@ -211,8 +205,8 @@ function MobileReplyView() {
           originalFrom={lastMsg.sender}
           originalHtmlBody={lastMsg.html_body || null}
           originalTo={originalTo}
-          replyAllRecipients={allRecipients}
-          replyRecipients={replyRecipients}
+          replyAllRecipients={recipients.replyAll}
+          replyRecipients={recipients.reply}
           subject={subject}
           threadId={selectedId}
         />

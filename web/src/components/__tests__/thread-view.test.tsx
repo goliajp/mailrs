@@ -478,10 +478,18 @@ describe('ThreadView — keyboard shortcuts', () => {
     await waitFor(() => expect(screen.getByText('Delete this conversation forever?')).toBeDefined())
   })
 
-  it('r opens a reply to the newest message', async () => {
+  it('r opens a follow-up to the recipients of my sent message', async () => {
+    mockUseThreadQuery.mockReturnValue({
+      data: [makeMessage({ sender: 'User <user@example.com>' })],
+      isPending: false,
+    })
     open('reply')
     await waitFor(() => expect(store.get(composeReplySourceAtom)?.threadId).toBe('thread-1'))
-    expect(store.get(composeReplySourceAtom)?.messageId).toBe('<msg1@example.com>')
+    expect(store.get(composeReplySourceAtom)).toMatchObject({
+      messageId: '<msg1@example.com>',
+      replyRecipients: 'bob@example.com',
+      sender: 'User <user@example.com>',
+    })
   })
 
   it('f turns the reply box to forward', async () => {
