@@ -37,3 +37,38 @@ async fn a_moved_message_is_vanished_from_the_source() {
         .await;
     assert!(r.contains("* VANISHED (EARLIER) 1\r\n"), "{r}");
 }
+
+#[tokio::test]
+async fn a_move_after_rename_is_reported_under_the_original_generation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    mailrs_maildir::Maildir::create(home.join(".Receipts")).unwrap();
+    std::fs::write(
+        home.join(".Receipts/new/1700000001.M1P1.h"),
+        b"Message-ID: <receipt@test>\r\nSubject: receipt\r\n\r\npaid\r\n",
+    )
+    .unwrap();
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    let selected = c.cmd("SELECT Receipts").await;
+    let generation = selected
+        .split("[UIDVALIDITY ")
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap();
+    assert!(c.cmd("RENAME Receipts Filed").await.contains("OK RENAME"));
+    assert!(c.cmd("CREATE Receipts").await.contains("OK CREATE"));
+    c.cmd("SELECT Filed").await;
+    let moved = c.cmd("UID MOVE 1 INBOX").await;
+    assert!(tagged(&moved).contains("OK MOVE completed"), "{moved}");
+    let mut later = Imap::connect(&dir).await;
+    later.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    later.cmd("ENABLE QRESYNC").await;
+    let delta = later
+        .cmd(&format!("SELECT Filed (QRESYNC ({generation} 1))"))
+        .await;
+    assert!(delta.contains("* VANISHED (EARLIER) 1\r\n"), "{delta}");
+}

@@ -132,7 +132,7 @@ impl RealAccount {
         let uid = backend::move_to(&self.state, &self.user, &msg, to)?;
         self.index_flags(uid, &m.flags);
         let ms = backend::bump_modseq(&self.state, &self.user);
-        backend::record_vanished(&self.state, &self.user, &from.name, m.uid, ms);
+        backend::record_vanished(&self.state, &self.user, &from.state_name, m.uid, ms);
         Ok(Filed { uidvalidity, uid })
     }
 
