@@ -105,10 +105,12 @@ pub struct MessageId(pub String);
 /// ```
 pub fn locate(user_root: impl AsRef<Path>, blob_ref: &str) -> Option<(Maildir, MessageId)> {
     let (folder, id) = split_ref(blob_ref)?;
-    Some((
-        Maildir::open(user_root.as_ref().join(folder)),
-        MessageId(id.to_owned()),
-    ))
+    let dir = if folder.is_empty() {
+        Maildir::open(user_root)
+    } else {
+        Maildir::open(user_root.as_ref().join(folder))
+    };
+    Some((dir, MessageId(id.to_owned())))
 }
 
 /// Folder and flag-free filename of a stored body. Historical references may
