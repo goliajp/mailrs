@@ -84,6 +84,27 @@ test('a sign-in outage explains when to retry and keeps the entered address', as
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('email recovery survives reload and browser navigation without exposing either address', async ({ page }) => {
+  const destination = '/oidc/authorize?client_id=calendar&state=recovery'
+  await page.goto('/login?return_to=' + encodeURIComponent(destination))
+  await page.locator('#login-email').fill('reader@example.test')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await expect(page.locator('#forgot-email')).toHaveValue('reader@example.test')
+  await page.locator('#forgot-recovery').fill('backup@example.test')
+  await expect(page).toHaveURL(url => url.searchParams.get('mode') === 'forgot-password' &&
+    url.searchParams.get('return_to') === destination && !url.href.includes('example.test'))
+  await page.reload()
+  await expect(page.locator('#forgot-recovery')).toBeEmpty()
+  await page.goBack()
+  await expect(page.locator('#login-password')).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('#forgot-email')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to login' }).click()
+  await expect(page).toHaveURL(url => !url.searchParams.has('mode') && url.searchParams.get('return_to') === destination)
+  await page.goBack()
+  await expect(page.locator('#login-password')).toBeVisible()
+})
+
 test('a recovery request can be retried after a lost connection', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('button', { name: 'Forgot password?' }).click()

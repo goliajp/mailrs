@@ -70,18 +70,6 @@ export function Login() {
   const [rememberMe, setRememberMe] = useState(() => !!localStorage.getItem('mailrs_saved_email'))
   const [totpRequired, setTotpRequired] = useState(false)
   const [totpCode, setTotpCode] = useState('')
-  const [forgotMode, setForgotMode] = useState(false)
-  const [forgotAddress, setForgotAddress] = useState('')
-  const [forgotRecoveryEmail, setForgotRecoveryEmail] = useState('')
-  const recoveryRequest = useRef(0)
-  const [recoveryStatus, setRecoveryStatus] = useState<'accepted' | 'failed' | 'idle' | 'sending'>(
-    'idle'
-  )
-  const forgotLoading = recoveryStatus === 'sending'
-  const clearRecoveryStatus = () => {
-    recoveryRequest.current += 1
-    setRecoveryStatus('idle')
-  }
   // whom to ask for a reset code, from a sign-in to a cleared account
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
@@ -133,18 +121,6 @@ export function Login() {
       })
       .catch(() => navigate('/login?external=failed', { replace: true }))
   }, [externalResult, setAuth, navigate])
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const request = ++recoveryRequest.current
-    setRecoveryStatus('sending')
-    try {
-      await wireForgotPassword(forgotAddress, forgotRecoveryEmail)
-      if (request === recoveryRequest.current) setRecoveryStatus('accepted')
-    } catch {
-      if (request === recoveryRequest.current) setRecoveryStatus('failed')
-    }
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -214,74 +190,12 @@ export function Login() {
     )
   }
 
-  if (forgotMode) {
+  if (searchParams.get('mode') === 'forgot-password') {
     return (
-      <AuthCard onSubmit={handleForgotPassword}>
-        <BrandHeader subtitle={t('login.resetTitle')} />
-
-        {(recoveryStatus === 'accepted' || recoveryStatus === 'failed') && (
-          <Alert
-            role={recoveryStatus === 'failed' ? 'alert' : 'status'}
-            variant={recoveryStatus === 'failed' ? 'danger' : 'success'}
-          >
-            {t(recoveryStatus === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
-          </Alert>
-        )}
-
-        <AuthField
-          autoComplete="section-account email"
-          autoFocus={!forgotAddress}
-          id="forgot-email"
-          label={t('login.accountEmail')}
-          onChange={(value) => {
-            clearRecoveryStatus()
-            setForgotAddress(value)
-          }}
-          placeholder="you@domain.com"
-          required
-          type="email"
-          value={forgotAddress}
-        />
-
-        <AuthField
-          autoComplete="section-recovery email"
-          autoFocus={!!forgotAddress}
-          helperText={t('login.recoveryHelp')}
-          id="forgot-recovery"
-          label={t('login.recoveryEmail')}
-          onChange={(value) => {
-            clearRecoveryStatus()
-            setForgotRecoveryEmail(value)
-          }}
-          placeholder={t('login.recoveryPlaceholder')}
-          required
-          type="email"
-          value={forgotRecoveryEmail}
-        />
-
-        <Button
-          disabled={forgotLoading || !forgotAddress || !forgotRecoveryEmail}
-          fullWidth
-          loading={forgotLoading}
-          type="submit"
-          variant="primary"
-        >
-          {t(resetButtonLabel(forgotLoading))}
-        </Button>
-
-        <div className="text-center">
-          <button
-            className="text-accent text-sm hover:underline"
-            onClick={() => {
-              setForgotMode(false)
-              clearRecoveryStatus()
-            }}
-            type="button"
-          >
-            {t('login.backToLogin')}
-          </button>
-        </div>
-      </AuthCard>
+      <ForgotPassword
+        initialAddress={address}
+        onBack={() => setSearchParams(returnParams, { replace: true })}
+      />
     )
   }
 
@@ -377,11 +291,8 @@ export function Login() {
           <button
             className="text-accent text-sm hover:underline"
             onClick={() => {
-              setForgotAddress(address)
-              setForgotRecoveryEmail('')
-              setForgotMode(true)
               setError('')
-              clearRecoveryStatus()
+              setSearchParams({ ...returnParams, mode: 'forgot-password' })
             }}
             type="button"
           >
@@ -430,6 +341,100 @@ export function Login() {
           ))}
         </>
       )}
+    </AuthCard>
+  )
+}
+
+function ForgotPassword({
+  initialAddress,
+  onBack,
+}: {
+  initialAddress: string
+  onBack: () => void
+}) {
+  const t = useT()
+  const [forgotAddress, setForgotAddress] = useState(initialAddress)
+  const [forgotRecoveryEmail, setForgotRecoveryEmail] = useState('')
+  const recoveryRequest = useRef(0)
+  const [recoveryStatus, setRecoveryStatus] = useState<'accepted' | 'failed' | 'idle' | 'sending'>(
+    'idle'
+  )
+  const forgotLoading = recoveryStatus === 'sending'
+  const clearRecoveryStatus = () => {
+    recoveryRequest.current += 1
+    setRecoveryStatus('idle')
+  }
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const request = ++recoveryRequest.current
+    setRecoveryStatus('sending')
+    try {
+      await wireForgotPassword(forgotAddress, forgotRecoveryEmail)
+      if (request === recoveryRequest.current) setRecoveryStatus('accepted')
+    } catch {
+      if (request === recoveryRequest.current) setRecoveryStatus('failed')
+    }
+  }
+
+  return (
+    <AuthCard onSubmit={handleForgotPassword}>
+      <BrandHeader subtitle={t('login.resetTitle')} />
+
+      {(recoveryStatus === 'accepted' || recoveryStatus === 'failed') && (
+        <Alert
+          role={recoveryStatus === 'failed' ? 'alert' : 'status'}
+          variant={recoveryStatus === 'failed' ? 'danger' : 'success'}
+        >
+          {t(recoveryStatus === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
+        </Alert>
+      )}
+
+      <AuthField
+        autoComplete="section-account email"
+        autoFocus={!forgotAddress}
+        id="forgot-email"
+        label={t('login.accountEmail')}
+        onChange={(value) => {
+          clearRecoveryStatus()
+          setForgotAddress(value)
+        }}
+        placeholder="you@domain.com"
+        required
+        type="email"
+        value={forgotAddress}
+      />
+
+      <AuthField
+        autoComplete="section-recovery email"
+        autoFocus={!!forgotAddress}
+        helperText={t('login.recoveryHelp')}
+        id="forgot-recovery"
+        label={t('login.recoveryEmail')}
+        onChange={(value) => {
+          clearRecoveryStatus()
+          setForgotRecoveryEmail(value)
+        }}
+        placeholder={t('login.recoveryPlaceholder')}
+        required
+        type="email"
+        value={forgotRecoveryEmail}
+      />
+
+      <Button
+        disabled={forgotLoading || !forgotAddress || !forgotRecoveryEmail}
+        fullWidth
+        loading={forgotLoading}
+        type="submit"
+        variant="primary"
+      >
+        {t(resetButtonLabel(forgotLoading))}
+      </Button>
+
+      <div className="text-center">
+        <button className="text-accent text-sm hover:underline" onClick={onBack} type="button">
+          {t('login.backToLogin')}
+        </button>
+      </div>
     </AuthCard>
   )
 }
