@@ -63,6 +63,9 @@ if [ "${WEB_ONLY:-0}" = 1 ]; then
     # Not SKIP_GATE: that one prints "shipping unverified code to prod",
     # which would be false here — step 5 still runs check + test.
     WEB_ONLY_SKIPS_RUST_GATE=1
+elif ! command -v jq >/dev/null; then
+    echo "Install jq to verify the deployed service." >&2
+    exit 1
 fi
 
 if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
@@ -468,24 +471,23 @@ echo "==> [4/6] verify prod"
 # the version and continue regardless, so a deploy that left the REST API
 # and the web UI down still ended with "done". The web step happened to
 # catch it, which means `SKIP_WEB=1` would not have.
-GOT_VERSION=""
+runtime_ready=false
 for i in $(seq 1 45); do
-    GOT_VERSION=$(ssh "$PROD" "curl -s -m5 localhost:3103/api/health" 2>/dev/null | grep -o "\"version\":\"$VERSION\"" || true)
-    if [ -n "$GOT_VERSION" ]; then
-        echo "    webapi-fc healthy on $VERSION (attempt $i/45)"
+    if ssh -n "$PROD" 'curl -fsS -m5 localhost:3103/api/health && echo && curl -fsS -m5 localhost:3103/api/readiness' 2>/dev/null |
+        jq -es --arg version "$VERSION" 'length == 2 and .[0].version == $version and .[0].ok == true and .[1].status == "ready"' >/dev/null; then
+        runtime_ready=true
+        echo "    webapi-fc and core ready on $VERSION (attempt $i/45)"
         break
     fi
     sleep 2
 done
-if [ -z "$GOT_VERSION" ]; then
-    echo "!! webapi-fc never reported $VERSION on :3103 — it may be restart-looping"
+if [ "$runtime_ready" != true ]; then
+    echo "!! webapi-fc on :3103 did not report a healthy $VERSION with a ready core"
     echo "!! docker logs mailrs-webapi-fc | tail -30   (a route-table panic prints here)"
     ssh "$PROD" "docker ps --format '{{.Names}}\t{{.Status}}' | grep webapi" || true
     exit 1
 fi
-# The version gate answers "is the new binary running" and cannot answer
-# "does it still serve the endpoints". Three AI routes and three admin verbs
-# were missing in production while every check above read green.
+# Check the user-facing routes once the expected build and core are ready.
 ./scripts/post-deploy-probe.sh
 
 REPLAY=$(ssh "$PROD" "docker logs mailrs-fastcore 2>&1 | grep -iE 'kevy: AOF .* replayed' | tail -1" || true)
