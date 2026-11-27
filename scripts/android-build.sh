@@ -103,23 +103,28 @@ start_stub() {
     # the lock is ours, so a stub still recorded is a crashed run's: stop
     # it by its pid and start this build of the stub
     stop_recorded "$STUB_PIDFILE"
-    python3 ios/Testing/stub-api.py > /tmp/mailrs-stub.log 2>&1 &
+    local host_port=""
+    python3 ios/Testing/stub-api.py 0 > /tmp/mailrs-stub.log 2>&1 &
     STUB_PID=$!
     echo "$STUB_PID" > "$STUB_PIDFILE"
-    for _ in $(seq 1 20); do
-        curl -s -o /dev/null --max-time 1 "http://localhost:$STUB_PORT/api/conversations" && break
-        sleep 0.3
+    for _ in $(seq 1 30); do
+        if ! kill -0 "$STUB_PID" 2>/dev/null; then
+            echo "!! HTTP fixture exited; see /tmp/mailrs-stub.log" >&2
+            return 1
+        fi
+        host_port=$(head -n 1 /tmp/mailrs-stub.log)
+        if [[ $host_port =~ ^[0-9]+$ ]] && curl -fsS -o /dev/null --max-time 1 "http://127.0.0.1:$host_port/debug/fetched"; then
+            break
+        fi
+        host_port=""
+        sleep 0.2
     done
-    say "stub up on $STUB_PORT (pid $STUB_PID)"
-    # **The guest reaches the stub over adb, not over the emulator's
-    # NAT.** `10.0.2.2` works, but a whole suite of short-lived
-    # connections through slirp eventually stalls a connect for
-    # seconds, and it showed up as one test per run failing somewhere
-    # different with `SocketTimeoutException: failed to connect to
-    # /10.0.2.2`. A reverse forward makes it a guest-local port.
-    if adb devices | grep -q "^$EMULATOR_SERIAL[[:space:]]*device"; then
-        adb -s "$EMULATOR_SERIAL" reverse "tcp:$STUB_PORT" "tcp:$STUB_PORT" >/dev/null
+    if [ -z "$host_port" ]; then
+        echo "!! HTTP fixture did not become ready; see /tmp/mailrs-stub.log" >&2
+        return 1
     fi
+    adb -s "$EMULATOR_SERIAL" reverse "tcp:$STUB_PORT" "tcp:$host_port" >/dev/null
+    say "HTTP fixture ready on emulator port $STUB_PORT (pid $STUB_PID)"
 
     # --- a mail server over real TLS -----------------------------
     #
