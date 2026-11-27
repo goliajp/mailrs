@@ -286,7 +286,7 @@ jobs:
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             options+=(--pg-core-image "$REGISTRY/$IMAGE_NAME-pg-core@$pg")
           fi
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@$app" --pull --check-reports --check-imap-ranges --check-dav --check-forwarding --check-tls-renewal --expect-release-commit "$GITHUB_SHA" "${options[@]}"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@$app" --pull --check-reports --check-fraud-rescan --check-imap-ranges --check-dav --check-forwarding --check-tls-renewal --expect-release-commit "$GITHUB_SHA" "${options[@]}"
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-pg-bayes-bootstrap.py" "$version@$app" "$REGISTRY/$IMAGE_NAME-pg-core@$pg"
           fi
