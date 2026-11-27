@@ -15,6 +15,7 @@ import imaplib
 import io
 import json
 import os
+import poplib
 from pathlib import Path
 import runpy
 import secrets
@@ -134,7 +135,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
   receiver:
     ports: !override ["127.0.0.1::25", "127.0.0.1::465", "127.0.0.1::587"]
   core:
-    ports: !override ["127.0.0.1::993"]
+    ports: !override ["127.0.0.1::993", "127.0.0.1::995"]
   web:
     tmpfs: [/certs]
     ports: !override ["127.0.0.1::3100"]
@@ -221,6 +222,31 @@ def read_delivery(imap, message_id=DELIVERY_ID):
             return rows[0][1]
         time.sleep(1)
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
+
+
+def pop3_delivery_id(stack, password, tls, delivered):
+    """Find the SMTP fixture over POP3S and return its persistent unique ID."""
+    client = poplib.POP3_SSL("localhost", stack.port("core", 995), context=tls, timeout=15)
+    try:
+        client.user(ADDRESS)
+        client.pass_(password)
+        _, listing, _ = client.uidl()
+        matches = []
+        for row in listing:
+            number, uid = row.split()
+            _, headers, _ = client.top(int(number), 0)
+            message = BytesParser(policy=policy.default).parsebytes(b"\r\n".join(headers), headersonly=True)
+            if message["Message-ID"] == DELIVERY_ID:
+                _, lines, _ = client.retr(int(number))
+                if b"\r\n".join(lines) + b"\r\n" != delivered:
+                    raise RuntimeError("POP3 retrieval differs from the message received over IMAP")
+                matches.append(uid)
+        if len(matches) != 1 or sum(row.split()[1] == matches[0] for row in listing) != 1:
+            raise RuntimeError("the delivered message did not have one unique POP3 ID")
+        client.quit()
+        return matches[0]
+    finally:
+        client.close()
 
 
 def submit_reply(stack, password, tls, parent_id, address=ADDRESS):
@@ -933,7 +959,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -989,6 +1015,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_fraud_preview(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
+    pop_id = pop3_delivery_id(stack, password, tls, delivered) if check_pop3 else None
     if expected_commit and not upgrade_to:
         if stack.env.get("MAILRS_PG_CORE_IMAGE"):
             check_pg_backlog_restart(stack, password, token, tls)
@@ -1166,6 +1193,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if check_pop3:
+        if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
+            raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")
+        print("POP3S returned the original unique ID and message bytes after cold recovery.", flush=True)
     if check_subscriptions:
         change_trash_subscription(restored, password, tls, subscribe=True)
         print("Restored the saved Trash subscription and made the folder visible again.", flush=True)
@@ -1241,6 +1272,7 @@ def main():
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
+    parser.add_argument("--check-pop3", action="store_true", help="compare the POP3 unique ID and message bytes before and after cold recovery")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--expect-release-commit", help="verify that the running web service and mailbox core both report this commit and the release version")
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
@@ -1313,7 +1345,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
