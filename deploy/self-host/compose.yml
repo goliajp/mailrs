@@ -84,6 +84,7 @@ services:
       <<: *client
       MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
       MAILRS_RESET_CODE_KEY:
+      MAILRS_TRUSTED_PROXIES: ${MAILRS_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
       MAILRS_WEB_BIND: 0.0.0.0:3100
       MAILRS_WEB_STATIC_DIR: /opt/mailrs/web
       MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads

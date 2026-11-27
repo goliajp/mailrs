@@ -13,6 +13,40 @@ from urllib.request import Request, urlopen
 import self_host_authenticator as authenticator
 
 
+def check_jmap_device(stack, address, authorization, expect_access):
+    # Exercise the proxy-to-web hop from the trusted loopback address. Feed
+    # the device credential to curl on stdin so it stays out of process lists.
+    def request(route, payload=None):
+        args = ["exec", "-T", "web", "curl", "--silent", "--show-error", "--max-time", "10",
+                "--config", "-", "--header", "X-Forwarded-Proto: https",
+                "--write-out", "\\n%{http_code}", "http://127.0.0.1:3100" + route]
+        if payload is not None:
+            args.extend(["--header", "Content-Type: application/json", "--data-binary", json.dumps(payload)])
+        response = stack.compose(*args, input=f'header = "Authorization: {authorization}"\n',
+                                 capture_output=True, text=True)
+        body, code = response.stdout.rsplit("\n", 1)
+        if int(code) != (200 if expect_access else 401):
+            raise RuntimeError(f"JMAP {route} returned HTTP {code}")
+        return json.loads(body) if expect_access else None
+
+    session = request("/.well-known/jmap")
+    core = "urn:ietf:params:jmap:core"
+    mail = "urn:ietf:params:jmap:mail"
+    account = address
+    if expect_access:
+        public = stack.env.get("MAILRS_PUBLIC_BASE_URL") or "https://" + stack.env["MAILRS_HOSTNAME"]
+        if (session["username"] != address or session["primaryAccounts"][mail] != account
+                or account not in session["accounts"] or session["apiUrl"] != public.rstrip("/") + "/jmap/api/"):
+            raise RuntimeError("JMAP discovery returned the wrong mailbox or public API address")
+    call = {"using": [core, mail], "methodCalls": [["Mailbox/get", {"accountId": account}, "folders"]]}
+    response = request("/jmap/api/", call)
+    if expect_access:
+        (method, result, tag), = response["methodResponses"]
+        if (method != "Mailbox/get" or tag != "folders" or result["accountId"] != account
+                or not any(folder.get("role") == "inbox" for folder in result["list"])):
+            raise RuntimeError("JMAP could not open the advertised account's mailbox directory")
+
+
 def check_app_password(stack, tls):
     address = "device-check@" + stack.env["MAILRS_DOMAIN"]
     password = secrets.token_urlsafe(32)
@@ -59,6 +93,7 @@ def check_app_password(stack, tls):
                 if not expect_access:
                     raise RuntimeError("SMTP accepted a revoked device password")
         basic = base64.b64encode(f"{address}:{device}".encode()).decode()
+        check_jmap_device(stack, address, "Basic " + basic, expect_access)
         req = Request(origin + "/dav/", method="PROPFIND", headers={"Depth": "0", "Authorization": "Basic " + basic})
         try:
             with urlopen(req, timeout=10) as reply:
@@ -76,4 +111,4 @@ def check_app_password(stack, tls):
         raise RuntimeError("authenticator remained enabled after removal")
     stack.login(password, address)
     print("Authenticator enrollment, fresh sign-in challenge and removal verified.", flush=True)
-    print("Device password accepted by IMAP, SMTP and DAV; new logins refused after revocation.", flush=True)
+    print("Device password accepted by IMAP, SMTP, DAV and JMAP; new logins refused after revocation.", flush=True)

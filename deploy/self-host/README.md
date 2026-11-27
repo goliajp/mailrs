@@ -149,6 +149,14 @@ mail.example.org {
 }
 ```
 
+When the HTTPS proxy runs on the Docker host, the web container usually sees the Compose network gateway as its peer. Inspect the network used by the web service:
+
+```sh
+docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{println $name $net.Gateway}}{{end}}' "$(docker compose ps -q web)"
+```
+
+Set `MAILRS_TRUSTED_PROXIES` in the installation’s `.env` to the proxy’s actual peer address, using `/32` for IPv4 or `/128` for IPv6. For example, if Caddy connects from `172.19.0.1`, set `MAILRS_TRUSTED_PROXIES=172.19.0.1/32`. A proxy in its own container uses its own address. Trust only addresses controlled by the proxy and recheck the address after recreating the network. Apply the setting with `docker compose up -d --wait web`. Mailrs uses it to recognize HTTPS for JMAP password sign-in and to attribute login attempts to the client IP.
+
 Validate and reload the proxy configuration. From another machine, run the same readiness check through your public HTTPS hostname.
 
 ```sh
@@ -347,6 +355,10 @@ curl --fail --show-error --get 'https://mail.example.org/.well-known/apple-mobil
 ```
 
 Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Profiles that show the mailbox address in their display name identify each mailbox and server separately. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
+
+### Connect a JMAP mail client
+
+Enter the HTTPS webmail hostname in the client. If it requests a session URL, use `https://mail.example.org/.well-known/jmap`. Sign in with the full mailbox address and a device-specific app password. Open the inbox to confirm the client can reach the API URL advertised by the server. If password sign-in returns HTTP 403, check that the TLS proxy sets `X-Forwarded-Proto: https` and that its peer address is in `MAILRS_TRUSTED_PROXIES`.
 
 ### Check email recovery
 
@@ -750,7 +762,7 @@ For installations that serve POP3 over TLS, add `--check-pop3` to the exercise. 
 
 For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. For an upgrade and rollback exercise, both versions must support saved subscriptions.
 
-For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise checks that both the web service and the mailbox core report the chosen release version and full source commit. A version match alone can occur when two candidate images were built from different revisions. The exercise enrolls an authenticator and temporarily stops shared Kevy in the disposable installation. It checks that sign-in fails during the outage, that the first password sign-in after restart requests the second factor, and that an authenticator code works. It also verifies that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP and DAV access, revokes it and checks that all three services reject new logins with that password.
+For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise checks that both the web service and the mailbox core report the chosen release version and full source commit. A version match alone can occur when two candidate images were built from different revisions. The exercise enrolls an authenticator and temporarily stops shared Kevy in the disposable installation. It checks that sign-in fails during the outage, that the first password sign-in after restart requests the second factor, and that an authenticator code works. It also verifies that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP, DAV and JMAP access, revokes it and checks that all four services reject new logins with that password. The JMAP check reads the session at `/.well-known/jmap`, checks the advertised public API URL, and lists the account’s inbox.
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
