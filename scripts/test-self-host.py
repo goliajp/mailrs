@@ -402,7 +402,7 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
                 raise RuntimeError("inbox search did not return the restored SMTP message")
         elif hits:
             raise RuntimeError("inbox search returned messages for an absent term")
-    print("Verified the restored inbox search index using the previous session.", flush=True)
+    print("Verified inbox search using the existing web session.", flush=True)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         imap.select("INBOX")
@@ -759,7 +759,6 @@ def verify_release_build(stack, expected_commit, ops_token, release_version=None
     web_version, web_commit = health["version"], health.get("commit")
     if (web_version, web_commit) != (version, expected_commit):
         raise RuntimeError(f"web service reports {web_version} at {web_commit}, expected {version} at {expected_commit}")
-    verify_backend_health(stack)
     print(f"Running web and core both report release {version} at {expected_commit}.", flush=True)
 
 
@@ -1040,6 +1039,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     pop_id = pop3_delivery_id(stack, password, tls, delivered) if check_pop3 else None
     if expected_commit and not upgrade_to:
+        verify_backend_health(stack)
+        verify_mailbox(stack, password, token, tls, message, delivered)
         if stack.env.get("MAILRS_PG_CORE_IMAGE"):
             check_pg_backlog_restart(stack, password, token, tls)
         else:
@@ -1125,6 +1126,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                   "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
                                   "-exec", "chown", "-h", "10001:10001", "{}", "+")
         stack.start()
+        if expected_commit:
+            verify_backend_health(stack)
         verify_mailbox(stack, password, token, tls, message, delivered)
         check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
