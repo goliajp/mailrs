@@ -4,9 +4,9 @@ This installation serves a single email domain. The web client, SMTP receiver, m
 
 ## Prepare the host
 
-Use Linux with Docker Compose, a domain you control, and a mail host with a public address. The published Mailrs 2.264.0 tag contains a Linux ARM64 image. The installation and upgrade exercises used Linux ARM64. Check the image architecture available for your chosen release before provisioning the host. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
+Use Linux with Docker Compose, Python 3.9 or later, OpenSSL, a domain you control, and a mail host with a public address. The published Mailrs 2.264.0 tag contains a Linux ARM64 image. The installation and upgrade exercises used Linux ARM64. Check the image architecture available for your chosen release before provisioning the host. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
 
-For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the project's GitHub release. Verify and unpack them in a new directory. For example, after setting `version` to the downloaded release number:
+For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the project's GitHub release. For releases with a `mailrs-images-VERSION.txt` asset, download it to the same directory to pin the Mailrs containers to that release’s exact images. Verify and unpack the kit in a new directory. For example, after setting `version` to the downloaded release number:
 
 ```sh
 sha256sum -c "mailrs-self-host-${version}.tar.gz.sha256" &&
@@ -19,6 +19,8 @@ Work in `deploy/self-host` and keep the adjacent `../kevy.toml` in place. Run th
 ```sh
 python3 configure.py --domain example.org --hostname mail.example.org
 ```
+
+To use the release image list, add `--release-images "../../../mailrs-images-${version}.txt"` to the setup command above. Add `--postgres` to the same command for PostgreSQL. The installer checks that both references belong to this release before creating keys or configuration. With the default backend it pins the Mailrs application image; with PostgreSQL it also pins the SQL core. The Compose files specify the versions of shared Kevy and PostgreSQL separately.
 
 Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in `dkim/mail.key`. It reuses a key already present at that path. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
 
@@ -324,7 +326,7 @@ python3 configure.py --domain example.org --hostname mail.example.org --postgres
 docker compose config --quiet
 ```
 
-The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architecture references for both images. To pin the SQL core, pass `--pg-core-image` with the full `mailrs-pg-core` reference from that file in place of `--postgres`.
+The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architecture references for both images. Use `--release-images` with `--postgres` to pin both. For a custom SQL core, pass `--pg-core-image` with the full `mailrs-pg-core` reference from that file in place of `--postgres`.
 
 For older releases without a matching published core, use the matching source checkout and run `scripts/build-pg-core.sh --tag "$version"` on ARM64. Pass the tag it prints to `--pg-core-image`.
 

@@ -74,6 +74,31 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(self.configure("--version", app, "--pg-core-image", pg).returncode, 0)
         self.assertIn(f"MAILRS_PG_CORE_IMAGE={pg}\n", self.env.read_text())
 
+    def test_image_list_pins_only_the_selected_services(self):
+        image_list = self.install / "release.txt"
+        app = "2.264.0@sha256:" + "a" * 64
+        pg = "ghcr.io/goliajp/mailrs-pg-core:2.264.0-pg@sha256:" + "b" * 64
+        image_list.write_text(f"{pg}\nghcr.io/goliajp/mailrs:{app}\n")
+        for options in ([], ["--postgres"]):
+            with self.subTest(options=options):
+                self.assertEqual(self.configure("--release-images", str(image_list), *options).returncode, 0)
+                settings = dict(line.split("=", 1) for line in self.env.read_text().splitlines())
+                self.assertEqual(settings["MAILRS_VERSION"], app)
+                self.assertEqual(settings.get("MAILRS_PG_CORE_IMAGE"), pg if options else None)
+                self.env.unlink()
+
+    def test_incomplete_or_mismatched_image_lists_make_no_changes(self):
+        image_list = self.install / "release.txt"
+        app = "ghcr.io/goliajp/mailrs:2.264.0@sha256:" + "a" * 64
+        pg = "ghcr.io/goliajp/mailrs-pg-core:2.264.0-pg@sha256:" + "b" * 64
+        for lines in ([app], [app, app], [app, pg, pg], [app, pg[:-1]], [app, pg.replace("2.264", "2.263")],
+                      [app.replace("goliajp", "example"), pg]):
+            with self.subTest(lines=lines):
+                image_list.write_text("\n".join(lines) + "\n")
+                self.assertNotEqual(self.configure("--release-images", str(image_list)).returncode, 0)
+                self.assertFalse(self.env.exists())
+                self.assertFalse(self.key.parent.exists())
+
     def test_invalid_domain_or_tag_leaves_installation_unconfigured(self):
         for args in [("--domain", "example.org\nOTHER=x"),
                      ("--hostname", "https://mail.example.org"), ("--version", "invalid tag")]:

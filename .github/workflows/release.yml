@@ -358,9 +358,47 @@ jobs:
           path: /tmp/digests/mailrs-images-*.txt
           if-no-files-found: error
 
+  verify-kit:
+    name: Verify the release kit and image list
+    needs: manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: self-host-kit
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-images
+          path: release-assets
+      - name: verify the kit selects the published Mailrs image digests
+        working-directory: release-assets
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          kit="mailrs-self-host-$version"
+          images="$PWD/mailrs-images-$version.txt"
+          sha256sum -c "$kit.tar.gz.sha256"
+          app=$(grep -F "$REGISTRY/$IMAGE_NAME:$version@" "$images")
+          pg=$(grep -F "$REGISTRY/$IMAGE_NAME-pg-core:$version-pg@" "$images")
+          for backend in kevy postgres; do
+            dest=$(mktemp -d)
+            tar -xzf "$kit.tar.gz" -C "$dest"
+            (
+              cd "$dest/$kit/deploy/self-host"
+              options=()
+              if [[ $backend == postgres ]]; then options+=(--postgres); fi
+              python3 configure.py --domain example.test --hostname mail.example.test --release-images "$images" "${options[@]}"
+              docker compose config --format json | jq -e --arg app "$app" --arg pg "$pg" --arg backend "$backend" '
+                .services as $s | ([$s.web.image, $s.receiver.image, $s.sender.image, $s.fetch.image] | all(. == $app)) and
+                (if $backend == "postgres" then ($s.core.image == $pg and $s.postgres != null)
+                 else ($s.core.image == $app and $s.postgres == null) end)'
+            )
+            rm -rf -- "$dest"
+          done
+
   deploy:
     name: deploy to prod
-    needs: manifest
+    needs: verify-kit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

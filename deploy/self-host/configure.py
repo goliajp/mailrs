@@ -34,11 +34,26 @@ def write_new(path, data):
         os.link(pending.name, path)
 
 
+def release_images(path, version):
+    """Read both immutable references emitted by the release workflow."""
+    expected = (f"ghcr.io/goliajp/mailrs:{version}", f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg")
+    images = {}
+    for line in path.read_text(encoding="ascii").splitlines():
+        tag, sep, digest = line.partition("@")
+        if tag not in expected or tag in images or not sep or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+            raise ValueError("invalid or mismatched reference in release image list")
+        images[tag] = line
+    if len(images) != len(expected):
+        raise ValueError("release image list must contain both the Mailrs and PostgreSQL core references")
+    return images[expected[0]].removeprefix("ghcr.io/goliajp/mailrs:"), images[expected[1]]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--domain", required=True, type=dns_name, help="domain for email addresses")
     parser.add_argument("--hostname", required=True, type=dns_name, help="public hostname of the mail server")
     parser.add_argument("--version", help="Mailrs image tag (defaults to VERSION in the installation kit)")
+    parser.add_argument("--release-images", type=Path, help="pin Mailrs images using the image list from this release")
     storage = parser.add_mutually_exclusive_group()
     storage.add_argument("--postgres", action="store_true", help="select the PostgreSQL 18 core for this release")
     storage.add_argument("--pg-core-image", help="select PostgreSQL 18 using this SQL core image")
@@ -63,6 +78,16 @@ def main():
         if len(version) > 125 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", version):
             parser.error("--postgres needs a release version; use --pg-core-image for a custom or digest-pinned installation")
         pg_image = f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg"
+
+    if args.release_images:
+        if args.pg_core_image or "@" in version:
+            parser.error("--release-images supplies the digests; select the SQL core with --postgres")
+        try:
+            version, pinned_pg = release_images(args.release_images, version)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if args.postgres:
+            pg_image = pinned_pg
 
     key = install / "dkim/mail.key"
     key.parent.mkdir(mode=0o700, exist_ok=True)
