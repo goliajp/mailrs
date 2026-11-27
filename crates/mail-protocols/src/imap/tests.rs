@@ -134,7 +134,7 @@ async fn without_a_certificate_143_takes_logins_in_clear() {
 }
 
 #[tokio::test]
-async fn sent_search_uses_the_calendar_day_on_the_message() {
+async fn sent_search_uses_local_days_and_sort_uses_absolute_times() {
     let mail = directory();
     mail.deliver("Date: Wed, 31 Dec 1969 23:30:00 -0500\r\n\r\nold");
     mail.deliver(&format!(
@@ -166,6 +166,22 @@ async fn sent_search_uses_the_calendar_day_on_the_message() {
             reply.lines().find(|line| line.starts_with("* SEARCH")),
             Some(expected),
             "{criteria}"
+        );
+    }
+    for (criterion, expected) in [
+        ("ARRIVAL", "* SORT 1 2 3"),
+        ("DATE", "* SORT 3 1 2"),
+        ("REVERSE DATE", "* SORT 2 1 3"),
+    ] {
+        client
+            .send(&format!("s UID SORT ({criterion}) UTF-8 ALL\r\n"))
+            .await;
+        let reply = client.until("s ").await;
+        assert!(tagged(&reply).starts_with("s OK"), "{reply}");
+        assert_eq!(
+            reply.lines().find(|line| line.starts_with("* SORT")),
+            Some(expected),
+            "{criterion}"
         );
     }
 }

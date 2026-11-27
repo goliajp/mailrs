@@ -71,9 +71,13 @@ impl<'a, K> MsgView<'a, K> {
             .unwrap_or(false)
     }
 
-    fn sent_day(&self) -> Option<i64> {
+    fn sent_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         let message = mailrs_rfc5322::Message::new(self.raw);
-        let date = chrono::DateTime::parse_from_rfc2822(message.header_str("Date")?).ok()?;
+        chrono::DateTime::parse_from_rfc2822(message.header_str("Date")?).ok()
+    }
+
+    fn sent_day(&self) -> Option<i64> {
+        let date = self.sent_date()?;
         // IMAP sent-date searches compare the sender's calendar day, ignoring the zone.
         Some(
             date.date_naive()
@@ -183,8 +187,7 @@ fn reads(key: &SearchKey) -> bool {
 pub enum SortCrit {
     /// Internal (arrival) date.
     Arrival,
-    /// Date header (approximated with internal date — the drain stamps
-    /// internal_date from the Date header when parseable).
+    /// Sent time from the Date header, falling back to arrival time.
     Date,
     /// Subject header, case-folded, `Re:`-stripped.
     Subject,
@@ -250,7 +253,7 @@ pub fn sorts_on_headers(crits: &[SortCrit]) -> bool {
     crits.iter().any(|c| {
         matches!(
             c,
-            SortCrit::Subject | SortCrit::From | SortCrit::To | SortCrit::Cc
+            SortCrit::Date | SortCrit::Subject | SortCrit::From | SortCrit::To | SortCrit::Cc
         )
     })
 }
@@ -267,7 +270,11 @@ pub(super) fn sort_key<K>(view: &MsgView<'_, K>, crits: &[SortCrit]) -> Vec<Sort
     crits
         .iter()
         .map(|c| match c {
-            SortCrit::Arrival | SortCrit::Date => SortValue::Date(view.msg.internal_date),
+            SortCrit::Arrival => SortValue::Date(view.msg.internal_date),
+            SortCrit::Date => SortValue::Date(
+                view.sent_date()
+                    .map_or(view.msg.internal_date, |d| d.timestamp()),
+            ),
             SortCrit::Size => SortValue::Size(view.msg.size),
             SortCrit::Subject => {
                 SortValue::Header(base_subject(&view.header("Subject").unwrap_or_default()))
