@@ -107,7 +107,8 @@ def main():
     key = install / "dkim/mail.key"
     key.parent.mkdir(mode=0o700, exist_ok=True)
     if not key.exists():
-        private = subprocess.check_output(["openssl", "genrsa", "2048"])
+        private = subprocess.check_output(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                                          stderr=subprocess.PIPE)
         try:
             write_new(key, private)
         except FileExistsError:

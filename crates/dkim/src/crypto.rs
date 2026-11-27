@@ -46,6 +46,20 @@ pub struct RsaSigningKey {
 }
 
 impl RsaSigningKey {
+    /// Load an RSA signing key from PKCS#8 or traditional PKCS#1 PEM.
+    pub fn from_pem(pem: &str) -> Result<Self, DkimError> {
+        use rustls_pki_types::PrivateKeyDer;
+        match PrivateKeyDer::from_pem_slice(pem.as_bytes())
+            .map_err(|e| DkimError::InvalidKey(format!("private key PEM parse: {e}")))?
+        {
+            PrivateKeyDer::Pkcs8(key) => Self::from_pkcs8_der(key.secret_pkcs8_der()),
+            PrivateKeyDer::Pkcs1(key) => RsaKeyPair::from_der(key.secret_pkcs1_der())
+                .map(Self::from_key_pair)
+                .map_err(|e| DkimError::InvalidKey(format!("RSA PKCS#1 load: {e}"))),
+            _ => Err(DkimError::InvalidKey("expected an RSA private key".into())),
+        }
+    }
+
     /// Parse a PKCS#8 PEM-encoded RSA private key.
     pub fn from_pkcs8_pem(pem: &str) -> Result<Self, DkimError> {
         let pkcs8 = rustls_pki_types::PrivatePkcs8KeyDer::from_pem_slice(pem.as_bytes())
@@ -57,11 +71,15 @@ impl RsaSigningKey {
     pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, DkimError> {
         let inner = RsaKeyPair::from_pkcs8(der)
             .map_err(|e| DkimError::InvalidKey(format!("RSA PKCS#8 load: {e}")))?;
+        Ok(Self::from_key_pair(inner))
+    }
+
+    fn from_key_pair(inner: RsaKeyPair) -> Self {
         let sig_len = inner.public_modulus_len();
-        Ok(Self {
+        Self {
             inner: Arc::new(inner),
             sig_len,
-        })
+        }
     }
 
     /// Public modulus length in bytes — also the signature length.
@@ -426,6 +444,19 @@ Wob7+tvQ4QgOJAUWByTxMHczAY8Vrl45gxYS29ahbuvjtjPVLgHcaFnZPfun8i6u\n\
     fn rsa_signing_key_loads_pem() {
         let k = RsaSigningKey::from_pkcs8_pem(TEST_RSA_PEM).unwrap();
         assert_eq!(k.public_modulus_len(), 256); // 2048-bit
+    }
+
+    #[test]
+    fn traditional_and_pkcs8_keys_sign_the_same_mail() {
+        use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
+        use rsa::pkcs8::DecodePrivateKey;
+        let rsa = rsa::PrivateKey::from_pkcs8_pem(TEST_RSA_PEM).unwrap();
+        let traditional = rsa.to_pkcs1_pem(LineEnding::LF).unwrap();
+        let signature = |pem: &str| {
+            let key = RsaSigningKey::from_pem(pem).unwrap();
+            sign_signature(&CryptoSigningKey::Rsa(&key), b"same message headers").unwrap()
+        };
+        assert_eq!(signature(&traditional), signature(TEST_RSA_PEM));
     }
 
     #[test]

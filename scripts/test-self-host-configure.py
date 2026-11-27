@@ -36,6 +36,7 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(sum(run.returncode == 0 for run in runs), 1)
         settings = self.env.read_bytes()
         material = self.key.read_bytes()
+        self.assertEqual(material.splitlines()[0], b"-----BEGIN PRIVATE KEY-----")  # alt:allow-secret (format label)
         secret = re.search(rb"^MAILRS_CORE_API_SECRET=([0-9a-f]{64})$", settings, re.M)
         self.assertIsNotNone(secret)
         for run in runs:

@@ -278,7 +278,7 @@ pub async fn arc_seal_message(
 }
 
 fn load_rsa_key(pem: &str) -> Result<RsaSigningKey, String> {
-    RsaSigningKey::from_pkcs8_pem(pem).map_err(|e| format!("failed to parse DKIM key: {e}"))
+    RsaSigningKey::from_pem(pem).map_err(|e| format!("failed to parse DKIM key: {e}"))
 }
 
 fn build_authres_body(authserv_id: &str, outputs: &[mailrs_dkim::SignatureOutput]) -> String {

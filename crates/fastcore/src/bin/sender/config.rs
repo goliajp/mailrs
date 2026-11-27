@@ -46,7 +46,7 @@ pub(super) struct Cfg {
 pub(super) fn load_arc_key() -> Option<Arc<mailrs_dkim::RsaSigningKey>> {
     let path = std::env::var("MAILRS_DKIM_PRIVATE_KEY").ok()?;
     let pem = std::fs::read_to_string(&path).ok()?;
-    match mailrs_dkim::RsaSigningKey::from_pkcs8_pem(&pem) {
+    match mailrs_dkim::RsaSigningKey::from_pem(&pem) {
         Ok(k) => Some(Arc::new(k)),
         Err(e) => {
             tracing::warn!(error = %e, "ARC: key unparseable; forwards will not be sealed");
