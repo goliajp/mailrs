@@ -21,7 +21,17 @@ async fn walked(state: &Arc<FastcoreState>, hangup: &Hangup) -> serde_json::Valu
 
 #[tokio::test]
 async fn the_replay_stops_soon_after_the_caller_hangs_up() {
+    let root = tempfile::tempdir().unwrap();
+    let maildir = root.path().join("x/u/new");
+    std::fs::create_dir_all(&maildir).unwrap();
+    // The common fixture indexes this blob for each conversation.
+    std::fs::write(
+        maildir.join("missing-file"),
+        b"Subject: replay check\r\n\r\nmessage\r\n",
+    )
+    .unwrap();
     let mut state = crate::tests::fresh_state_owned();
+    state.maildir_root = root.path().to_str().unwrap().into();
     state.net_url = Some("mem://replay-hangup".into());
     let state = Arc::new(state);
     seed(&state, "u@x", 5);
