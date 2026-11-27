@@ -153,11 +153,13 @@ jobs:
             *) echo "==> ERROR: bundle not served (got '$CT'). Bind mount likely inactive on host." >&2; exit 1 ;;
           esac
 
-      - name: post-deploy health check
+      - name: verify web service health and mailbox readiness
+        shell: bash
         run: |
-          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
+          ssh -n -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            'curl -sS --max-time 5 http://localhost:3103/api/health | python3 -c "import json,sys;print(json.load(sys.stdin).get(\"status\",\"?\"))"'
+            'curl -fsS --max-time 5 http://localhost:3103/api/health && echo && curl -fsS --max-time 5 http://localhost:3103/api/readiness' |
+            jq -es 'length == 2 and .[0].ok == true and .[1].status == "ready"' >/dev/null
 
   publish:
     name: announce web release
