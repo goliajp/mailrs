@@ -343,6 +343,19 @@ async fn sort_reverses_only_the_following_key_and_keeps_mailbox_ties() {
 }
 
 #[tokio::test]
+async fn malformed_command_completes_its_tag_before_the_next_command() {
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_plain(listener, directory(), None));
+    let mut c = Client::connect(addr).await;
+    c.line().await;
+    c.send("a STATUS \"unfinished\r\nb NOOP\r\n").await;
+    assert!(c.line().await.starts_with("a BAD "));
+    assert!(c.line().await.starts_with("b OK "));
+    c.send("+ NOOP\r\n").await;
+    assert!(c.line().await.starts_with("* BAD "));
+}
+
+#[tokio::test]
 async fn quoted_folder_suffix_cannot_select_a_different_mailbox() {
     let (listener, addr) = listener().await;
     tokio::spawn(super::serve_plain(listener, directory(), None));

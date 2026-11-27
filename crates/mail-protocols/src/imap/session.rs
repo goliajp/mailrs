@@ -150,12 +150,26 @@ where
         };
         let since = std::time::Instant::now();
         let line = line.trim_end();
-        let tag = line.split_once(' ').map_or("", |(t, _)| t).to_string();
-        let command = match auth::early(line, &tag, starttls, framed).await {
+        let tag = line.split(' ').next().unwrap_or_default();
+        if tag.is_empty()
+            || !tag
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !b"(){%*\"\\+".contains(&b))
+        {
+            if framed
+                .send(format_bad("*", "invalid command tag").into_bytes())
+                .await
+                .is_err()
+            {
+                return false;
+            }
+            continue;
+        }
+        let command = match auth::early(line, tag, starttls, framed).await {
             auth::Early::Parse => match parse_command(line) {
                 Ok(cmd) => cmd.command,
                 Err(e) => {
-                    let parse_error = format_bad("*", &format!("parse: {e}"));
+                    let parse_error = format_bad(tag, &e.to_string());
                     if framed.send(parse_error.into_bytes()).await.is_err() {
                         return false;
                     }
@@ -170,7 +184,7 @@ where
                 return false;
             }
             auth::Early::StartTls => {
-                let ok = format_ok(&tag, "Begin TLS negotiation now");
+                let ok = format_ok(tag, "Begin TLS negotiation now");
                 return framed.send(ok.into_bytes()).await.is_ok();
             }
             auth::Early::Closed => return false,
@@ -180,7 +194,7 @@ where
         let responses = dispatch(
             dir,
             &mut session,
-            &tag,
+            tag,
             parsed,
             framed,
             &mut qresync,
