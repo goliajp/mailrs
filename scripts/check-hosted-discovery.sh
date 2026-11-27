@@ -16,6 +16,9 @@ for domain in golia.ai golia.jp; do
         discovery_failed=1
     fi
 done
+if ! python3 deploy/self-host/check-client-settings.py --jmap golia.ai mail.golia.ai; then
+    discovery_failed=1
+fi
 # Check DAV through the public HTTPS proxy as well as the origin probe.
 if ! python3 deploy/self-host/check-dav.py mail.golia.ai; then
     discovery_failed=1

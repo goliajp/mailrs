@@ -9,8 +9,9 @@ import re
 import socket
 import ssl
 import sys
+from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request
+from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, parse_http_list
 from xml.etree import ElementTree
 from xml.parsers.expat import ExpatError
 
@@ -210,6 +211,20 @@ def check_mail_apps(base, mailhost, domain, *, opener=None):
         raise ValueError("\n".join(errors))
 
 
+def check_jmap(base, *, opener=None):
+    url = base + "/.well-known/jmap"
+    opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
+    try:
+        with opener.open(url, timeout=10) as response:
+            raise ValueError(f"{url}: expected a mailbox sign-in challenge, got HTTP {response.status}")
+    except HTTPError as error:
+        with error:
+            challenges = error.headers.get_all("WWW-Authenticate", [])
+            if error.code != 401 or not any(re.match(r"Basic\s", part, re.I)
+                                            for header in challenges for part in parse_http_list(header)):
+                raise ValueError(f"{url}: expected HTTP 401 with Basic authentication, got HTTP {error.code}") from error
+
+
 def check_public(urls, domain, mailhost, *, opener=None):
     opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
@@ -238,6 +253,7 @@ def main():
     source.add_argument("--stdin", action="store_true", help="verify an XML document supplied on standard input")
     source.add_argument("--subdomain", action="store_true", help="check the autoconfig subdomain instead")
     source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
+    source.add_argument("--jmap", action="store_true", help="check the mail host's JMAP sign-in challenge without credentials")
     source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
     source.add_argument("--outlook-discovery", action="store_true", help="request settings for a test address through the email domain or its autodiscover host")
     source.add_argument("--outlook-mailhost", action="store_true", help="send the Outlook discovery POST directly to the mail host")
@@ -257,6 +273,10 @@ def main():
         if mappings or args.ca_file:
             tls = ssl.create_default_context(cafile=args.ca_file)
             opener = build_opener(ProxyHandler({}), CandidateHTTPS(mappings, tls), HTTPSRedirects())
+        if args.jmap:
+            check_jmap(f"https://{args.mailhost}", opener=opener)
+            print(f"JMAP discovery on {args.mailhost} requested mailbox authentication.")
+            return
         if args.outlook_discovery or args.outlook_mailhost:
             base = f"https://{args.mailhost}" if args.outlook_mailhost else None
             url = check_outlook_discovery(args.domain, args.mailhost, base=base, opener=opener)

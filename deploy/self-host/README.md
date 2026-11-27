@@ -368,6 +368,14 @@ Check the email address and both server names in the profile before distributing
 
 ### Connect a JMAP mail client
 
+From another machine, check that a client can reach the JMAP sign-in prompt through your public HTTPS proxy. Substitute your mailbox domain and mail hostname. The check uses no account credentials.
+
+```sh
+python3 check-client-settings.py --jmap example.org mail.example.org
+```
+
+If the check receives HTML or HTTP 200, verify that the proxy forwards `/.well-known/jmap` to Mailrs. If it receives HTTP 401 without a Basic challenge, check that the proxy passes the service’s `WWW-Authenticate` header through to clients.
+
 Enter the HTTPS webmail hostname in the client. If it requests a session URL, use `https://mail.example.org/.well-known/jmap`. Sign in with the full mailbox address and a device-specific app password. Open the inbox to confirm the client can reach the API URL advertised by the server. If password sign-in returns HTTP 403, check that the TLS proxy sets `X-Forwarded-Proto: https` and that its peer address is in `MAILRS_TRUSTED_PROXIES`.
 
 ### Check email recovery

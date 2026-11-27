@@ -119,6 +119,37 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 checker["verify_outlook"](xml.replace(old, new), "mail.example.org")
 
+    def test_jmap_requires_the_mailbox_password_challenge(self):
+        from urllib.error import HTTPError
+
+        base = "https://mail.example.org"
+        url = base + "/.well-known/jmap"
+        opener = Mock()
+        for status, challenge, success in [
+            (401, 'Digest realm="one,two", Basic realm="mailrs"', True),
+            (401, 'Digest realm="one, Basic realm=mailrs"', False),
+            (401, None, False),
+            (403, 'Basic realm="mailrs"', False),
+            (200, None, False),
+        ]:
+            headers = Message()
+            if challenge:
+                headers.add_header("WWW-Authenticate", challenge)
+            with self.subTest(status=status, challenge=challenge):
+                if status == 200:
+                    opener.open.side_effect = None
+                    response = BytesIO(b"<html/>")
+                    response.status = 200
+                    opener.open.return_value = response
+                else:
+                    opener.open.side_effect = HTTPError(url, status, "test", headers, BytesIO())
+                if success:
+                    checker["check_jmap"](base, opener=opener)
+                else:
+                    with self.assertRaisesRegex(ValueError, "expected"):
+                        checker["check_jmap"](base, opener=opener)
+                opener.open.assert_called_with(url, timeout=10)
+
     def test_public_discovery_validates_fallback_and_reports_both_failures(self):
         check = checker["check_public"]
         urls = ["https://autoconfig.example.org/mail/config-v1.1.xml",
