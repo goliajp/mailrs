@@ -45,6 +45,7 @@ class ServerListTest {
         assertEquals("https://192.168.1.20:8443", ServerAddress.normalise("192.168.1.20:8443"))
         assertEquals("https://example.com/mail", ServerAddress.normalise("example.com/mail/"))
         assertEquals("https://[::1]:8080", ServerAddress.normalise("[::1]:8080"))
+        assertEquals("https://[2001:db8::1]:443/mail", ServerAddress.normalise("[2001:db8::1]:000443/mail/"))
     }
 
     @Test
@@ -55,6 +56,7 @@ class ServerListTest {
             "mail..example.com", ".example.com", "example.com.", "-example.com",
             "mail.example.com:", "mail.example.com:0", "mail.example.com:70000",
             "mail.example.com:abc", "a:b:c", "[::1", "mail,example.com",
+            "[abc]", "[1:2:3]", "[::1]:", "[1::2::3]", "example.com:+443",
         )) {
             assertNull(typed, ServerAddress.normalise(typed))
         }

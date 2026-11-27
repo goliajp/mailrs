@@ -1,5 +1,7 @@
 package jp.golia.mailrs.wire
 
+import java.net.URI
+import java.net.URISyntaxException
 import kotlinx.serialization.Serializable
 
 /**
@@ -44,10 +46,15 @@ object ServerAddress {
             if (close < 0) return null
             host = text.substring(0, close + 1)
             val after = text.substring(close + 1)
-            if (after.isNotEmpty() && !after.startsWith(":")) return null
+            if (after.isNotEmpty() && (!after.startsWith(":") || after.length == 1)) return null
             port = after.drop(1)
             val inner = host.substring(1, host.length - 1)
-            if (inner.isEmpty() || !inner.all { it.isHexDigit() || it == ':' || it == '.' }) return null
+            if (inner.contains('%')) return null
+            try {
+                URI("https://$host").parseServerAuthority()
+            } catch (_: URISyntaxException) {
+                return null
+            }
         } else {
             val pieces = text.split(":")
             if (pieces.size > 2) return null
@@ -59,13 +66,11 @@ object ServerAddress {
             if (!looksLikeHost(host)) return null
         }
         if (port.isEmpty()) return host.lowercase()
-        if (!port.all { it in '0'..'9' } || port.length > 5) return null
-        val number = port.toInt()
+        if (!port.all { it in '0'..'9' }) return null
+        val number = port.toIntOrNull() ?: return null
         if (number !in 1..65535) return null
         return host.lowercase() + ":" + number
     }
-
-    private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
     private fun looksLikeHost(host: String): Boolean {
         if (host.isEmpty() || host.contains("..")) return false

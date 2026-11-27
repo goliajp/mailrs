@@ -56,6 +56,7 @@ struct ServerAddressTests {
         #expect(ServerAddress.normalise("192.168.1.20:8443") == "https://192.168.1.20:8443")
         #expect(ServerAddress.normalise("example.com/mail/") == "https://example.com/mail")
         #expect(ServerAddress.normalise("[::1]:8080") == "https://[::1]:8080")
+        #expect(ServerAddress.normalise("[2001:db8::1]:000443/mail/") == "https://[2001:db8::1]:443/mail")
     }
 
     @Test(arguments: [
@@ -64,6 +65,7 @@ struct ServerAddressTests {
         "mail..example.com", ".example.com", "example.com.", "-example.com",
         "mail.example.com:", "mail.example.com:0", "mail.example.com:70000",
         "mail.example.com:abc", "a:b:c", "[::1", "mail,example.com",
+        "[abc]", "[1:2:3]", "[::1]:", "[1::2::3]", "example.com:+443",
     ])
     func whatIsNotAServerIsRefused(typed: String) {
         #expect(ServerAddress.normalise(typed) == nil)

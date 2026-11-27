@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// The address of a mail server, as typed and as kept.
@@ -39,10 +40,11 @@ enum ServerAddress {
             guard let close = text.firstIndex(of: "]") else { return nil }
             host = String(text[...close])
             port = String(text[text.index(after: close)...])
-            guard port.isEmpty || port.hasPrefix(":") else { return nil }
+            guard port.isEmpty || (port.hasPrefix(":") && port.count > 1) else { return nil }
             port = String(port.dropFirst())
-            guard host.count > 2, host.dropFirst().dropLast().allSatisfy({ $0.isHexDigit || $0 == ":" || $0 == "." })
-            else { return nil }
+            let literal = String(host.dropFirst().dropLast())
+            var binary = in6_addr()
+            guard !literal.utf8.contains(0), inet_pton(AF_INET6, literal, &binary) == 1 else { return nil }
         } else {
             let pieces = text.split(separator: ":", omittingEmptySubsequences: false)
             guard pieces.count <= 2 else { return nil }
@@ -54,7 +56,7 @@ enum ServerAddress {
             guard looksLikeHost(host) else { return nil }
         }
         if port.isEmpty { return host.lowercased() }
-        guard port.allSatisfy(\.isASCII), let number = Int(port), (1...65535).contains(number) else { return nil }
+        guard port.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(port), (1...65535).contains(number) else { return nil }
         return host.lowercased() + ":" + String(number)
     }
 
