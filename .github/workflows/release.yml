@@ -393,6 +393,11 @@ jobs:
               if [[ $backend == postgres ]]; then options+=(--postgres); fi
               cmp "$images" release-images.txt
               python3 configure.py --domain example.test --hostname mail.example.test "${options[@]}"
+              python3 check-release.py
+              if MAILRS_VERSION="$version" python3 check-release.py; then
+                echo "The upgrade check accepted an unpinned application image" >&2
+                exit 1
+              fi
               docker compose config --format json | jq -e --arg app "$app" --arg pg "$pg" --arg backend "$backend" '
                 .services as $s | ([$s.web.image, $s.receiver.image, $s.sender.image, $s.fetch.image] | all(. == $app)) and
                 (if $backend == "postgres" then ($s.core.image == $pg and $s.postgres != null)

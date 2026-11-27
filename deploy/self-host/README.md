@@ -346,16 +346,24 @@ python3 scripts/test-self-host.py "$version" --pull
 
 ## Upgrade and roll back
 
-1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation.
-2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of all volumes as described above. A bundled PostgreSQL backup must include the database archive. Leave the stack stopped after `backup complete`.
-3. Set `MAILRS_VERSION` in `.env` to the target release. For PostgreSQL, also set `MAILRS_PG_CORE_IMAGE` to the target SQL core image. Keep the database password and PostgreSQL major version in place. Apply the release configuration changes, keeping the existing Compose project name and volume mappings. Start the upgraded services:
+1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command prints the target image settings for the backend you already use.
 
    ```sh
-   docker compose config --quiet &&
-     docker compose up -d --pull never --wait
-   docker compose images
-   curl --fail http://127.0.0.1:3100/api/health
+   python3 "$target/check-release.py" --show-settings
    ```
+
+   Pull the target application image by its full reference in `$target/release-images.txt`. For PostgreSQL, also pull the SQL core reference from that file. Pull any changed dependencies listed in the target Compose files before stopping the existing services.
+2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of all volumes as described above. A bundled PostgreSQL backup must include the database archive. Leave the stack stopped after `backup complete`.
+3. Update the matching image lines in the existing `.env` with the complete target values, including the new digests. For older kits, obtain the application tag and PostgreSQL core reference, if used, from that release. Keep the database password and PostgreSQL major version in place. Apply the release configuration changes, keeping the existing Compose project name and volume mappings. For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check the image actually running in each Mailrs container:
+
+   ```sh
+   python3 "$target/check-release.py" &&
+     docker compose up -d --pull never --wait &&
+     python3 "$target/check-release.py" --running &&
+     curl --fail http://127.0.0.1:3100/api/health
+   ```
+
+   For older kits, validate with `docker compose config --quiet`, start with `docker compose up -d --pull never --wait`, and compare `docker compose images` with the saved release references.
 
 4. Using a test mailbox, open an existing session, sign in again, read an older email and download its attachment. Send and receive fresh test messages through a controlled peer. Reopen public traffic when those checks pass.
 5. To roll back, stop the upgraded stack and retain its volumes. PostgreSQL installations must restore the pre-upgrade database with the original SQL core image. Follow the recovery procedure with the saved configuration, original images and pre-upgrade backup in a fresh project. Keep public traffic restricted until the recovered instance passes the same checks. Recovery returns the mailbox and queue to the backup time. Reconcile mail accepted or delivered since then before reopening traffic.

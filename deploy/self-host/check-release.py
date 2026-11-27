@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Compare an existing Compose installation with this release kit's Mailrs images."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from configure import release_images
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--show-settings", action="store_true", help="print the target image settings for .env")
+    mode.add_argument("--running", action="store_true", help="also check each service container's running image")
+    args = parser.parse_args()
+
+    kit = Path(__file__).resolve().parent
+    version = (kit / "VERSION").read_text().strip()
+    app, pg = release_images((kit / "release-images.txt").read_text(encoding="ascii"), version)
+    services = json.loads(docker("compose", "config", "--format", "json"))["services"]
+    command = services["core"].get("entrypoint") or []
+    backend = Path(command[0]).name if command else ""
+    if backend not in ("mailrs-fastcore", "mailrs-pg-core"):
+        raise ValueError("cannot identify the mailbox backend from the core entrypoint")
+    postgres = backend == "mailrs-pg-core"
+    if args.show_settings:
+        print(f"MAILRS_VERSION={app}")
+        if postgres:
+            print(f"MAILRS_PG_CORE_IMAGE={pg}")
+        return
+
+    app_ref = f"ghcr.io/goliajp/mailrs:{app}"
+    problems = []
+    for name in ("core", "receiver", "sender", "web", "fetch"):
+        expected = pg if name == "core" and postgres else app_ref
+        if services.get(name, {}).get("image") != expected:
+            problems.append(f"{name}: Compose configuration must select {expected}")
+        elif args.running:
+            containers = docker("compose", "ps", "--all", "--quiet", name).splitlines()
+            if not containers:
+                problems.append(f"{name}: no container exists in this Compose project")
+                continue
+            image = docker("image", "inspect", "--format", "{{.Id}}", expected)
+            for container in containers:
+                state, current = docker("inspect", "--format", "{{.State.Status}} {{.Image}}", container).split()
+                if state != "running":
+                    problems.append(f"{name}: container {container[:12]} has status {state}")
+                elif current != image:
+                    problems.append(f"{name}: container {container[:12]} is running a different image")
+    if problems:
+        raise ValueError("\n".join(problems))
+    checked = "configuration and running containers" if args.running else "configuration"
+    print(f"Mailrs {version}: all five Mailrs service images match the release in the {checked}.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

@@ -85,6 +85,7 @@ footer .wordmark { font-size: 1.12rem }
 .guide th { font-weight: 550 }
 .guide a { display: inline-block; margin-top: .5rem; color: var(--red) }
 .guide code { overflow-wrap: anywhere; color: var(--ink) }
+.guide code.flag { white-space: nowrap }
 @media (max-width: 850px) {
   .wrap, .mast { width: calc(100% - 3rem) }
   .postal { min-height: 17rem; padding: 1.3rem }

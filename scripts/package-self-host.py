@@ -22,6 +22,7 @@ FILES = (
     "deploy/self-host/configure.py",
     "deploy/self-host/check-mail-ports.py",
     "deploy/self-host/check-client-settings.py",
+    "deploy/self-host/check-release.py",
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
     "scripts/self_host_peer.py",
