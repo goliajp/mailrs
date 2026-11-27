@@ -86,7 +86,7 @@ for (const [label, latest, pages, expected] of [
   ['catalog unavailable after web release', web, [null], /Find the archive/],
 ]) {
   test(label, async () => {
-    const page = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     try {
       const pending = [...pages]
       await page.route('https://api.github.com/**', (route) => {
@@ -104,6 +104,8 @@ for (const [label, latest, pages, expected] of [
       await page.goto(url, { waitUntil: 'networkidle' })
       const slot = page.locator('#release-download')
       await slot.filter({ hasText: expected }).waitFor()
+      const position = await slot.boundingBox()
+      assert.ok(position && position.y + position.height <= 844, 'kit availability is visible before scrolling')
       const instructions = await page.locator('#release-unpack').textContent()
       if (expected === download) {
         assert.match(instructions, /^kit=mailrs-self-host-2\.30\.0\n/)

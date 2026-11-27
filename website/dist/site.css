@@ -77,6 +77,7 @@ footer .wordmark { font-size: 1.12rem }
 .guide { max-width: 48rem; padding-block: 4rem }
 .guide h1 { font-size: clamp(3rem, 6vw, 4.8rem) }
 .guide .lead { margin-block: 1.5rem 2.5rem; font-size: 1.15rem }
+.guide #release-download { margin-bottom: 1.6rem }
 .guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }
 .guide h2 { margin-bottom: .7rem; font-size: 2rem }
 .guide table { border-collapse: collapse; width: 100%; margin: 1.3rem 0; font-size: .94rem }
