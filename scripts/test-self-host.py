@@ -16,6 +16,7 @@ import io
 import json
 import os
 import poplib
+import re
 from pathlib import Path
 import runpy
 import secrets
@@ -1321,14 +1322,21 @@ def main():
         parser.error("--check-dav-upgrade requires --upgrade-to")
     if args.recovery_messages < 0:
         parser.error("--recovery-messages must be nonnegative")
-    if args.expect_release_version and not args.expect_release_commit:
-        parser.error("--expect-release-version requires --expect-release-commit")
     if args.kit_backend:
         if args.version or args.pg_core_image:
             parser.error("--kit-backend reads the version and image references from the release kit")
         source = ROOT / "deploy/self-host"
         read_images = runpy.run_path(str(source / "configure.py"))["release_images"]
         try:
+            # An upgrade checks the target build, which can differ from this source kit.
+            commit_file = source / "COMMIT"
+            if not args.upgrade_to and commit_file.exists():
+                commit = commit_file.read_text(encoding="ascii").strip()
+                if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                    raise ValueError("invalid release commit in the installation kit")
+                if args.expect_release_commit and args.expect_release_commit != commit:
+                    raise ValueError("the requested release commit differs from the installation kit")
+                args.expect_release_commit = commit
             args.version, pg = read_images((source / "release-images.txt").read_text(), (source / "VERSION").read_text().strip())
         except (OSError, ValueError) as error:
             parser.error(str(error))
@@ -1336,6 +1344,8 @@ def main():
             args.pg_core_image = pg
     elif not args.version:
         parser.error("supply an image version or select --kit-backend from a release kit")
+    if args.expect_release_version and not args.expect_release_commit:
+        parser.error("--expect-release-version requires --expect-release-commit")
     if args.check_browser and (not shutil.which("caddy") or not (ROOT / "web/node_modules/playwright").is_dir()):
         parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):

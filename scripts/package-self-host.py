@@ -49,10 +49,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Mailrs image version without the leading v")
     parser.add_argument("output", type=Path, help="destination directory")
+    parser.add_argument("--commit", help="full source commit used to build the release images")
     parser.add_argument("--release-images", type=Path, help="bundle the published Mailrs image digest list")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", args.version):
         parser.error("expected a release version such as 2.264.0")
+    if args.commit is not None and not re.fullmatch(r"[0-9a-f]{40}", args.commit):
+        parser.error("expected a full 40-character lowercase release commit")
     name = f"mailrs-self-host-{args.version}"
     args.output.mkdir(parents=True, exist_ok=True)
     archive = args.output / f"{name}.tar.gz"
@@ -60,6 +63,8 @@ def main():
     # and a private .env in their deployment directory.
     entries = {path: (ROOT / path).read_bytes() for path in FILES}
     entries["deploy/self-host/VERSION"] = (args.version + "\n").encode()
+    if args.commit is not None:
+        entries["deploy/self-host/COMMIT"] = (args.commit + "\n").encode("ascii")
     guide = "deploy/self-host/README.md"
     entries["README.md"] = (f"# Mailrs {args.version} installation kit\n\n"
                             f"For a new server, [prepare your host and domain]({guide}#prepare-the-host). "

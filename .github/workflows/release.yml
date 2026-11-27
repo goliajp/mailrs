@@ -115,7 +115,7 @@ jobs:
           python3 scripts/test-mail-ports.py
 
       - name: package the self-host installation
-        run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets
+        run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets --commit "$GITHUB_SHA"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -360,7 +360,7 @@ jobs:
       - name: package the installation kit with its published image references
         run: |
           version=${GITHUB_REF_NAME#v}
-          python3 scripts/package-self-host.py "$version" release-assets --release-images "release-assets/mailrs-images-$version.txt"
+          python3 scripts/package-self-host.py "$version" release-assets --commit "$GITHUB_SHA" --release-images "release-assets/mailrs-images-$version.txt"
       - name: verify the kit selects the published Mailrs image digests
         id: verify
         working-directory: release-assets
@@ -378,6 +378,7 @@ jobs:
               cd "$dest/$kit/deploy/self-host"
               options=()
               if [[ $backend == postgres ]]; then options+=(--postgres); fi
+              test "$(cat COMMIT)" = "$GITHUB_SHA"
               cmp "$images" release-images.txt
               python3 configure.py --domain example.test --hostname mail.example.test "${options[@]}" > "$dest/setup.txt"
               python3 check-dkim.py example.test --print-record > "$dest/dkim.txt"

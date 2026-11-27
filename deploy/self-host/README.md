@@ -772,7 +772,7 @@ python -m pip install -r scripts/self-host-requirements.txt
 python scripts/test-self-host.py --kit-backend kevy --pull --check-admin
 ```
 
-Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
+Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. When the kit includes `deploy/self-host/COMMIT`, the fresh-install exercise also compares the running web service and mailbox core with that source commit. For upgrade exercises, supply the target commit with `--expect-release-commit`. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
 
 With `--check-admin`, the exercise compares the first administrator’s grant record before backup and after recovery. It checks that an ordinary mailbox still receives HTTP 403 from the account directory and that a session revoked by password recovery still receives HTTP 401 after the restore.
 
