@@ -35,7 +35,7 @@ class MailPortTests(unittest.TestCase):
                     self.assertEqual(result.returncode == 0, success, result.stderr)
 
     def test_all_selected_addresses_are_checked_even_when_one_fails(self):
-        def connect(host, address, service, context, *, expected):
+        def connect(host, address, service, context, *, expected, min_valid_days):
             self.assertEqual(host, "mail.example.org")
             if address == "::1" and service == 587:
                 raise ConnectionRefusedError("refused")
@@ -51,6 +51,19 @@ class MailPortTests(unittest.TestCase):
         self.assertEqual(checks.call_count, 8)
         self.assertEqual(out.getvalue().count("OK    "), 7)
         self.assertIn("::1  587", errors.getvalue())
+
+    def test_minimum_certificate_validity_includes_the_exact_deadline(self):
+        tls = Mock()
+        tls.getpeercert.return_value = {"notAfter": "Jan  2 00:00:00 2030 GMT"}
+        tls.version.return_value = "TLSv1.3"
+        expires = 1893542400
+        for offset, ok in [(86401, True), (86400, True), (86399, False)]:
+            with self.subTest(offset=offset), patch("time.time", return_value=expires - offset):
+                if ok:
+                    self.assertIn("2030-01-02 00:00:00 UTC", probe["tls_summary"](tls, None, 1))
+                else:
+                    with self.assertRaisesRegex(ValueError, "expires"):
+                        probe["tls_summary"](tls, None, 1)
 
     def test_password_authentication_is_only_advertised_after_tls(self):
         check = probe["check"]

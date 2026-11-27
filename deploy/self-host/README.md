@@ -203,6 +203,8 @@ Copy the renewed public full chain to the external probe machine. Run the follow
 python3 check-mail-ports.py "$host" --expect-cert fullchain.pem
 ```
 
+Each successful check prints the leaf certificate’s expiration in UTC. For monitoring, add `--min-valid-days 7` to return a failure if any mail port has less than seven days remaining. Adjust the interval to your renewal schedule.
+
 For a Caddy HTTPS proxy using the same certificate, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation). Compare the renewed certificate with the fingerprint and expiry served on port 443.
 
 ```sh

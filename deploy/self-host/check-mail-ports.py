@@ -9,6 +9,7 @@ import smtplib
 import socket
 import ssl
 import sys
+import time
 
 
 PORTS = {25: "SMTP STARTTLS", 465: "SMTP TLS", 587: "submission STARTTLS", 993: "IMAPS"}
@@ -43,12 +44,16 @@ class CertificateMismatch(ValueError):
     """The trusted peer served a different leaf from the expected certificate."""
 
 
-def checked_version(tls, expected):
+def tls_summary(tls, expected, min_valid_days):
     if expected is not None:
         actual = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
         if actual != expected:
             raise CertificateMismatch(f"leaf certificate SHA-256 {actual}; expected {expected}")
-    return tls.version()
+    expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
+    expiry = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(expires))
+    if expires - time.time() < min_valid_days * 86400:
+        raise ValueError(f"certificate expires {expiry}, within the required {min_valid_days} days")
+    return f"{tls.version()}  certificate expires {expiry}"
 
 
 def check_imap(tls, stream):
@@ -68,14 +73,14 @@ def check_imap(tls, stream):
         raise ValueError("IMAP CAPABILITY response did not finish")
 
 
-def check(host, address, service, context, *, connect_port=None, expected=None):
+def check(host, address, service, context, *, connect_port=None, expected=None, min_valid_days=0):
     port = service if connect_port is None else connect_port
     if service == 993:
         with socket.create_connection((address, port), timeout=8) as tcp:
             with context.wrap_socket(tcp, server_hostname=host) as tls:
                 with tls.makefile("rb") as stream:
                     check_imap(tls, stream)
-                return checked_version(tls, expected)
+                return tls_summary(tls, expected, min_valid_days)
 
     smtp = AddressSMTP(host, address, port, context, implicit_tls=service == 465)
     try:
@@ -92,7 +97,7 @@ def check(host, address, service, context, *, connect_port=None, expected=None):
             mechanisms = smtp.esmtp_features.get("auth", "").upper().split()
             if not {"PLAIN", "LOGIN"}.intersection(mechanisms):
                 raise ValueError("submission does not advertise password authentication over TLS")
-        return checked_version(smtp.sock, expected)
+        return tls_summary(smtp.sock, expected, min_valid_days)
     finally:
         smtp.close()
 
@@ -104,7 +109,11 @@ def main():
                         help="probe this IP before publishing DNS; repeat to check multiple addresses")
     parser.add_argument("--expect-cert", type=Path, metavar="FULLCHAIN.PEM",
                         help="require every port and address to serve this leaf certificate")
+    parser.add_argument("--min-valid-days", type=int, default=0, metavar="DAYS",
+                        help="require at least this many days of leaf certificate validity on every endpoint")
     args = parser.parse_args()
+    if args.min_valid_days < 0:
+        parser.error("--min-valid-days must be nonnegative")
     try:
         expected = certificate_fingerprint(args.expect_cert) if args.expect_cert else None
     except (ValueError, OSError) as error:
@@ -126,8 +135,9 @@ def main():
         for port, protocol in PORTS.items():
             label = f"{args.hostname}  {address}  {port} {protocol}"
             try:
-                version = check(args.hostname, address, port, context, expected=expected)
-                print(f"OK    {label}  {version}", flush=True)
+                summary = check(args.hostname, address, port, context, expected=expected,
+                                min_valid_days=args.min_valid_days)
+                print(f"OK    {label}  {summary}", flush=True)
             except (OSError, ValueError, smtplib.SMTPException) as error:
                 print(f"FAIL  {label}  {error}", file=sys.stderr, flush=True)
                 failed = True
