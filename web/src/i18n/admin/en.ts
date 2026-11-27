@@ -56,7 +56,7 @@ export const adminEn = {
   'admin.attention': 'Needs attention',
   'admin.audit.action': 'Action',
   'admin.audit.actor': 'Actor',
-  'admin.audit.actorPlaceholder': 'Actor, e.g. lihao@golia.jp',
+  'admin.audit.actorPlaceholder': 'Actor, e.g. user@example.com',
   'admin.audit.detail': 'Detail',
   'admin.audit.empty': 'No audit entries yet',
   'admin.audit.emptyHelp':
@@ -297,7 +297,7 @@ export const adminEn = {
   'admin.sieve.saved': 'Sieve script saved',
   'admin.sieve.script': 'Sieve script',
   'admin.signIns.account': 'Account',
-  'admin.signIns.accountPlaceholder': 'Account, e.g. lihao@golia.jp',
+  'admin.signIns.accountPlaceholder': 'Account, e.g. user@example.com',
   'admin.signIns.channel.any': 'Every way in',
   'admin.signIns.channel.apiKey': 'API key',
   'admin.signIns.channel.dav': 'Calendar and contacts',

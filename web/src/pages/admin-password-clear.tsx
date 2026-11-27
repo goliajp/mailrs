@@ -117,7 +117,7 @@ export function AdminPasswordClear() {
             aria-label={t('admin.accounts.title')}
             className={inputClass}
             onChange={(e) => setText(e.target.value)}
-            placeholder="someone@golia.jp"
+            placeholder="user@example.com"
             rows={5}
             value={text}
           />

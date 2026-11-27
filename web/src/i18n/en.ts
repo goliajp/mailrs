@@ -303,7 +303,7 @@ export const en = {
   'login.recoveryEmail': 'Recovery Email',
   'login.recoveryHelp':
     'Enter the recovery email you configured in Settings. The reset link will be sent there.',
-  'login.recoveryPlaceholder': 'your-recovery@gmail.com',
+  'login.recoveryPlaceholder': 'recovery@example.com',
   'login.rememberEmail': 'Remember email',
   'login.requestMailbox':
     'Ask the person who manages email for your organization to create a mailbox and give you its address and sign-in details.',

@@ -28,7 +28,7 @@ export function ResetCodesSection() {
           aria-label={t('settings.resetCodes.account')}
           className={inputClass}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="someone@golia.jp"
+          placeholder="user@example.com"
           type="email"
           value={draft}
         />

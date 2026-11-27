@@ -223,7 +223,7 @@ export function Login() {
             id="login-email"
             label={t('login.email')}
             onChange={setAddress}
-            placeholder="you@domain.com"
+            placeholder="you@example.com"
             required
             type="email"
             value={address}
@@ -406,7 +406,7 @@ function ForgotPassword({
           clearRecoveryStatus()
           setForgotAddress(value)
         }}
-        placeholder="you@domain.com"
+        placeholder="you@example.com"
         required
         type="email"
         value={forgotAddress}

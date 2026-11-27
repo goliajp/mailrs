@@ -57,7 +57,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.attention': '対応が必要',
   'admin.audit.action': '操作',
   'admin.audit.actor': '実行者',
-  'admin.audit.actorPlaceholder': '実行者（例：lihao@golia.jp）',
+  'admin.audit.actorPlaceholder': '実行者（例：user@example.com）',
   'admin.audit.detail': '詳細',
   'admin.audit.empty': '監査記録はまだありません',
   'admin.audit.emptyHelp':
@@ -302,7 +302,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.sieve.saved': 'Sieve スクリプトを保存しました',
   'admin.sieve.script': 'Sieve スクリプト',
   'admin.signIns.account': 'アカウント',
-  'admin.signIns.accountPlaceholder': 'アカウント（例：lihao@golia.jp）',
+  'admin.signIns.accountPlaceholder': 'アカウント（例：user@example.com）',
   'admin.signIns.channel.any': 'すべての経路',
   'admin.signIns.channel.apiKey': 'API キー',
   'admin.signIns.channel.dav': 'カレンダーと連絡先',
