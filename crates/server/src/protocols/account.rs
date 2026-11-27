@@ -97,6 +97,29 @@ impl Account for PgAccount {
         &self.user
     }
 
+    async fn unsubscribed(&self) -> Result<Vec<String>> {
+        sqlx::query_scalar("SELECT folder FROM imap_unsubscribed WHERE account_address = $1")
+            .bind(&self.user)
+            .fetch_all(self.mailbox.pool())
+            .await
+            .map_err(store)
+    }
+
+    async fn set_subscribed(&self, name: &str, subscribed: bool) -> Result<()> {
+        let sql = if subscribed {
+            "DELETE FROM imap_unsubscribed WHERE account_address = $1 AND folder = $2"
+        } else {
+            "INSERT INTO imap_unsubscribed (account_address, folder) VALUES ($1,$2) ON CONFLICT DO NOTHING"
+        };
+        sqlx::query(sql)
+            .bind(&self.user)
+            .bind(name)
+            .execute(self.mailbox.pool())
+            .await
+            .map_err(store)?;
+        Ok(())
+    }
+
     async fn mailbox_names(&self) -> Result<Vec<String>> {
         Ok(self
             .mailboxes()

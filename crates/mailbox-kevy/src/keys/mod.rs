@@ -25,6 +25,11 @@ pub fn user_uid_by_mid(user: &str) -> String {
     format!("mailrs:user:{user}:uid_by_mid")
 }
 
+/// Mailboxes this user has explicitly unsubscribed from.
+pub fn imap_unsubscribed(user: &str) -> String {
+    format!("mailrs:user:{user}:imap_unsubscribed")
+}
+
 /// Hash `mailrs:user:<u>:labels` — label id → the label as JSON.
 pub fn user_labels(user: &str) -> String {
     format!("mailrs:user:{user}:labels")

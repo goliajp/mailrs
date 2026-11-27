@@ -68,8 +68,7 @@ pub(super) fn status() -> Vec<Step> {
     steps
 }
 
-/// The folder set cannot change; subscribing to a folder that exists
-/// succeeds and changes nothing.
+/// Changing subscriptions affects LSUB while LIST still includes every folder.
 pub(super) fn fixed() -> Vec<Step> {
     let cannot = "NO [CANNOT] folders cannot be created, deleted or renamed\r\n";
     let list: Vec<String> = FOLDERS
@@ -101,7 +100,27 @@ pub(super) fn fixed() -> Vec<Step> {
             "g8 LIST \"\" \"*\"\r\n",
             &list.iter().map(String::as_str).collect::<Vec<_>>(),
         ),
-        logout("g9"),
+        logout("g8a"),
+    ]);
+    steps
+}
+
+pub(super) fn resubscribe() -> Vec<Step> {
+    let mut steps = signed_in("g8b");
+    steps.extend([
+        step("g9 LSUB \"\" Trash\r\n", &["g9 OK LSUB completed\r\n"]),
+        step(
+            "g10 SUBSCRIBE Trash\r\n",
+            &["g10 OK SUBSCRIBE completed\r\n"],
+        ),
+        step(
+            "g11 LSUB \"\" Trash\r\n",
+            &[
+                "* LSUB (\\HasNoChildren \\Trash) \"/\" Trash\r\n",
+                "g11 OK LSUB completed\r\n",
+            ],
+        ),
+        logout("g12"),
     ]);
     steps
 }

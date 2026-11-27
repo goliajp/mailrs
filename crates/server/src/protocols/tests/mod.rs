@@ -110,6 +110,7 @@ fn later() -> Vec<Vec<Step>> {
         selection::unselect(),
         folders::status(),
         folders::fixed(),
+        folders::resubscribe(),
         selection::close(),
         seen::seen(),
         moves::moves(),

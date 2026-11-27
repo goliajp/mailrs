@@ -334,3 +334,31 @@ async fn sort_reverses_only_the_following_key_and_keeps_mailbox_ties() {
         assert!(tagged(&c.until("s ").await).starts_with("s BAD"));
     }
 }
+
+#[tokio::test]
+async fn subscription_survives_reconnect_and_leaves_mailbox_selectable() {
+    let cert = cert();
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_tls(listener, directory(), cert.server.clone()));
+    for (command, visible) in [
+        ("UNSUBSCRIBE inbox", false),
+        ("UNSUBSCRIBE INBOX", false),
+        ("SUBSCRIBE INBOX", true),
+    ] {
+        let mut c = Client::connect_tls(addr, &cert).await;
+        c.line().await;
+        c.send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n")).await;
+        assert!(tagged(&c.until("a ").await).starts_with("a OK"));
+        if command != "UNSUBSCRIBE inbox" {
+            c.send("b LSUB \"\" INBOX\r\n").await;
+            assert_eq!(c.until("b ").await.trim(), "b OK LSUB completed");
+        }
+        c.send(&format!("c {command}\r\n")).await;
+        assert!(tagged(&c.until("c ").await).starts_with("c OK"));
+        c.send("d LSUB \"\" INBOX\r\n").await;
+        let folders = c.until("d ").await;
+        assert_eq!(folders.contains("* LSUB "), visible, "{folders}");
+        c.send("e SELECT INBOX\r\n").await;
+        assert!(tagged(&c.until("e ").await).starts_with("e OK"));
+    }
+}

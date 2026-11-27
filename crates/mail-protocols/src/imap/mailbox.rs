@@ -10,8 +10,7 @@ use super::session::{State, no};
 use super::store::{announce, deleted, refresh};
 use crate::backend::{Account, Selected};
 
-/// LIST, or LSUB (`word`): every mailbox counts as subscribed, since
-/// subscriptions are not kept.
+/// LIST enumerates all folders. LSUB applies the account’s saved subscriptions.
 pub(super) async fn list_response<A: Account>(
     session: &State<A>,
     tag: &str,
@@ -27,10 +26,17 @@ pub(super) async fn list_response<A: Account>(
             format_ok(tag, "LIST completed"),
         ];
     }
-    let names = match account.mailbox_names().await {
+    let mut names = match account.mailbox_names().await {
         Ok(n) => n,
         Err(e) => return vec![no(tag, word, &e)],
     };
+    if word == "LSUB" {
+        let hidden: std::collections::HashSet<_> = match account.unsubscribed().await {
+            Ok(names) => names.into_iter().collect(),
+            Err(e) => return vec![no(tag, word, &e)],
+        };
+        names.retain(|name| !hidden.contains(name));
+    }
     let mut out = Vec::with_capacity(names.len() + 1);
     for name in names {
         if match_wildcard(&name, pattern) {

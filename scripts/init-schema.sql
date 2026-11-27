@@ -1011,4 +1011,10 @@ CREATE TABLE IF NOT EXISTS attachment_text_backlog (
     checkpoint TEXT NOT NULL
 );
 
-INSERT INTO schema_version (version) VALUES (71);
+CREATE TABLE IF NOT EXISTS imap_unsubscribed (
+    account_address TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    PRIMARY KEY (account_address, folder)
+);
+
+INSERT INTO schema_version (version) VALUES (72);

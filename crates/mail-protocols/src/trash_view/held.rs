@@ -159,6 +159,14 @@ impl<A: Account> Account for HeldView<A> {
         self.inner.read_only()
     }
 
+    async fn unsubscribed(&self) -> Result<Vec<String>> {
+        self.inner.unsubscribed().await
+    }
+
+    async fn set_subscribed(&self, name: &str, subscribed: bool) -> Result<()> {
+        self.inner.set_subscribed(name, subscribed).await
+    }
+
     async fn mailbox_names(&self) -> Result<Vec<String>> {
         let mut names = self.inner.mailbox_names().await?;
         if self.inner.read_only().is_none() && !names.iter().any(|n| is_review(n)) {

@@ -39,6 +39,7 @@ pub(crate) struct Memory {
     held: Held,
     archived: Held,
     labels: Labels,
+    unsubscribed: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 pub(crate) fn directory() -> Arc<Memory> {
@@ -103,6 +104,7 @@ impl Directory for Memory {
             held: self.held.clone(),
             archived: self.archived.clone(),
             labels: self.labels.clone(),
+            unsubscribed: self.unsubscribed.clone(),
         }))
     }
 }
@@ -117,6 +119,7 @@ pub(crate) struct MemoryAccount {
     held: Held,
     archived: Held,
     labels: Labels,
+    unsubscribed: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 pub(crate) struct Never;
@@ -171,6 +174,20 @@ impl Account for MemoryAccount {
 
     fn user(&self) -> &str {
         USER
+    }
+
+    async fn unsubscribed(&self) -> Result<Vec<String>> {
+        Ok(self.unsubscribed.lock().unwrap().iter().cloned().collect())
+    }
+
+    async fn set_subscribed(&self, name: &str, subscribed: bool) -> Result<()> {
+        let mut hidden = self.unsubscribed.lock().unwrap();
+        if subscribed {
+            hidden.remove(name);
+        } else {
+            hidden.insert(name.to_owned());
+        }
+        Ok(())
     }
 
     async fn mailbox_names(&self) -> Result<Vec<String>> {

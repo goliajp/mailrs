@@ -1,6 +1,4 @@
-//! CREATE, DELETE, RENAME, SUBSCRIBE and UNSUBSCRIBE. Every account has
-//! the same fixed set of folders, and every one of them counts as
-//! subscribed.
+//! IMAP folder management and subscriptions.
 
 use mailrs_imap_proto::{format_no, format_ok};
 
@@ -18,8 +16,7 @@ pub(super) fn fixed<A: Account>(session: &State<A>, tag: &str) -> Vec<String> {
     }
 }
 
-/// SUBSCRIBE / UNSUBSCRIBE (`verb`) of a folder that exists changes
-/// nothing and succeeds.
+/// Set the subscription using the mailbox’s canonical name.
 pub(super) async fn subscription<A: Account>(
     session: &State<A>,
     tag: &str,
@@ -30,7 +27,13 @@ pub(super) async fn subscription<A: Account>(
         return vec![format_no(tag, "not authenticated")];
     };
     match account.mailbox(mailbox).await {
-        Ok(Some(_)) => vec![format_ok(tag, &format!("{verb} completed"))],
+        Ok(Some(folder)) => match account
+            .set_subscribed(account.mailbox_name(&folder), verb == "SUBSCRIBE")
+            .await
+        {
+            Ok(()) => vec![format_ok(tag, &format!("{verb} completed"))],
+            Err(e) => vec![no(tag, verb, &e)],
+        },
         Ok(None) => vec![format_no(tag, "[NONEXISTENT] no such mailbox")],
         Err(e) => vec![no(tag, verb, &e)],
     }

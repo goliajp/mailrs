@@ -132,6 +132,14 @@ impl<A: Account> Account for TrashView<A> {
         self.inner.read_only()
     }
 
+    async fn unsubscribed(&self) -> Result<Vec<String>> {
+        self.inner.unsubscribed().await
+    }
+
+    async fn set_subscribed(&self, name: &str, subscribed: bool) -> Result<()> {
+        self.inner.set_subscribed(name, subscribed).await
+    }
+
     async fn mailbox_names(&self) -> Result<Vec<String>> {
         let mut names = self.inner.mailbox_names().await?;
         // an account that can change nothing has no Trash or labels

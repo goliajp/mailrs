@@ -17,6 +17,7 @@ pub const SQL_TABLES: &[(&str, &str)] = &[
     ("trashed_conversations", "account_address"),
     ("accepted_senders", "account_address"),
     ("shared_thread_copies", "account_address"),
+    ("imap_unsubscribed", "account_address"),
     ("thread_labels", "account_address"),
     ("labels", "account_address"),
     ("webhook_subscriptions", "account_address"),

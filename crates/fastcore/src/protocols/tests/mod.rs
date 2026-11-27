@@ -8,6 +8,7 @@ mod pop3;
 mod scan_outage;
 mod seen;
 mod sieve;
+mod subscriptions;
 mod trash;
 mod uidvalidity;
 mod writes;

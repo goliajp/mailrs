@@ -78,6 +78,38 @@ impl Account for FastcoreAccount {
         }
     }
 
+    async fn unsubscribed(&self) -> Result<Vec<String>> {
+        let Self::Real(account) = self else {
+            return Ok(Vec::new());
+        };
+        let key = mailrs_mailbox_kevy::keys::imap_unsubscribed(&account.user);
+        let members = account
+            .state
+            .mailbox
+            .store_ref()
+            .smembers(key.as_bytes())
+            .map_err(std::io::Error::other)?;
+        members
+            .into_iter()
+            .map(|name| String::from_utf8(name).map_err(|e| Error::Store(e.to_string())))
+            .collect()
+    }
+
+    async fn set_subscribed(&self, name: &str, subscribed: bool) -> Result<()> {
+        let Self::Real(account) = self else {
+            return refused();
+        };
+        let store = account.state.mailbox.store_ref();
+        let key = mailrs_mailbox_kevy::keys::imap_unsubscribed(&account.user);
+        if subscribed {
+            store.srem(key.as_bytes(), &[name.as_bytes()])
+        } else {
+            store.sadd(key.as_bytes(), &[name.as_bytes()])
+        }
+        .map_err(std::io::Error::other)?;
+        Ok(())
+    }
+
     async fn mailbox_names(&self) -> Result<Vec<String>> {
         match self {
             Self::Real(a) => a.mailbox_names(),

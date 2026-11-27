@@ -191,6 +191,15 @@ pub trait Account: Send + Sync + 'static {
     /// Every mailbox name, in the order LIST gives them.
     fn mailbox_names(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 
+    /// Canonical folder names explicitly hidden from LSUB by this account.
+    fn unsubscribed(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
+
+    fn set_subscribed(
+        &self,
+        name: &str,
+        subscribed: bool,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// `name` as a client wrote it; INBOX in any case.
     fn mailbox(&self, name: &str) -> impl Future<Output = Result<Option<Self::Mailbox>>> + Send;
 

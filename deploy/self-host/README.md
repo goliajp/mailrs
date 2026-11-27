@@ -238,6 +238,8 @@ Open a few messages from the old mailbox and compare the body, attachments and r
 
 On versions with IMAP label folders, you can organize imported mail with labels created in webmail. Refresh your mail app’s folder list after creating a label. Copy a message into that folder and check that it appears there as well as in its original mailbox.
 
+To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout.
+
 ### Connect Thunderbird
 
 For an address such as `reader@example.org`, Thunderbird looks for settings under the email domain `example.org`. Mailrs serves the settings on the webmail host. If the two hosts differ, publish the settings on the email domain as well. For example, add this route inside the existing Caddy site for `example.org` when it runs on the Docker host.
