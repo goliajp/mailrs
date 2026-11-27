@@ -15,6 +15,13 @@ import time
 PORTS = {25: "SMTP STARTTLS", 465: "SMTP TLS", 587: "submission STARTTLS", 993: "IMAPS"}
 
 
+def mail_ports(include_pop3=False):
+    ports = PORTS.copy()
+    if include_pop3:
+        ports[995] = "POP3S"
+    return ports
+
+
 class AddressSMTP(smtplib.SMTP):
     """Dial one resolved address while checking TLS against the public hostname."""
 
@@ -76,13 +83,39 @@ def check_imap(tls, stream):
         raise ValueError("IMAP CAPABILITY response did not finish")
 
 
+def check_pop3(tls, stream):
+    def positive(line):
+        return line.endswith(b"\r\n") and line[:-2].split(b" ", 1)[0] == b"+OK"
+
+    if not positive(stream.readline(8192)):
+        raise ValueError("missing POP3 greeting")
+    tls.sendall(b"CAPA\r\n")
+    if not positive(stream.readline(8192)):
+        raise ValueError("POP3 CAPA failed")
+    uidl = False
+    for _ in range(64):
+        line = stream.readline(8192)
+        if line == b".\r\n":
+            if uidl:
+                return
+            raise ValueError("POP3 CAPA omitted UIDL")
+        if not line.endswith(b"\r\n"):
+            break
+        if line.rstrip().upper() == b"UIDL":
+            uidl = True
+    raise ValueError("POP3 CAPA response did not finish")
+
+
 def check(host, address, service, context, *, connect_port=None, expected=None, min_valid_days=0):
     port = service if connect_port is None else connect_port
-    if service == 993:
+    if service in (993, 995):
         with socket.create_connection((address, port), timeout=8) as tcp:
             with context.wrap_socket(tcp, server_hostname=host) as tls:
                 with tls.makefile("rb") as stream:
-                    check_imap(tls, stream)
+                    if service == 993:
+                        check_imap(tls, stream)
+                    else:
+                        check_pop3(tls, stream)
                 return tls_summary(tls, expected, min_valid_days)
 
     smtp = AddressSMTP(host, address, port, context, implicit_tls=service == 465)
@@ -115,6 +148,7 @@ def main():
                         help="require every port and address to serve this leaf certificate")
     parser.add_argument("--min-valid-days", type=int, default=0, metavar="DAYS",
                         help="require at least this many days of leaf certificate validity on every endpoint")
+    parser.add_argument("--check-pop3", action="store_true", help="also verify POP3 over TLS on port 995 and its UIDL capability")
     args = parser.parse_args()
     if args.min_valid_days < 0:
         parser.error("--min-valid-days must be nonnegative")
@@ -138,7 +172,7 @@ def main():
 
     failed = False
     for address in dict.fromkeys(addresses):
-        for port, protocol in PORTS.items():
+        for port, protocol in mail_ports(args.check_pop3).items():
             label = f"{args.hostname}  {address}  {port} {protocol}"
             try:
                 summary = check(args.hostname, address, port, context, expected=expected,

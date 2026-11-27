@@ -125,7 +125,7 @@ If an IMAP client can sign in but cannot list or open a mailbox on a Kevy instal
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
-Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On ports 25 and 587 it checks that the server waits for TLS before advertising PLAIN or LOGIN. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials.
+Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On ports 25 and 587 it checks that the server waits for TLS before advertising PLAIN or LOGIN. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials. If you offer POP3, add `--check-pop3` to check port 995. The probe checks the certificate and confirms that the server advertises stable message identifiers (UIDL).
 
 ```sh
 host=mail.example.org
@@ -216,7 +216,7 @@ Keep a protected copy of the current pair for rollback. Stage the renewed files 
 
 The receiver and mailbox core in this release check their files once a minute. They keep the last usable pair while a replacement is incomplete. Existing connections continue on their established TLS sessions. Allow both services to complete a check before verifying new connections.
 
-Copy the renewed public full chain to the external probe machine. Run the following check to compare the leaf certificate served on every IPv4 and IPv6 address on ports 25, 465, 587 and 993. A listener still serving the previous, unexpired certificate reports a fingerprint mismatch.
+Copy the renewed public full chain to the external probe machine. Run the following check to compare the leaf certificate served on every IPv4 and IPv6 address on ports 25, 465, 587 and 993. Add `--check-pop3` if port 995 is enabled. A listener still serving the previous, unexpired certificate reports a fingerprint mismatch.
 
 ```sh
 python3 check-mail-ports.py "$host" --expect-cert fullchain.pem

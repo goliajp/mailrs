@@ -886,12 +886,12 @@ def check_android_mailbox(stack, password):
     verify_mobile_submission(stack, "Android", ADDRESS)
 
 
-def verify_public_ports(stack, tls):
+def verify_public_ports(stack, tls, check_pop3=False):
     probe = runpy.run_path(str(ROOT / "deploy/self-host/check-mail-ports.py"))
     expected = probe["certificate_fingerprint"](stack.install / "certs/fullchain.pem")
     hostname = stack.env["MAILRS_HOSTNAME"]
-    for port in probe["PORTS"]:
-        mapped = stack.port("core" if port == 993 else "receiver", port)
+    for port in probe["mail_ports"](check_pop3):
+        mapped = stack.port("core" if port in (993, 995) else "receiver", port)
         check = probe["check"]
         check(hostname, "127.0.0.1", port, tls, connect_port=mapped, expected=expected)
         try:
@@ -905,7 +905,7 @@ def verify_public_ports(stack, tls):
         except ssl.SSLCertVerificationError:
             continue
         raise RuntimeError(f"port {port} accepted a certificate with the wrong hostname")
-    print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
+    print("Verified the selected mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
 def check_maildir_scan_recovery(stack, password, tls, delivered):
@@ -999,7 +999,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         for project in (stack, restored):
             project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
-    verify_public_ports(stack, tls)
+    verify_public_ports(stack, tls, check_pop3)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
         verify_release_storage(stack)
@@ -1023,7 +1023,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_client_settings(stack, ADDRESS, password, tls)
     saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None
     if check_tls_renewal and not upgrade_to:
-        check_renewal(stack, tls, ADDRESS, password)
+        check_renewal(stack, tls, ADDRESS, password, check_pop3)
     if check_admin:
         admin_token, member_password, member_message, revoked_member_token = check_admin_setup(stack, token, tls, check_browser)
         grant = verify_admin_access(stack, token, admin_token, revoked_member_token)
@@ -1156,7 +1156,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if check_calendar or check_dav_upgrade:
             check_dav(stack, ADDRESS, password, saved=saved_dav, edit=check_dav_upgrade)
         if check_tls_renewal:
-            check_renewal(stack, tls, ADDRESS, password)
+            check_renewal(stack, tls, ADDRESS, password, check_pop3)
         if check_ranges:
             check_imap_ranges(stack, password, tls)
         if check_subscriptions:
@@ -1302,7 +1302,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             recovery_sample.verify(restored, sample_address, sample_password, tls, reused_sample)
             samples.append(reused_sample)
         recovery_sample.verify_export(restored, sample_address, sample_password, samples)
-    verify_public_ports(restored, tls)
+    verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
     restored.compose("create", "--force-recreate", "--pull", "never")

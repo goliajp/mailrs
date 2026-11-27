@@ -86,6 +86,45 @@ class MailPortTests(unittest.TestCase):
                         self.assertEqual(main(), expected)
                     peer.result(timeout=6)
 
+    def test_optional_pop3_probe_checks_tls_and_requires_a_complete_uidl_response(self):
+        self.assertNotIn(995, probe["mail_ports"]())
+        self.assertEqual(probe["mail_ports"](True)[995], "POP3S")
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        with tempfile.TemporaryDirectory() as directory, socket.create_server(("127.0.0.1", 0)) as listener:
+            install = prepare(Path(directory))
+            cert = install / "certs/fullchain.pem"
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.load_cert_chain(cert, install / "certs/privkey.pem")
+            client = ssl.create_default_context(cafile=str(install / "ca.pem"))
+            expected = probe["certificate_fingerprint"](cert)
+            listener.settimeout(5)
+
+            def serve(reply):
+                conn, _ = listener.accept()
+                with conn, server.wrap_socket(conn, server_side=True) as tls, tls.makefile("rb") as peer:
+                    tls.settimeout(5)
+                    tls.sendall(b"+OK ready\r\n")
+                    self.assertEqual(peer.readline(80), b"CAPA\r\n")
+                    tls.sendall(reply)
+
+            for reply, pin, failure in (
+                (b"+OK\r\nUSER\r\nUIDL\r\n.\r\n", expected, None),
+                (b"+OK\r\nUIDL\r\n.\r\n", "0" * 64, "SHA-256"),
+                (b"+OK\r\nUSER\r\n.\r\n", expected, "omitted UIDL"),
+                (b"+OK\r\nUIDL\r\n", expected, "did not finish"),
+                (b"-ERR unavailable\r\n", expected, "CAPA failed"),
+            ):
+                with self.subTest(reply=reply, pin=pin), ThreadPoolExecutor(1) as pool:
+                    peer = pool.submit(serve, reply)
+                    args = dict(connect_port=listener.getsockname()[1], expected=pin)
+                    if failure:
+                        with self.assertRaisesRegex(ValueError, failure):
+                            probe["check"]("mail.example.test", "127.0.0.1", 995, client, **args)
+                    else:
+                        self.assertIn("certificate expires", probe["check"](
+                            "mail.example.test", "127.0.0.1", 995, client, **args))
+                    peer.result(timeout=6)
+
     def test_all_selected_addresses_are_checked_even_when_one_fails(self):
         def connect(host, address, service, context, *, expected, min_valid_days):
             self.assertEqual(host, "mail.example.org")

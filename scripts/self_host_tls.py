@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 
-def check_renewal(stack, tls, address, password):
+def check_renewal(stack, tls, address, password, check_pop3=False):
     install = stack.install
     probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/check-mail-ports.py"))
     issued = install / "renewed.pem"
@@ -23,7 +23,7 @@ def check_renewal(stack, tls, address, password):
     # Match the original fixture permissions even on hosts with a private umask.
     issued.chmod((install / "certs/fullchain.pem").stat().st_mode & 0o777)
     key.chmod((install / "certs/privkey.pem").stat().st_mode & 0o777)
-    ports = {p: stack.port("core" if p == 993 else "receiver", p) for p in probe["PORTS"]}
+    ports = {p: stack.port("core" if p in (993, 995) else "receiver", p) for p in probe["mail_ports"](check_pop3)}
     with imaplib.IMAP4_SSL("localhost", ports[993], ssl_context=tls, timeout=10) as imap, \
             smtplib.SMTP_SSL("localhost", ports[465], context=tls, timeout=10) as smtp:
         imap.login(address, password)
@@ -44,4 +44,4 @@ def check_renewal(stack, tls, address, password):
                 time.sleep(3)
                 continue
             break
-    print("All four mail ports adopted the renewed certificate; authenticated IMAP and SMTP sessions survived.", flush=True)
+    print("The selected mail ports adopted the renewed certificate; authenticated IMAP and SMTP sessions survived.", flush=True)
