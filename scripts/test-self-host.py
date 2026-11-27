@@ -19,6 +19,7 @@ from pathlib import Path
 import runpy
 import secrets
 import shutil
+import signal
 import smtplib
 import ssl
 import subprocess
@@ -1318,5 +1319,11 @@ def main():
                 stack.compose("down", "-v", "--remove-orphans")
 
 
+def terminate(signum, frame):
+    # Let the install and restore projects tear down when a runner cancels the test.
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
     main()
