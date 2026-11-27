@@ -342,6 +342,16 @@ If the response contains `stopped_early: true`, repeat with the returned `next_s
 
 If a request returns HTTP 503, inspect the core logs, the shared Kevy service and the mailbox volume. An unreadable indexed message makes the page incomplete. Once storage is available, retry with the same `skip` and count that page once.
 
+## Troubleshoot attachment search
+
+Mailrs queues supported attachments for indexing when a message arrives. If a message is in the mailbox but a word from its attachment is missing from search, open the attachment first to confirm the original is readable. Then inspect the worker in the installation directory:
+
+```sh
+docker compose logs --since 30m core | grep 'attachment text'
+```
+
+On Kevy and PostgreSQL installations, a storage failure while reading the original or writing the search index leaves the job queued. Check the mailbox volume and the selected backend when the worker reports `storage unavailable; queued for retry`. Once storage recovers, the worker retries automatically. To verify recovery, search for a distinctive word in the attachment that does not occur in the message subject or body.
+
 ## Update attachment search on Kevy
 
 After upgrading a Kevy installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position after each batch. From the installation directory, start or resume it with the following command.
