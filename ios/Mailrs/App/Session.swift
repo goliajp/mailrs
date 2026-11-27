@@ -266,7 +266,6 @@ final class Session {
 
     func signIn(address: String, password: String, totpCode: String?) async {
         state = .signingIn
-        needsTotp = false
         let server = baseURL
         let client = MailrsClient(baseURL: server)
         do {
@@ -274,6 +273,7 @@ final class Session {
                 address: address, password: password, totpCode: totpCode
             )
             await adopt(client)
+            needsTotp = false
             TokenStore.save(login.token)
             TokenStore.saveAddress(login.address)
             // Remembered for the next sign-in: who it was, and behind
@@ -295,7 +295,11 @@ final class Session {
         } catch MailrsError.needsTotp {
             needsTotp = true
             state = .signedOut
+        } catch MailrsError.invalidSignInCode {
+            needsTotp = true
+            state = .failed(MailrsError.invalidSignInCode.localizedDescription)
         } catch let MailrsError.passwordCleared(name, address) {
+            needsTotp = false
             resetContact = MailrsError.Contact(name: name, address: address)
             showsReset = true
             state = .signedOut

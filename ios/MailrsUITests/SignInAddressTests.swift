@@ -10,7 +10,15 @@ final class SignInAddressTests: MailrsUITestCase {
         signIn(app, as: "totp@golia.jp")
         let field = app.textFields["Authenticator or recovery code"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Sign in"].isEnabled)
         field.tap()
+        field.typeText("000000")
+        app.buttons["Sign in"].tap()
+        let error = app.staticTexts["Check your authenticator or recovery code and try again"]
+        XCTAssertTrue(error.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.exists, "a rejected code must remain editable")
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
         field.typeText("abcd1234")
         app.buttons["Sign in"].tap()
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Quarterly report")).firstMatch

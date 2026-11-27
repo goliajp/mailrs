@@ -23,12 +23,12 @@ struct MacSignInView: View {
     /// Absent rather than empty: the server reads an empty code as a
     /// wrong one, and "I have no code" is a different claim.
     private var submittedTotp: String? {
-        if totpCode.isEmpty { return nil }
+        if !session.needsTotp || totpCode.isEmpty { return nil }
         return totpCode
     }
 
     private var canSubmit: Bool {
-        !address.isEmpty && !password.isEmpty && session.state != .signingIn
+        !address.isEmpty && !password.isEmpty && (!session.needsTotp || submittedTotp != nil) && session.state != .signingIn
     }
 
     var body: some View {
@@ -134,6 +134,14 @@ struct MacSignInView: View {
         // and this is a form with four short fields in it.
         .frame(width: 360)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: address) {
+            if session.needsTotp {
+                totpCode = ""
+                password = ""
+                session.needsTotp = false
+                session.state = .signedOut
+            }
+        }
         .onChange(of: session.baseURL) {
             password = ""
             totpCode = ""
@@ -187,7 +195,10 @@ struct MacSignInView: View {
         }
         address = account
         await session.signIn(address: account, password: stored, totpCode: submittedTotp)
-        if case .failed = session.state {
+        if session.needsTotp {
+            password = stored
+            showsPassword = true
+        } else if case .failed = session.state {
             CredentialStore.remove(address: account, on: server)
             showsPassword = true
         }

@@ -3,6 +3,7 @@ import Foundation
 enum MailrsError: Error, LocalizedError, Equatable {
     case badCredentials
     case needsTotp
+    case invalidSignInCode
     case server(status: Int)
     case decoding(String)
     case transport(String)
@@ -42,6 +43,7 @@ enum MailrsError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .badCredentials: AppText.string("That address and password did not match")
+        case .invalidSignInCode: AppText.string("Check your authenticator or recovery code and try again")
         case .needsTotp: AppText.string("Enter the six-digit code from your authenticator")
         case let .server(status): AppText.string("The server answered \(status)")
         case let .decoding(what): AppText.string("The server sent something unexpected: \(what)")
@@ -112,6 +114,7 @@ actor MailrsClient {
             throw MailrsError.transport("No HTTP response")
         }
         if http.statusCode == 401 {
+            if Self.errorCode(data) == "invalid TOTP code" { throw MailrsError.invalidSignInCode }
             if let cleared = try? JSONDecoder().decode(Wire.PasswordCleared.self, from: data),
                cleared.error == "password_cleared" {
                 throw MailrsError.passwordCleared(name: cleared.contact.name, address: cleared.contact.address)

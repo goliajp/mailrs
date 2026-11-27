@@ -7740,6 +7740,22 @@
         }
       }
     },
+    "Check your authenticator or recovery code and try again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証コードまたはリカバリーコードを確認して、もう一度入力してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查验证码或恢复码，然后重试"
+          }
+        }
+      }
+    },
     "That address and password did not match": {
       "localizations": {
         "ja": {

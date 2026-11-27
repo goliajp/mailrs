@@ -30,7 +30,10 @@ struct SignInView: View {
         }
         address = account
         await session.signIn(address: account, password: stored, totpCode: submittedTotp)
-        if case .failed = session.state {
+        if session.needsTotp {
+            password = stored
+            showsPassword = true
+        } else if case .failed = session.state {
             CredentialStore.remove(address: account, on: server)
             showsPassword = true
         }
@@ -39,7 +42,7 @@ struct SignInView: View {
     /// Absent rather than empty: the server reads an empty code as a
     /// wrong one, and "I have no code" is a different claim.
     private var submittedTotp: String? {
-        if totpCode.isEmpty { return nil }
+        if !session.needsTotp || totpCode.isEmpty { return nil }
         return totpCode
     }
 
@@ -176,7 +179,7 @@ struct SignInView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!MailAddress.looksLike(trimmedAddress) || password.isEmpty)
+                    .disabled(!MailAddress.looksLike(trimmedAddress) || password.isEmpty || (session.needsTotp && submittedTotp == nil))
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
@@ -194,6 +197,14 @@ struct SignInView: View {
                     address = done
                     password = ""
                     resetDone = true
+                }
+            }
+            .onChange(of: address) {
+                if session.needsTotp {
+                    totpCode = ""
+                    password = ""
+                    session.needsTotp = false
+                    session.state = .signedOut
                 }
             }
             .onChange(of: session.baseURL) {
