@@ -264,7 +264,7 @@ Mailrs recognizes the standard read marker, Mailrs folder headers and Gmail Take
 
 Open a few messages from the old mailbox and compare the body, attachments and read state. When migrating with an IMAP client, choose its option to preserve received dates if it offers one. Compare a message’s received date on both servers as well as its sent date. Check Sent and archived mail separately before switching the domain's MX. In an IMAP client that uses server-side sorting, sort by sent date to compare the original chronology across time zones. Messages without a usable Date header are ordered by their mailbox arrival time.
 
-On versions with IMAP label folders, you can organize imported mail with labels created in webmail. Refresh your mail app’s folder list after creating a label. Copy a message into that folder and check that it appears there as well as in its original mailbox.
+Create, rename and delete personal labels in webmail. Refresh your IMAP client’s folder list to see the change. Deleting a label removes it from its conversations and keeps the mail. Labels named **All Mail** or **Review** appear inside **Labels** in IMAP so you can open both the label and the system folder. Copy a message into that folder and check that it appears there as well as in its original mailbox.
 
 To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout.
 

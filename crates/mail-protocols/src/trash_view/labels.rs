@@ -5,6 +5,15 @@
 use super::{TrashView, ViewKey, ViewMailbox, renumber, trash_entry};
 use crate::backend::{Account, Error, Expunged, Filed, LabelFolder, Message, Result, Selected};
 
+/// These system folders were introduced after users could already name labels.
+pub(super) fn folder_name(name: String) -> String {
+    if name.eq_ignore_ascii_case(super::archive::ALL_MAIL) || super::held::is_review(&name) {
+        format!("Labels/{name}")
+    } else {
+        name
+    }
+}
+
 /// A label mailbox's UIDVALIDITY, from the uids it holds: a message joining
 /// keeps its old uid, below UIDNEXT, and only a new UIDVALIDITY tells a
 /// client to look again. Never 0.
@@ -27,9 +36,10 @@ impl<A: Account> TrashView<A> {
         name: &str,
     ) -> Result<Option<LabelFolder<A::Mailbox, A::Key>>> {
         let labels = self.inner.labels().await?;
-        Ok(labels
-            .into_iter()
-            .find(|l| l.name.eq_ignore_ascii_case(name)))
+        Ok(labels.into_iter().find_map(|mut label| {
+            label.name = folder_name(label.name);
+            label.name.eq_ignore_ascii_case(name).then_some(label)
+        }))
     }
 
     async fn label_by_id(&self, id: &str) -> Result<LabelFolder<A::Mailbox, A::Key>> {

@@ -152,8 +152,9 @@ impl<A: Account> Account for TrashView<A> {
         Self::add_archive_names(&mut names);
         // a label takes over a mailbox of its name
         for label in self.inner.labels().await? {
-            names.retain(|n| !n.eq_ignore_ascii_case(&label.name));
-            names.push(label.name);
+            let name = labels::folder_name(label.name);
+            names.retain(|n| !n.eq_ignore_ascii_case(&name));
+            names.push(name);
         }
         Ok(names)
     }

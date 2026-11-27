@@ -40,7 +40,7 @@ pub enum HeldMailbox<M> {
     },
 }
 
-fn is_review(name: &str) -> bool {
+pub(super) fn is_review(name: &str) -> bool {
     name.eq_ignore_ascii_case(REVIEW)
 }
 

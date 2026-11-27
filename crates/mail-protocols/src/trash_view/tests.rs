@@ -170,3 +170,44 @@ async fn moving_out_of_a_label_takes_it_off_and_into_trash_trashes() {
         "the Trash is out of every label"
     );
 }
+
+#[tokio::test]
+async fn labels_named_for_system_views_keep_their_own_messages() {
+    let dir = directory();
+    dir.add_label("1", "All Mail");
+    dir.add_label("2", "review");
+    dir.deliver("Subject: ordinary\r\n\r\n1");
+    dir.deliver("Subject: held\r\n\r\n2");
+    dir.hold(2);
+    let account = dir
+        .login(USER, PASSWORD, Protocol::Imap)
+        .await
+        .unwrap()
+        .unwrap();
+    let view = TrashView::new(held::HeldView::new(account));
+    let names = view.mailbox_names().await.unwrap();
+    for name in ["Review", "All Mail", "Labels/All Mail", "Labels/review"] {
+        assert_eq!(
+            names
+                .iter()
+                .filter(|n| n.eq_ignore_ascii_case(name))
+                .count(),
+            1
+        );
+        let folder = view.mailbox(name).await.unwrap().unwrap();
+        assert_eq!(view.mailbox_name(&folder), name);
+        let messages = view.messages(&folder).await.unwrap();
+        if name.starts_with("Labels/") {
+            assert!(messages.is_empty());
+        } else {
+            assert_eq!(messages.len(), 1);
+            let raw = view.read(&messages[0]).await.unwrap().unwrap();
+            let expected = if name == "Review" {
+                "Subject: held"
+            } else {
+                "Subject: ordinary"
+            };
+            assert!(raw.starts_with(expected.as_bytes()));
+        }
+    }
+}

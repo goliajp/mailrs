@@ -66,5 +66,21 @@ where
         "and it is still there after",
         &r,
     );
+    let r = c.cmd("h9", "LIST Labels/ %").await;
+    check(
+        r.contains("Labels/Review\r\n")
+            && r.contains("\"Labels/All Mail\"\r\n")
+            && !r.contains(" INBOX\r\n"),
+        "the label branch lists both personal labels",
+        &r,
+    );
+    for name in ["Labels/Review", "Labels/All Mail"] {
+        let r = c.cmd("h10", &format!("STATUS \"{name}\" (MESSAGES)")).await;
+        check(
+            r.contains("(MESSAGES 0)"),
+            "the personal label still has no messages",
+            &r,
+        );
+    }
     diffs
 }

@@ -208,6 +208,19 @@ async fn both_cores_hold_the_same_mail_conversations() {
     for diff in conversations(backends.pg.clone(), backends.home(1), harness::NET[1]).await {
         report.push(format!("pg-core: {diff}"));
     }
+    for name in ["Review", "All Mail"] {
+        backends
+            .fastcore_state
+            .mailbox
+            .create_label(harness::USER, name, "blue", 0)
+            .unwrap();
+        backends
+            .pg
+            .mailbox
+            .create_label(harness::USER, name, "blue", 0)
+            .await
+            .unwrap();
+    }
     let state = backends.fastcore_state.clone();
     let hold_fc = |tid: String| async move {
         state
