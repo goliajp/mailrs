@@ -726,6 +726,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     stack.start()
     verify_public_ports(stack, tls)
     verify_image(stack)
+    if (stack.install / "release-images.txt").is_file():
+        run([sys.executable, ROOT / "deploy/self-host/check-release.py", "--running"],
+            cwd=stack.install, env=stack.env)
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token, release_version)
         check_app_password(stack, tls)

@@ -446,7 +446,7 @@ The final `Cold recovery rehearsal` line records each volume archive’s size in
 
    This updates the shared mailbox volume, including the spool and Maildir. The PostgreSQL database uses its own volume and service account.
 
-   For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check the image actually running in each Mailrs container:
+   For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and verify the running image and health check of each Mailrs service:
 
    ```sh
    python3 "$target/check-release.py" &&

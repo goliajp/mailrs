@@ -18,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--show-settings", action="store_true", help="print the target image settings for .env")
-    mode.add_argument("--running", action="store_true", help="also check each service container's running image")
+    mode.add_argument("--running", action="store_true", help="also verify each Mailrs container is running the expected image and healthy")
     args = parser.parse_args()
 
     kit = Path(__file__).resolve().parent
@@ -49,14 +49,17 @@ def main():
                 continue
             image = docker("image", "inspect", "--format", "{{.Id}}", expected)
             for container in containers:
-                state, current = docker("inspect", "--format", "{{.State.Status}} {{.Image}}", container).split()
+                fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+                state, current, health = docker("inspect", "--format", fields, container).split()
                 if state != "running":
                     problems.append(f"{name}: container {container[:12]} has status {state}")
                 elif current != image:
                     problems.append(f"{name}: container {container[:12]} is running a different image")
+                elif health != "healthy":
+                    problems.append(f"{name}: container {container[:12]} health check status is {health}")
     if problems:
         raise ValueError("\n".join(problems))
-    checked = "configuration and running containers" if args.running else "configuration"
+    checked = "configuration and healthy running containers" if args.running else "configuration"
     print(f"Mailrs {version}: all five Mailrs service images match the release in the {checked}.")
 
 
