@@ -105,6 +105,18 @@ fi
 echo "==> [1/3] xcodegen"
 xcodegen generate --spec project.yml
 
+# This lane talks to a disposable installation through its HTTPS proxy.
+if [ "${1:-}" = "self-host" ]; then
+    : "${MAILRS_INSTALL_CA:?missing installation CA}"
+    : "${TEST_RUNNER_MAILRS_INSTALL_ORIGIN:?missing installation URL}"
+    : "${TEST_RUNNER_MAILRS_INSTALL_PASSWORD:?missing installation test password}"
+    xcrun simctl bootstatus "$UDID" -b
+    xcrun simctl keychain "$UDID" add-root-cert "$MAILRS_INSTALL_CA"
+    xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" \
+        -parallel-testing-enabled NO -only-testing:MailrsUITests/SelfHostedMailTests test
+    exit 0
+fi
+
 echo "==> [2/3] build"
 # The status comes from xcodebuild, not from the filter — the same
 # defect the test step had, where a pipeline's status is its last

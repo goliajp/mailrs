@@ -181,7 +181,14 @@ python3 create-mailbox.py reader@example.org --name Reader
 
 An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
 
-Sign in at your HTTPS hostname. On the mobile apps, open the server selector and add the same HTTPS address. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
+Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
+
+### Connect the Mailrs app on iPhone or Android
+
+1. Open your public webmail address in the phone’s browser, for example `https://mail.example.org`. Check that the sign-in page opens and that the phone trusts its certificate.
+2. On the app’s sign-in screen, open the server selector and choose **Add server**. Enter the same HTTPS address and an optional name, then save. Check that your server is selected on the sign-in screen.
+3. Enter the full mailbox address (for example, `reader@example.org`) and password. If the mailbox has two-step verification enabled, enter an authenticator or recovery code when prompted.
+4. Open a message, send a reply and check it in the recipient’s mailbox. Close and reopen the app to confirm it returns to your mailbox.
 
 ### Bring existing mail into a mailbox
 
@@ -267,7 +274,7 @@ For releases with the DMARC failure report, add `--check-reports` to verify that
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
-From a source checkout on a Mac with Xcode and the iOS simulator, add `--check-ios` to the installation exercise to sign in from an iPhone simulator, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
+From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
 
 ## Help a user recover their mailbox
 

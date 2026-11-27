@@ -9,16 +9,32 @@ final class SelfHostedMailTests: MailrsUITestCase {
         let password = try XCTUnwrap(env["MAILRS_INSTALL_PASSWORD"])
         let app = XCUIApplication()
         app.launchArguments = [
-            "-mailrsBaseURL", origin, "-mailrsFreshCache", "-mailrsSignedOut",
+            "-mailrsBaseURL", "http://localhost:9", "-mailrsFreshCache", "-mailrsSignedOut",
             "-mailrs.language", "en", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
         ]
         app.launch()
+        let picker = app.buttons["sign-in-server"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.tap()
+        app.buttons["server.add"].tap()
+        let name = app.textFields["server.field.name"]
+        name.tap()
+        name.typeText("My mail server")
+        let url = app.textFields["server.field.address"]
+        url.tap()
+        url.typeText(origin)
+        app.buttons["server.save"].tap()
+        XCTAssertTrue(app.buttons["server.row.My mail server"].waitForExistence(timeout: 5))
+        app.buttons["server.done"].tap()
+        XCTAssertTrue(picker.label.contains("My mail server"))
+        capture(app, "Self-hosted sign-in")
         signIn(app, as: "reader@example.test", password: password)
         let delivered = app.staticTexts["Delivery check"].firstMatch
         XCTAssertTrue(delivered.waitForExistence(timeout: 20))
         // Start a new process using the saved session. iOS dismisses its
         // system password-save sheet when the sign-in process closes.
         app.launchArguments.removeAll { $0 == "-mailrsSignedOut" || $0 == "-mailrsFreshCache" }
+        app.launchArguments += ["-mailrsKeepServers"]
         app.terminate()
         app.launch()
         XCTAssertTrue(delivered.waitForExistence(timeout: 20))

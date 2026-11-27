@@ -45,6 +45,7 @@ def https_proxy(stack, host):
     config = stack.install / "Caddyfile.test"
     config.write_text(f"""{{
     admin off
+    grace_period 2s
     auto_https disable_redirects
     persist_config off
 }}
@@ -75,4 +76,8 @@ https://{host}:{port} {{
         yield port
     finally:
         proc.terminate()
-        proc.wait(timeout=10)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()

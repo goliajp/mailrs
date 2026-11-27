@@ -603,9 +603,12 @@ def verify_admin_access(stack, reader_token, admin_token):
 
 
 def check_ios_mailbox(stack, password):
-    env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
-               TEST_RUNNER_MAILRS_INSTALL_ORIGIN=f"http://localhost:{stack.port('web', 3100)}")
-    run([ROOT / "scripts/ios-build.sh", "test", "MailrsUITests/SelfHostedMailTests"], cwd=ROOT, env=env)
+    from self_host_browser import https_proxy
+    with https_proxy(stack, "localhost") as port:
+        env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
+                   TEST_RUNNER_MAILRS_INSTALL_ORIGIN=f"https://localhost:{port}",
+                   MAILRS_INSTALL_CA=str(stack.install / "ca.pem"))
+        run([ROOT / "scripts/ios-build.sh", "self-host"], cwd=ROOT, env=env)
     verify_mobile_submission(stack, "iPhone", ADDRESS)
 
 
@@ -954,8 +957,8 @@ def main():
         parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
         parser.error("--check-android requires Caddy and the source checkout with the Android emulator")
-    if args.check_ios and (sys.platform != "darwin" or not (ROOT / "ios/project.yml").is_file()):
-        parser.error("--check-ios requires the source checkout on a Mac with the iOS simulator")
+    if args.check_ios and (sys.platform != "darwin" or not shutil.which("caddy") or not (ROOT / "ios/project.yml").is_file()):
+        parser.error("--check-ios requires Caddy and the source checkout on a Mac with the iOS simulator")
     try:
         import dkim
     except ModuleNotFoundError:
