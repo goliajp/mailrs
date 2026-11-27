@@ -7,6 +7,7 @@
   <title>Set up your mail server · Mailrs</title>
   <link rel="icon" href="mailrs.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
+  <script src="release.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -15,7 +16,8 @@
     <h1>Set up your mail server</h1>
     <p class="lead">The default Mailrs installation uses embedded kevy for mailbox metadata, Maildir files for message bodies and a shared kevy service for sessions and delivery queues.</p>
     <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose, Python 3.9 or later, OpenSSL and persistent storage. Check that your provider allows inbound and outbound TCP port 25. Keep your current MX records in place during setup. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
-    <section id="configure"><h2>Configure your installation</h2><p>Choose a server release tagged <code>vMAJOR.MINOR.PATCH</code> that includes <code>mailrs-self-host-VERSION.tar.gz</code> on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>. Download that archive and its <code>.sha256</code> file into an empty directory.</p>
+    <section id="configure"><h2>Configure your installation</h2><p><span id="release-download">Find the archive and checksum for your server version on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>.</span></p>
+      <p>Save the matching <code>.tar.gz</code> and <code>.tar.gz.sha256</code> files in an empty directory. Verify the checksum before extracting the kit.</p>
 <pre><code>sha256sum -c mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
   tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
   cd mailrs-self-host-*/deploy/self-host</code></pre>

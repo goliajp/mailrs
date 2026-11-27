@@ -166,6 +166,9 @@ jobs:
       - name: install chromium
         run: bunx playwright install --with-deps chromium
 
+      - name: verify website installation downloads
+        run: node --test tests/website-release.mjs
+
       - name: perf baseline (build + playwright)
         run: bun run test:perf
 
