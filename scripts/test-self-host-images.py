@@ -44,6 +44,28 @@ class RecoveryImageTests(unittest.TestCase):
                 else:
                     self.assertNotIn("--platform", argv)
 
+    def test_preflight_detects_a_platform_override_on_any_service(self):
+        manifest = {"offline_images": {"core": {"platform": "linux/amd64"}, "web": {"platform": "linux/arm64"}}}
+        services = {"core": {"platform": "linux/amd64"}, "web": {"platform": "linux/arm64/v8"}}
+        check = tool["check_recovery_platforms"]
+        check(services, manifest)
+        services["web"]["platform"] = "linux/amd64"
+        with self.assertRaisesRegex(ValueError, "web selects linux/amd64 but the backup contains linux/arm64"):
+            check(services, manifest)
+        check(services, {})
+        del services["web"]["platform"]
+        with patch.dict("os.environ", {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"}):
+            with self.assertRaisesRegex(ValueError, "web selects linux/amd64"):
+                check(services, manifest)
+
+    def test_preflight_reports_when_docker_cannot_execute_the_core(self):
+        failed = subprocess.CompletedProcess([], 126, stderr="exec format error")
+        with patch("subprocess.run", return_value=failed) as run:
+            with self.assertRaisesRegex(ValueError, "linux/amd64.*exec format error"):
+                tool["check_core_runtime"]("saved-image", "linux/amd64")
+            self.assertIn("--network=none", run.call_args.args[0])
+            self.assertNotIn("--mount", run.call_args.args[0])
+
     def test_index_uses_installed_platform(self):
         self.assertEqual(self.select("index", "amd-manifest")["ids"], self.paths[1][0])
 

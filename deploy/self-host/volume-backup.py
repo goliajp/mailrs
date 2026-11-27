@@ -446,6 +446,26 @@ def check_recovery_volumes(config, postgres):
         raise ValueError("each store must use a separate volume")
 
 
+def check_recovery_platforms(services, manifest):
+    for name, identity in manifest.get("offline_images", {}).items():
+        configured = services[name].get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM")
+        # Older archives record the OS and CPU, without a CPU variant.
+        if configured and configured.split("/")[:2] != identity["platform"].split("/")[:2]:
+            raise ValueError(f"{name} selects {configured} but the backup contains {identity['platform']}; "
+                             "select the override written by load-images")
+
+
+def check_core_runtime(image, platform):
+    selected = ["--platform", platform] if platform else []
+    probe = subprocess.run(["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only",
+                            *selected, "--entrypoint", "find", image, "/", "-prune"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if probe.returncode:
+        raise ValueError(f"recovery host could not execute the core image {image} "
+                         f"({platform or 'Docker default platform'}); check Docker and CPU support: "
+                         f"{probe.stderr.strip()}")
+
+
 def preflight(directory, expected_domain, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     config = json.loads(output("docker", "compose", "config", "--format", "json"))
@@ -455,6 +475,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
     names = ["core", "kevy", *APPLICATION_SERVICES]
     postgres = uses_bundled_postgres(env, core.get("entrypoint"))
     check_recovery_volumes(config, postgres)
+    check_recovery_platforms(services, manifest)
     if postgres:
         names.append("postgres")
     images = {name: output("docker", "image", "inspect", "--format", "{{.Id}}", services[name]["image"])
@@ -471,6 +492,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
             raise ValueError(f"{name} TLS private key does not match the certificate")
     sender = services["sender"]
     check_signing_key(manifest, signing_key_digest(sender, sender["environment"]), allow_rotation)
+    check_core_runtime(images["core"], core.get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM"))
 
 
 def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False):
