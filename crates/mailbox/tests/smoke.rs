@@ -421,6 +421,30 @@ async fn index_message_is_idempotent_on_maildir_id() {
     );
 }
 
+#[tokio::test]
+async fn renamed_folder_keeps_its_identity_and_a_missing_source_returns_an_error() {
+    use mailrs_mailbox::MailboxStore;
+
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool);
+    let original = store.create_mailbox(USER, "Receipts").await.unwrap();
+    MailboxStore::rename_mailbox(&store, USER, "Receipts", "Paid")
+        .await
+        .unwrap();
+    assert!(
+        MailboxStore::rename_mailbox(&store, USER, "Receipts", "Missing")
+            .await
+            .is_err()
+    );
+    assert!(store.get_mailbox(USER, "Missing").await.unwrap().is_none());
+    let renamed = store.get_mailbox(USER, "Paid").await.unwrap().unwrap();
+    assert_eq!(
+        (renamed.id, renamed.uidvalidity),
+        (original.id, original.uidvalidity)
+    );
+}
+
 /// A failure while forgetting message facts must preserve the entire folder.
 #[cfg(not(feature = "spg"))]
 #[tokio::test]

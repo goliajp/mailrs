@@ -75,8 +75,11 @@ impl MailboxStore for PgMailboxStore {
     }
 
     async fn rename_mailbox(&self, user: &str, from: &str, to: &str) -> Result<(), StoreError> {
-        Self::rename_mailbox(self, user, from, to).await?;
-        Ok(())
+        if Self::rename_mailbox(self, user, from, to).await? {
+            Ok(())
+        } else {
+            Err(sqlx::Error::RowNotFound.into())
+        }
     }
 
     async fn list_mailboxes(&self, user: &str) -> Result<Vec<Mailbox>, StoreError> {
