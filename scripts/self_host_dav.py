@@ -5,7 +5,7 @@ from http.client import HTTPConnection
 from xml.etree import ElementTree
 
 
-def check_dav(stack, address, password, *, saved=None):
+def check_dav(stack, address, password, *, saved=None, edit=False):
     credentials = b64encode(f"{address}:{password}".encode()).decode()
     port = stack.port("web", 3100)
 
@@ -52,9 +52,21 @@ def check_dav(stack, address, password, *, saved=None):
         path = collection + resource
         if saved is None:
             request("PUT", path, 201, payload, **{"Content-Type": media_type, "If-None-Match": "*"})
-        _, data = request("GET", path, 200)
+        metadata, data = request("GET", path, 200)
         if content not in data or (saved is not None and saved[service] != (path, data)):
             raise RuntimeError(f"{service} resource changed or is incomplete")
+        if edit:
+            changed = b"SUMMARY:Updated appointment" if service == "caldav" else b"updated@example.test"
+            revised = data.replace(content, changed)
+            old_tag = metadata["ETag"]
+            if not old_tag:
+                raise RuntimeError(f"{service} resource has no ETag for an edit")
+            headers = {"Content-Type": media_type, "If-Match": old_tag}
+            request("PUT", path, 204, revised, **headers)
+            request("PUT", path, 412, data, **headers)
+            metadata, data = request("GET", path, 200)
+            if changed not in data or content in data or metadata["ETag"] in (None, old_tag):
+                raise RuntimeError(f"{service} edit did not survive the stale client write")
         result[service] = (path, data)
     print("Discovered the calendar and address book and verified both resources.", flush=True)
     return result

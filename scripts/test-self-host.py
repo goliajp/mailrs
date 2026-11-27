@@ -849,7 +849,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -885,7 +885,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
     verify_client_settings(stack, ADDRESS, password, tls)
-    saved_dav = check_dav(stack, ADDRESS, password) if check_calendar and not upgrade_to else None
+    saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None
     if check_tls_renewal and not upgrade_to:
         check_renewal(stack, tls, ADDRESS, password)
     if check_admin:
@@ -981,8 +981,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             check_app_password(stack, tls)
         if check_reports:
             check_spoof_report(stack, password, tls)
-        if check_calendar:
-            check_dav(stack, ADDRESS, password)
+        if check_calendar or check_dav_upgrade:
+            check_dav(stack, ADDRESS, password, saved=saved_dav, edit=check_dav_upgrade)
         if check_tls_renewal:
             check_renewal(stack, tls, ADDRESS, password)
         if check_ranges:
@@ -1135,6 +1135,8 @@ def main():
                         help="append COUNT messages with 192 KiB attachments and verify each after cold recovery")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-forwarding", action="store_true", help="verify a confirmed forward and its ARC and DKIM signatures at the destination")
+    parser.add_argument("--check-dav-upgrade", action="store_true",
+                        help="verify pre-upgrade events and contacts, edit them after upgrade, and check the originals after rollback")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
@@ -1146,6 +1148,8 @@ def main():
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.check_dav_upgrade and not args.upgrade_to:
+        parser.error("--check-dav-upgrade requires --upgrade-to")
     if args.recovery_messages < 0:
         parser.error("--recovery-messages must be nonnegative")
     if args.expect_release_version and not args.expect_release_commit:
@@ -1206,7 +1210,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

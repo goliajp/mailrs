@@ -523,7 +523,7 @@ To exercise a larger mailbox, add `--recovery-messages 4096` to the rehearsal co
 
    For older kits, validate with `docker compose config --quiet`, start with `docker compose up -d --pull never --wait`, and compare `docker compose images` with the saved release references.
 
-4. Using a test mailbox, open an existing session, sign in again, read an older email and download its attachment. Send and receive fresh test messages through a controlled peer. Reopen public traffic when those checks pass.
+4. Using a test mailbox, open an existing session, sign in again, read an older email and download its attachment. Send and receive fresh test messages through a controlled peer. If users sync calendars or contacts, open an event and a contact saved before the upgrade. Edit a disposable record in each collection, sync a second client, and check that it shows both edits. Reopen public traffic when those checks pass.
 5. To roll back, stop the upgraded stack and retain its volumes. PostgreSQL installations must restore the pre-upgrade database with the original SQL core image. Follow the recovery procedure with the saved configuration, original images and pre-upgrade backup in a fresh project. Keep public traffic restricted until the recovered instance passes the same checks. Recovery returns the mailbox and queue to the backup time. Reconcile mail accepted or delivered since then before reopening traffic.
 
 Set `old_version` to the installed Mailrs tag and `new_version` to the planned release. To exercise the upgrade and rollback on disposable volumes, run from the installation kit or source root:
@@ -531,6 +531,8 @@ Set `old_version` to the installed Mailrs tag and `new_version` to the planned r
 ```sh
 python3 scripts/test-self-host.py "$old_version" --upgrade-to "$new_version" --pull
 ```
+
+When both releases support CalDAV and CardDAV discovery, add `--check-dav-upgrade` to the upgrade command for either storage backend. The exercise creates an event and contact before the backup, checks their original URLs and contents on the upgraded installation, and edits both. It also checks that a client with an old ETag cannot overwrite those edits. After rollback, it reads both original records again. For an upgrade that introduces DAV discovery, use `--check-dav` to exercise the target version.
 
 ## Optional PostgreSQL 18 mailbox storage
 
