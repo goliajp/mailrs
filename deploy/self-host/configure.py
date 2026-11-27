@@ -39,6 +39,12 @@ def rsa_public_key(key):
                                     "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
 
 
+def dkim_record(domain, public):
+    record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
+    chunks = " ".join(f'"{record[i:i + 255]}"' for i in range(0, len(record), 255))
+    return f"mail._domainkey.{domain}. IN TXT {chunks}"
+
+
 def release_images(contents, version):
     """Read both immutable references emitted by the release workflow."""
     expected = (f"ghcr.io/goliajp/mailrs:{version}", f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg")
@@ -115,10 +121,8 @@ def main():
                      f"MAILRS_PG_CORE_IMAGE={pg_image}\n"
                      f"MAILRS_PG_PASSWORD={secrets.token_hex(32)}\n")
     write_new(env, contents.encode())
-    record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
-    chunks = " ".join(f'"{record[i:i + 255]}"' for i in range(0, len(record), 255))
-    print(f"Configured {args.hostname} for {args.domain}. Publish this DNS record:\n"
-          f"mail._domainkey.{args.domain}. IN TXT {chunks}")
+    print(f"Configured {args.hostname} for {args.domain}. Publish this DNS record:")
+    print(dkim_record(args.domain, public))
 
 
 if __name__ == "__main__":

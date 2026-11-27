@@ -24,7 +24,7 @@ Release kits containing `release-images.txt` automatically select the exact publ
 
 Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in `dkim/mail.key`. It reuses a key already present at that path. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
 
-Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
+Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. To display the record again after setup or recovery, run `python3 check-dkim.py example.org --print-record` in the installation directory. It derives the public record from the installed key. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
 
 ```sh
 python3 check-dkim.py example.org

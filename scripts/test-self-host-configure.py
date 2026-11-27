@@ -56,6 +56,13 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(configured.returncode, 0)
         txt = configured.stdout.decode().split(" IN TXT ")[1].strip()
         private = self.key.read_bytes()
+        settings = self.env.read_bytes()
+        recovered = subprocess.run([sys.executable, checker, "example.org", "--print-record"],
+                                   capture_output=True, check=True)
+        self.assertEqual(recovered.stdout, configured.stdout.splitlines(keepends=True)[-1])
+        self.assertNotIn(private, recovered.stdout + recovered.stderr)
+        self.assertEqual(self.env.read_bytes(), settings)
+        self.assertEqual(self.key.read_bytes(), private)
         # Exercise the shipped CLI, including reading the actual RSA key.
         dig = self.install / "dig"
         dig.write_text('#!/bin/sh\nfor arg do last=$arg; done\n'
