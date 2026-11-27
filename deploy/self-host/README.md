@@ -286,6 +286,7 @@ If the domain website runs elsewhere, copy the XML from the mail host and publis
 
 ```sh
 python3 check-client-settings.py example.org mail.example.org
+python3 check-client-settings.py --mail-apps example.org mail.example.org
 ```
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.

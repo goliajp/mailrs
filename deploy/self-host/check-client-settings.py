@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Verify the Thunderbird settings published at a Mailrs email domain."""
+"""Verify the mail client settings published for a Mailrs installation."""
 
 import argparse
+import plistlib
 import re
 import sys
+from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPRedirectHandler
 from xml.etree import ElementTree
+from xml.parsers.expat import ExpatError
 
 
 class HTTPSRedirects(HTTPRedirectHandler):
@@ -52,6 +55,59 @@ def verify(document, domain, mailhost):
                 raise ValueError(f"{protocol.upper()} {field} must be {wanted}")
 
 
+def verify_outlook(document, mailhost):
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError as error:
+        raise ValueError("invalid Outlook discovery XML") from error
+    namespace = {"a": "http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a"}
+    account = root.find("a:Response/a:Account", namespace)
+    if account is None or account.findtext("a:Action", namespaces=namespace) != "settings":
+        raise ValueError("missing Outlook account settings")
+    for protocol, port in (("IMAP", "993"), ("SMTP", "465")):
+        server = account.find(f"a:Protocol[a:Type='{protocol}']", namespace)
+        for field, expected in (("Server", mailhost), ("Port", port), ("SSL", "on"),
+                                ("LoginName", "%EMAILADDRESS%")):
+            if server is None or server.findtext(f"a:{field}", namespaces=namespace) != expected:
+                raise ValueError(f"Outlook {protocol} {field} must be {expected}")
+
+
+def verify_apple(document, mailhost, address):
+    try:
+        profile = plistlib.loads(document)
+    except (ValueError, plistlib.InvalidFileException, ExpatError) as error:
+        raise ValueError("invalid Apple Mail configuration profile") from error
+    if not isinstance(profile, dict) or profile.get("PayloadType") != "Configuration":
+        raise ValueError("missing Apple configuration profile")
+    payloads = profile.get("PayloadContent")
+    if not isinstance(payloads, list) or len(payloads) != 1 or not isinstance(payloads[0], dict):
+        raise ValueError("expected one Apple Mail payload")
+    mail = payloads[0]
+    if mail.get("PayloadType") != "com.apple.mail.managed" or mail.get("EmailAccountType") != "EmailTypeIMAP":
+        raise ValueError("missing Apple IMAP account")
+    if mail.get("EmailAddress") != address:
+        raise ValueError("Apple account address differs from the requested address")
+    for direction, port in (("Incoming", 993), ("Outgoing", 465)):
+        for field, expected in (("HostName", mailhost), ("PortNumber", port), ("Username", address),
+                                ("Authentication", "EmailAuthPassword"), ("UseSSL", True)):
+            actual = mail.get(direction + "MailServer" + field)
+            if type(actual) is not type(expected) or actual != expected:
+                raise ValueError(f"Apple {direction} mail {field} must be {expected}")
+
+
+def check_mail_apps(base, mailhost, domain):
+    address = f"client-setup-check@{domain}"
+    query = urlencode({"emailaddress": address})
+    opener = build_opener(HTTPSRedirects())
+    for path, checker, args in (("/autodiscover/autodiscover.xml", verify_outlook, (mailhost,)),
+                                (f"/.well-known/apple-mobileconfig?{query}", verify_apple, (mailhost, address))):
+        with opener.open(base + path, timeout=10) as response:
+            document = response.read(65537)
+        if len(document) > 65536:
+            raise ValueError("discovery document exceeds 64 KiB")
+        checker(document, *args)
+
+
 def check_public(urls, domain, mailhost):
     opener = build_opener(HTTPSRedirects())
     errors = []
@@ -80,10 +136,15 @@ def main():
     source.add_argument("--stdin", action="store_true", help="verify an XML document supplied on standard input")
     source.add_argument("--subdomain", action="store_true", help="check the autoconfig subdomain instead")
     source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
+    source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
     args = parser.parse_args()
     primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
+        if args.mail_apps:
+            check_mail_apps(f"https://{args.mailhost}", args.mailhost, args.domain)
+            print(f"Outlook and Apple Mail advertise {args.mailhost} for IMAPS 993 and SMTPS 465 with full-address sign-in.")
+            return
         if args.stdin:
             url = "standard input"
             verify_size_and_settings(sys.stdin.buffer.read(65537), args.domain, args.mailhost)

@@ -1,6 +1,7 @@
 """Check the discovery failures that otherwise look like successful HTTP requests."""
 
 import argparse
+import plistlib
 from io import BytesIO
 from unittest.mock import Mock, patch
 from pathlib import Path
@@ -45,6 +46,35 @@ class PublishedSettingsTests(unittest.TestCase):
                          DOCUMENT.replace("%EMAILADDRESS%", "%EMAILLOCALPART%")):
             with self.subTest(document=document), self.assertRaises(ValueError):
                 self.verify(document)
+
+    def test_apple_mail_rejects_wrong_ports_usernames_and_tls(self):
+        mail = {"PayloadType": "com.apple.mail.managed", "EmailAccountType": "EmailTypeIMAP",
+                "EmailAddress": "reader@example.org"}
+        for direction, port in (("Incoming", 993), ("Outgoing", 465)):
+            fields = {"HostName": "mail.example.org", "PortNumber": port, "UseSSL": True,
+                      "Username": mail["EmailAddress"], "Authentication": "EmailAuthPassword"}
+            mail.update({direction + "MailServer" + field: value for field, value in fields.items()})
+        profile = {"PayloadType": "Configuration", "PayloadContent": [mail]}
+        def check():
+            checker["verify_apple"](plistlib.dumps(profile), "mail.example.org", "reader@example.org")
+        check()
+        for field, value in (("IncomingMailServerUseSSL", False), ("OutgoingMailServerPortNumber", 25),
+                             ("OutgoingMailServerUsername", "reader"), ("IncomingMailServerUseSSL", 1)):
+            with self.subTest(field=field), patch.dict(mail, {field: value}), self.assertRaises(ValueError):
+                check()
+
+    def test_outlook_requires_both_encrypted_protocols(self):
+        xml = (b'<Autodiscover><Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">'
+               b'<Account><Action>settings</Action>')
+        for protocol, port in (("IMAP", 993), ("SMTP", 465)):
+            xml += (f"<Protocol><Type>{protocol}</Type><Server>mail.example.org</Server><Port>{port}</Port>"
+                    "<SSL>on</SSL><LoginName>%EMAILADDRESS%</LoginName></Protocol>").encode()
+        xml += b"</Account></Response></Autodiscover>"
+        checker["verify_outlook"](xml, "mail.example.org")
+        for old, new in ((b"SMTP", b"POP3"), (b"465", b"25"), (b">on<", b">off<"),
+                         (b"%EMAILADDRESS%", b"%EMAILLOCALPART%")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                checker["verify_outlook"](xml.replace(old, new), "mail.example.org")
 
     def test_public_discovery_validates_fallback_and_reports_both_failures(self):
         check = checker["check_public"]
