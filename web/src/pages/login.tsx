@@ -87,11 +87,13 @@ export function Login() {
   const [notice, setNotice] = useState('')
   const resetMode = searchParams.get('mode') === 'reset-code'
 
+  const returnTo = searchParams.get('return_to')
+  const returnParams: Record<string, string> = returnTo ? { return_to: returnTo } : {}
   const openReset = () => {
     setError('')
-    setSearchParams({ mode: 'reset-code' })
+    setSearchParams({ ...returnParams, mode: 'reset-code' })
   }
-  const closeReset = () => setSearchParams({})
+  const closeReset = () => setSearchParams(returnParams)
 
   // fetch OIDC config
   useEffect(() => {
@@ -178,9 +180,9 @@ export function Login() {
       setAuth(auth)
 
       // follow return_to if present (OIDC authorize flow)
-      const returnTo = loginReturnUrl(searchParams.get('return_to'), window.location.origin)
-      if (returnTo) {
-        window.location.href = returnTo
+      const destination = loginReturnUrl(returnTo, window.location.origin)
+      if (destination) {
+        window.location.href = destination
       } else {
         navigate('/', { replace: true })
       }

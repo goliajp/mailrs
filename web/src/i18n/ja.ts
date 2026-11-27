@@ -371,8 +371,12 @@ export const ja: Record<Key, string> = {
     'パスワードは管理者によってリセットされました。{contact}に再設定コードをもらい、ここで新しいパスワードを設定してください。',
   'reset.code': '再設定コード',
   'reset.codeHelp': '10 文字。管理者から直接受け取ります',
+  'reset.codesUnavailable':
+    'このサーバーではリセットコードを利用できません。アカウントの復旧については{contact}にお問い合わせください。',
   'reset.confirm': 'パスワードの確認',
   'reset.done': 'パスワードを再設定しました。新しいパスワードでサインインできます。',
+  'reset.enterCode':
+    '管理者から受け取ったリセットコードを入力し、新しいパスワードを設定してください。',
   'reset.failed': 'パスワードを再設定できませんでした',
   'reset.mismatch': '2 つのパスワードが一致しません',
   'reset.newPassword': '新しいパスワード',
@@ -384,6 +388,7 @@ export const ja: Record<Key, string> = {
   'reset.setYours': '新しいパスワードを設定',
   'reset.submit': 'パスワードを再設定',
   'reset.tooShort': 'パスワードは 12 文字以上にしてください',
+  'reset.tryLater': '現在パスワードを再設定できません。しばらくしてからもう一度お試しください。',
   'row.label': '{name}: {subject}',
   'row.pinnedSuffix': '、ピン留め',
   'row.receivedSent': '受信 {received} · 送信 {sent}',

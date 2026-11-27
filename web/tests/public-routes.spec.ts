@@ -19,6 +19,31 @@ test('signing in resumes the local authorization request with its query intact',
   await expect(page).toHaveURL((url) => url.pathname + url.search === destination)
 })
 
+test('resetting a password keeps the original sign-in destination', async ({ page }) => {
+  const destination = '/oidc/authorize?client_id=calendar&state=fixture'
+  await page.route('**/api/auth/password-reset', route => route.fulfill({ status: 204 }))
+  await page.route('**/api/auth/login', route => route.fulfill({ json: {
+    address: 'reader@example.test', display_name: 'Reader', token: 'fixture',
+  } }))
+  await page.route('**/oidc/authorize?*', route => route.fulfill({ body: 'Authorization request' }))
+  await page.goto('/login?return_to=' + encodeURIComponent(destination))
+  await page.getByRole('button', { name: /reset code/i }).press('Enter')
+  await expect(page.locator('#reset-email')).toBeFocused()
+  await page.getByRole('button', { name: 'Back to sign in' }).press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.get('return_to') === destination)
+  await page.locator('#login-email').fill('reader@example.test')
+  await page.getByRole('button', { name: /reset code/i }).press('Enter')
+  await expect(page.locator('#reset-code')).toBeFocused()
+  await page.locator('#reset-code').fill('ABCDE23456')
+  await page.locator('#reset-password').fill('sample new passphrase')
+  await page.locator('#reset-repeat').fill('sample new passphrase')
+  await page.locator('#reset-repeat').press('Enter')
+  await expect(page.locator('#login-password')).toBeEmpty()
+  await page.locator('#login-password').fill('sample new passphrase')
+  await page.locator('#login-password').press('Enter')
+  await expect(page).toHaveURL(url => url.pathname + url.search === destination)
+})
+
 test('the verification step identifies the mailbox and can return to a fresh sign-in', async ({ page }) => {
   await page.route('**/api/auth/login', (route) => route.fulfill({ json: { requires_totp: true } }))
   await page.goto('/login')

@@ -55,18 +55,23 @@ export function ResetWithCode({ address: initialAddress, contact, onCancel, onDo
     <AuthCard onSubmit={submit}>
       <BrandHeader subtitle={t('reset.setNew')} />
 
-      <Alert role="status" variant="info">
-        {t('reset.byAdmin', { contact: contactText(contact, t('reset.anAdmin')) })}
-      </Alert>
+      {!error && (
+        <Alert role="status" variant="info">
+          {contact
+            ? t('reset.byAdmin', { contact: contactText(contact, t('reset.anAdmin')) })
+            : t('reset.enterCode')}
+        </Alert>
+      )}
 
       {error && (
         <Alert role="alert" variant="danger">
-          {error}
+          <span className="text-fg">{error}</span>
         </Alert>
       )}
 
       <AuthField
         autoComplete="email"
+        autoFocus={!initialAddress}
         id="reset-email"
         label={t('login.email')}
         onChange={setAddress}
@@ -76,7 +81,7 @@ export function ResetWithCode({ address: initialAddress, contact, onCancel, onDo
       />
       <AuthField
         autoComplete="one-time-code"
-        autoFocus
+        autoFocus={!!initialAddress}
         helperText={t('reset.codeHelp')}
         id="reset-code"
         label={t('reset.code')}
@@ -136,6 +141,13 @@ function failureText(
   if (d.kind === 'server' && d.message === 'invalid_reset_code') {
     return t('reset.badCode', { contact })
   }
-  if (d.kind === 'server') return d.message
-  return e.message
+  if (d.kind === 'server') {
+    if (d.status === 501 && d.message === 'reset_codes_not_configured') {
+      return t('reset.codesUnavailable', { contact })
+    }
+    if (d.status >= 500) return t('reset.tryLater')
+    if (d.message) return d.message
+  }
+  if (d.kind === 'network') return t('compose.networkError')
+  return t('reset.failed')
 }
