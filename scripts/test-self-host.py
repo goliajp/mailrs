@@ -37,6 +37,7 @@ from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recover
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
+PG_INVENTORY_ADDRESS = "inventory@example.test"
 MEMBER_MESSAGE_ID = "<before-password-recovery@sender.example.test>"
 DELIVERY_ID = "<installation-check@sender.example.test>"
 DELIVERY = (f"From: sender@sender.example.test\r\nTo: {ADDRESS}\r\n"
@@ -448,18 +449,40 @@ def pg_schema_version(stack):
     return version
 
 
+def seed_pg_inventory(stack, tls):
+    password = secrets.token_urlsafe(32)
+    run([sys.executable, stack.install / "create-mailbox.py", PG_INVENTORY_ADDRESS],
+        env=stack.env, start_new_session=True, text=True, capture_output=True,
+        input=f"{password}\n{password}\n")
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(PG_INVENTORY_ADDRESS, password)
+        status, count = imap.select("Drafts", readonly=True)
+        if status != "OK" or count != [b"0"]:
+            raise RuntimeError("the second inventory account needs an empty Drafts folder")
+        if imap.append("INBOX", r"(\Flagged)", None, saved_message())[0] != "OK":
+            raise RuntimeError("could not seed the flagged message in the second inventory account")
+
+
 def verify_pg_dump(stack):
     cli = ["exec", "-T", "postgres"]
-    query = ("SELECT json_build_array(b.user_address, b.name, b.uidvalidity, b.uidnext, b.highest_modseq, "
-             "m.uid, m.maildir_id, m.flags, m.modseq, m.message_id, m.subject) "
+    query = ("SELECT row_to_json(entry) FROM (SELECT b.user_address, b.name, b.uidvalidity, "
+             "b.uidnext, b.highest_modseq, m.uid, m.maildir_id, m.flags, m.modseq, m.message_id, m.subject "
              "FROM mailboxes b LEFT JOIN messages m ON b.id=m.mailbox_id "
-             "ORDER BY b.user_address, b.name, m.uid, m.id")
+             "ORDER BY b.user_address, b.name, m.uid, m.id) AS entry")
     def inventory(database):
-        return stack.compose(*cli, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "mailrs",
-                             "-d", database, "-c", query, capture_output=True, text=True).stdout
+        result = stack.compose(*cli, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "mailrs",
+                               "-d", database, "-c", query, capture_output=True, text=True)
+        return [json.loads(line) for line in result.stdout.split("\n") if line]
     original = inventory("mailrs")
-    if "Delivery check" not in original or "Restore check" not in original:
+    subjects = {row["subject"] for row in original if row["user_address"] == ADDRESS}
+    if not {"Delivery check", "Restore check"}.issubset(subjects):
         raise RuntimeError("live PostgreSQL inventory lacks the SMTP or attachment fixture")
+    second = [row for row in original if row["user_address"] == PG_INVENTORY_ADDRESS]
+    if not any(row["name"] == "Drafts" and row["uid"] is None for row in second):
+        raise RuntimeError("cold restore lost the second account's empty Drafts folder")
+    if not any(row["name"] == "INBOX" and row["subject"] == "Restore check" and row["flags"] & 4
+               and row["maildir_id"] for row in second):
+        raise RuntimeError("cold restore lost the second account's flagged message or Maildir reference")
     with tempfile.TemporaryFile() as dump:
         stack.compose(*cli, "pg_dump", "-U", "mailrs", "-Fc", "mailrs", stdout=dump)
         stack.compose(*cli, "createdb", "-U", "mailrs", "--template=template0", "recovery_check")
@@ -816,6 +839,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             env=stack.env, start_new_session=True, text=True, capture_output=True,
             input=f"{sample_password}\n{sample_password}\n")
         sample = recovery_sample.seed(stack, sample_address, sample_password, tls, recovery_messages)
+    if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        seed_pg_inventory(stack, tls)
     image_directory = backup.parent / "recovery-images"
     volume_backup(stack, "save-images", image_directory)
     # Keep an accepted message pending while the source volumes are captured.
