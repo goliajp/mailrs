@@ -5,9 +5,11 @@ import argparse
 import gzip
 import hashlib
 import io
+import os
 import re
 import runpy
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,15 +71,29 @@ def main():
         except (OSError, ValueError) as error:
             parser.error(str(error))
         entries["deploy/self-host/release-images.txt"] = image_list
-    with archive.open("xb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", mtime=0) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w|") as tar:
-            for path, content in entries.items():
-                entry = tarfile.TarInfo(f"{name}/{path}")
-                entry.mode = 0o644
-                entry.size = len(content)
-                tar.addfile(entry, io.BytesIO(content))
-    checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_suffix(".gz.sha256").write_text(f"{checksum}  {archive.name}\n")
+    with tempfile.TemporaryDirectory(dir=args.output) as scratch:
+        staged = Path(scratch) / archive.name
+        with staged.open("xb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w|") as tar:
+                for path, content in entries.items():
+                    entry = tarfile.TarInfo(f"{name}/{path}")
+                    entry.mode = 0o644
+                    entry.size = len(content)
+                    tar.addfile(entry, io.BytesIO(content))
+        checksum = hashlib.sha256(staged.read_bytes()).hexdigest()
+        receipt = staged.with_suffix(".gz.sha256")
+        receipt.write_text(f"{checksum}  {archive.name}\n")
+        for item in (staged, receipt):
+            dest = args.output / item.name
+            if dest.exists() and dest.read_bytes() != item.read_bytes():
+                parser.exit(1, f"Existing release file differs: {dest}\n")
+        for item in (staged, receipt):
+            dest = args.output / item.name
+            try:
+                os.link(item, dest)
+            except FileExistsError:
+                if dest.read_bytes() != item.read_bytes():
+                    parser.exit(1, f"Existing release file differs: {dest}\n")
     print(archive)
 
 

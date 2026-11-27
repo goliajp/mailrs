@@ -32,6 +32,33 @@ class ConfigureTests(unittest.TestCase):
         return subprocess.run([sys.executable, self.script, "--domain", "example.org",
                                "--hostname", "mail.example.org", *extra], capture_output=True)
 
+    def test_packaging_retry_preserves_release_files(self):
+        version = "3.0.0-rc.1"
+        command = [sys.executable, ROOT / "scripts/package-self-host.py", version, self.install]
+        def package():
+            return subprocess.run(command, capture_output=True)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [pool.submit(package) for _ in range(2)]
+            for result in results:
+                self.assertEqual(result.result().returncode, 0)
+        archive = self.install / f"mailrs-self-host-{version}.tar.gz"
+        checksum = archive.with_suffix(".gz.sha256")
+        archived = archive.read_bytes()
+        digest = checksum.read_bytes()
+        checksum.unlink()
+        self.assertEqual(package().returncode, 0)
+        self.assertEqual(checksum.read_bytes(), digest)
+        archive.unlink()
+        checksum.write_bytes(b"other release")
+        self.assertNotEqual(package().returncode, 0)
+        self.assertFalse(archive.exists())
+        self.assertEqual(checksum.read_bytes(), b"other release")
+        archive.write_bytes(archived + b"other content")
+        checksum.write_bytes(digest)
+        self.assertNotEqual(package().returncode, 0)
+        self.assertEqual(archive.read_bytes(), archived + b"other content")
+        self.assertEqual(checksum.read_bytes(), digest)
+
     def test_mailbox_creation_checks_address_and_domain_before_posting(self):
         script = self.install / "create-mailbox.py"
         shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", script)
