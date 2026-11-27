@@ -291,14 +291,15 @@ fn deliver_file<C: Core + ?Sized>(
     };
     // first, as a web send files it before the message is queued: a local
     // recipient's delivery is not to shape the sender's conversation
-    inbound.file_senders_copy(attempt);
+    let sender_filed = inbound.file_senders_copy(attempt);
     let (delivered_here, unresolved) = inbound.each_recipient(attempt);
-    if delivered_here == 0 || !unresolved.is_empty() {
+    if !sender_filed || delivered_here == 0 || !unresolved.is_empty() {
         if !aging::set_aside_if_stale(dir, path, filename) && stuck::is_new(filename) {
             tracing::warn!(
                 file = %filename,
                 delivered = delivered_here,
                 ?unresolved,
+                sender_filed,
                 "spool delivery incomplete; retaining mail for retry"
             );
         }
@@ -326,21 +327,21 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
     /// signed in to submit this. A spool file drained again (a recipient
     /// left for the next tick) finds it filed and files nothing more. Not
     /// filing it holds back no recipient's copy.
-    fn file_senders_copy(&self, attempt: &mut Attempt) {
+    fn file_senders_copy(&self, attempt: &mut Attempt) -> bool {
         let Some(user) = self.env.auth_user.as_deref() else {
-            return;
+            return true;
         };
         let step = format!("sent {user}");
         if attempt.is_done(&step) {
-            return;
+            return true;
         }
         match self.core.is_account(user) {
             Ok(true) => {}
             // a relay login from the users file has no mailbox
-            Ok(false) => return,
+            Ok(false) => return true,
             Err(e) => {
                 tracing::warn!(%user, error = %e, "submission: sender's copy not filed");
-                return;
+                return false;
             }
         }
         attempt.start(&step);
@@ -348,8 +349,14 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
             .core
             .file_submitted(user, self.body, &self.env.forward_paths)
         {
-            Ok(()) => attempt.done(&step),
-            Err(e) => tracing::warn!(%user, error = %e, "submission: sender's copy not filed"),
+            Ok(()) => {
+                attempt.done(&step);
+                true
+            }
+            Err(e) => {
+                tracing::warn!(%user, error = %e, "submission: sender's copy not filed");
+                false
+            }
         }
     }
 

@@ -103,7 +103,18 @@ async fn a_submission_is_in_sent_like_a_web_send() {
             mailrs_fastcore::spool_drain::drain_once(&incoming, &root, &state).0
         })
     };
+    // The remote recipient can be queued while the mailbox volume is offline.
+    // Keep the spool and its completed recipient checkpoint until Sent recovers.
+    assert_eq!(drain(state.clone()).await.unwrap(), 0);
+    let mut kv = kevy_client::Connection::connect(&url).unwrap();
+    let pending = mailrs_core_sidestate::families::outbound::PENDING_IDX;
+    let queued = kv.lrange(pending, 0, -1).unwrap();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(std::fs::read_dir(&incoming).unwrap().count(), 1);
+    std::fs::create_dir(&maildir).unwrap();
     assert_eq!(drain(state.clone()).await.unwrap(), 1);
+
+    assert_eq!(kv.lrange(pending, 0, -1).unwrap(), queued);
 
     // the same message sent from the web
     let web = message("web1@golia.example", "by web");
@@ -140,7 +151,6 @@ async fn a_submission_is_in_sent_like_a_web_send() {
     assert_eq!(sent_files(), 2, "one file each, read");
     // marked, so that the copy the client files itself replaces it; a web
     // send's copy is the client's own
-    let mut kv = kevy_client::Connection::connect(&url).unwrap();
     use mailrs_core_sidestate::families::submitted::is_marked;
     assert!(is_marked(&mut kv, BOB, "smtp1@golia.example").unwrap());
     assert!(!is_marked(&mut kv, BOB, "web1@golia.example").unwrap());
