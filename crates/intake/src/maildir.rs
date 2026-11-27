@@ -1,6 +1,7 @@
 //! The maildir both cores deliver into, and the address form every lookup
 //! expects.
 
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 /// Deliver one file to one recipient. `subfolder` is empty for INBOX
@@ -47,16 +48,42 @@ pub fn deliver(
         return Ok(false);
     }
     let target = user_new.join(filename);
-    if target.exists() || (retry && in_cur(&user_new, filename)) {
+    let new_dir = std::fs::File::open(&user_new)?;
+    match target.symlink_metadata() {
+        Ok(meta) if meta.is_file() => {
+            new_dir.sync_all()?;
+            return Ok(true);
+        }
+        Ok(_) => return Err(io::Error::other("delivery target is not a regular file")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    if retry && in_cur(&user_new, filename) {
         tracing::info!(%addr, file = %filename, "maildir copy already written by an earlier attempt");
         return Ok(true);
     }
-    std::fs::write(&target, body)?;
+    // A spool retry recognizes the final name as a complete delivery. Never
+    // expose that name while writing, and never replace a concurrent delivery.
+    let tmp = base.join(subfolder).join("tmp");
+    std::fs::create_dir_all(&tmp)?;
+    let mut staged = tempfile::NamedTempFile::new_in(tmp)?;
+    staged.write_all(body)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644));
+        staged
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o644))?;
     }
+    staged.as_file().sync_all()?;
+    match staged.persist_noclobber(&target) {
+        Ok(_) => {}
+        Err(e)
+            if e.error.kind() == io::ErrorKind::AlreadyExists
+                && target.symlink_metadata()?.is_file() => {}
+        Err(e) => return Err(e.error),
+    }
+    new_dir.sync_all()?;
     Ok(true)
 }
 
@@ -180,6 +207,22 @@ pub fn hierarchy_name(dir: &std::path::Path) -> std::io::Result<Option<String>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_delivery_leaves_the_spool_name_available_for_retry() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().to_str().unwrap();
+        let addr = "user@example.test";
+        let home = mailbox_dir(root, addr).unwrap();
+        std::fs::create_dir_all(home.join("new")).unwrap();
+        std::fs::write(home.join("tmp"), b"unavailable").unwrap();
+        assert!(deliver(root, addr, "", "message", b"first", false).is_err());
+        assert!(!home.join("new/message").exists());
+        std::fs::remove_file(home.join("tmp")).unwrap();
+        assert!(deliver(root, addr, "", "message", b"retry", true).unwrap());
+        assert!(deliver(root, addr, "", "message", b"later", true).unwrap());
+        assert_eq!(std::fs::read(home.join("new/message")).unwrap(), b"retry");
+    }
 
     #[test]
     fn address_components_cannot_redirect_mailbox_provisioning() {

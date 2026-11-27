@@ -64,8 +64,9 @@ mailrs-reputation = { path = "../reputation", version = "0.1" }
 sha2 = "0.11"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 
-[dev-dependencies]
 tempfile = "3"
+
+[dev-dependencies]
 # builds the Office file an extraction test reads
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 mailrs-test-docker = { path = "../test-docker" }
