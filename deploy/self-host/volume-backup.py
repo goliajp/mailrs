@@ -191,10 +191,7 @@ def check_identities(identities, images):
             raise ValueError(f"invalid recovery image identity for {name}")
 
 
-def load_images(directory, override_dir=None):
-    destination = override_dir if override_dir is not None else directory
-    if not destination.is_dir():
-        raise ValueError(f"Compose override directory does not exist: {destination}")
+def verify_image_archive(directory):
     mapping = directory / "image-identities.json"
     checksums = (directory / "SHA256SUMS").read_text().splitlines()
     mapping_sum = f"{digest(mapping)}  {mapping.name}"
@@ -202,9 +199,20 @@ def load_images(directory, override_dir=None):
         raise ValueError("recovery image identity file checksum mismatch")
     identities = json.loads(mapping.read_text())
     archives = sorted({directory / image_filename(entry["source"]) for entry in identities.values()})
-    expected = [f"{digest(path)}  {path.name}" for path in archives] + [mapping_sum]
-    if checksums != expected:
-        raise ValueError("recovery image archive checksum mismatch")
+    recorded = set(checksums)
+    for archive in archives:
+        if f"{digest(archive)}  {archive.name}" not in recorded:
+            raise ValueError(f"recovery image archive checksum mismatch for {archive.name}")
+    if len(checksums) != len(archives) + 1:
+        raise ValueError("unexpected entries in recovery image checksums")
+    return identities, archives
+
+
+def load_images(directory, override_dir=None):
+    destination = override_dir if override_dir is not None else directory
+    if not destination.is_dir():
+        raise ValueError(f"Compose override directory does not exist: {destination}")
+    identities, archives = verify_image_archive(directory)
     for archive in archives:
         subprocess.run(["docker", "image", "load", "-i", archive], check=True)
     services = {}
@@ -270,10 +278,7 @@ def check_signing_key(manifest, fingerprint, allow_rotation):
 def backup(directory, volumes, images, source, sender, image_directory=None):
     identities = None
     if image_directory:
-        mapping = image_directory / "image-identities.json"
-        if f"{digest(mapping)}  {mapping.name}" not in (image_directory / "SHA256SUMS").read_text().splitlines():
-            raise ValueError("recovery image identity file checksum mismatch")
-        identities = json.loads(mapping.read_text())
+        identities, _ = verify_image_archive(image_directory)
         check_identities(identities, images)
     try:
         fingerprint = sender_key_digest(sender)

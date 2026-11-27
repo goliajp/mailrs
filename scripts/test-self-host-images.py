@@ -32,6 +32,32 @@ class RecoveryImageTests(unittest.TestCase):
             with self.subTest(selected=selected), self.assertRaisesRegex(ValueError, "one archived platform"):
                 self.select("index", selected)
 
+    def test_backup_refuses_damaged_offline_images_before_copying_volumes(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive = root / "images"
+            archive.mkdir()
+            source = "sha256:" + "a" * 64
+            image = archive / tool["image_filename"](source)
+            image.write_bytes(b"original image")
+            identity = {"source": source, "ids": [source], "platform": "linux/amd64"}
+            mapping = archive / "image-identities.json"
+            mapping.write_text(json.dumps({"core": identity, "web": identity}))
+            (archive / "SHA256SUMS").write_text("".join(f"{tool['digest'](p)}  {p.name}\n" for p in (image, mapping)))
+            self.assertEqual(tool["verify_image_archive"](archive)[1], [image])
+            destination = root / "data-backup"
+            backup = tool["backup"]
+            args = (destination, {}, {"core": source, "web": source}, {}, {}, archive)
+            image.write_bytes(b"damaged image")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch for " + image.name):
+                backup(*args)
+            self.assertFalse(destination.exists())
+            image.unlink()
+            with self.assertRaises(FileNotFoundError) as missing:
+                backup(*args)
+            self.assertEqual(Path(missing.exception.filename), image)
+            self.assertFalse(destination.exists())
+
     def test_load_from_read_only_archive_and_keep_default_location(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
