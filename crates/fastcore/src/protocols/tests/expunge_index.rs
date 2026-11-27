@@ -119,3 +119,28 @@ async fn expunging_the_only_message_takes_the_conversation() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn trash_includes_each_filed_copy_of_a_reply() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = delivered(
+        tmp.path(),
+        &[("1700000001.M1P1.h", FIRST), ("1700000002.M2P1.h", SECOND)],
+    );
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    for command in [
+        "SELECT INBOX",
+        "CREATE Receipts",
+        "COPY 2 Receipts",
+        "STORE 2 +FLAGS.SILENT (\\Deleted)",
+        "EXPUNGE",
+    ] {
+        let r = c.cmd(command).await;
+        assert!(tagged(&r).contains(" OK "), "{command}: {r}");
+    }
+    for (folder, count) in [("INBOX", 0), ("Receipts", 0), ("Trash", 3)] {
+        let r = c.cmd(&format!("EXAMINE {folder}")).await;
+        assert!(r.contains(&format!("* {count} EXISTS")), "{folder}: {r}");
+    }
+}

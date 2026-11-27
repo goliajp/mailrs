@@ -151,11 +151,13 @@ impl RealAccount {
         let store = &self.state.mailbox;
         let mut files: HashSet<String> = HashSet::new();
         for tid in tids {
-            for (_, _, blob_ref) in store
+            for (message_id, _, blob_ref) in store
                 .thread_message_files(&self.user, tid)
                 .map_err(Error::Io)?
             {
+                // Older mailboxes may only have the primary file indexed.
                 files.extend(blob_ref);
+                files.extend(store.message_files(&self.user, &message_id)?);
             }
         }
         let folders: HashSet<_> = files.iter().map(|b| folder_of(b)).collect();
