@@ -552,15 +552,27 @@ fi
 
 if [ "${WEB_ONLY:-0}" = 1 ]; then
     echo "==> [6/6] skipped (WEB_ONLY) — no cargo build ran, nothing to reclaim"
-    echo "done: prod web now serving direct-$VERSION; binary untouched"
-    exit 0
+else
+    echo "==> [6/6] prune target/"
+    # Keep recent build artifacts warm for the next deploy.
+    ./scripts/prune-target.sh
 fi
 
-echo "==> [6/6] prune target/"
-# The gate above just rebuilt the workspace in two profiles, and cargo
-# keeps every superseded artifact forever. Left alone this reached
-# 425 GB / 832,531 files against a 16 GB working set. Age-based, so the
-# build that just passed stays warm for the next deploy.
-./scripts/prune-target.sh
+# The webmail origin can serve valid XML while the email domain serves its
+# website at that same path. Check both hosted domains from outside t02.
+discovery_failed=0
+for domain in golia.ai golia.jp; do
+    if ! python3 deploy/self-host/check-client-settings.py --discover "$domain" mail.golia.ai; then
+        discovery_failed=1
+    fi
+done
+if [ "$discovery_failed" = 1 ]; then
+    echo "Deployment applied. Public mail client discovery failed; see the domain URLs above." >&2
+    exit 1
+fi
 
-echo "done: prod on $VERSION (${GHCR_STATE:-ghcr not pushed: web only})"
+if [ "${WEB_ONLY:-0}" = 1 ]; then
+    echo "done: prod web now serving direct-$VERSION; binary untouched"
+else
+    echo "done: prod on $VERSION (${GHCR_STATE:-ghcr not pushed: web only})"
+fi
