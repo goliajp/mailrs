@@ -23,6 +23,7 @@ import sys
 import time
 from threading import Event
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import stub_confirm, stub_invite, stub_paging, stub_triage, stub_verdict, stub_compose, stub_sections, stub_settings
@@ -1514,19 +1515,21 @@ class H(BaseHTTPRequestHandler):
             self._send({}, 404)
 
 
+class LoopbackServer(ThreadingHTTPServer):
+    # Two mobile clients can issue a burst of short-lived HTTP/1.0 connections.
+    request_queue_size = 128
+
+    def server_bind(self):
+        # HTTPServer normally reverse-resolves the bound IP. This fixture always
+        # binds loopback and must also start on runners without reverse DNS.
+        TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
+
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 6039
-    # **A deeper listen backlog, set before the socket is bound.**
-    # socketserver defaults to 5, and this is HTTP/1.0 — one connection
-    # per request — so a client that fires a burst overflows it and the
-    # kernel drops the extra SYNs. The client sees "unexpected end of
-    # stream", which reads as the server crashing and is really a queue
-    # that was five deep. It only appeared once the Android suite
-    # stopped crossing the emulator's NAT and started connecting at
-    # local speed. It has to be set on the class: `listen()` happens in
-    # the constructor, and setting it afterwards changes nothing.
-    ThreadingHTTPServer.request_queue_size = 128
-    with ThreadingHTTPServer(("127.0.0.1", port), H) as server:
+    with LoopbackServer(("127.0.0.1", port), H) as server:
         if port == 0:
             print(server.server_port, flush=True)
         server.serve_forever()
