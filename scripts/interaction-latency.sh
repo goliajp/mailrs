@@ -126,7 +126,7 @@ if [ -n "${KEVY_BIN:-}" ]; then
 else
     echo "== kevy-server: $KEVY_IMAGE on :$KEVY_PORT =="
     # prod's config: the event feed the web socket reads is off without it
-    docker run -d --name "$KEVY_CONTAINER" -p "127.0.0.1:$KEVY_PORT:6379" \
+    docker run -d --rm --name "$KEVY_CONTAINER" -p "127.0.0.1:$KEVY_PORT:6379" \
         -v "$ROOT/deploy/kevy.toml:/etc/kevy/kevy.toml:ro" "$KEVY_IMAGE" >/dev/null
 fi
 KEVY_URL="kevy://127.0.0.1:$KEVY_PORT"
@@ -160,7 +160,7 @@ wait_http "http://127.0.0.1:$CORE_PORT/v1/healthz" 240 || {
 WEB_CORE_PORT="$CORE_PORT"
 if [ "$CORE" = pg ]; then
     echo "== PostgreSQL: $PG_IMAGE on :$PG_PORT =="
-    docker run -d --name "$PG_CONTAINER" -p "127.0.0.1:$PG_PORT:5432" \
+    docker run -d --rm --name "$PG_CONTAINER" -p "127.0.0.1:$PG_PORT:5432" \
         -e POSTGRES_USER=mailrs -e POSTGRES_PASSWORD=latency -e POSTGRES_DB=mailrs \
         "$PG_IMAGE" >/dev/null
     for _ in $(seq 1 120); do

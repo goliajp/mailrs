@@ -530,9 +530,22 @@ jobs:
             mkdir -p web
             if [ ! -f web/index.html ]; then
               echo "==> host web/ empty — bootstrapping from image baked-in copy"
-              docker create --name mailrs-web-tmp "$MAILRS_RELEASE_IMAGE"
-              docker cp mailrs-web-tmp:/opt/mailrs/web/. web/
-              docker rm mailrs-web-tmp
+              (
+                staging=$(mktemp -d web/.bootstrap.XXXXXX)
+                container=
+                cleanup() {
+                  if [ -n "$container" ]; then docker rm -v "$container" >/dev/null; fi
+                  rm -rf -- "$staging"
+                }
+                trap cleanup EXIT
+                container=$(docker create "$MAILRS_RELEASE_IMAGE")
+                mkdir "$staging/content"
+                docker cp "$container:/opt/mailrs/web/." "$staging/content/"
+                test -s "$staging/content/index.html"
+                mv "$staging/content/index.html" "$staging/index.html"
+                cp -a "$staging/content/." web/
+                mv "$staging/index.html" web/index.html
+              )
             else
               echo "==> host web/ already populated — leaving it alone (web ships via web-v* lane)"
             fi

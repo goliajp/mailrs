@@ -220,14 +220,14 @@ case "$ARM" in
     docker rm -f "$KEVY_CONTAINER" >/dev/null 2>&1 || true
     KEVY_CPUS=()
     [ -n "$BENCH_CPUS" ] && KEVY_CPUS=(--cpuset-cpus "$BENCH_CPUS")
-    docker run -d --name "$KEVY_CONTAINER" ${KEVY_CPUS[@]+"${KEVY_CPUS[@]}"} \
+    docker run -d --rm --name "$KEVY_CONTAINER" ${KEVY_CPUS[@]+"${KEVY_CPUS[@]}"} \
       -p "$KEVY_PORT:6379" "$KEVY_IMAGE" >/dev/null
     KEVY_URL="kevy://127.0.0.1:${KEVY_PORT}"
 
     if [ "$ARM" = pg ]; then
         echo "== backend: postgres (pgvector/pgvector:pg18 on :$PG_PORT) =="
         docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
-        docker run -d --name "$PG_CONTAINER" -p "$PG_PORT:5432" \
+        docker run -d --rm --name "$PG_CONTAINER" -p "$PG_PORT:5432" \
           -e POSTGRES_PASSWORD=bench -e POSTGRES_DB=mailrs_bench \
           pgvector/pgvector:pg18 >/dev/null
         # pg_isready passes during the throwaway initdb phase — probe the
@@ -314,7 +314,7 @@ case "$ARM" in
     docker rm -f "$KEVY_CONTAINER" >/dev/null 2>&1 || true
     KEVY_CPUS=()
     [ -n "$BENCH_CPUS" ] && KEVY_CPUS=(--cpuset-cpus "$BENCH_CPUS")
-    docker run -d --name "$KEVY_CONTAINER" ${KEVY_CPUS[@]+"${KEVY_CPUS[@]}"} \
+    docker run -d --rm --name "$KEVY_CONTAINER" ${KEVY_CPUS[@]+"${KEVY_CPUS[@]}"} \
       -p "$KEVY_PORT:6379" "$KEVY_IMAGE" >/dev/null
     KEVY_URL="kevy://127.0.0.1:${KEVY_PORT}"
 
