@@ -71,6 +71,8 @@ def stores(restoring):
         mounts = [m for m in container["Mounts"] if m["Destination"] == destination and m["Type"] == "volume"]
         if len(mounts) != 1:
             raise ValueError(f"expected a named volume mounted at {destination} on {service}")
+        if restoring and not mounts[0]["RW"]:
+            raise ValueError(f"{service} needs a writable volume at {destination} for recovery")
         volume = mounts[0]["Name"]
         if output("docker", "ps", "--quiet", "--filter", f"volume={volume}"):
             raise ValueError(f"stop all containers using {volume} before continuing")
@@ -83,10 +85,12 @@ def stores(restoring):
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
         if service != "fetch":
-            mailbox = [m.get("Name") for m in container["Mounts"]
+            mailbox = [m for m in container["Mounts"]
                        if m["Destination"] == "/data" and m["Type"] == "volume"]
-            if mailbox != [volumes["mailbox"]]:
+            if [m.get("Name") for m in mailbox] != [volumes["mailbox"]]:
                 raise ValueError(f"{service} must mount the core mailbox volume at /data")
+            if restoring and not mailbox[0]["RW"]:
+                raise ValueError(f"{service} needs a writable volume at /data for recovery")
         images[service] = container["Image"]
     return volumes, images, source, applications["sender"]
 
@@ -402,7 +406,7 @@ def bound_file(service, container_path):
     raise ValueError(f"missing installation file mounted at {container_path}")
 
 
-def check_mail_certificate(service_name, cert, hostname):
+def check_mail_certificate(service_name, cert, hostname, key):
     dates = output("openssl", "x509", "-in", cert, "-noout", "-dates")
     validity = dict(line.split("=", 1) for line in dates.splitlines())
     now = time.time()
@@ -412,12 +416,25 @@ def check_mail_certificate(service_name, cert, hostname):
         raise ValueError(f"{service_name} TLS certificate has expired; install a current certificate and matching key")
     # Pin the local certificate for this offline identity check. Public trust
     # and the served chain are checked through the live mail ports after startup.
+    alternatives = output("openssl", "x509", "-in", cert, "-noout", "-ext", "subjectAltName")
+    if not re.search(r"(?:^|[,\s])DNS:", alternatives):
+        raise ValueError(f"{service_name} TLS certificate cannot be verified for {hostname}: missing DNS subjectAltName")
     verification = subprocess.run(["openssl", "verify", "-partial_chain", "-trusted", cert,
                                    "-purpose", "sslserver", "-verify_hostname", hostname, cert],
                                   capture_output=True, text=True)
     if verification.returncode:
         raise ValueError(f"{service_name} TLS certificate cannot be verified for {hostname}: "
                          f"{verification.stderr.strip()}")
+
+    def encrypted_key():
+        raise ValueError(f"{service_name} needs an unencrypted TLS private key")
+
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(cert, key, password=encrypted_key)
+    except ssl.SSLError as error:
+        if error.reason == "KEY_VALUES_MISMATCH":
+            raise ValueError(f"{service_name} TLS private key does not match the certificate") from None
+        raise ValueError(f"{service_name} could not load the TLS certificate chain and private key: {error}") from None
 
 
 def check_recovery_volumes(config, postgres):
@@ -427,6 +444,8 @@ def check_recovery_volumes(config, postgres):
     def volume_at(service, target):
         for mount in services[service].get("volumes", []):
             if mount["target"] == target and mount["type"] == "volume":
+                if mount.get("read_only"):
+                    raise ValueError(f"{service} needs a writable volume at {target} for recovery")
                 source = mount.get("source")
                 if source and source in declarations:
                     return declarations[source].get("name") or source
@@ -483,10 +502,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
         service = services[name]
         cert = bound_file(service, service["environment"]["MAILRS_TLS_CERT"])
         key = bound_file(service, service["environment"]["MAILRS_TLS_KEY"])
-        check_mail_certificate(name, cert, service["environment"]["MAILRS_HOSTNAME"])
-        public = output("openssl", "x509", "-in", cert, "-noout", "-pubkey")
-        if public != output("openssl", "pkey", "-in", key, "-passin", "pass:", "-pubout"):
-            raise ValueError(f"{name} TLS private key does not match the certificate")
+        check_mail_certificate(name, cert, service["environment"]["MAILRS_HOSTNAME"], key)
     sender = services["sender"]
     check_signing_key(manifest, signing_key_digest(sender, sender["environment"]), allow_rotation)
     check_core_runtime(images["core"], core.get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM"))

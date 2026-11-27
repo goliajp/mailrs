@@ -193,7 +193,7 @@ class RecoveryVolumeTests(unittest.TestCase):
         def container(volume):
             return {"Config": {"Env": [], "Labels": {"com.docker.compose.project": "demo"}},
                     "Image": "test", "State": {"Status": "created"},
-                    "Mounts": [{"Type": "volume", "Destination": "/data", "Name": volume}]}
+                    "Mounts": [{"Type": "volume", "Destination": "/data", "Name": volume, "RW": True}]}
 
         containers = {role: container("mailbox") for role in ("core", "receiver", "sender", "web")}
         containers.update(kevy=container("shared"), fetch=container("unused"))
@@ -202,6 +202,12 @@ class RecoveryVolumeTests(unittest.TestCase):
                 self.assertEqual(stores(restoring)[0]["mailbox"], "mailbox")
                 with patch.dict(containers, web=container("other")), self.assertRaisesRegex(ValueError, "web must mount"):
                     stores(restoring)
+
+            for role in ("core", "kevy", "receiver", "web", "sender"):
+                with self.subTest(role=role), patch.dict(containers[role]["Mounts"][0], RW=False):
+                    stores(False)
+                    with self.assertRaisesRegex(ValueError, f"{role} needs a writable volume"):
+                        stores(True)
 
     def test_preflight_uses_the_resolved_volume_names(self):
         volumes = {key: {"name": key} for key in ("mailbox", "shared", "pg")}
@@ -222,6 +228,7 @@ class RecoveryVolumeTests(unittest.TestCase):
             ("postgres", mount("alias", "/var/lib/postgresql"), "separate volume"),
             ("kevy", mount("alias"), "separate volume"),
             ("web", mount("shared"), "web must mount"),
+            ("postgres", dict(mount("pg", "/var/lib/postgresql"), read_only=True), "writable volume"),
             ("receiver", {"type": "bind", "target": "/data", "source": "/srv/mail"}, "named volume"),
             ("core", {"type": "volume", "target": "/data"}, "named volume"),
         ):
@@ -234,20 +241,32 @@ class RecoveryCertificateTests(unittest.TestCase):
     def test_preflight_checks_certificate_dates_and_public_hostname(self):
         with tempfile.TemporaryDirectory() as name:
             cert = Path(name) / "cert.pem"
+            key = Path(name) / "key.pem"
             subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048",
                             "-nodes", "-subj", "/CN=other.invalid", "-days", "2",
                             "-addext", "subjectAltName=DNS:*.example.org",
-                            "-keyout", Path(name) / "key.pem", "-out", cert], check=True, capture_output=True)
+                            "-keyout", key, "-out", cert], check=True, capture_output=True)
             check = tool["check_mail_certificate"]
-            check("core", cert, "mail.example.org")
+            check("core", cert, "mail.example.org", key)
             for hostname in ("other.invalid", "example.org", "deep.mail.example.org"):
                 with self.subTest(hostname=hostname), self.assertRaisesRegex(ValueError, "cannot be verified"):
-                    check("core", cert, hostname)
+                    check("core", cert, hostname, key)
+            encrypted = Path(name) / "encrypted.pem"
+            subprocess.run(["openssl", "pkey", "-in", key, "-aes-256-cbc",
+                            "-passout", "pass:", "-out", encrypted], check=True, capture_output=True)
+            with self.assertRaisesRegex(ValueError, "unencrypted TLS private key"):
+                check("core", cert, "mail.example.org", encrypted)
+            cn_only = Path(name) / "cn.pem"
+            subprocess.run(["openssl", "req", "-x509", "-new", "-key", key,
+                            "-subj", "/CN=mail.example.org", "-days", "2", "-out", cn_only],
+                           check=True, capture_output=True)
+            with self.assertRaisesRegex(ValueError, "missing DNS subjectAltName"):
+                check("core", cn_only, "mail.example.org", key)
             now = time.time()
             for days, error in ((-1, "not yet valid"), (3, "expired")):
                 with self.subTest(days=days), patch.object(time, "time", return_value=now + days * 86400):
                     with self.assertRaisesRegex(ValueError, f"receiver TLS certificate .*{error}"):
-                        check("receiver", cert, "mail.example.org")
+                        check("receiver", cert, "mail.example.org", key)
 
 
 class RecoverySigningTests(unittest.TestCase):
