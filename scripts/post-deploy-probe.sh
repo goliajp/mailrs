@@ -46,8 +46,6 @@ BASE="${1:-localhost:3103}"
 # route has been moved behind auth again.
 PROBES=$(cat <<'TABLE'
 GET  /api/health                                200
-GET  /.well-known/autoconfig/mail/config-v1.1.xml 200
-GET  /mail/config-v1.1.xml                      200
 PROPFIND /.well-known/caldav                      308
 PROPFIND /.well-known/carddav                     308
 GET  /api/conversations                         401
@@ -114,6 +112,24 @@ if [ "$checked" -ne "$expected_count" ]; then
     echo "!! Something consumed stdin (ssh without -n does this)."
     exit 1
 fi
+
+# A missing discovery handler can return the webmail HTML page with HTTP 200.
+# Read the same origin used above and validate what an actual client will use.
+discovery_paths=(/.well-known/autoconfig/mail/config-v1.1.xml /mail/config-v1.1.xml)
+expected_count=$((expected_count + ${#discovery_paths[@]}))
+for path in "${discovery_paths[@]}"; do
+    checked=$((checked + 1))
+    if [ "$BASE" = "localhost:3103" ]; then
+        fetch=(ssh -n "$PROD" "curl -fsS -m10 'http://localhost:3103$path'")
+    else
+        fetch=(curl -fsS -m10 "http://$BASE$path")
+    fi
+    if ! "${fetch[@]}" | python3 deploy/self-host/check-client-settings.py --stdin \
+            "${MAILRS_PROBE_DOMAIN:-golia.ai}" "${MAILRS_PROBE_MAILHOST:-mail.golia.ai}"; then
+        printf '    !! Invalid mail client settings at %s\n' "$path"
+        fails=$((fails + 1))
+    fi
+done
 
 if [ "$fails" -eq 0 ]; then
     echo "    route probe: $checked/$expected_count as expected"
