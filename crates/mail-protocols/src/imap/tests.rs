@@ -134,6 +134,39 @@ async fn without_a_certificate_143_takes_logins_in_clear() {
 }
 
 #[tokio::test]
+async fn recipient_search_uses_only_the_requested_address_field() {
+    let mail = directory();
+    for field in ["To", "Cc", "Bcc"] {
+        mail.deliver(&format!("{field}: Team <team@example.org>\r\n\r\nhello"));
+    }
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_plain(listener, mail, None));
+    let mut client = Client::connect(addr).await;
+    client.line().await;
+    client
+        .send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n"))
+        .await;
+    assert!(tagged(&client.until("a ").await).starts_with("a OK"));
+    client.send("b EXAMINE INBOX\r\n").await;
+    assert!(tagged(&client.until("b ").await).starts_with("b OK"));
+    for (criteria, expected) in [
+        ("TO team@example.org", "* SEARCH 1"),
+        ("CC team@example.org", "* SEARCH 2"),
+        ("BCC team@example.org", "* SEARCH 3"),
+        ("OR TO team@example.org CC team@example.org", "* SEARCH 1 2"),
+    ] {
+        client.send(&format!("s UID SEARCH {criteria}\r\n")).await;
+        let reply = client.until("s ").await;
+        assert!(tagged(&reply).starts_with("s OK"), "{reply}");
+        assert_eq!(
+            reply.lines().find(|line| line.starts_with("* SEARCH")),
+            Some(expected),
+            "{criteria}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn sequence_sets_use_the_selected_mailbox_and_return_each_message_once() {
     let mail = directory();
     for subject in ["first", "second", "third"] {

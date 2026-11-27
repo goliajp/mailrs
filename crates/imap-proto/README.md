@@ -16,7 +16,7 @@ Implements the wire-format pieces of [RFC 3501] (IMAP4rev1): tagged command pars
 - **Zero I/O** — pure parsing + formatting. No TCP, no TLS, no async runtime.
 - **Typed commands** — `parse_command()` returns a `TaggedCommand { tag, command: ImapCommand }`. The `ImapCommand` enum covers LOGIN / SELECT / FETCH / STORE / SEARCH / IDLE / APPEND / UID-prefixed variants / etc.
 - **Sequence sets** — `parse_sequence_set("1,3:5,7:*")` → typed `SequenceSet`; `sequence_set_to_uids(&set, max)` → sorted deduped UID list. Handles `*`, ranges, lists, out-of-range clamping.
-- **Search keys** — `parse_search_criteria()` returns typed `Vec<SearchKey>` (FROM / TO / SUBJECT / TEXT / BODY / SEEN / UNSEEN / SINCE / BEFORE / UID / ...).
+- **Search keys** — `parse_search_criteria()` returns typed `Vec<SearchKey>` (FROM / TO / CC / BCC / SUBJECT / TEXT / BODY / SEEN / UNSEEN / SINCE / BEFORE / UID / ...).
 - **Response formatters** — `format_ok` / `format_no` / `format_bad` (tagged); `format_capability` / `format_list` / `format_fetch` / `format_flags` / `format_exists` / `format_recent` / `format_bye` / `format_quota` / `format_quotaroot` (untagged).
 - **Battle-tested** — extracted from [mailrs], a production Rust mail server. 225 tests, no `unsafe`, zero external dependencies.
 

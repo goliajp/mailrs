@@ -170,7 +170,8 @@ fn parse_one_key(tokens: &[String], i: &mut usize) -> Option<SearchKey> {
     match kw {
         b"FROM" => arg1!(SearchKey::From),
         b"TO" => arg1!(SearchKey::To),
-        b"CC" => arg1!(SearchKey::To), // best-effort: match recipients
+        b"CC" => arg1!(|value| SearchKey::Header("Cc".into(), value)),
+        b"BCC" => arg1!(|value| SearchKey::Header("Bcc".into(), value)),
         b"SUBJECT" => arg1!(SearchKey::Subject),
         b"TEXT" => arg1!(SearchKey::Text),
         b"BODY" => arg1!(SearchKey::Body),

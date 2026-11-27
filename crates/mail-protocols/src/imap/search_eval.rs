@@ -99,7 +99,7 @@ pub fn matches_in_mailbox<K>(key: &SearchKey, v: &MsgView<'_, K>, highest_uid: u
         // RECENT/NEW as "unseen", the practical client intent
         SearchKey::Recent => !v.has_flag(Flag::Seen),
         SearchKey::From(s) => v.header_contains("From", s),
-        SearchKey::To(s) => v.header_contains("To", s) || v.header_contains("Cc", s),
+        SearchKey::To(s) => v.header_contains("To", s),
         SearchKey::Subject(s) => v.header_contains("Subject", s),
         SearchKey::Header(name, s) => {
             if s.is_empty() {

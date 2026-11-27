@@ -397,6 +397,10 @@ def check_imap_ranges(stack, password, tls):
         peer_uid = int(result[0])
         saved_uid = uids[0]
         subset = f"{saved_uid},{peer_uid}"
+        for field, wanted in (("TO", [saved_uid, peer_uid]), ("CC", []), ("BCC", [])):
+            status, result = imap.uid("SEARCH", None, "UID", subset, field, ADDRESS)
+            if status != "OK" or sorted(int(uid) for uid in result[0].split()) != wanted:
+                raise RuntimeError(f"UID SEARCH {field} returned {result!r} for the two directly addressed messages")
         # The peer's subject (Delivery check) sorts before the saved attachment (Restore check).
         # Neither message has a Cc: the reverse modifier must leave the next
         # criterion and the implicit mailbox order alone.
