@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn drain_delivers_partial_and_removes_when_any_matched() {
+    fn drain_finishes_when_the_missing_recipient_becomes_available() {
         let tmp = tempfile::tempdir().unwrap();
         let spool_new = tmp.path().join("spool").join("incoming").join("new");
         std::fs::create_dir_all(&spool_new).unwrap();
@@ -182,10 +182,23 @@ mod tests {
         let spool_file = spool_new.join("1000002.M1P1Q1.host");
         std::fs::write(&spool_file, &blob).unwrap();
 
-        let (delivered, _) = drain_once(&spool_new, maildir_root.to_str().unwrap(), &state());
-        assert_eq!(delivered, 1);
+        let st = state();
+        let root = maildir_root.to_str().unwrap();
+        assert_eq!(drain_once(&spool_new, root, &st).0, 0);
+        assert!(spool_file.exists());
+        let filename = spool_file.file_name().unwrap();
+        let delivered = bob_base.join("new").join(filename);
+        assert_eq!(std::fs::read(&delivered).unwrap(), b"body");
+        // Simulate Bob consuming his copy before the missing mailbox appears.
+        std::fs::remove_file(&delivered).unwrap();
+        let ghost_base = setup_user_maildir(&maildir_root, "ghost@example.com");
+        assert_eq!(drain_once(&spool_new, root, &st).0, 1);
         assert!(!spool_file.exists());
-        assert!(bob_base.join("new").join("1000002.M1P1Q1.host").exists());
+        assert!(!delivered.exists());
+        assert_eq!(
+            std::fs::read(ghost_base.join("new").join(filename)).unwrap(),
+            b"body"
+        );
     }
 
     #[test]

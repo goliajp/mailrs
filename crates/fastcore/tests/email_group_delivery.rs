@@ -180,7 +180,10 @@ fn a_nested_group_is_expanded_once_and_nobody_gets_two_copies() {
         &["carol@golia.example.test"],
     );
     w.spool("all@golia.example.test");
-    assert_eq!(w.drain(), 1);
+    // The third-level group is unresolved. Keep the spool for retry.
+    assert_eq!(w.drain(), 0);
+    assert_eq!(w.spooled(), 1);
+    assert_eq!(w.drain(), 0);
     assert_eq!(w.inbox("alice"), 1, "a duplicate member got a second copy");
     assert_eq!(w.inbox("bob"), 1, "the nested group was not expanded");
     assert_eq!(w.inbox("carol"), 0, "a group two levels down was expanded");

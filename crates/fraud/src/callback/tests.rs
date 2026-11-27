@@ -2,12 +2,10 @@ use super::*;
 
 /// The clients' table: its labels and the samples all three are held to.
 fn shared() -> serde_json::Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../web/src/lib/callback-numbers.json"
-    );
-    let text = std::fs::read_to_string(path).expect("the clients' table");
-    serde_json::from_str(&text).expect("json")
+    serde_json::from_str(include_str!(
+        "../../../../web/src/lib/callback-numbers.json"
+    ))
+    .expect("the clients' callback number table")
 }
 
 #[test]
