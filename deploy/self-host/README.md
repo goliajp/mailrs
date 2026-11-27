@@ -90,6 +90,12 @@ sudo chmod 750 certs dkim
 sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
 ```
 
+From the installation directory, check the certificate files before starting the containers. Use the hostname that mail clients will connect to. The check uses the machine’s trusted roots and works before DNS changes. For a private installation, add `--ca-file /path/to/trusted-root.pem` to select your organization’s trusted roots.
+
+```sh
+python3 check-tls.py mail.example.org
+```
+
 ## Start the server
 
 ```sh
@@ -181,12 +187,10 @@ Review reports and verify that each MX offers STARTTLS on port 25 with a trusted
 
 ### Renew the mail certificate
 
-Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Check the renewed files before replacing the current pair. From the directory containing the renewed files, run the following with your public hostname. Both public-key fingerprints must match.
+Before the current certificate expires, obtain a new full chain and matching private key for the public hostname. Check the renewed files before replacing the current pair. From the installation directory, use your public hostname and the paths to the staged files. An `OK` confirms the key pair, hostname, validity dates and trust chain.
 
 ```sh
-openssl x509 -in fullchain.pem -noout -checkhost "$host" -enddate
-openssl x509 -in fullchain.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256
-openssl pkey -in privkey.pem -pubout -outform DER | openssl dgst -sha256
+python3 check-tls.py "$host" --cert /path/to/renewed/fullchain.pem --key /path/to/renewed/privkey.pem
 ```
 
 Keep a protected copy of the current pair for rollback. Stage the renewed files in `certs/` with the ownership and permissions of the working pair. Check that UID/GID 10001 can read both, then rename each staged file over its configured name. Replace the files inside the mounted directory so the containers see the change.

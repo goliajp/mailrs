@@ -56,7 +56,9 @@
       <p>With older kits, join the contents of the quoted pieces printed by setup into one TXT value. After publishing, run the following check on the mail host. An <code>OK</code> confirms that DNS matches the installed key.</p>
 <pre><code>python3 check-dkim.py example.org</code></pre>
       <h3>Prepare TLS and sender authentication</h3>
-      <p>Install the certificate chain at <code>certs/fullchain.pem</code> and its private key at <code>certs/privkey.pem</code>. Follow the kit’s README to grant the mail services read access and to configure SPF and DMARC for your domain.</p></section>
+      <p>Install the certificate chain at <code>certs/fullchain.pem</code> and its private key at <code>certs/privkey.pem</code>. Follow the kit’s README to grant the mail services read access and to configure SPF and DMARC for your domain.</p>
+      <p>On the mail host, verify the certificate and key before startup. Use your public mail hostname. Kits with this command can check the files before you change DNS.</p>
+<pre><code>python3 check-tls.py mail.example.org</code></pre></section>
     <section id="verify"><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
 <pre><code>docker compose config --quiet
 docker compose up -d --wait

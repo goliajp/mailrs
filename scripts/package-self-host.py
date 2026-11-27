@@ -22,6 +22,7 @@ FILES = (
     "deploy/self-host/common-passwords.txt",
     "deploy/self-host/configure.py",
     "deploy/self-host/check-dkim.py",
+    "deploy/self-host/check-tls.py",
     "deploy/self-host/check-dav.py",
     "deploy/self-host/check-mail-ports.py",
     "deploy/self-host/check-client-settings.py",

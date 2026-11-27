@@ -5,6 +5,9 @@ import io
 from pathlib import Path
 import runpy
 import socket
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -14,6 +17,23 @@ main = probe["main"]
 
 
 class MailPortTests(unittest.TestCase):
+    def test_certificate_files_can_be_checked_before_startup(self):
+        root = Path(__file__).resolve().parents[1]
+        prepare = runpy.run_path(str(root / "scripts/test-self-host.py"))["prepare"]
+        checker = root / "deploy/self-host/check-tls.py"
+        with tempfile.TemporaryDirectory() as directory:
+            install = prepare(Path(directory))
+            for host, options, success in [
+                ("mail.example.test", ["--ca-file", "ca.pem"], True),
+                ("wrong.example.test", ["--ca-file", "ca.pem"], False),
+                ("mail.example.test", [], False),
+                ("mail.example.test", ["--ca-file", "ca.pem", "--key", "dkim/mail.key"], False),
+            ]:
+                with self.subTest(host=host, options=options):
+                    result = subprocess.run([sys.executable, checker, host, *options],
+                                            cwd=install, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode == 0, success, result.stderr)
+
     def test_all_selected_addresses_are_checked_even_when_one_fails(self):
         def connect(host, address, service, context, *, expected):
             self.assertEqual(host, "mail.example.org")

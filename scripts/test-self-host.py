@@ -110,6 +110,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
     run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
          "-CAcreateserial", "-days", "1", "-extfile", "leaf.ext", "-out", "certs/fullchain.pem"],
         cwd=install, stderr=subprocess.DEVNULL)
+    run([sys.executable, ROOT / "deploy/self-host/check-tls.py", "mail.example.test", "--ca-file", "ca.pem"], cwd=install)
     # Disposable keys, inside the mode-0700 temporary directory.
     for key in ["certs/privkey.pem", "dkim/mail.key"]:
         (install / key).chmod(0o644)
