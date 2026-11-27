@@ -1845,29 +1845,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get .well known jwks.json
-         * @description Stub — full schema TBD.
+         * OpenID provider public keys
+         * @description Returns an empty key set for the unsigned ID tokens issued by this provider.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["getOpenIdKeySet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1884,29 +1865,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get .well known openid configuration
-         * @description Stub — full schema TBD.
+         * OpenID provider metadata
+         * @description Lists the issuer, endpoints and capabilities for the configured mail hostname. This provider issues unsigned ID tokens and publishes no signing keys.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["getOpenIdConfiguration"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12418,6 +12380,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getOpenIdKeySet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OpenID provider public keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        keys: Record<string, never>[];
+                    };
+                };
+            };
+        };
+    };
+    getOpenIdConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OpenID provider metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        issuer: string;
+                        /** Format: uri */
+                        authorization_endpoint: string;
+                        /** Format: uri */
+                        token_endpoint: string;
+                        /** Format: uri */
+                        userinfo_endpoint: string;
+                        /** Format: uri */
+                        jwks_uri: string;
+                        response_types_supported: "code"[];
+                        subject_types_supported: "public"[];
+                        id_token_signing_alg_values_supported: "none"[];
+                        scopes_supported: ("openid" | "email" | "profile" | "offline_access")[];
+                        token_endpoint_auth_methods_supported: ("client_secret_post" | "client_secret_basic" | "none")[];
+                        code_challenge_methods_supported: ("S256" | "plain")[];
+                        grant_types_supported: ("authorization_code" | "refresh_token")[];
+                    };
+                };
             };
         };
     };

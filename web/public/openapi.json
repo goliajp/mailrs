@@ -4799,38 +4799,166 @@
     },
     "/.well-known/jwks.json": {
       "get": {
-        "summary": "Get .well known jwks.json",
-        "description": "Stub — full schema TBD.",
+        "summary": "OpenID provider public keys",
+        "description": "Returns an empty key set for the unsigned ID tokens issued by this provider.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "OpenID provider public keys",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "maxItems": 0,
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "operationId": "getOpenIdKeySet",
+        "tags": [
+          "Auth"
+        ],
+        "security": []
       }
     },
     "/.well-known/openid-configuration": {
       "get": {
-        "summary": "Get .well known openid configuration",
-        "description": "Stub — full schema TBD.",
+        "summary": "OpenID provider metadata",
+        "description": "Lists the issuer, endpoints and capabilities for the configured mail hostname. This provider issues unsigned ID tokens and publishes no signing keys.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "OpenID provider metadata",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "issuer": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "authorization_endpoint": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "token_endpoint": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "userinfo_endpoint": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "jwks_uri": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "response_types_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "code"
+                        ]
+                      }
+                    },
+                    "subject_types_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "public"
+                        ]
+                      }
+                    },
+                    "id_token_signing_alg_values_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "none"
+                        ]
+                      }
+                    },
+                    "scopes_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "openid",
+                          "email",
+                          "profile",
+                          "offline_access"
+                        ]
+                      }
+                    },
+                    "token_endpoint_auth_methods_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "client_secret_post",
+                          "client_secret_basic",
+                          "none"
+                        ]
+                      }
+                    },
+                    "code_challenge_methods_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "S256",
+                          "plain"
+                        ]
+                      }
+                    },
+                    "grant_types_supported": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "authorization_code",
+                          "refresh_token"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "issuer",
+                    "authorization_endpoint",
+                    "token_endpoint",
+                    "userinfo_endpoint",
+                    "jwks_uri",
+                    "response_types_supported",
+                    "subject_types_supported",
+                    "id_token_signing_alg_values_supported",
+                    "scopes_supported",
+                    "token_endpoint_auth_methods_supported",
+                    "code_challenge_methods_supported",
+                    "grant_types_supported"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "operationId": "getOpenIdConfiguration",
+        "tags": [
+          "Auth"
+        ],
+        "security": []
       }
     },
     "/Autodiscover/Autodiscover.xml": {
