@@ -22,7 +22,7 @@ use base64::Engine as _;
 use sha2::{Digest, Sha256};
 
 use mailrs_dkim::canon::{canonicalize_body, canonicalize_header};
-use mailrs_dkim::crypto::{extract_public_key, verify_signature};
+use mailrs_dkim::crypto::{extract_selector_key, verify_signature};
 use mailrs_dkim::header::{Algorithm as DkimAlgorithm, Canon as DkimCanon};
 use mailrs_dkim::headers::{
     body_offset_minus_blank, clear_b_value, find_body_offset, find_header_value,
@@ -63,11 +63,7 @@ async fn fetch_public_key<R: ArcResolver + ?Sized>(
     if txts.is_empty() {
         return Err(ArcError::Dns(format!("no TXT at {q}")));
     }
-    let key_txt = txts
-        .iter()
-        .find(|s| s.contains("p="))
-        .ok_or_else(|| ArcError::InvalidPublicKey(format!("no p= tag in TXT at {q}")))?;
-    extract_public_key(key_txt).map_err(|e| ArcError::InvalidPublicKey(format!("{q}: {e}")))
+    extract_selector_key(&txts).map_err(|e| ArcError::InvalidPublicKey(format!("{q}: {e}")))
 }
 
 /// Verify the ARC-Message-Signature of one set against the raw

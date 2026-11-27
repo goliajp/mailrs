@@ -135,12 +135,33 @@ impl<'a> CryptoSigningKey<'a> {
 /// Returns [`DkimError::InvalidKey`] if `p=` is missing, empty (key
 /// revocation marker per spec), or not valid base64.
 pub fn extract_public_key(txt: &str) -> Result<Vec<u8>, DkimError> {
-    let p_value = txt
-        .split(';')
-        .find_map(|t| {
-            let t = t.trim();
-            t.strip_prefix("p=")
-        })
+    let mut tags = std::collections::HashMap::new();
+    for (index, field) in txt.trim().trim_end_matches(';').split(';').enumerate() {
+        let (name, value) = field
+            .split_once('=')
+            .ok_or_else(|| DkimError::InvalidKey("invalid key tag".into()))?;
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() || tags.insert(name, value).is_some() {
+            return Err(DkimError::InvalidKey("empty or duplicate key tag".into()));
+        }
+        if name == "v" && (index != 0 || value != "DKIM1") {
+            return Err(DkimError::InvalidKey("invalid DKIM key version".into()));
+        }
+    }
+    if let Some(hashes) = tags.get("h")
+        && !hashes.split(':').any(|hash| hash.trim() == "sha256")
+    {
+        return Err(DkimError::InvalidKey("key excludes SHA-256".into()));
+    }
+    if let Some(services) = tags.get("s")
+        && !services
+            .split(':')
+            .any(|s| matches!(s.trim(), "*" | "email"))
+    {
+        return Err(DkimError::InvalidKey("key excludes email".into()));
+    }
+    let p_value = tags
+        .get("p")
         .ok_or_else(|| DkimError::InvalidKey("p= tag missing".into()))?;
     let p_value = p_value
         .chars()
@@ -152,6 +173,24 @@ pub fn extract_public_key(txt: &str) -> Result<Vec<u8>, DkimError> {
     base64::engine::general_purpose::STANDARD
         .decode(p_value.as_bytes())
         .map_err(|e| DkimError::InvalidKey(format!("p= base64 decode: {e}")))
+}
+
+/// Read the selector's public key without relying on DNS answer order.
+pub fn extract_selector_key(records: &[String]) -> Result<Vec<u8>, DkimError> {
+    let mut candidates = records.iter().filter(|record| {
+        record.split(';').any(|field| {
+            field
+                .split_once('=')
+                .is_some_and(|(name, _)| name.trim() == "p")
+        })
+    });
+    let key = candidates
+        .next()
+        .ok_or_else(|| DkimError::InvalidKey("no p= tag in TXT".into()))?;
+    if candidates.next().is_some() {
+        return Err(DkimError::InvalidKey("multiple DKIM key records".into()));
+    }
+    extract_public_key(key)
 }
 
 /// Try to strip an ASN.1 DER `SubjectPublicKeyInfo` wrapper from an
@@ -333,6 +372,14 @@ mod tests {
     fn extract_pubkey_finds_p_tag() {
         let txt = "v=DKIM1; k=rsa; p=YWJjZA==";
         assert_eq!(extract_public_key(txt).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn selector_key_ignores_other_txt_and_rejects_ambiguous_keys() {
+        let mut records = vec!["note=p=unused".into(), "p = YWJjZA==".into()];
+        assert_eq!(extract_selector_key(&records).unwrap(), b"abcd");
+        records.push("v=DKIM1; p=".into());
+        assert!(extract_selector_key(&records).is_err());
     }
 
     #[test]

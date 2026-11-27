@@ -44,11 +44,7 @@ pub trait DkimResolver: Send + Sync {
         if txts.is_empty() {
             return Err(DkimError::DnsPermError(format!("no TXT at {qname}")));
         }
-        let key_txt = txts
-            .iter()
-            .find(|s| s.contains("p="))
-            .ok_or_else(|| DkimError::InvalidKey("no p= tag in TXT".into()))?;
-        Ok(Arc::new(crate::crypto::extract_public_key(key_txt)?))
+        Ok(Arc::new(crate::crypto::extract_selector_key(&txts)?))
     }
 }
 

@@ -35,9 +35,17 @@ def published_key(answer):
         name = name.strip()
         if not separator or not name or name in tags:
             raise ValueError("invalid DKIM tag list")
+        if name == "v" and tags:
+            raise ValueError("DKIM version (v=) must be the first tag")
         tags[name] = value.strip()
     if tags.get("v", "DKIM1") != "DKIM1" or tags.get("k", "rsa") != "rsa":
         raise ValueError("expected a DKIM1 RSA key")
+    hashes = [item.strip() for item in tags.get("h", "sha256").split(":")]
+    if "sha256" not in hashes:
+        raise ValueError("the DNS key does not allow SHA-256; check the h= tag")
+    services = [item.strip() for item in tags.get("s", "*").split(":")]
+    if not {"email", "*"}.intersection(services):
+        raise ValueError("the DNS key does not allow the email service; check the s= tag")
     if not tags.get("p"):
         raise ValueError("missing or empty public key (p=)")
     try:

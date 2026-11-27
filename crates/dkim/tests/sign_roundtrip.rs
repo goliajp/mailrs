@@ -84,6 +84,23 @@ async fn sign_and_verify_rsa_sha256_roundtrip() {
         "RSA-SHA256 sign→verify failed: {:?}",
         outputs[0].result
     );
+    for (policy, allowed) in [
+        ("h=sha256; s=email", true),
+        ("h=sha1 : sha256; s=other : *", true),
+        ("h=sha1", false),
+        ("s=other", false),
+        ("s=email; s=other", false),
+    ] {
+        let resolver = OneShotResolver {
+            txt: format!("{}; {policy}", rsa_pubkey_txt(&pub_key)),
+        };
+        let result = verify_all(&resolver, &signed_msg).await;
+        assert_eq!(
+            matches!(result[0].result, DkimResult::Pass),
+            allowed,
+            "{policy}"
+        );
+    }
 }
 
 #[tokio::test]

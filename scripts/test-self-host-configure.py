@@ -73,6 +73,11 @@ class ConfigureTests(unittest.TestCase):
         env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
         for answer, expected in [
             (txt, "matches this installation"),
+            (txt.replace("k=rsa;", "h=sha1 : sha256; s=other : email; k=rsa;"), "matches this installation"),
+            (txt.replace("k=rsa;", "s=*; k=rsa;"), "matches this installation"),
+            (txt.replace("k=rsa;", "h=sha1; k=rsa;"), "SHA-256"),
+            (txt.replace("k=rsa;", "s=other; k=rsa;"), "email service"),
+            (txt.replace("v=DKIM1; k=rsa;", "k=rsa; v=DKIM1;"), "first tag"),
             ("alias.example.org.\n" + txt, "matches this installation"),
             ("", "no TXT record"), (txt + "\n" + txt, "multiple TXT records"),
             ('"v=DKIM1; p="', "empty public key"), ('"p=YWJj"', "differs"),

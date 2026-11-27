@@ -48,7 +48,7 @@ Publish the printed DKIM record at `mail._domainkey` in your email domain. The q
 python3 check-dkim.py example.org
 ```
 
-Replace `example.org` with your mail domain. An `OK` confirms that the TXT record seen by the host’s resolver matches the local signing key. If the value differs, check the record name and the published key before switching mail traffic.
+Replace `example.org` with your mail domain. An `OK` confirms that the TXT record seen by the host’s resolver matches the local signing key and permits email signatures using RSA with SHA-256. If your DNS provider adds an `h=` or `s=` restriction, check that it includes `sha256` and `email` (or the wildcard service), respectively. If the value differs, check the record name and the published key before switching mail traffic. [DKIM key record fields](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.1)
 
 ### Set up sender authentication
 
