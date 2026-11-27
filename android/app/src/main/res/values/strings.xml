@@ -336,6 +336,7 @@
     <string name="error_unreachable">Could not reach the server: %1$s</string>
     <string name="error_bad_server">That server address is not one this app can use: %1$s</string>
     <string name="error_wrong_password">That address and password did not match.</string>
+    <string name="signin_unavailable">Sign-in is temporarily unavailable. Try again in a moment.</string>
     <string name="signin_code_refused">Check your authenticator or recovery code and try again.</string>
     <string name="error_code_needed">Enter the code from your authenticator app.</string>
     <string name="error_confirm_one_left">Wrong password or code. 1 try left before you are signed out.</string>

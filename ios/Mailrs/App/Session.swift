@@ -264,7 +264,7 @@ final class Session {
         cache.readMessages(threadId: threadId)
     }
 
-    func signIn(address: String, password: String, totpCode: String?) async {
+    func signIn(address: String, password: String, totpCode: String?, usingSavedPassword: Bool = false) async {
         state = .signingIn
         let server = baseURL
         let client = MailrsClient(baseURL: server)
@@ -304,6 +304,9 @@ final class Session {
             showsReset = true
             state = .signedOut
         } catch {
+            if usingSavedPassword {
+                CredentialStore.removeIfRefused(address: address, on: server, error: error)
+            }
             state = .failed(error.localizedDescription)
         }
     }

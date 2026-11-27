@@ -25,7 +25,12 @@ struct ServerAddressTests {
             #expect(CredentialStore.password(for: address, on: other, reason: "Test") == nil)
             CredentialStore.remove(address: address, on: other)
         }
-        #expect(CredentialStore.password(for: address, on: equivalent, reason: "Test") == "fixture")
+        for error in [MailrsError.signInUnavailable, .transport("offline"), .invalidSignInCode] {
+            CredentialStore.removeIfRefused(address: address, on: origin, error: error)
+            #expect(CredentialStore.password(for: address, on: equivalent, reason: "Test") == "fixture")
+        }
+        CredentialStore.removeIfRefused(address: address, on: origin, error: MailrsError.badCredentials)
+        #expect(!CredentialStore.has(address: address, on: origin))
     }
 
     @Test func oneServerHasOneSpelling() {

@@ -194,13 +194,12 @@ struct MacSignInView: View {
             return
         }
         address = account
-        await session.signIn(address: account, password: stored, totpCode: submittedTotp)
+        await session.signIn(address: account, password: stored, totpCode: submittedTotp, usingSavedPassword: true)
         if session.needsTotp {
             password = stored
             showsPassword = true
         } else if case .failed = session.state {
-            CredentialStore.remove(address: account, on: server)
-            showsPassword = true
+            showsPassword = !CredentialStore.has(address: account, on: server)
         }
     }
 }

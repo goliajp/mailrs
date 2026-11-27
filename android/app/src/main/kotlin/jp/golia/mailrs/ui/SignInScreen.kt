@@ -235,7 +235,7 @@ fun SignInScreen(
         if (error != null) {
             Text(
                 error,
-                color = theme.danger,
+                color = theme.dangerText,
                 fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).testTag("text.signInError"),
             )

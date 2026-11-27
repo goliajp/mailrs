@@ -5,6 +5,18 @@ import XCTest
 /// password.
 final class SignInAddressTests: MailrsUITestCase {
 
+    func testTemporaryOutageKeepsTheAddressAndAllowsRetry() {
+        let app = launch()
+        signIn(app, as: "outage@example.test")
+        XCTAssertTrue(app.staticTexts["Sign-in is temporarily unavailable. Try again in a moment."].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["you@example.com"].value as? String, "outage@example.test")
+        XCTAssertTrue(app.buttons["Sign in"].isEnabled)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "sign-in-outage"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     func testSignsInWithARecoveryCode() {
         let app = launch()
         signIn(app, as: "totp@golia.jp")

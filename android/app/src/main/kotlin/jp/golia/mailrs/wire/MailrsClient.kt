@@ -297,6 +297,8 @@ class MailrsClient(private val store: TokenStore) {
                 response.code == 403 && errorCode(text) == CONFIRM_REQUIRED ->
                     Outcome.Err(Texts.get(R.string.error_confirm_required), CONFIRM_REQUIRED)
                 response.code == 403 -> forbidden()
+                response.code in 500..599 && request.method == "POST" && request.url.encodedPath.endsWith("/api/auth/login") ->
+                    Outcome.Err(Texts.get(R.string.signin_unavailable))
                 response.code == 503 -> restarting(request, response.header("Retry-After"), retried)
                 else -> Outcome.Err(Texts.get(R.string.error_status, response.code), errorCode(text))
             }

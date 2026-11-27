@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * The web client's design tokens, ported value for value — the third
@@ -62,6 +63,9 @@ data class Theme(
      */
     val isDark: Boolean,
 ) {
+    /** Foreground for small error messages on the page background. */
+    val dangerText: Color get() = lerp(danger, fg, 0.15f)
+
     companion object {
         val Light = Theme(
             bg = Color(0xFFFAFAFA), bgSecondary = Color(0xFFF4F4F5), bgTertiary = Color(0xFFE4E4E7),

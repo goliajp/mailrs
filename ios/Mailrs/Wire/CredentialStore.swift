@@ -99,7 +99,13 @@ enum CredentialStore {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Forget it — after the server refuses it, or when asked.
+    /// Only a refused password invalidates the credential stored on this device.
+    static func removeIfRefused(address: String, on server: URL, error: Error) {
+        if (error as? MailrsError) == .badCredentials {
+            remove(address: address, on: server)
+        }
+    }
+
     static func remove(address: String, on server: URL) {
         SecItemDelete(base(address, server) as CFDictionary)
     }

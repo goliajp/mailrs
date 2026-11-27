@@ -1,5 +1,6 @@
 package jp.golia.mailrs
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,19 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class SignInRefusalTest : MailrsUiTest() {
+    @Test
+    fun a_temporary_outage_keeps_the_address_and_allows_retry() {
+        compose.activityRule.scenario.onActivity { it.useStubServer(stubBase()) }
+        compose.onNodeWithTag("field.address").performTextInput("outage@example.test")
+        compose.onNodeWithTag("field.password").performTextInput("fixture-password")
+        compose.onNodeWithTag("button.signIn").performClick()
+        scrollToTag("text.signInError", "temporary service error did not appear")
+        compose.onNodeWithTag("text.signInError").assertTextContains("Sign-in is temporarily unavailable. Try again in a moment.")
+        compose.onNodeWithTag("field.address").assertTextContains("outage@example.test")
+        compose.onNodeWithTag("button.signIn").assertIsEnabled()
+        saveScreenshot("sign-in-outage")
+    }
+
     @Test
     fun a_wrong_password_says_the_password_did_not_match() {
         compose.activityRule.scenario.onActivity { it.useStubServer(stubBase()) }

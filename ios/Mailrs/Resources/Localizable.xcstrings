@@ -7420,6 +7420,22 @@
         }
       }
     },
+    "Sign-in is temporarily unavailable. Try again in a moment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在サインインできません。しばらくしてからもう一度お試しください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法登录，请稍后重试"
+          }
+        }
+      }
+    },
     "Signed out after too many wrong passwords": {
       "localizations": {
         "ja": {

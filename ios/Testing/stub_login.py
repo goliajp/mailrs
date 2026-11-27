@@ -24,6 +24,9 @@ def answer(handler):
     if not isinstance(body.get("address"), str) or not isinstance(body.get("password"), str):
         handler._send({"error": "missing field `address` or `password`"}, status=422)
         return
+    if body["address"] == "outage@example.test":
+        handler._send({}, status=500)
+        return
     if stub_reset.login(handler, body):
         return
     if body["password"] == WRONG_PASSWORD:
