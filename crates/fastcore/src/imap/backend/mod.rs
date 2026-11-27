@@ -16,6 +16,7 @@ use mailrs_maildir::{Flag, Maildir};
 
 use crate::FastcoreState;
 
+pub(crate) mod catalog;
 mod flags;
 mod modseq;
 
@@ -27,6 +28,8 @@ pub(crate) use modseq::*;
 pub struct MailboxInfo {
     /// IMAP mailbox name (`INBOX`, `Sent`, `Drafts`, etc — no leading dot).
     pub name: String,
+    /// Original key for the folder’s UIDVALIDITY and vanished history.
+    pub state_name: String,
     /// Absolute disk path to the Maildir root for this mailbox.
     pub path: PathBuf,
 }
@@ -110,8 +113,16 @@ fn discover_mailboxes(
     let base = root.join(domain).join(local);
     let mut out = vec![MailboxInfo {
         name: "INBOX".into(),
+        state_name: "INBOX".into(),
         path: base.clone(),
     }];
+    let mut catalog = match catalog::Catalog::load(&base) {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            on_error(error)?;
+            return Ok(out);
+        }
+    };
     let iter = match std::fs::read_dir(&base) {
         Ok(iter) => iter,
         Err(e) => {
@@ -159,6 +170,24 @@ fn discover_mailboxes(
         }
         // IMAP name = subfolder without leading dot; nested dots
         // preserved so `.Work.Client` shows as `Work.Client`.
+        if let Some(entry) = catalog.folders.remove(&name) {
+            subs.push(MailboxInfo {
+                name: entry.name,
+                state_name: entry.state_name,
+                path: sub_path,
+            });
+            continue;
+        }
+        if name.starts_with("..mailrs-h-id-imap-create-") {
+            match sub_path.join(catalog::MAPPED_MARKER).try_exists() {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(error) => {
+                    on_error(error)?;
+                    continue;
+                }
+            }
+        }
         let imap_name = match mailrs_intake::maildir::hierarchy_name(&sub_path) {
             Ok(Some(logical)) => logical,
             Ok(None) => name.trim_start_matches('.').to_string(),
@@ -168,9 +197,15 @@ fn discover_mailboxes(
             }
         };
         subs.push(MailboxInfo {
+            state_name: imap_name.clone(),
             name: imap_name,
             path: sub_path,
         });
+    }
+    if !catalog.folders.is_empty() {
+        on_error(std::io::Error::other(
+            "mailbox directory missing from folder catalog scan",
+        ))?;
     }
     subs.sort_by(|a, b| a.name.cmp(&b.name));
     out.extend(subs);

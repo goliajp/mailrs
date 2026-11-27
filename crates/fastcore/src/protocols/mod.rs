@@ -7,9 +7,10 @@
 //! with the namespace's SMTP token, and reads its mail read-only.
 
 mod account;
+mod folders;
 mod forget;
 mod mock;
-mod real;
+pub(crate) mod real;
 mod sieve;
 mod submitted;
 #[cfg(test)]

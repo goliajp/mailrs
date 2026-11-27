@@ -87,4 +87,77 @@ async fn creating_a_nested_mailbox_separates_it_from_legacy_sieve_deliveries() {
         b"nested mailbox"
     );
     assert_eq!(core.fileinto_subfolder(USER, "Work.Client").unwrap(), old);
+    assert!(c.cmd("RENAME Work Filed").await.contains("OK RENAME"));
+    assert_eq!(
+        core.fileinto_subfolder(USER, "Filed/Client").unwrap(),
+        nested
+    );
+    let recreated = core.fileinto_subfolder(USER, "Work/Client").unwrap();
+    assert_ne!(recreated, old);
+    assert_ne!(recreated, nested);
+    assert_eq!(core.fileinto_subfolder(USER, "Work.Client").unwrap(), old);
+}
+
+#[tokio::test]
+async fn renaming_preserves_vanished_and_files_new_deliveries_by_the_visible_name() {
+    use mailrs_intake::Core;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_str().unwrap();
+    inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let core = crate::spool_drain::Fastcore::new(&dir.state, root);
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(c.cmd("CREATE Travel").await.contains("OK CREATE"));
+    let generation = crate::imap::backend::uidvalidity(&dir.state, USER, "Travel", false).unwrap();
+    crate::imap::backend::record_vanished(&dir.state, USER, "Travel", 19, 8);
+    assert!(c.cmd("RENAME Travel Filed").await.contains("OK RENAME"));
+    assert_eq!(core.fileinto_subfolder(USER, "Filed").unwrap(), ".Travel");
+    // A delivery to the old name creates an independent physical mailbox.
+    let reused = core.fileinto_subfolder(USER, "Travel").unwrap();
+    assert_ne!(reused, ".Travel");
+    assert_eq!(core.fileinto_subfolder(USER, "travel").unwrap(), reused);
+    c.cmd("ENABLE QRESYNC").await;
+    let selected = c
+        .cmd(&format!("SELECT Filed (QRESYNC ({generation} 1))"))
+        .await;
+    assert!(selected.contains("* VANISHED (EARLIER) 19"), "{selected}");
+    let fresh = c.cmd("SELECT Travel").await;
+    assert!(
+        !fresh.contains(&format!("[UIDVALIDITY {generation}]")),
+        "{fresh}"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_subtree_rename_keeps_every_child_in_its_original_location() {
+    let tmp = tempfile::tempdir().unwrap();
+    inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    for child in ["East", "West"] {
+        assert!(
+            c.cmd(&format!("CREATE Travel/{child}"))
+                .await
+                .contains("OK CREATE")
+        );
+    }
+    let key = format!("mailrs:user:{USER}:imap:uidvalidity:Travel/West");
+    let store = dir.state.mailbox.store_ref();
+    let original = store.get(key.as_bytes()).unwrap().unwrap();
+    store.set(key.as_bytes(), b"invalid").unwrap();
+    assert!(super::tagged(&c.cmd("RENAME Travel Filed").await).contains(" NO "));
+    let list = c.cmd("LIST \"\" *").await;
+    assert!(
+        list.contains("Travel/East") && list.contains("Travel/West") && !list.contains("Filed/"),
+        "{list}"
+    );
+    store.set(key.as_bytes(), &original).unwrap();
+    assert!(c.cmd("RENAME Travel Filed").await.contains("OK RENAME"));
+    let list = c.cmd("LIST \"\" *").await;
+    assert!(
+        list.contains("Filed/East") && list.contains("Filed/West") && !list.contains("Travel/"),
+        "{list}"
+    );
 }

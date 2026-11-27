@@ -82,42 +82,14 @@ impl Account for FastcoreAccount {
         let Self::Real(account) = self else {
             return refused();
         };
-        let inbox = account
-            .mailbox("INBOX")?
-            .ok_or_else(|| Error::Store("missing INBOX".into()))?;
-        mailrs_maildir::Maildir::create(&inbox.path)?;
-        let lock = std::fs::File::open(&inbox.path)?;
-        lock.lock()?;
-        if account.mailbox(name)?.is_some() {
-            return Ok(false);
-        }
-        let dest = inbox
-            .path
-            .join(mailrs_intake::maildir::imap_subfolder(name));
-        if dest.symlink_metadata().is_ok() {
-            return Err(Error::Refused("[CANNOT] mailbox name unavailable".into()));
-        }
-        // LIST only discovers dot-prefixed directories. Publish all three
-        // Maildir directories together, after successful initialization.
-        let staging = tempfile::Builder::new()
-            .prefix("imap-create-")
-            .tempdir_in(&inbox.path)?;
-        mailrs_maildir::Maildir::create(staging.path())?;
-        if name.contains('/') {
-            use std::io::Write;
-            let mut marker = std::fs::File::create(
-                staging
-                    .path()
-                    .join(mailrs_intake::maildir::HIERARCHY_MARKER),
-            )?;
-            marker.write_all(name.as_bytes())?;
-            marker.sync_all()?;
-            std::fs::File::open(staging.path())?.sync_all()?;
-        }
-        backend::uidvalidity(&account.state, &account.user, name, true)?;
-        std::fs::rename(staging.path(), dest)?;
-        lock.sync_all()?;
-        Ok(true)
+        account.create_folder(name)
+    }
+
+    async fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
+        let Self::Real(account) = self else {
+            return refused();
+        };
+        account.rename_folder(from, to)
     }
 
     async fn unsubscribed(&self) -> Result<Vec<String>> {

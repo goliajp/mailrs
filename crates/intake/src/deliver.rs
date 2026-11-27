@@ -136,6 +136,9 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
     /// The copy in the folder a sieve `fileinto` names, or INBOX when that
     /// cannot be written.
     fn file_into(&self, addr: &str, folder: &str) -> bool {
+        if folder.eq_ignore_ascii_case("INBOX") {
+            return self.keep(addr);
+        }
         let legacy = crate::maildir::maildir_subfolder(folder);
         if legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
             return self.keep(addr);

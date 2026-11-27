@@ -11,17 +11,46 @@ impl Core for Fastcore {
         use mailrs_intake::maildir::{
             hierarchy_name, imap_subfolder, mailbox_dir, maildir_subfolder,
         };
-        if name.contains('/') {
-            let base = mailbox_dir(&self.maildir_root, addr)
-                .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
-            let nested = imap_subfolder(name);
-            let dir = base.join(&nested);
-            if hierarchy_name(&dir)?.is_some() {
-                return Ok(nested);
+        let base = mailbox_dir(&self.maildir_root, addr)
+            .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
+        let catalog = crate::imap::backend::catalog::Catalog::load(&base)?;
+        if let Some((physical, _)) = catalog
+            .folders
+            .iter()
+            .find(|(_, folder)| folder.name.eq_ignore_ascii_case(name))
+        {
+            // Do not let delivery create an empty replacement for a missing
+            // directory whose old messages the catalog still describes.
+            if !base.join(physical).join("new").metadata()?.is_dir() {
+                return Err(std::io::Error::other("delivery folder is unavailable"));
             }
+            return Ok(physical.clone());
+        }
+        let legacy = maildir_subfolder(name);
+        let canonical = imap_subfolder(name);
+        if catalog
+            .folders
+            .keys()
+            .any(|dir| dir.eq_ignore_ascii_case(&legacy) || dir.eq_ignore_ascii_case(&canonical))
+        {
+            // Its old physical name now belongs to the renamed mailbox.
+            let account = crate::protocols::real::RealAccount {
+                state: self.state.clone(),
+                user: addr.into(),
+                maildir_root: self.maildir_root.clone().into(),
+            };
+            account.create_folder(name).map_err(std::io::Error::other)?;
+            return account
+                .mailbox(name)
+                .map_err(std::io::Error::other)?
+                .and_then(|m| m.path.file_name()?.to_str().map(str::to_owned))
+                .ok_or_else(|| std::io::Error::other("delivery folder changed during creation"));
+        }
+        if name.contains('/') && hierarchy_name(&base.join(&canonical))?.is_some() {
+            return Ok(canonical);
         }
         // A Sieve script may already have filed years of mail in .Parent.Child.
-        Ok(maildir_subfolder(name))
+        Ok(legacy)
     }
 
     fn net_conn(&self) -> Option<kevy_client::Connection> {

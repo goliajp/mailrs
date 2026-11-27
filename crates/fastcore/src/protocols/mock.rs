@@ -63,6 +63,7 @@ impl MockAccount {
             ));
         }
         Ok(MailboxInfo {
+            state_name: "INBOX".into(),
             name: "INBOX".into(),
             path: store::root().join(self.ns.name()),
         })

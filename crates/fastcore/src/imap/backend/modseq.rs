@@ -79,6 +79,16 @@ pub fn uidvalidity(
     mailbox_name: &str,
     creating: bool,
 ) -> std::io::Result<u32> {
+    generation(state, user, mailbox_name, creating, 1)
+}
+
+pub(crate) fn generation(
+    state: &Arc<FastcoreState>,
+    user: &str,
+    mailbox_name: &str,
+    creating: bool,
+    minimum: u32,
+) -> std::io::Result<u32> {
     let key = format!("mailrs:user:{user}:imap:uidvalidity:{mailbox_name}");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -89,7 +99,7 @@ pub fn uidvalidity(
         .mailbox
         .store_ref()
         .atomic(|ctx| {
-            let mut next = now;
+            let mut next = now.max(minimum);
             if let Some(bytes) = ctx.get(key.as_bytes())? {
                 let stored = std::str::from_utf8(&bytes)
                     .ok()
@@ -104,7 +114,7 @@ pub fn uidvalidity(
                 if !creating {
                     return Ok(stored);
                 }
-                next = now.max(
+                next = next.max(
                     stored
                         .checked_add(1)
                         .ok_or_else(|| std::io::Error::other("IMAP UIDVALIDITY exhausted"))?,

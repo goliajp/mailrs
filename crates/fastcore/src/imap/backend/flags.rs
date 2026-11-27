@@ -233,6 +233,7 @@ mod tests {
             std::fs::create_dir_all(dir.join(leaf)).unwrap();
         }
         MailboxInfo {
+            state_name: "INBOX".into(),
             name: "INBOX".into(),
             path: dir.to_path_buf(),
         }
@@ -281,6 +282,7 @@ mod tests {
             std::fs::create_dir_all(sub_path.join(leaf)).unwrap();
         }
         let sent = MailboxInfo {
+            state_name: "Sent".into(),
             name: "Sent".into(),
             path: sub_path,
         };
@@ -323,6 +325,7 @@ mod tests {
             .unwrap();
         assert_eq!(source.internal_date, date);
         let trash = MailboxInfo {
+            state_name: "Trash".into(),
             name: "Trash".into(),
             path: tmp.path().join(".Trash"),
         };

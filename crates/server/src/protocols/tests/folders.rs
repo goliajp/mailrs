@@ -237,9 +237,11 @@ pub(super) async fn hierarchy<D: mailrs_mail_protocols::backend::Directory>(
 
 /// A catalog rename must also preserve the real Maildir bodies already handed
 /// to clients, including after the old directory name is used again.
-pub(super) async fn read_renamed_pg_tree(backends: &super::harness::Backends) {
+pub(super) async fn read_renamed_tree<D: mailrs_mail_protocols::backend::Directory>(
+    dir: std::sync::Arc<D>,
+) {
     use super::checks::{Client, code};
-    let mut c = Client::imap(backends.pg.clone()).await;
+    let mut c = Client::imap(dir.clone()).await;
     let original = super::script::message("original receipt", "before rename");
     let replacement = super::script::message("new receipt", "after rename");
     assert!(
@@ -252,7 +254,7 @@ pub(super) async fn read_renamed_pg_tree(backends: &super::harness::Backends) {
         .await;
     let ids = code(&r, "[APPENDUID ").unwrap();
     c.cmd("q", "LOGOUT").await;
-    let mut operator = Client::imap(backends.pg.clone()).await;
+    let mut operator = Client::imap(dir.clone()).await;
     for dest in ["Work", "Review", "Sent", "Originals/Child"] {
         let refused = operator.cmd("r", &format!("RENAME Originals {dest}")).await;
         assert!(refused.contains("r NO"), "{refused}");
@@ -260,7 +262,7 @@ pub(super) async fn read_renamed_pg_tree(backends: &super::harness::Backends) {
     let renamed = operator.cmd("r", "RENAME Originals Moved").await;
     assert!(renamed.contains("r OK"), "{renamed}");
     operator.cmd("q", "LOGOUT").await;
-    let mut c = Client::imap(backends.pg.clone()).await;
+    let mut c = Client::imap(dir.clone()).await;
     assert!(
         c.cmd("c", "CREATE Originals/Receipts")
             .await

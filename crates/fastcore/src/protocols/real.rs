@@ -99,7 +99,7 @@ impl RealAccount {
         Ok(backend::uidvalidity(
             &self.state,
             &self.user,
-            &mailbox.name,
+            &mailbox.state_name,
             false,
         )?)
     }
@@ -190,7 +190,13 @@ impl RealAccount {
             match backend::remove_message(&self.state, &self.user, &to_imap(m)) {
                 Ok(()) => {
                     let ms = backend::bump_modseq(&self.state, &self.user);
-                    backend::record_vanished(&self.state, &self.user, &mailbox.name, m.uid, ms);
+                    backend::record_vanished(
+                        &self.state,
+                        &self.user,
+                        &mailbox.state_name,
+                        m.uid,
+                        ms,
+                    );
                     if let Some(d) = &known {
                         self.forget(d);
                     }
@@ -230,7 +236,7 @@ impl RealAccount {
     }
 
     pub(crate) fn vanished_since(&self, mailbox: &FcMailbox, modseq: u64) -> Vec<u32> {
-        backend::vanished_since(&self.state, &self.user, &mailbox.name, modseq)
+        backend::vanished_since(&self.state, &self.user, &mailbox.state_name, modseq)
     }
 }
 

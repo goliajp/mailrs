@@ -253,7 +253,8 @@ async fn both_cores_hold_the_same_mail_conversations() {
         report.push(format!("pg-core: {diff}"));
     }
     report.extend(expunged_alike(&backends).await);
-    folders::read_renamed_pg_tree(&backends).await;
+    folders::read_renamed_tree(backends.pg.clone()).await;
+    folders::read_renamed_tree(backends.fastcore.clone()).await;
     assert!(
         report.is_empty(),
         "{} difference(s) from the script:\n\n{}",

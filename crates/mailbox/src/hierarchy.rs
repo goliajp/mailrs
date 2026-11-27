@@ -2,11 +2,11 @@
 
 /// Return each mailbox ID and its new name. The source can be an implicit
 /// parent. Validate the whole change before the first row is touched.
-pub(crate) fn rename(
-    rows: &[(i64, String)],
+pub fn rename<K: Clone>(
+    rows: &[(K, String)],
     from: &str,
     to: &str,
-) -> Result<Vec<(i64, String)>, &'static str> {
+) -> Result<Vec<(K, String)>, &'static str> {
     if to
         .split('/')
         .any(|part| part.is_empty() || part.trim() != part || part.starts_with('.'))
@@ -18,7 +18,7 @@ pub(crate) fn rename(
     let mut changes = Vec::new();
     for (id, name) in rows {
         if let Some(tail) = suffix(name, from) {
-            changes.push((*id, format!("{to}{tail}")));
+            changes.push((id.clone(), format!("{to}{tail}")));
         }
     }
     if changes.is_empty() {

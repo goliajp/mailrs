@@ -71,7 +71,13 @@ impl RealAccount {
         backend::remove_message(&self.state, &self.user, &to_imap(&gone))?;
         let modseq = backend::bump_modseq(&self.state, &self.user);
         if filed.uid != gone.uid {
-            backend::record_vanished(&self.state, &self.user, &mailbox.name, gone.uid, modseq);
+            backend::record_vanished(
+                &self.state,
+                &self.user,
+                &mailbox.state_name,
+                gone.uid,
+                modseq,
+            );
         }
         if let Some(d) = &doomed {
             self.forget(d);
