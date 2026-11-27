@@ -33,14 +33,28 @@ def grant(address):
                        "command -v mailrs-bootstrap-admin >/dev/null"]).returncode:
         sys.exit("Check that the core is running and its image includes mailrs-bootstrap-admin.")
 
+    roles = ["web", "receiver", "core"]
+    status = subprocess.check_output([*compose, "ps", "--all", "--format", "{{.Service}} {{.State}}",
+                                      *roles], text=True)
+    running = set()
+    for line in status.splitlines():
+        role, state = line.split()
+        if state == "running":
+            running.add(role)
+        elif state not in ("created", "exited"):
+            sys.exit(f"Check docker compose ps: {role} is {state}. Retry after service state is stable.")
+    active = [role for role in roles if role in running]
+    if "core" not in active:
+        sys.exit("The core must be running before administrator setup.")
+
     try:
-        subprocess.run([*compose, "stop", "web", "receiver", "core"], check=True)
+        subprocess.run([*compose, "stop", *active], check=True)
         subprocess.run([*compose, "run", "--rm", "--no-deps", "-T", "--entrypoint",
                         "mailrs-bootstrap-admin", "core", address], check=True)
     finally:
         if subprocess.run([*compose, "start", "--wait", "--wait-timeout", "180",
-                           "core", "receiver", "web"]).returncode:
-            sys.exit("Check docker compose ps and logs. Restore service with docker compose up -d --wait.")
+                           *reversed(active)]).returncode:
+            sys.exit("Check docker compose ps and logs. Retry: docker compose start --wait " + " ".join(reversed(active)))
 
 
 def interrupted(signum, frame):

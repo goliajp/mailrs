@@ -11,7 +11,9 @@ import unittest
 from unittest.mock import patch
 
 
-tool = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/volume-backup.py"))
+install = Path(__file__).resolve().parents[1] / "deploy/self-host"
+with patch.object(sys, "path", [str(install), *sys.path]):
+    tool = runpy.run_path(str(install / "volume-backup.py"))
 
 
 class RecoveryImageTests(unittest.TestCase):
@@ -265,6 +267,10 @@ class RecoverySigningTests(unittest.TestCase):
             self.assertEqual(digest(service, {primary: "/dkim/mail.key", alternate: "/missing"}), expected)
             with self.assertRaisesRegex(ValueError, "missing installation file"):
                 digest(service, {primary: "/missing", inline: key.read_text()})
+            der = subprocess.check_output(["openssl", "pkey", "-in", key, "-outform", "DER"])
+            key.write_bytes(der)
+            with self.assertRaisesRegex(ValueError, "unencrypted RSA private key in PEM format"):
+                digest(service, {primary: "/dkim/mail.key"})
 
 
 if __name__ == "__main__":

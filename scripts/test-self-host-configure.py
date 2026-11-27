@@ -66,15 +66,18 @@ class ConfigureTests(unittest.TestCase):
         docker = self.install / "docker"
         docker.write_text('#!/bin/sh\necho "$2" >> calls\n'
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
+                          'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
+                          'if [ "$2" = stop ] || [ "$2" = start ]; then echo "$*" >> changed; fi\n'
                           'if [ "$2" = run ] && [ "$FAIL" = interrupt ]; then kill -TERM "$PPID"; fi\n')
         docker.chmod(0o700)
         for fail, calls, code in [
                 ("exec", ["exec"], 1),
-                ("stop", ["exec", "stop", "start"], 17),
-                ("run", ["exec", "stop", "run", "start"], 17),
-                ("interrupt", ["exec", "stop", "run", "start"], 143),
-                ("start", ["exec", "stop", "run", "start"], 1),
-                ("", ["exec", "stop", "run", "start"], 0)]:
+                ("ps", ["exec", "ps"], 17),
+                ("stop", ["exec", "ps", "stop", "start"], 17),
+                ("run", ["exec", "ps", "stop", "run", "start"], 17),
+                ("interrupt", ["exec", "ps", "stop", "run", "start"], 143),
+                ("start", ["exec", "ps", "stop", "run", "start"], 1),
+                ("", ["exec", "ps", "stop", "run", "start"], 0)]:
             with self.subTest(fail=fail):
                 env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"], FAIL=fail)
                 result = subprocess.run([sys.executable, script, "reader@example.org"], capture_output=True, env=env)
@@ -82,6 +85,22 @@ class ConfigureTests(unittest.TestCase):
                 record = self.install / "calls"
                 self.assertEqual(record.read_text().splitlines(), calls)
                 record.unlink()
+
+        changed = self.install / "changed"
+        changed.unlink()
+        quiet = dict(env, STATES="web exited\nreceiver exited\ncore running")
+        result = subprocess.run([sys.executable, script, "reader@example.org"], env=quiet, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(changed.read_text().splitlines(),
+                         ["compose stop core", "compose start --wait --wait-timeout 180 core"])
+        changed.unlink()
+        (self.install / "calls").unlink()
+        unstable = dict(env, STATES="core running\nreceiver restarting")
+        result = subprocess.run([sys.executable, script, "reader@example.org"], env=unstable, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"receiver is restarting", result.stderr)
+        self.assertFalse(changed.exists())
+        (self.install / "calls").unlink()
 
         directory = os.open(self.install, os.O_RDONLY)
         try:
@@ -177,6 +196,25 @@ class ConfigureTests(unittest.TestCase):
         self.env.unlink()
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(self.key.read_bytes(), material)
+
+    def test_retry_preserves_unusable_imported_key_until_repaired(self):
+        self.key.parent.mkdir()
+        for options in (["-outform", "DER"], ["-aes-256-cbc", "-pass", "pass:"]):
+            with self.subTest(options=options):
+                material = subprocess.check_output(["openssl", "genpkey", "-algorithm", "RSA",
+                                                    "-pkeyopt", "rsa_keygen_bits:2048", *options],
+                                                   stderr=subprocess.PIPE)
+                self.key.write_bytes(material)
+                result = self.configure()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"unencrypted RSA private key in PEM format", result.stderr)
+                self.assertFalse(self.env.exists())
+                self.assertEqual(self.key.read_bytes(), material)
+                self.assertNotIn(material, result.stdout + result.stderr)
+        repaired = subprocess.check_output(["openssl", "pkey", "-in", self.key, "-passin", "pass:"])
+        self.key.write_bytes(repaired)
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertEqual(self.key.read_bytes(), repaired)
 
     def test_published_dkim_key_matches_the_installation(self):
         checker = self.install / "check-dkim.py"
@@ -290,6 +328,16 @@ class ConfigureTests(unittest.TestCase):
         self.assertNotEqual(self.configure().returncode, 0)
         self.assertFalse(self.env.exists())
         self.assertFalse(self.key.parent.exists())
+
+    def test_missing_target_of_bundled_image_list_does_not_fall_back_to_tags(self):
+        bundled = self.install / "release-images.txt"
+        bundled.symlink_to("missing-release-manifest")
+        for options in ([], ["--postgres"]):
+            result = self.configure(*options)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"release-images.txt", result.stderr)
+            self.assertFalse(self.env.exists())
+            self.assertFalse(self.key.parent.exists())
 
     def test_incomplete_or_mismatched_image_lists_make_no_changes(self):
         image_list = self.install / "release.txt"

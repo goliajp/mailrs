@@ -34,9 +34,22 @@ def write_new(path, data):
         os.link(pending.name, path)
 
 
-def rsa_public_key(key):
-    return subprocess.check_output(["openssl", "rsa", "-in", str(key), "-passin", "pass:",
-                                    "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
+def rsa_public_key(pem):
+    # The sender reads UTF-8 PEM without a passphrase. OpenSSL also
+    # accepts DER and encrypted keys with an empty password by default.
+    try:
+        lines = pem.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        lines = []
+    headers = {"-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----"}  # alt:allow-secret (format labels)
+    if (headers.isdisjoint(lines)
+            or any(line.startswith("Proc-Type:") and "ENCRYPTED" in line for line in lines)):
+        raise ValueError("The DKIM signing key must be an unencrypted RSA private key in PEM format.")
+    try:
+        return subprocess.check_output(["openssl", "rsa", "-inform", "PEM", "-passin", "pass:",
+                                        "-pubout", "-outform", "DER"], input=pem, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError:
+        raise ValueError("OpenSSL could not read the DKIM signing key as an RSA private key.") from None
 
 
 def dkim_value(public):
@@ -96,7 +109,7 @@ def main():
 
     image_list = args.release_images
     bundled_images = install / "release-images.txt"
-    if image_list is None and args.version is None and bundled_images.exists():
+    if image_list is None and args.version is None and os.path.lexists(bundled_images):
         image_list = bundled_images
     if image_list is not None:
         if (args.release_images and args.pg_core_image) or "@" in version:
@@ -117,7 +130,7 @@ def main():
             write_new(key, private)
         except FileExistsError:
             pass
-    public = rsa_public_key(key)
+    public = rsa_public_key(key.read_bytes())
     (install / "certs").mkdir(mode=0o700, exist_ok=True)
     contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
                 f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")
@@ -140,5 +153,5 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError:
         sys.exit("OpenSSL could not generate or read the RSA signing key. Check dkim/mail.key and its permissions.")
-    except OSError as error:
+    except (OSError, ValueError) as error:
         sys.exit(str(error))

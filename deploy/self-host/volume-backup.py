@@ -16,6 +16,8 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+from configure import rsa_public_key
+
 
 APPLICATION_SERVICES = ("receiver", "sender", "web", "fetch")
 
@@ -250,20 +252,15 @@ def load_images(directory, override_dir=None):
 
 def signing_key_digest(service, env):
     # Match the sender's precedence, including when two sources are configured.
-    args = ["openssl", "rsa", "-passin", "pass:", "-pubout", "-outform", "DER"]
-    pem = None
     for name in ("MAILRS_DKIM_PRIVATE_KEY", "MAILRS_DKIM_PRIVATE_KEY_PEM_FILE"):
         if env.get(name) is not None:
-            args.extend(["-in", bound_file(service, env[name])])
+            pem = Path(bound_file(service, env[name])).read_bytes()
             break
     else:
         if not env.get("MAILRS_DKIM_PRIVATE_KEY_PEM"):
             raise ValueError("no DKIM signing key configured for the sender")
         pem = env["MAILRS_DKIM_PRIVATE_KEY_PEM"].encode()
-    result = subprocess.run(args, input=pem, capture_output=True)
-    if result.returncode:
-        raise ValueError("could not read the installed DKIM key as an RSA private key")
-    return hashlib.sha256(result.stdout).hexdigest()
+    return hashlib.sha256(rsa_public_key(pem)).hexdigest()
 
 
 def sender_key_digest(sender):

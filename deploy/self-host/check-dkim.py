@@ -65,10 +65,7 @@ def main():
     args = parser.parse_args()
     owner = f"mail._domainkey.{args.domain}."
     key = Path(__file__).resolve().parent / "dkim/mail.key"
-    try:
-        public = rsa_public_key(key)
-    except subprocess.CalledProcessError:
-        sys.exit("Could not read dkim/mail.key as an RSA private key. Check the file and its permissions.")
+    public = rsa_public_key(key.read_bytes())
     if args.print_value:
         print(dkim_value(public))
         return
@@ -94,5 +91,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except OSError as error:
+    except (OSError, ValueError) as error:
         sys.exit(str(error))
