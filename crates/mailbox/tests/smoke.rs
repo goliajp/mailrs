@@ -420,3 +420,49 @@ async fn index_message_is_idempotent_on_maildir_id() {
         "uidnext advanced exactly once across two index calls"
     );
 }
+
+/// A failure while forgetting message facts must preserve the entire folder.
+#[cfg(not(feature = "spg"))]
+#[tokio::test]
+async fn folder_delete_rolls_back_and_keeps_facts_for_surviving_copies() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool.clone());
+    let folder = store.create_mailbox(USER, "Receipts").await.unwrap();
+    store.create_mailbox(USER, "Archive").await.unwrap();
+    for (name, file, mid) in [
+        ("Receipts", "one", "<one@example.com>"),
+        ("Receipts", "two", "<two@example.com>"),
+        ("Archive", "copy", "<two@example.com>"),
+    ] {
+        store
+            .index_message(
+                USER, name, file, USER, USER, "receipt", 40, 123, mid, "", "thread",
+            )
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO ledger_messages SELECT 'alice@example.com', message_id,
+             123, '', '', '', '', '', '', '' FROM messages GROUP BY message_id;
+         CREATE TABLE retained_fact (owner TEXT, mid TEXT,
+             FOREIGN KEY (owner, mid) REFERENCES ledger_messages(user_address, message_id));
+         INSERT INTO retained_fact VALUES ('alice@example.com', '<one@example.com>')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(store.delete_mailbox(USER, "Receipts").await.is_err());
+    assert_eq!(store.mailbox_status(folder.id).await.unwrap().0, 2);
+    sqlx::query("DELETE FROM retained_fact")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(store.delete_mailbox(USER, "Receipts").await.unwrap());
+    assert!(!store.delete_mailbox(USER, "Receipts").await.unwrap());
+    let facts: Vec<String> = sqlx::query_scalar("SELECT message_id FROM ledger_messages")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(facts, ["<two@example.com>"]);
+}

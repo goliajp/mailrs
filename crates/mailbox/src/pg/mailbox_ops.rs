@@ -111,33 +111,51 @@ impl PgMailboxStore {
     /// Delete a mailbox and every message inside it. Returns `true` when a
     /// mailbox row was removed.
     pub async fn delete_mailbox(&self, user: &str, name: &str) -> Result<bool, sqlx::Error> {
-        let mids: Vec<(String,)> = sqlx::query_as(
-            "SELECT DISTINCT message_id FROM messages WHERE mailbox_id IN
-             (SELECT id FROM mailboxes WHERE user_address = $1 AND name = $2)",
+        let mut tx = self.pool.begin().await?;
+        // Pin this folder's identity through the cascade. A concurrent rename
+        // or delivery must finish first or observe the deletion.
+        let folder: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM mailboxes WHERE user_address = $1 AND name = $2 FOR UPDATE",
         )
         .bind(user)
         .bind(name)
-        .fetch_all(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
-        // messages are CASCADE-deleted via FK, but be explicit
-        sqlx::query(
-            "DELETE FROM messages WHERE mailbox_id IN
-             (SELECT id FROM mailboxes WHERE user_address = $1 AND name = $2)",
-        )
-        .bind(user)
-        .bind(name)
-        .execute(&self.pool)
-        .await?;
-
-        let result = sqlx::query("DELETE FROM mailboxes WHERE user_address = $1 AND name = $2")
-            .bind(user)
-            .bind(name)
-            .execute(&self.pool)
+        let Some((id,)) = folder else {
+            return Ok(false);
+        };
+        let mids: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT message_id FROM messages WHERE mailbox_id = $1")
+                .bind(id)
+                .fetch_all(&mut *tx)
+                .await?;
+        sqlx::query("DELETE FROM mailboxes WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
             .await?;
-        let mids: Vec<String> = mids.into_iter().map(|(m,)| m).collect();
-        self.forget_ledger_of_gone(user, &mids).await?;
 
-        Ok(result.rows_affected() > 0)
+        if !mids.is_empty() {
+            for table in [
+                "ledger_links",
+                "ledger_files",
+                "ledger_verdicts",
+                "ledger_messages",
+            ] {
+                sqlx::query(&format!(
+                    "DELETE FROM {table} AS facts WHERE facts.user_address = $1
+                     AND facts.message_id = ANY($2)
+                     AND NOT EXISTS (SELECT 1 FROM messages m
+                         JOIN mailboxes b ON b.id = m.mailbox_id
+                         WHERE b.user_address = facts.user_address AND m.message_id = facts.message_id)"
+                ))
+                .bind(user)
+                .bind(&mids)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// Rename a mailbox. Returns `true` when a matching mailbox was found
