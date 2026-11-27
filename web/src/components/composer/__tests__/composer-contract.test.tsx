@@ -24,6 +24,7 @@ const net = vi.hoisted(() => ({
   deleteDraft: vi.fn(),
   deletePending: vi.fn(),
   listDrafts: vi.fn(),
+  listMasks: vi.fn(),
   saveDraft: vi.fn(),
   sendMail: vi.fn(),
   toastError: vi.fn(),
@@ -31,6 +32,7 @@ const net = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
 }))
 
+vi.mock('@/wire/endpoints/masked-email', () => ({ wireListMaskedEmails: net.listMasks }))
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
   deleteDraft: net.deleteDraft,
@@ -260,3 +262,36 @@ function windowStart(fromDraft: boolean): ComposerStart {
     }
   return { kind: 'new' }
 }
+
+it('resolves the original mask before saving or sending a quick reply-all', async () => {
+  const mask = 'shop@example.com'
+  const neighbour = 'bookshop@example.com'
+  const pending = Promise.withResolvers<{ email: string; state: string }[]>()
+  net.listMasks.mockReturnValue(pending.promise)
+  const shell = {
+    ...SHELLS[0],
+    mount: () => (
+      <ReplyBox
+        {...CTX}
+        mode="reply-all"
+        onModeChange={() => {}}
+        onSent={() => {}}
+        originalTo={`Orders <${mask}>, ${neighbour}`}
+        replyAllRecipients={`alice@example.com, ${mask}, ${neighbour}`}
+      />
+    ),
+  }
+  setup(shell)
+  await write(shell, 'Order received')
+  clickSend()
+  expect(net.sendMail).not.toHaveBeenCalled()
+  pending.resolve([{ email: mask, state: 'enabled' }])
+  await waitFor(() => expect(net.sendMail).toHaveBeenCalledTimes(1))
+  expect(net.sendMail).toHaveBeenCalledWith(
+    expect.objectContaining({
+      from: mask,
+      to: ['alice@example.com', neighbour],
+    })
+  )
+  expect(net.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ from: mask }))
+})

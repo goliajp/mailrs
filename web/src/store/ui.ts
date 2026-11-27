@@ -190,6 +190,7 @@ export type ComposeReplySource = {
   htmlBody: null | string
   internalDate: number
   messageId: string
+  originalTo?: string
   sender: string
   subject: string
   textBody: null | string

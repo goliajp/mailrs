@@ -63,7 +63,12 @@ function FloatingComposer({ win }: { win: ComposerWindow }) {
   }
 
   const expand = async () => {
-    setCarry(await c.carry())
+    try {
+      setCarry(await c.carry())
+    } catch {
+      c.setError(t('composer.window.expandFailed'))
+      return
+    }
     setReplySource(null)
     setComposingNew(true)
     closeWindow(win.id)

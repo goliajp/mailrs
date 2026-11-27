@@ -182,6 +182,7 @@ export function ThreadView() {
         htmlBody: msg.html_body || null,
         internalDate: msg.internal_date,
         messageId: msg.message_id,
+        originalTo: [msg.recipients, msg.cc].filter(Boolean).join(', '),
         sender: msg.sender,
         subject: msg.subject || '',
         textBody: msg.text_body || msg.clean_text || null,
@@ -321,9 +322,11 @@ export function ThreadView() {
   const replyAllRecipients = lastMsg
     ? (() => {
         const senderEmail = extractEmail(lastMsg.sender)
-        const recipientEmails = splitAddressList(lastMsg.recipients).map(extractEmail)
+        const recipientEmails = splitAddressList(
+          [lastMsg.recipients, lastMsg.cc].filter(Boolean).join(', ')
+        ).map(extractEmail)
         const all = new Set([senderEmail, ...recipientEmails])
-        all.delete(myEmail)
+        all.delete(myEmail.toLowerCase())
         return [...all].join(', ')
       })()
     : ''
@@ -349,7 +352,7 @@ export function ThreadView() {
     originalDate: fwdOriginalDate,
     originalFrom: fwdOriginalFrom,
     originalHtmlBody: fwdOriginalHtml,
-    originalTo: lastMsg?.recipients ?? '',
+    originalTo: [lastMsg?.recipients, lastMsg?.cc].filter(Boolean).join(', '),
     replyAllRecipients: replyAllRecipients || extractEmail(messages[0]?.sender ?? ''),
     replyRecipients: replyRecipients || extractEmail(messages[0]?.sender ?? ''),
     subject: fwdSubject,

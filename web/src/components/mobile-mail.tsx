@@ -23,6 +23,7 @@ import { useT } from '@/i18n'
 import { extractEmail, extractName } from '@/lib/avatar'
 import { formatDate, formatFullDate } from '@/lib/format'
 import { ownName } from '@/lib/own-name'
+import { splitAddressList } from '@/lib/recipients'
 import { verifiedSender } from '@/lib/sender-identity'
 import { authAtom } from '@/store/auth'
 import { mobileViewAtom, selectedDomainsAtom } from '@/store/ui'
@@ -165,14 +166,12 @@ function MobileReplyView() {
 
   const senderEmail = extractEmail(lastMsg.sender)
   const replyRecipients = senderEmail
-  // reply-all: include all recipients except self
-  const allRecipients = lastMsg.recipients
-    ? lastMsg.recipients
-        .split(/[,;]\s*/)
-        .concat(senderEmail)
-        .filter((e) => e !== auth?.address)
-        .join(', ')
-    : replyRecipients
+  const originalTo = [lastMsg.recipients, lastMsg.cc].filter(Boolean).join(', ')
+  const allRecipients = [
+    ...new Set([senderEmail, ...splitAddressList(originalTo).map(extractEmail)]),
+  ]
+    .filter((email) => email && email !== auth?.address.toLowerCase())
+    .join(', ')
 
   return (
     <div className="flex h-full flex-col">
@@ -207,6 +206,7 @@ function MobileReplyView() {
           originalDate={new Date(lastMsg.internal_date * 1000).toISOString()}
           originalFrom={lastMsg.sender}
           originalHtmlBody={lastMsg.html_body || null}
+          originalTo={originalTo}
           replyAllRecipients={allRecipients}
           replyRecipients={replyRecipients}
           subject={subject}

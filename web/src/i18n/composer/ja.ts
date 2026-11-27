@@ -15,6 +15,8 @@ export const composerJa: Record<ComposerKey, string> = {
   'composer.uploading': 'アップロード中…',
   'composer.window.expand': '全画面で開く',
   'composer.window.expandBusy': '先に全画面で作成中のメールを閉じてください',
+  'composer.window.expandFailed':
+    '編集画面を開けませんでした。下書きはこのウィンドウに残っています。もう一度お試しください。',
   'composer.window.minimize': '最小化',
   'composer.window.restore': '元に戻す',
 }

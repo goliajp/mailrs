@@ -15,6 +15,7 @@ export const composerZh: Record<ComposerKey, string> = {
   'composer.uploading': '上传中…',
   'composer.window.expand': '放大为整页',
   'composer.window.expandBusy': '请先关掉整页里正在写的邮件',
+  'composer.window.expandFailed': '暂时无法打开完整编辑器。草稿仍在此窗口，可以重试。',
   'composer.window.minimize': '最小化',
   'composer.window.restore': '还原',
 }

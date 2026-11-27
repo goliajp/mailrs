@@ -59,7 +59,8 @@ export function useComposerDraft(
   editorRef: React.RefObject<null | StructuredComposeHandle>,
   fields: DraftFields,
   files: DraftFiles,
-  onSaved: (draftId: null | number) => void
+  onSaved: (draftId: null | number) => void,
+  resolveSender: () => Promise<string>
 ) {
   const draftIdRef = useRef<null | number>(initialDraftId(start))
   const sentRef = useRef(false)
@@ -68,22 +69,24 @@ export function useComposerDraft(
   const savedFilesRef = useRef(filesKey(initialAttachments(start)))
   const saveDraftMut = useSaveDraftMutation()
   const autosave = useAutosaveStatus()
-  const latest = useRef({ ...fields, attachments: files.stored })
-  latest.current = { ...fields, attachments: files.stored }
+  const latest = useRef({ ...fields, attachments: files.stored, resolveSender })
+  latest.current = { ...fields, attachments: files.stored, resolveSender }
   const prefilled = isPrefilled(start)
   const threadId = replyThreadOf(start)
 
   const saveNow = useCallback(async () => {
     if (sentRef.current) return
     const body = editorRef.current?.getMarkdown() ?? ''
-    const { attachments, bcc, cc, from, scheduledAt, subject, to } = latest.current
+    const draft = latest.current
+    const { attachments, bcc, cc, scheduledAt, subject, to } = draft
     const fieldsTyped = !prefilled && Boolean(to.trim() || subject.trim())
     if (!body.trim() && !fieldsTyped && attachments.length === 0) return
-    const snapshot = draftSnapshot({ ...latest.current, body })
+    const snapshot = draftSnapshot({ ...draft, body })
     if (snapshot === lastSavedRef.current) return
     // a failure retries on the next tick, and says so once retrying has
     // stopped being an explanation — see use-autosave-status
     await autosave.record(async () => {
+      const from = await draft.resolveSender()
       const res = await saveDraftMut.mutateAsync({
         attachments,
         bcc,
@@ -97,7 +100,7 @@ export function useComposerDraft(
         to,
       })
       if (res.id !== undefined) draftIdRef.current = Number(res.id)
-      lastSavedRef.current = snapshot
+      lastSavedRef.current = draftSnapshot({ ...draft, body, from })
       savedFilesRef.current = filesKey(attachments)
       onSaved(draftIdRef.current)
     })

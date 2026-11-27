@@ -14,6 +14,8 @@ export const composerEn = {
   'composer.uploading': 'Uploading…',
   'composer.window.expand': 'Open as a full page',
   'composer.window.expandBusy': 'Close the message open on the page first',
+  'composer.window.expandFailed':
+    'Could not open the full editor. Your draft is still in this window. Try again.',
   'composer.window.minimize': 'Minimize',
   'composer.window.restore': 'Restore',
 } as const

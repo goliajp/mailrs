@@ -165,13 +165,22 @@ export function modeTo(ctx: ReplyContext, mode: ReplyMode): string {
   }
 }
 
+export function originalReplyRecipients(s: ComposerStart): string[] {
+  const headers =
+    s.kind === 'reply'
+      ? s.reply.originalTo
+      : s.kind === 'inline' && s.mode !== 'forward'
+        ? s.ctx.originalTo
+        : ''
+  return splitAddressList(headers ?? '').map(extractEmail)
+}
+
 /**
  * The user's masked address the message replied to was sent to, if any: a
  * reply goes out from it, so the site never learns the real address.
  */
 export function replyMaskOf(s: ComposerStart, masks: readonly string[]): string {
-  if (s.kind !== 'inline' || s.mode === 'forward') return ''
-  const sentTo = splitAddressList(s.ctx.originalTo ?? '').map((a) => extractEmail(a).toLowerCase())
+  const sentTo = originalReplyRecipients(s)
   return masks.find((m) => sentTo.includes(m.toLowerCase())) ?? ''
 }
 

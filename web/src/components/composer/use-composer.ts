@@ -40,7 +40,7 @@ import {
 } from './start'
 import { useComposerDraft } from './use-composer-draft'
 import { filesKey, useDraftFiles } from './use-draft-files'
-import { useReplyMask } from './use-reply-mask'
+import { useReplyMask, withoutMask } from './use-reply-mask'
 import { useRestoreInlineDraft } from './use-restore-inline-draft'
 import { useTeamReply } from './use-team-reply'
 
@@ -79,16 +79,18 @@ export function useComposer(start: ComposerStart, opts: Options) {
   const [bcc, setBcc] = useState(() => initialBcc(start))
   const [showCcBcc, setShowCcBcc] = useState(() => Boolean(initialCc(start) || initialBcc(start)))
   const [subject, setSubject] = useState(() => initialSubject(start))
-  const [from, setFrom] = useState(() => carriedFrom(start) || (auth?.address ?? ''))
+  const [chosenFrom, setFrom] = useState(() => carriedFrom(start))
   const [scheduledAt, setScheduledAt] = useState(() => carriedSchedule(start))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
   const team = useTeamReply(replyThreadOf(start))
-  const replyMask = useReplyMask(start, from, auth?.address ?? '', { setCc, setFrom, setTo })
+  const own = auth?.address ?? ''
+  const replyMask = useReplyMask(start, own)
+  const from = chosenFrom || replyMask.mask || own
   const fromOptions = sendAddresses(auth?.address, [
     ...(auth?.send_as ?? []),
-    ...[replyMask].filter((m) => m !== ''),
+    ...[chosenFrom, replyMask.mask].filter((m) => m !== ''),
   ])
 
   // the inline reply's mode is its parent's: switching it starts the
@@ -98,10 +100,16 @@ export function useComposer(start: ComposerStart, opts: Options) {
   useEffect(() => {
     if (start.kind !== 'inline' || lastMode.current === start.mode) return
     lastMode.current = start.mode
-    setTo(modeTo(start.ctx, start.mode))
+    setTo(withoutMask(modeTo(start.ctx, start.mode), replyMask.mask))
     setSubject(modeSubject(start.ctx.subject, start.mode))
     setError('')
-  }, [start])
+  }, [start, replyMask.mask])
+
+  useEffect(() => {
+    if (!replyMask.mask) return
+    setTo((value) => withoutMask(value, replyMask.mask))
+    setCc((value) => withoutMask(value, replyMask.mask))
+  }, [replyMask.mask])
 
   const { data: templates = [] } = useQuery({
     queryKey: mailKeys.templates(),
@@ -124,7 +132,8 @@ export function useComposer(start: ComposerStart, opts: Options) {
     editorRef,
     { bcc, cc, from, scheduledAt, subject, to },
     files,
-    team.saved
+    team.saved,
+    async () => chosenFrom || (await replyMask.resolve()) || own
   )
 
   useRestoreInlineDraft(start, editorRef, draftIdRef, lastSavedRef, savedFilesRef, {
@@ -138,11 +147,6 @@ export function useComposer(start: ComposerStart, opts: Options) {
 
   const send = async (force = false): Promise<void> => {
     if (sending) return
-    const recipients = parseAddressList(to)
-    if (recipients.length === 0) {
-      setError(t('compose.needRecipient'))
-      return
-    }
     const content = editorRef.current?.getContent()
     if (!content || !content.compose.text.trim()) {
       setError(t('compose.needBody'))
@@ -151,6 +155,12 @@ export function useComposer(start: ComposerStart, opts: Options) {
     setError('')
     setSending(true)
     try {
+      const mask = await replyMask.resolve()
+      const recipients = parseAddressList(withoutMask(to, mask))
+      if (recipients.length === 0) {
+        setError(t('compose.needRecipient'))
+        return
+      }
       // the server attaches the draft's files: they must be the ones shown
       await saveNow()
       if (filesKey(files.stored) !== savedFilesRef.current) {
@@ -167,11 +177,11 @@ export function useComposer(start: ComposerStart, opts: Options) {
         attachments: files.unsaved,
         bcc: parseAddressList(bcc),
         body: pick(viaServer, content.compose.text, content.fullText),
-        cc: parseAddressList(cc),
+        cc: parseAddressList(withoutMask(cc, mask)),
         draftId,
         forwardAttachmentsFrom: forward?.uid,
         forwardMessageId: forward?.messageId,
-        from,
+        from: chosenFrom || mask || own,
         htmlBody: pick(viaServer, content.compose.html, content.fullHtml),
         inReplyTo: inReplyToOf(start),
         redraftKeep: opts.redraftKeep,
@@ -235,18 +245,19 @@ export function useComposer(start: ComposerStart, opts: Options) {
 
   /** The session as it stands, for a floating window expanded to the page. */
   const carry = async (): Promise<ComposerCarry> => {
+    const mask = await replyMask.resolve()
     await saveNow()
     return {
       attachments: files.stored,
       bcc,
       body: editorRef.current?.getMarkdown() ?? '',
-      cc,
+      cc: withoutMask(cc, mask),
       draftId: draftIdRef.current,
-      from,
+      from: chosenFrom || mask || own,
       replyToThreadId: threadId ?? null,
       scheduledAt,
       subject,
-      to,
+      to: withoutMask(to, mask),
     }
   }
 

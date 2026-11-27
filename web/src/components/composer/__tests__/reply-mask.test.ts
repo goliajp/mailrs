@@ -38,6 +38,28 @@ describe('replyMaskOf', () => {
     expect(replyMaskOf(inline(MASK, 'reply-all'), [MASK])).toBe(MASK)
   })
 
+  it('uses the original message recipients when replying in a separate editor', () => {
+    expect(
+      replyMaskOf(
+        {
+          kind: 'reply',
+          reply: {
+            htmlBody: null,
+            internalDate: 1,
+            messageId: 'order@shop.example',
+            originalTo: `support@shop.example, Orders <${MASK}>`,
+            sender: 'shop@example.org',
+            subject: 'Order',
+            textBody: null,
+            threadId: 't',
+            uid: 1,
+          },
+        },
+        [MASK]
+      )
+    ).toBe(MASK)
+  })
+
   it('leaves a forward and mail to the real address alone', () => {
     expect(replyMaskOf(inline(MASK, 'forward'), [MASK])).toBe('')
     expect(replyMaskOf(inline('me@golia.jp', 'reply'), [MASK])).toBe('')
