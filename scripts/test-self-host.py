@@ -218,6 +218,11 @@ def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS):
 
 
 def read_delivery(imap, message_id=DELIVERY_ID):
+    _, _, delivered = delivery_record(imap, message_id)
+    return delivered
+
+
+def delivery_record(imap, message_id):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         result, _ = imap.select("INBOX", readonly=True)
@@ -233,9 +238,21 @@ def read_delivery(imap, message_id=DELIVERY_ID):
             result, rows = imap.uid("FETCH", matches[0], "(BODY.PEEK[])")
             if result != "OK" or not isinstance(rows[0], tuple):
                 raise RuntimeError("cannot read delivered message")
-            return rows[0][1]
+            _, validity = imap.response("UIDVALIDITY")
+            if not validity or not validity[0]:
+                raise RuntimeError("Inbox did not report UIDVALIDITY")
+            return validity[0], matches[0], rows[0][1]
         time.sleep(1)
     raise RuntimeError("SMTP accepted the message but it never appeared in Inbox")
+
+
+def shared_delivery_records(stack, accounts, tls, message_id):
+    records = {}
+    for address, password in accounts.items():
+        with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+            imap.login(address, password)
+            records[address] = delivery_record(imap, message_id)
+    return records
 
 
 def pop3_delivery_id(stack, password, tls, delivered):
@@ -1085,6 +1102,25 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         seed_pg_inventory(stack, tls)
+    if check_admin:
+        accounts = {ADDRESS: password, MEMBER_ADDRESS: member_password}
+        shared_id = f"<{secrets.token_hex(16)}@sender.example.test>"
+        letter = EmailMessage(policy=policy.SMTP)
+        letter["From"] = "sender@sender.example.test"
+        letter["To"] = ", ".join(accounts)
+        letter["Message-ID"] = shared_id
+        letter["Subject"] = "Shared delivery receipt"
+        body = "Both recipients received this rehearsal message."
+        letter.set_content(body)
+        with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
+            peer.starttls(context=tls)
+            if peer.send_message(letter):
+                raise RuntimeError("one or more rehearsal recipients were refused")
+        shared_before = shared_delivery_records(stack, accounts, tls, shared_id)
+        for address, (_, _, raw) in shared_before.items():
+            received = BytesParser(policy=policy.default).parsebytes(raw)
+            if received["Message-ID"] != shared_id or received.get_content().rstrip("\r\n") != body:
+                raise RuntimeError(f"the source Inbox for {address} returned the wrong shared message")
     image_directory = backup.parent / "recovery-images"
     volume_backup(stack, "save-images", image_directory)
     # Keep an accepted message pending while the source volumes are captured.
@@ -1242,6 +1278,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if check_admin:
+        shared_after = shared_delivery_records(restored, accounts, tls, shared_id)
+        for address in accounts:
+            if shared_after[address] != shared_before[address]:
+                raise RuntimeError(f"cold recovery changed the Inbox identifiers or message bytes for {address}")
+        print("Both recipients retained their Inbox UIDVALIDITY, message UID and shared delivery bytes.", flush=True)
     if check_browser or check_web_mail:
         from self_host_browser import check_web_mailbox
         check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID)
