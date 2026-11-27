@@ -129,7 +129,7 @@ test('choosing an address-book contact sends one recipient per mailbox', async (
   await page.locator('[aria-keyshortcuts="C"]').first().click()
   const to = page.getByPlaceholder('recipient@example.com')
   await to.fill('"Lee, Avery" <lee@example.com>; Patel')
-  await expect(page.getByRole('button', { name })).toBeVisible()
+  await expect(page.getByRole('option', { name })).toBeVisible()
   await to.press('ArrowDown')
   await to.press('Enter')
   await expect(to).toHaveValue('"Lee, Avery" <lee@example.com>; "Patel, Mira" <mira@example.com>, ')

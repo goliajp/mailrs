@@ -27,7 +27,7 @@ export function ComposerFields({
   return (
     <div className="border-border flex shrink-0 flex-col border-b">
       <div className={ROW}>
-        <label className={LABEL} htmlFor={`${id}-to`}>
+        <label className={LABEL} htmlFor={`${id}-to`} id={`${id}-to-label`}>
           {t('compose.to')}
         </label>
         <ContactAutocomplete
@@ -50,7 +50,7 @@ export function ComposerFields({
       {c.showCcBcc && (
         <>
           <div className={ROW}>
-            <label className={LABEL} htmlFor={`${id}-cc`}>
+            <label className={LABEL} htmlFor={`${id}-cc`} id={`${id}-cc-label`}>
               {t('compose.cc')}
             </label>
             <ContactAutocomplete
@@ -61,7 +61,7 @@ export function ComposerFields({
             />
           </div>
           <div className={ROW}>
-            <label className={LABEL} htmlFor={`${id}-bcc`}>
+            <label className={LABEL} htmlFor={`${id}-bcc`} id={`${id}-bcc-label`}>
               {t('compose.bcc')}
             </label>
             <ContactAutocomplete
