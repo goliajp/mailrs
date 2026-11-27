@@ -195,6 +195,11 @@ pub trait Account: Send + Sync + 'static {
     /// return false without changing the existing mailbox.
     fn create_folder(&self, name: &str) -> impl Future<Output = Result<bool>> + Send;
 
+    /// Rename the user's physical mailbox tree. Return false for a missing source.
+    fn rename_folder(&self, _from: &str, _to: &str) -> impl Future<Output = Result<bool>> + Send {
+        async { Err(Error::Refused("[CANNOT] folder rename unavailable".into())) }
+    }
+
     /// Canonical folder names explicitly hidden from LSUB by this account.
     fn unsubscribed(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 

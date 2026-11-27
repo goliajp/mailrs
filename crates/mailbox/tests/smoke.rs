@@ -445,6 +445,103 @@ async fn renamed_folder_keeps_its_identity_and_a_missing_source_returns_an_error
     );
 }
 
+#[cfg(not(feature = "spg"))]
+#[tokio::test]
+async fn renaming_an_implicit_parent_preserves_descendants_and_rejects_collisions() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool);
+    for name in [
+        "Tax/Receipts",
+        "Tax/2026/May",
+        "Tax.Receipts",
+        "Taxes",
+        "Old/Other",
+    ] {
+        store.create_mailbox(USER, name).await.unwrap();
+    }
+    let before = store
+        .get_mailbox(USER, "Tax/Receipts")
+        .await
+        .unwrap()
+        .unwrap();
+    let uid = store
+        .index_message(
+            USER,
+            "Tax/Receipts",
+            ".Tax/receipt",
+            USER,
+            USER,
+            "receipt",
+            40,
+            123,
+            "<receipt@example.com>",
+            "",
+            "thread",
+        )
+        .await
+        .unwrap();
+    for invalid in ["OLD", "Tax/June", &"x".repeat(254)] {
+        assert!(store.rename_mailbox(USER, "Tax", invalid).await.is_err());
+        assert_eq!(
+            store
+                .get_mailbox(USER, "Tax/Receipts")
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+            before.id
+        );
+    }
+    // Let one row change before the second update fails.
+    sqlx::query("ALTER TABLE mailboxes ADD CHECK (name <> 'Fail/2026/May')")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    assert!(store.rename_mailbox(USER, "Tax", "Fail").await.is_err());
+    assert!(
+        store
+            .get_mailbox(USER, "Fail/Receipts")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        store
+            .get_mailbox(USER, "Tax/Receipts")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        before.id
+    );
+    assert!(store.rename_mailbox(USER, "tax", "Filed").await.unwrap());
+    let after = store
+        .get_mailbox(USER, "Filed/Receipts")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (after.id, after.uidvalidity),
+        (before.id, before.uidvalidity)
+    );
+    let message = store.get_message(after.id, uid).await.unwrap().unwrap();
+    assert_eq!(message.maildir_id, ".Tax/receipt");
+    for name in ["Tax.Receipts", "Taxes", "Filed/2026/May", "Old/Other"] {
+        assert!(
+            store.get_mailbox(USER, name).await.unwrap().is_some(),
+            "{name}"
+        );
+    }
+    assert!(
+        store
+            .get_mailbox(USER, "Tax/2026/May")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
 /// A failure while forgetting message facts must preserve the entire folder.
 #[cfg(not(feature = "spg"))]
 #[tokio::test]

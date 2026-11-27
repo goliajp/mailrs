@@ -195,23 +195,45 @@ impl PgMailboxStore {
         Ok(true)
     }
 
-    /// Rename a mailbox. Returns `true` when a matching mailbox was found
-    /// and renamed.
+    /// Rename the mailbox and its descendants in one transaction. Message rows
+    /// keep their mailbox IDs and their original on-disk body references.
     pub async fn rename_mailbox(
         &self,
         user: &str,
         old_name: &str,
         new_name: &str,
     ) -> Result<bool, sqlx::Error> {
-        let result =
-            sqlx::query("UPDATE mailboxes SET name = $3 WHERE user_address = $1 AND name = $2")
+        let mut tx = self.pool.begin().await?;
+        // Serialize the namespace with IMAP CREATE, including a destination
+        // name for which there is no mailbox row to lock yet.
+        let account: Option<String> =
+            sqlx::query_scalar("SELECT address FROM accounts WHERE address = $1 FOR UPDATE")
                 .bind(user)
-                .bind(old_name)
-                .bind(new_name)
-                .execute(&self.pool)
+                .fetch_optional(&mut *tx)
                 .await?;
-
-        Ok(result.rows_affected() > 0)
+        if account.is_none() {
+            return Ok(false);
+        }
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, name FROM mailboxes WHERE user_address = $1 ORDER BY id FOR UPDATE",
+        )
+        .bind(user)
+        .fetch_all(&mut *tx)
+        .await?;
+        let changes = crate::hierarchy::rename(&rows, old_name, new_name)
+            .map_err(|reason| sqlx::Error::Protocol(reason.into()))?;
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        for (id, name) in changes {
+            sqlx::query("UPDATE mailboxes SET name = $2 WHERE id = $1")
+                .bind(id)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// create default mailboxes (INBOX, Sent, Drafts, Trash, Junk) if they don't exist

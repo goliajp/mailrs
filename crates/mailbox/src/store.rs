@@ -65,7 +65,8 @@ pub trait MailboxStore: Send + Sync {
     /// `false` if no mailbox with that name existed.
     async fn delete_mailbox(&self, user: &str, name: &str) -> Result<bool, StoreError>;
 
-    /// Rename an existing mailbox. A missing source returns an error.
+    /// Rename a mailbox and its descendants atomically, preserving mailbox and message IDs.
+    /// An implicit parent is a valid source. A missing source or occupied destination returns an error.
     async fn rename_mailbox(&self, user: &str, from: &str, to: &str) -> Result<(), StoreError>;
 
     /// List every mailbox owned by `user`.

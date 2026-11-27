@@ -72,6 +72,37 @@ async fn rename_mailbox_renames_existing() {
 }
 
 #[tokio::test]
+async fn rename_mailbox_operates_only_on_the_owners_tree() {
+    let s = store();
+    let other = "bob@example.com";
+    let mine = s.create_mailbox(EXAMPLE_USER, "旅行/May").await.unwrap();
+    let theirs = s.create_mailbox(other, "旅行/May").await.unwrap();
+    for invalid in ["", "../Elsewhere", "New//May", "旅行/May/June"] {
+        assert!(
+            s.rename_mailbox(EXAMPLE_USER, "旅行", invalid)
+                .await
+                .is_err()
+        );
+    }
+    s.rename_mailbox(EXAMPLE_USER, "旅行", "Trips")
+        .await
+        .unwrap();
+    assert_eq!(
+        s.get_mailbox(EXAMPLE_USER, "Trips/May")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        mine.id
+    );
+    assert_eq!(
+        s.get_mailbox(other, "旅行/May").await.unwrap().unwrap().id,
+        theirs.id
+    );
+    assert!(s.get_mailbox(other, "Trips/May").await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn rename_mailbox_errors_when_missing() {
     let s = store();
     assert!(

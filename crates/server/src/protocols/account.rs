@@ -104,6 +104,13 @@ impl Account for PgAccount {
             .map_err(store)
     }
 
+    async fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
+        self.mailbox
+            .rename_mailbox(&self.user, from, to)
+            .await
+            .map_err(store)
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         sqlx::query_scalar("SELECT folder FROM imap_unsubscribed WHERE account_address = $1")
             .bind(&self.user)

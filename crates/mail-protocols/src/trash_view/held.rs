@@ -163,6 +163,10 @@ impl<A: Account> Account for HeldView<A> {
         self.inner.create_folder(name).await
     }
 
+    async fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
+        self.inner.rename_folder(from, to).await
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         self.inner.unsubscribed().await
     }

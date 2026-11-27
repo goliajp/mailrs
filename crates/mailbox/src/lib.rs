@@ -17,6 +17,7 @@
 /// What extracting a message's attachments came to, as every store keeps it.
 pub mod attachment_text;
 pub mod fixtures;
+mod hierarchy;
 /// A user's labels and the naming rules every core applies to them.
 pub mod labels;
 pub mod ledger;

@@ -234,3 +234,59 @@ pub(super) async fn hierarchy<D: mailrs_mail_protocols::backend::Directory>(
         assert!(fetched.contains(&raw), "{fetched}");
     }
 }
+
+/// A catalog rename must also preserve the real Maildir bodies already handed
+/// to clients, including after the old directory name is used again.
+pub(super) async fn read_renamed_pg_tree(backends: &super::harness::Backends) {
+    use super::checks::{Client, code};
+    let mut c = Client::imap(backends.pg.clone()).await;
+    let original = super::script::message("original receipt", "before rename");
+    let replacement = super::script::message("new receipt", "after rename");
+    assert!(
+        c.cmd("a", "CREATE Originals/Receipts")
+            .await
+            .contains("a OK")
+    );
+    let r = c
+        .append("b", "Originals/Receipts", "(\\Flagged)", &original)
+        .await;
+    let ids = code(&r, "[APPENDUID ").unwrap();
+    c.cmd("q", "LOGOUT").await;
+    let mut operator = Client::imap(backends.pg.clone()).await;
+    for dest in ["Work", "Review", "Sent", "Originals/Child"] {
+        let refused = operator.cmd("r", &format!("RENAME Originals {dest}")).await;
+        assert!(refused.contains("r NO"), "{refused}");
+    }
+    let renamed = operator.cmd("r", "RENAME Originals Moved").await;
+    assert!(renamed.contains("r OK"), "{renamed}");
+    operator.cmd("q", "LOGOUT").await;
+    let mut c = Client::imap(backends.pg.clone()).await;
+    assert!(
+        c.cmd("c", "CREATE Originals/Receipts")
+            .await
+            .contains("c OK")
+    );
+    let r2 = c
+        .append("d", "Originals/Receipts", "()", &replacement)
+        .await;
+    let ids2 = code(&r2, "[APPENDUID ").unwrap();
+    assert_ne!(
+        ids[0], ids2[0],
+        "recreated mailbox needs a fresh UIDVALIDITY"
+    );
+    for (name, pair, body) in [
+        ("Moved/Receipts", ids, original),
+        ("Originals/Receipts", ids2, replacement),
+    ] {
+        let listing = c.cmd("s", &format!("SELECT {name}")).await;
+        assert!(listing.contains("* 1 EXISTS"), "{listing}");
+        assert_eq!(code(&listing, "[UIDVALIDITY ").unwrap()[0], pair[0]);
+        let response = c
+            .cmd("f", &format!("UID FETCH {} (FLAGS BODY.PEEK[])", pair[1]))
+            .await;
+        assert!(response.contains(&body), "{response}");
+        if name.starts_with("Moved/") {
+            assert!(response.contains("\\Flagged"), "{response}");
+        }
+    }
+}

@@ -277,7 +277,7 @@ Open a few messages from the old mailbox and compare the body, attachments and r
 
 Create, rename and delete personal labels in webmail. Refresh your IMAP client’s folder list to see the change. Deleting a label removes it from its conversations and keeps the mail. Labels named **All Mail** or **Review** appear inside **Labels** in IMAP so you can open both the label and the system folder. Copy a message into that folder and check that it appears there as well as in its original mailbox.
 
-Choose folder names before copying mail. The current source supports creating a subfolder such as **Work/Receipts** on both Kevy and PostgreSQL. A folder named **Work.Receipts** remains a separate top-level destination. Older installations may offer only top-level folder creation. IMAP folder rename and delete are unavailable.
+Choose folder names before copying mail. The current source supports creating a subfolder such as **Work/Receipts** on both Kevy and PostgreSQL. A folder named **Work.Receipts** remains a separate top-level destination. Older installations may offer only top-level folder creation. On PostgreSQL builds with IMAP rename support, renaming a personal folder moves its subfolders with it. The destination must be unused. Kevy installations currently require choosing the final name before copying. IMAP folder deletion is unavailable.
 
 To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout.
 

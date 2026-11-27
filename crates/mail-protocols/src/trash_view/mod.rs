@@ -136,6 +136,26 @@ impl<A: Account> Account for TrashView<A> {
         self.inner.create_folder(name).await
     }
 
+    async fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
+        let from_folded = from.to_ascii_lowercase();
+        let to_folded = to.to_ascii_lowercase();
+        let from_prefix = format!("{from_folded}/");
+        let to_prefix = format!("{to_folded}/");
+        for label in self.inner.labels().await? {
+            let name = labels::folder_name(label.name).to_ascii_lowercase();
+            if name == from_folded
+                || name == to_folded
+                || name.starts_with(&from_prefix)
+                || name.starts_with(&to_prefix)
+            {
+                return Err(crate::backend::Error::Refused(
+                    "[CANNOT] folder name in use by a label".into(),
+                ));
+            }
+        }
+        self.inner.rename_folder(from, to).await
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         self.inner.unsubscribed().await
     }

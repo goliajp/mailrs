@@ -10,14 +10,7 @@ pub(super) async fn create<A: Account>(session: &State<A>, tag: &str, name: &str
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
-    if name.is_empty()
-        || name.len() > 254
-        || name
-            .split('/')
-            .any(|part| part.is_empty() || part.trim() != part || part.starts_with('.'))
-        || name.contains('\\')
-        || name.chars().any(char::is_control)
-    {
+    if invalid_name(name) {
         return vec![format_no(tag, "[CANNOT] invalid mailbox name")];
     }
     // The visible namespace also includes labels and virtual folders.
@@ -30,6 +23,47 @@ pub(super) async fn create<A: Account>(session: &State<A>, tag: &str, name: &str
         Ok(true) => format_ok(tag, "CREATE completed"),
         Ok(false) => format_no(tag, "[ALREADYEXISTS] mailbox already exists"),
         Err(e) => no(tag, "CREATE", &e),
+    }]
+}
+
+fn invalid_name(name: &str) -> bool {
+    name.is_empty()
+        || name.len() > 254
+        || name
+            .split('/')
+            .any(|part| part.is_empty() || part.trim() != part || part.starts_with('.'))
+        || name.contains('\\')
+        || name.chars().any(char::is_control)
+}
+
+/// System and virtual folders are managed by the account. Physical folders
+/// may be renamed by stores that can preserve the identities of their children.
+pub(super) async fn rename<A: Account>(
+    session: &State<A>,
+    tag: &str,
+    from: &str,
+    to: &str,
+) -> Vec<String> {
+    let Some(account) = session.account() else {
+        return vec![format_no(tag, "not authenticated")];
+    };
+    let fixed_name = |name: &str| {
+        [
+            "INBOX", "Sent", "Drafts", "Trash", "Spam", "Junk", "Archive", "All Mail", "Review",
+        ]
+        .iter()
+        .any(|fixed| name.eq_ignore_ascii_case(fixed))
+    };
+    if fixed_name(from) || fixed_name(to) {
+        return fixed(session, tag);
+    }
+    if invalid_name(to) || from.is_empty() {
+        return vec![format_no(tag, "[CANNOT] invalid mailbox name")];
+    }
+    vec![match account.rename_folder(from, to).await {
+        Ok(true) => format_ok(tag, "RENAME completed"),
+        Ok(false) => format_no(tag, "[NONEXISTENT] no such mailbox"),
+        Err(e) => no(tag, "RENAME", &e),
     }]
 }
 

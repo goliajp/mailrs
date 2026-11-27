@@ -51,16 +51,23 @@ impl MailboxStore for InMemoryMailboxStore {
 
     async fn rename_mailbox(&self, user: &str, from: &str, to: &str) -> Result<(), StoreError> {
         let mut inner = self.inner.write().unwrap();
-        if let Some(m) = inner
+        let rows = inner
             .mailboxes
-            .iter_mut()
-            .find(|m| m.user == user && m.name == from)
-        {
-            m.name = to.to_string();
-            Ok(())
-        } else {
-            Err(err(format!("mailbox '{from}' not found for user '{user}'")))
+            .iter()
+            .filter(|m| m.user == user)
+            .map(|m| (m.id, m.name.clone()))
+            .collect::<Vec<_>>();
+        let changes = crate::hierarchy::rename(&rows, from, to).map_err(err)?;
+        if changes.is_empty() {
+            return Err(err(format!("mailbox '{from}' not found for user '{user}'")));
         }
+        let mut names: std::collections::HashMap<_, _> = changes.into_iter().collect();
+        for mailbox in &mut inner.mailboxes {
+            if let Some(name) = names.remove(&mailbox.id) {
+                mailbox.name = name;
+            }
+        }
+        Ok(())
     }
 
     async fn list_mailboxes(&self, user: &str) -> Result<Vec<Mailbox>, StoreError> {
