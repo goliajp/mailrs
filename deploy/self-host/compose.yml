@@ -96,6 +96,7 @@ services:
       timeout: 3s
       retries: 12
     volumes: [*mailbox-mount]
+    tmpfs: [/certs]
     depends_on:
       core: {condition: service_healthy}
     restart: unless-stopped
@@ -113,6 +114,7 @@ services:
     volumes:
       - *mailbox-mount
       - ./dkim:/dkim:ro
+    tmpfs: [/certs]
     healthcheck:
       test: [CMD, mailrs-ops, check-alive, /data/ops/sender, "90"]
       interval: 30s
