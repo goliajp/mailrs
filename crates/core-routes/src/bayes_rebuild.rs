@@ -2,9 +2,9 @@
 //! reads and the receiver scores against.
 //!
 //! **What may be learnt as spam.** Only a judgement that is not the
-//! server's own: a conversation a reader filed as Junk (a live `UserJunk`
-//! observation of theirs, or the 90-day training marker their filing
-//! left), or one the fraud rules hold and nobody has released. The legacy
+//! server's own score: a reader's live `UserJunk` observation, a prior
+//! spam training marker, or a conversation the fraud rules still hold.
+//! Prior markers can come from either a filing or corpus initialization. The legacy
 //! corpus also learnt every conversation its score had put in Junk, so it
 //! learnt that newsletters are spam and went on junking them; such a
 //! conversation is left out here (`spam_dropped`), and the report counts
@@ -106,7 +106,7 @@ pub(crate) enum Direction {
 pub(crate) struct Evidence {
     pub in_spam_set: bool,
     pub in_ham_set: bool,
-    /// The legacy marker: the direction a reader's filing last trained.
+    /// The legacy marker: the direction last trained, including initialization.
     pub marker: Option<bool>,
     /// An owner filed it as Junk and has not taken it out.
     pub reader_junked: bool,
@@ -114,7 +114,7 @@ pub(crate) struct Evidence {
     pub held: bool,
 }
 
-/// The reader's latest word wins, then the reader's Junk and the fraud
+/// The previous training direction takes precedence, then live Junk and the fraud
 /// hold; a thread only the server called spam is dropped.
 pub(crate) fn direction(e: Evidence) -> Direction {
     match e.marker {
@@ -189,6 +189,7 @@ struct Tally {
     ham: u64,
     spam_from_reader: u64,
     spam_from_hold: u64,
+    spam_from_marker: u64,
     dropped: u64,
     dropped_list_mail: u64,
     /// The dropped threads by what their first message shows: list headers
@@ -276,9 +277,14 @@ fn rebuild_spam(
             }
             Direction::Spam => {
                 t.spam += 1;
-                match e.reader_junked || e.marker == Some(true) {
-                    true => t.spam_from_reader += 1,
-                    false => t.spam_from_hold += 1,
+                // Bootstrap and reader filings both write the legacy marker.
+                // Attribute to a reader only when their live observation exists.
+                if e.reader_junked {
+                    t.spam_from_reader += 1;
+                } else if e.held {
+                    t.spam_from_hold += 1;
+                } else {
+                    t.spam_from_marker += 1;
                 }
                 true
             }
@@ -322,6 +328,7 @@ fn rebuild_spam(
         "spam": t.spam,
         "spam_from_reader": t.spam_from_reader,
         "spam_from_hold": t.spam_from_hold,
+        "spam_from_marker": t.spam_from_marker,
         "ham": t.ham,
         // in the legacy spam set on the server's score alone, not learnt
         "spam_dropped": t.dropped,

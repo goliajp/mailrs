@@ -100,7 +100,8 @@ def verify_rebuild(stack):
     route = "bayes-rebuild-v2"
     status, preview = request(stack, route)
     assert status == 200 and preview["dry_run"] and preview["done"], (status, preview)
-    expected = {"held_ids": 3, "spam": 2, "no_raw": 1, "ham": 3, "spam_dropped": 1}
+    expected = {"held_ids": 3, "spam_from_hold": 2, "spam_from_reader": 0,
+                "spam_from_marker": 0, "no_raw": 1, "ham": 3, "spam_dropped": 1}
     assert all(preview[key] == count for key, count in expected.items()), preview
     verify_corpus(stack, spam={"held", "second-held"}, ham={"recent", "second-ham"})
     status, first = request(stack, route + "?dry_run=false&reset=true&limit=2")

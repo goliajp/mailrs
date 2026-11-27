@@ -222,7 +222,8 @@ async fn the_spam_corpus_learns_only_what_readers_and_the_hold_judged() {
     assert_eq!(dry["dry_run"], true, "{dry}");
     assert_eq!(dry["roster"], 9, "{dry}");
     assert_eq!(dry["spam"], 2, "t-junked and t-held: {dry}");
-    assert_eq!(dry["spam_from_reader"], 1, "{dry}");
+    assert_eq!(dry["spam_from_reader"], 0, "{dry}");
+    assert_eq!(dry["spam_from_marker"], 1, "{dry}");
     assert_eq!(dry["spam_from_hold"], 1, "{dry}");
     assert_eq!(dry["spam_dropped"], 2, "t-spam and t-list: {dry}");
     assert_eq!(dry["spam_dropped_authenticated_list_mail"], 1, "{dry}");
