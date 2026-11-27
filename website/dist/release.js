@@ -55,11 +55,15 @@
         '  cmp - "$kit.tar.gz.sha256" &&',
         '  tar -xzf "$kit.tar.gz" &&',
         '  cd "$kit/deploy/self-host"'].join('\n');
+    const guide = `https://github.com/goliajp/mailrs/blob/v${version}/deploy/self-host/README.md`;
     const upgradeGuide = link(`“Upgrade and roll back” for Mailrs ${version}`,
-      `https://github.com/goliajp/mailrs/blob/v${version}/deploy/self-host/README.md#upgrade-and-roll-back`);
+      guide + '#upgrade-and-roll-back');
     document.getElementById('release-upgrade-guide').replaceChildren(upgradeGuide);
-    slot.replaceChildren(link(`Download Mailrs ${version}`, base + archive),
-      ' and its ', link('SHA-256 checksum', base + archive + '.sha256'), '.');
+    const download = link(`Download Mailrs ${version}`, base + archive);
+    download.className = 'button';
+    slot.className = 'kit-links';
+    slot.replaceChildren(download, link('SHA-256 checksum', base + archive + '.sha256'),
+      link('Installation guide', guide));
   } catch {
     // Keep the static link when the catalog cannot be read.
   }

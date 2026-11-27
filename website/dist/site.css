@@ -84,6 +84,9 @@ footer .wordmark { font-size: 1.12rem }
 .guide-contents nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0 1rem }
 .guide .guide-contents a { min-height: 44px; margin: 0; padding-block: .65rem; text-decoration: underline }
 .guide #release-download { margin-bottom: .75rem }
+#release-download.kit-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem }
+#release-download.kit-links a { display: inline-flex; align-items: center; min-height: 44px }
+#release-download.kit-links .button { color: white }
 .host-requirements { padding-inline-start: 1.3rem; color: var(--muted) }
 .host-requirements li + li { margin-top: .65rem }
 .guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }

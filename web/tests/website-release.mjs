@@ -116,6 +116,8 @@ for (const [label, latest, pages, expected] of [
       }
       const instructions = await page.locator('#release-unpack').textContent()
       if (expected === download) {
+        const kitLinks = await slot.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().height))
+        assert.ok(kitLinks.every(height => height >= 44), 'each kit action has its own touch target')
         assert.match(instructions, /^kit=mailrs-self-host-2\.30\.0\n/)
         assert.doesNotMatch(instructions, /\*/)
       } else {
@@ -126,7 +128,8 @@ for (const [label, latest, pages, expected] of [
       const links = await slot.locator('a').evaluateAll((as) => as.map((a) => a.href))
       assert.deepEqual(
         links,
-        expected === download ? stable.assets.map((a) => a.browser_download_url) : [releases]
+        expected === download ? [...stable.assets.map((a) => a.browser_download_url),
+          'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md'] : [releases]
       )
     } finally {
       await page.close()
