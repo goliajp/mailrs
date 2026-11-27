@@ -56,6 +56,8 @@
         '  tar -xzf "$kit.tar.gz" &&',
         '  cd "$kit/deploy/self-host"'].join('\n');
     const guide = `https://github.com/goliajp/mailrs/blob/v${version}/deploy/self-host/README.md`;
+    document.getElementById('release-recovery-guide').replaceChildren(
+      ' ', link(`Read the Mailrs ${version} recovery guide`, guide + '#backup-and-recovery'), '.');
     const upgradeGuide = link(`“Upgrade and roll back” for Mailrs ${version}`,
       guide + '#upgrade-and-roll-back');
     document.getElementById('release-upgrade-guide').replaceChildren(upgradeGuide);

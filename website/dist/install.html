@@ -106,7 +106,7 @@ python3 check-client-settings.py \
 <pre><code>python3 check-mail-ports.py mail.example.org --expect-cert fullchain.pem</code></pre>
       <p>Each address should report <code>OK</code> for ports 25, 465, 587 and 993. A fingerprint mismatch identifies the address and port still serving a different certificate. Verify the HTTPS proxy on port 443 separately.</p></section>
     <section id="recovery"><h2>Back up and restore the installation</h2>
-      <p>Follow “Backup and recovery” in your kit for the commands for your backend.</p>
+      <p>Use the instructions that came with your installed version. See “Backup and recovery” in <code>deploy/self-host/README.md</code>.<span id="release-recovery-guide"></span></p>
       <dl>
         <dt>Back up the stopped installation</dt>
         <dd>Save the mailbox and shared Kevy volumes. For PostgreSQL, also save the database volume. Keep the deployment configuration, keys, certificates and installed images with the backup.</dd>
