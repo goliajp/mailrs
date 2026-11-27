@@ -18,8 +18,40 @@ fn not_served() -> axum::response::Response {
     (StatusCode::NOT_FOUND, "IMAP is not served").into_response()
 }
 
-/// GET /autodiscover/autodiscover.xml + POST alias — Outlook / iOS Mail.
+/// Static settings for clients that request the discovery URL without an address.
 pub async fn autodiscover_outlook() -> axum::response::Response {
+    outlook_settings("%EMAILADDRESS%")
+}
+
+#[derive(Deserialize)]
+struct OutlookDiscovery {
+    #[serde(rename = "Request")]
+    request: OutlookRequest,
+}
+
+#[derive(Deserialize)]
+struct OutlookRequest {
+    #[serde(rename = "EMailAddress")]
+    email: String,
+}
+
+pub async fn autodiscover_outlook_post(body: String) -> axum::response::Response {
+    if body.trim().is_empty() {
+        return autodiscover_outlook().await;
+    }
+    match quick_xml::de::from_str::<OutlookDiscovery>(&body) {
+        Ok(request) if is_plain_email(request.request.email.trim()) => {
+            outlook_settings(request.request.email.trim())
+        }
+        _ => (
+            StatusCode::BAD_REQUEST,
+            "expected an Autodiscover request with a mailbox address",
+        )
+            .into_response(),
+    }
+}
+
+fn outlook_settings(login: &str) -> axum::response::Response {
     // the port the core's listener binds, read from the variables it reads
     let Some(imap) = mailrs_mail_protocols::listen::imap_for_clients() else {
         return not_served();
@@ -31,7 +63,9 @@ pub async fn autodiscover_outlook() -> axum::response::Response {
             "<SSL>off</SSL>\n        <Encryption>TLS</Encryption>",
         ),
     };
-    let hostname = hostname();
+    let host = hostname();
+    let hostname = quick_xml::escape::escape(&host);
+    let login = quick_xml::escape::escape(login);
     let xml = format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">
@@ -45,7 +79,7 @@ pub async fn autodiscover_outlook() -> axum::response::Response {
         <Port>{port}</Port>
         {tls}
         <SPA>off</SPA>
-        <LoginName>%EMAILADDRESS%</LoginName>
+        <LoginName>{login}</LoginName>
       </Protocol>
       <Protocol>
         <Type>SMTP</Type>
@@ -53,7 +87,7 @@ pub async fn autodiscover_outlook() -> axum::response::Response {
         <Port>465</Port>
         <SSL>on</SSL>
         <SPA>off</SPA>
-        <LoginName>%EMAILADDRESS%</LoginName>
+        <LoginName>{login}</LoginName>
       </Protocol>
     </Account>
   </Response>
@@ -297,6 +331,28 @@ mod tests {
             let (status, _) = call(Some(bad)).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn outlook_post_returns_the_mailbox_login_for_both_protocols() {
+        let request = r#"<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><Request><EMailAddress>alice&amp;bob@example.org</EMailAddress><AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema></Request></Autodiscover>"#;
+        let response = autodiscover_outlook_post(request.into()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 65536)
+            .await
+            .unwrap();
+        assert_eq!(
+            std::str::from_utf8(&body)
+                .unwrap()
+                .matches("<LoginName>alice&amp;bob@example.org</LoginName>")
+                .count(),
+            2
+        );
+        let bad = request.replace("alice&amp;bob@example.org", "missing-domain");
+        assert_eq!(
+            autodiscover_outlook_post(bad).await.status(),
+            StatusCode::BAD_REQUEST
+        );
     }
 
     #[tokio::test]

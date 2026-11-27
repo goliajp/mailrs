@@ -6,7 +6,7 @@ import plistlib
 import re
 import sys
 from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPRedirectHandler
+from urllib.request import build_opener, HTTPRedirectHandler, Request
 from xml.etree import ElementTree
 from xml.parsers.expat import ExpatError
 
@@ -55,7 +55,7 @@ def verify(document, domain, mailhost):
                 raise ValueError(f"{protocol.upper()} {field} must be {wanted}")
 
 
-def verify_outlook(document, mailhost):
+def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
     try:
         root = ElementTree.fromstring(document)
     except ElementTree.ParseError as error:
@@ -67,9 +67,33 @@ def verify_outlook(document, mailhost):
     for protocol, port in (("IMAP", "993"), ("SMTP", "465")):
         server = account.find(f"a:Protocol[a:Type='{protocol}']", namespace)
         for field, expected in (("Server", mailhost), ("Port", port), ("SSL", "on"),
-                                ("LoginName", "%EMAILADDRESS%")):
+                                ("LoginName", login)):
             if server is None or server.findtext(f"a:{field}", namespaces=namespace) != expected:
                 raise ValueError(f"Outlook {protocol} {field} must be {expected}")
+
+
+def check_outlook_discovery(domain, mailhost):
+    address = f"client-setup-check@{domain}"
+    schema = "http://schemas.microsoft.com/exchange/autodiscover/outlook/"
+    xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
+           f'<EMailAddress>{address}</EMailAddress>'
+           f'<AcceptableResponseSchema>{schema}responseschema/2006a</AcceptableResponseSchema>'
+           '</Request></Autodiscover>').encode()
+    opener = build_opener(HTTPSRedirects())
+    errors = []
+    for host in (domain, f"autodiscover.{domain}"):
+        url = f"https://{host}/autodiscover/autodiscover.xml"
+        try:
+            request = Request(url, data=xml, headers={"Content-Type": "text/xml; charset=utf-8"})
+            with opener.open(request, timeout=10) as response:
+                document = response.read(65537)
+            if len(document) > 65536:
+                raise ValueError("discovery document exceeds 64 KiB")
+            verify_outlook(document, mailhost, address)
+            return url
+        except (OSError, ValueError) as error:
+            errors.append(f"{url}: {error}")
+    raise ValueError("\n".join(errors))
 
 
 def verify_apple(document, mailhost, address):
@@ -137,10 +161,15 @@ def main():
     source.add_argument("--subdomain", action="store_true", help="check the autoconfig subdomain instead")
     source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
     source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
+    source.add_argument("--outlook-discovery", action="store_true", help="request settings for a test address through the email domain or its autodiscover host")
     args = parser.parse_args()
     primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
+        if args.outlook_discovery:
+            url = check_outlook_discovery(args.domain, args.mailhost)
+            print(f"{url} returned the requested mailbox login and settings for {args.mailhost}.")
+            return
         if args.mail_apps:
             check_mail_apps(f"https://{args.mailhost}", args.mailhost, args.domain)
             print(f"Outlook and Apple Mail advertise {args.mailhost} for IMAPS 993 and SMTPS 465 with full-address sign-in.")

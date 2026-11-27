@@ -71,6 +71,21 @@ class PublishedSettingsTests(unittest.TestCase):
                     "<SSL>on</SSL><LoginName>%EMAILADDRESS%</LoginName></Protocol>").encode()
         xml += b"</Account></Response></Autodiscover>"
         checker["verify_outlook"](xml, "mail.example.org")
+        check = checker["check_outlook_discovery"]
+        opener = Mock()
+        actual = b"client-setup-check@example.org"
+        personal = xml.replace(b"%EMAILADDRESS%", actual)
+        with patch.dict(check.__globals__, build_opener=lambda *args: opener):
+            opener.open.side_effect = [BytesIO(xml), BytesIO(personal)]
+            self.assertEqual(check("example.org", "mail.example.org"),
+                             "https://autodiscover.example.org/autodiscover/autodiscover.xml")
+            for call in opener.open.call_args_list:
+                request = call.args[0]
+                self.assertEqual(request.get_method(), "POST")
+                self.assertIn(b"<EMailAddress>" + actual + b"</EMailAddress>", request.data)
+            opener.open.side_effect = [BytesIO(xml), OSError("no DNS")]
+            with self.assertRaisesRegex(ValueError, "LoginName"):
+                check("example.org", "mail.example.org")
         for old, new in ((b"SMTP", b"POP3"), (b"465", b"25"), (b">on<", b">off<"),
                          (b"%EMAILADDRESS%", b"%EMAILLOCALPART%")):
             with self.subTest(old=old), self.assertRaises(ValueError):

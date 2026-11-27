@@ -6,6 +6,8 @@
 
 use std::sync::Arc;
 
+use axum::extract::DefaultBodyLimit;
+
 use crate::*;
 
 #[path = "directory.rs"]
@@ -46,7 +48,6 @@ pub(super) fn auth_routes() -> axum::Router<Arc<WebState>> {
 /// JMAP.
 pub(super) fn jmap_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers::jmap;
-    use axum::extract::DefaultBodyLimit;
     use axum::routing::{get, post};
 
     axum::Router::new()
@@ -282,12 +283,14 @@ pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/autodiscover/autodiscover.xml",
             get(handlers::autodiscover::autodiscover_outlook)
-                .post(handlers::autodiscover::autodiscover_outlook),
+                .post(handlers::autodiscover::autodiscover_outlook_post)
+                .layer(DefaultBodyLimit::max(65536)),
         )
         .route(
             "/Autodiscover/Autodiscover.xml",
             get(handlers::autodiscover::autodiscover_outlook)
-                .post(handlers::autodiscover::autodiscover_outlook),
+                .post(handlers::autodiscover::autodiscover_outlook_post)
+                .layer(DefaultBodyLimit::max(65536)),
         )
         .route(
             "/.well-known/autoconfig/mail/config-v1.1.xml",

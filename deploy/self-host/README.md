@@ -291,6 +291,28 @@ python3 check-client-settings.py --mail-apps example.org mail.example.org
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 
+The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
+
+### Connect Outlook
+
+Publish the Autodiscover endpoint on the email domain or on its `autodiscover` subdomain, with a valid HTTPS certificate for that host. For example, in the Caddy site for `example.org`, add the following before the website fallback. Outlook posts the mailbox address to this endpoint so Mailrs can return its login name for both IMAP and SMTP.
+
+```caddyfile
+@outlook path_regexp (?i)^/autodiscover/autodiscover[.]xml$
+handle @outlook {
+    rewrite * /autodiscover/autodiscover.xml
+    reverse_proxy 127.0.0.1:3100
+}
+```
+
+From another machine, check the public route with a synthetic address. This sends a discovery request without a password. A successful check prints the URL that supplied the mailbox settings.
+
+```sh
+python3 check-client-settings.py --outlook-discovery example.org mail.example.org
+```
+
+### Connect Apple Mail
+
 For Apple Mail, an administrator can download a mailbox-specific configuration profile from the webmail host. Use the mailbox address as the only query parameter. The generated profile contains the incoming and outgoing settings. The user enters their app password on the device.
 
 ```sh
@@ -299,8 +321,6 @@ curl --fail --show-error --get 'https://mail.example.org/.well-known/apple-mobil
 ```
 
 Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Profiles that show the mailbox address in their display name identify each mailbox and server separately. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
-
-The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 
 ### Connect calendars and address books
 
