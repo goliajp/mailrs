@@ -25,16 +25,26 @@ const EVENT_COLORS: Record<string, string> = {
   TlsUpgraded: 'text-accent',
 }
 
+const panels = [
+  { label: 'monitor.sessionsTab', name: 'sessions' },
+  { label: 'monitor.conversationTitle', name: 'conversation' },
+  { label: 'monitor.eventsLabel', name: 'events' },
+] as const
+type Panel = (typeof panels)[number]['name']
+
 export function Protocol() {
   const t = useT()
   const { connected, connections, events, status } = useSmtpEvents()
   const [selectedId, setSelectedId] = useState<null | number>(null)
 
+  const [panel, setPanel] = useState<Panel>('sessions')
+  const conversationButton = useRef<HTMLButtonElement>(null)
+
   const connList = Array.from(connections.values())
   const selectedConn = selectedId !== null ? (connections.get(selectedId) ?? null) : null
 
   return (
-    <main className="flex h-full flex-col">
+    <main className="flex h-full min-h-[26rem] flex-col lg:min-h-0">
       {/* header */}
       <div className="border-border flex items-center justify-between border-b px-4 py-3">
         <div>
@@ -76,11 +86,29 @@ export function Protocol() {
         />
       </div>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div
+        aria-label={t('monitor.title')}
+        className="border-border flex border-b lg:hidden"
+        role="group"
+      >
+        {panels.map(({ label, name }) => (
+          <button
+            aria-pressed={panel === name}
+            className="text-fg-muted aria-pressed:border-accent aria-pressed:text-fg min-h-11 flex-1 border-b-2 border-transparent px-2 text-sm aria-pressed:font-medium"
+            key={name}
+            onClick={() => setPanel(name)}
+            ref={name === 'conversation' ? conversationButton : undefined}
+            type="button"
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* left: connection list */}
         <section
           aria-label={t('monitor.sessionsLabel')}
-          className="border-border flex w-72 shrink-0 flex-col border-r"
+          className={`border-border min-w-0 flex-1 flex-col lg:flex lg:w-72 lg:flex-none lg:border-r ${panel === 'sessions' ? 'flex' : 'hidden'}`}
         >
           <div className="border-border text-fg-muted border-b px-4 py-2 text-xs font-medium tracking-wider uppercase">
             {t('monitor.sessions', { count: connList.length })}
@@ -90,7 +118,11 @@ export function Protocol() {
               <ConnectionRow
                 conn={conn}
                 key={conn.id}
-                onClick={() => setSelectedId(conn.id)}
+                onClick={() => {
+                  setSelectedId(conn.id)
+                  setPanel('conversation')
+                  conversationButton.current?.focus()
+                }}
                 selected={conn.id === selectedId}
               />
             ))}
@@ -103,7 +135,10 @@ export function Protocol() {
         </section>
 
         {/* center: conversation */}
-        <section aria-label={t('monitor.conversation')} className="flex flex-1 flex-col">
+        <section
+          aria-label={t('monitor.conversation')}
+          className={`min-w-0 flex-1 flex-col lg:flex ${panel === 'conversation' ? 'flex' : 'hidden'}`}
+        >
           <div className="border-border text-fg-muted border-b px-4 py-2 text-xs font-medium tracking-wider uppercase">
             {sessionTitle(selectedConn, t)}
           </div>
@@ -115,7 +150,7 @@ export function Protocol() {
         {/* right: event log */}
         <section
           aria-label={t('monitor.eventsLabel')}
-          className="border-border flex w-96 shrink-0 flex-col border-l"
+          className={`border-border min-w-0 flex-1 flex-col lg:flex lg:w-96 lg:flex-none lg:border-l ${panel === 'events' ? 'flex' : 'hidden'}`}
         >
           <div className="border-border text-fg-muted border-b px-4 py-2 text-xs font-medium tracking-wider uppercase">
             {t('monitor.events', { count: events.length })}
@@ -200,7 +235,7 @@ function ConversationView({ conn }: { conn: ConnectionInfo | null }) {
               {isServer ? 'S' : 'C'}
             </div>
             <div
-              className={`max-w-[80%] rounded-md px-3 py-1.5 font-mono text-xs leading-relaxed ${
+              className={`max-w-[80%] rounded-md px-3 py-1.5 font-mono text-xs leading-relaxed wrap-anywhere ${
                 isServer ? 'bg-bg-secondary text-success' : 'bg-bg-secondary text-accent'
               }`}
             >
@@ -247,7 +282,9 @@ function EventLog({ events }: { events: SmtpEvent[] }) {
           <div className="flex items-center gap-2 rounded-md px-2 py-1 font-mono text-xs" key={i}>
             <span className="text-fg-muted">#{event.id}</span>
             <EventBadge type={event.type} />
-            <span className="text-fg-muted truncate">{formatEvent(event)}</span>
+            <span className="text-fg-muted min-w-0 wrap-anywhere lg:truncate">
+              {formatEvent(event)}
+            </span>
           </div>
         ))}
       {events.length === 0 && <div className="text-fg-muted text-xs">{t('monitor.noEvents')}</div>}

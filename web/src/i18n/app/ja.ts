@@ -135,6 +135,7 @@ export const appJa: Record<AppKey, string> = {
   'monitor.server': 'サーバー',
   'monitor.sessions': '接続中のセッション（{count}）',
   'monitor.sessionsLabel': '接続中の SMTP セッション',
+  'monitor.sessionsTab': '接続',
   'monitor.subtitle': 'SMTP セッションのリアルタイム状態とイベント',
   'monitor.title': 'SMTP ライブモニター',
   'monitor.total': '総接続数',

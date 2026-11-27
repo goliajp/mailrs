@@ -132,6 +132,7 @@ export const appZh: Record<AppKey, string> = {
   'monitor.server': '服务器',
   'monitor.sessions': '当前会话（{count}）',
   'monitor.sessionsLabel': '当前 SMTP 会话',
+  'monitor.sessionsTab': '连接',
   'monitor.subtitle': 'SMTP 会话的实时状态和事件流',
   'monitor.title': 'SMTP 实时监控',
   'monitor.total': '总连接数',

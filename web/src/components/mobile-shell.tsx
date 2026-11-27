@@ -53,7 +53,9 @@ function MobileNav() {
   const items = NAV_ITEMS.filter((item) => admin || !item.adminOnly)
 
   const activeSection =
-    NAV_ITEMS.find((item) => item.href !== '/' && pathname.startsWith(item.href))?.href ?? '/'
+    pathname === '/protocol'
+      ? '/admin'
+      : (NAV_ITEMS.find((item) => item.href !== '/' && pathname.startsWith(item.href))?.href ?? '/')
 
   return (
     <nav

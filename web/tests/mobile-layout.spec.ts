@@ -207,13 +207,19 @@ async function offenders(page: Page): Promise<string[]> {
 }
 
 test.describe('inbox calendar dates', () => {
-  test.use({ timezoneId: 'America/New_York', locale: 'en-US', viewport: { width: 375, height: 812 } })
+  test.use({
+    timezoneId: 'America/New_York',
+    locale: 'en-US',
+    viewport: { width: 375, height: 812 },
+  })
 
   for (const [season, today, yesterday] of [
     ['spring', '2026-03-09T00:05:00-04:00', '2026-03-08T23:55:00-04:00'],
     ['autumn', '2026-11-02T00:05:00-05:00', '2026-11-01T23:55:00-05:00'],
   ]) {
-    test(`separates today and yesterday after the ${season} clock change`, async ({ page }, info) => {
+    test(`separates today and yesterday after the ${season} clock change`, async ({
+      page,
+    }, info) => {
       await page.clock.setFixedTime(new Date(today))
       await stubApi(page)
       const items = THREADS.map((thread, index) => ({
@@ -221,7 +227,7 @@ test.describe('inbox calendar dates', () => {
         subject: index ? 'Before midnight' : 'After midnight',
         last_date: Date.parse(index ? yesterday : today) / 1000,
       }))
-      await page.route(/\/api\/conversations(?:\?|$)/, route =>
+      await page.route(/\/api\/conversations(?:\?|$)/, (route) =>
         route.fulfill({ json: { items, has_more: false, next_cursor: null } })
       )
       await page.goto('/mail')
@@ -271,6 +277,36 @@ for (const phone of PHONES) {
   test.describe(phone.name, () => {
     test.use({ hasTouch: true, viewport: { height: phone.height, width: phone.width } })
 
+    test('the SMTP monitor opens a session and its event stream on a phone', async ({ page }) => {
+      await stubApi(page, true)
+      await page.routeWebSocket('**/api/events', () => {})
+      await page.routeWebSocket('**/api/events/smtp', (ws) => {
+        ws.send(
+          JSON.stringify({ type: 'ConnectionOpened', id: 9, addr: '192.0.2.16:5442', tls: true })
+        )
+        ws.send(
+          JSON.stringify({
+            type: 'CommandReceived',
+            id: 9,
+            command: 'EHLO mx.example.test',
+            state_before: 'Ready',
+          })
+        )
+      })
+      await page.goto('/protocol')
+      const row = page.getByRole('button', { name: /192\.0\.2\.16/ })
+      await row.tap()
+      await expect(
+        page.getByRole('region', { name: 'Session conversation' }).getByText('EHLO mx.example.test')
+      ).toBeInViewport()
+      await page.getByRole('button', { name: 'Event stream', exact: true }).tap()
+      await expect(
+        page.getByRole('region', { name: 'Event stream' }).getByText('EHLO mx.example.test')
+      ).toBeInViewport()
+      await page.getByRole('button', { name: 'Sessions', exact: true }).tap()
+      await expect(row).toBeInViewport()
+    })
+
     /**
      * A control inside a control is invalid HTML and puts a focusable
      * element where assistive tech expects a label. Every conversation
@@ -314,7 +350,9 @@ for (const phone of PHONES) {
       expect(writes.filter((w) => w.endsWith('/read'))).toEqual([])
     })
 
-    test('tapping the middle of a thread opens it and marks it read once', async ({ page }, info) => {
+    test('tapping the middle of a thread opens it and marks it read once', async ({
+      page,
+    }, info) => {
       await stubApi(page)
       const writes = recordWrites(page)
       await page.goto('/mail')
