@@ -2,7 +2,7 @@
 //! with a single replacement of the account's folder catalog.
 use std::fs::File;
 use std::io::{ErrorKind, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use mailrs_mail_protocols::backend::{Error, Result};
 
@@ -14,13 +14,18 @@ use crate::imap::backend::{
 
 impl RealAccount {
     fn lock_home(&self) -> Result<(PathBuf, File)> {
-        let inbox = self
-            .mailbox("INBOX")?
-            .ok_or_else(|| Error::Store("missing INBOX".into()))?;
-        mailrs_maildir::Maildir::create(&inbox.path)?;
-        let lock = File::open(&inbox.path)?;
+        let relative = mailrs_intake::maildir::mailbox_dir("", &self.user)
+            .ok_or_else(|| Error::Store("invalid mailbox address".into()))?;
+        let home = self.maildir_root.join(relative);
+        // An account may be receiving its first message. Its storage root
+        // must already be available before creating the account's Maildir.
+        if !home.try_exists()? {
+            std::fs::read_dir(&self.maildir_root)?;
+        }
+        mailrs_maildir::Maildir::create(&home)?;
+        let lock = File::open(&home)?;
         lock.lock()?;
-        Ok((inbox.path, lock))
+        Ok((home, lock))
     }
 
     pub(crate) fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
@@ -57,15 +62,74 @@ impl RealAccount {
         Ok(true)
     }
 
+    /// Resolve a Sieve destination under the same namespace lock as IMAP CREATE
+    /// and RENAME. Two spellings of a newly filed folder share its first Maildir.
+    pub(crate) fn fileinto_folder(&self, name: &str) -> Result<String> {
+        use mailrs_intake::maildir::{imap_subfolder, maildir_subfolder};
+        let (home, lock) = self.lock_home()?;
+        let boxes = backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?;
+        let physical = |m: &backend::MailboxInfo| {
+            m.path
+                .file_name()
+                .and_then(|p| p.to_str())
+                .map(str::to_owned)
+        };
+        if let Some(dir) = boxes
+            .iter()
+            .filter(|m| m.path != home)
+            .find(|m| m.name.eq_ignore_ascii_case(name))
+            .and_then(physical)
+        {
+            return Ok(dir);
+        }
+
+        let legacy = maildir_subfolder(name);
+        if legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
+            return Err(Error::Refused("[CANNOT] invalid delivery folder".into()));
+        }
+        let canonical = imap_subfolder(name);
+        let catalog = Catalog::load(&home)?;
+        if catalog
+            .folders
+            .keys()
+            .any(|dir| dir.eq_ignore_ascii_case(&legacy) || dir.eq_ignore_ascii_case(&canonical))
+        {
+            // The old physical name now belongs to a renamed mailbox.
+            self.create_folder_locked(name, &home, &lock)?;
+            return self
+                .mailbox(name)?
+                .as_ref()
+                .and_then(physical)
+                .ok_or_else(|| Error::Store("missing newly created delivery folder".into()));
+        }
+
+        // Older Sieve rules store Work/Client in .Work.Client until an
+        // explicit hierarchical IMAP folder exists. Preserve its actual case.
+        if let Some(dir) = boxes
+            .iter()
+            .filter(|m| m.path != home)
+            .filter_map(physical)
+            .find(|dir| dir.eq_ignore_ascii_case(&legacy))
+        {
+            return Ok(dir);
+        }
+        mailrs_maildir::Maildir::create(home.join(&legacy))?;
+        Ok(legacy)
+    }
+
     pub(crate) fn create_folder(&self, name: &str) -> Result<bool> {
         let (home, lock) = self.lock_home()?;
+        self.create_folder_locked(name, &home, &lock)
+    }
+
+    fn create_folder_locked(&self, name: &str, home: &Path, lock: &File) -> Result<bool> {
         if self.mailbox(name)?.is_some() {
             return Ok(false);
         }
-        let mut catalog = Catalog::load(&home)?;
+        let mut catalog = Catalog::load(home)?;
         let staging = tempfile::Builder::new()
             .prefix("imap-create-")
-            .tempdir_in(&home)?;
+            .tempdir_in(home)?;
         mailrs_maildir::Maildir::create(staging.path())?;
         let canonical = mailrs_intake::maildir::imap_subfolder(name);
         let mapped = catalog
@@ -119,7 +183,7 @@ impl RealAccount {
         // A crash before manifest publication leaves only an undiscoverable,
         // empty directory. Every published entry has its durable Maildir.
         if mapped {
-            catalog.save(&home)?;
+            catalog.save(home)?;
         }
         Ok(true)
     }

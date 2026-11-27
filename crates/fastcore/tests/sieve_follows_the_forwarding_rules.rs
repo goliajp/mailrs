@@ -108,6 +108,8 @@ async fn a_script_redirects_and_replies_only_where_the_web_settings_could() {
             std::fs::create_dir_all(maildir.join("golia.example").join(local).join(sub)).unwrap();
         }
     }
+    let receipts = maildir.join("golia.example/boss/.Receipts");
+    mailrs_maildir::Maildir::create(&receipts).unwrap();
     let state = Arc::new(mailrs_fastcore::FastcoreState::new(mailbox));
 
     let url2 = url.clone();
@@ -125,6 +127,7 @@ async fn a_script_redirects_and_replies_only_where_the_web_settings_could() {
             let key = mailrs_core_sidestate::sieve_key(user);
             c.set(key.as_bytes(), body.as_bytes()).unwrap();
         };
+        script(BOSS, r#"require "fileinto"; fileinto "receipts";"#);
         script(DAVE, r#"redirect "thief@out.example";"#);
         script(
             ERIN,
@@ -144,6 +147,7 @@ async fn a_script_redirects_and_replies_only_where_the_web_settings_could() {
         ("e1", ERIN, "INBOX"),
         ("e2", ERIN, "Junk"),
         ("f1", FAY, "INBOX"),
+        ("b1", BOSS, "INBOX"),
     ] {
         sink.write(&encode_spool_blob(&envelope(to, folder), &mail(id, to)))
             .await
@@ -157,7 +161,13 @@ async fn a_script_redirects_and_replies_only_where_the_web_settings_could() {
     })
     .await
     .unwrap();
-    assert_eq!(drained, 4);
+    assert_eq!(drained, 5);
+    let filed = std::fs::read_dir(receipts.join("new"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(std::fs::read(filed.path()).unwrap(), mail("b1", BOSS));
 
     let jobs = tokio::task::spawn_blocking(move || queued(&url))
         .await

@@ -99,6 +99,42 @@ async fn creating_a_nested_mailbox_separates_it_from_legacy_sieve_deliveries() {
 }
 
 #[tokio::test]
+async fn sieve_uses_one_maildir_for_concurrent_case_variants_and_imap_rename() {
+    use mailrs_intake::Core;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_str().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let core = crate::spool_drain::Fastcore::new(&dir.state, root);
+    let barrier = std::sync::Barrier::new(2);
+    let resolve = |name: &str| {
+        barrier.wait();
+        core.fileinto_subfolder(USER, name).unwrap()
+    };
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| resolve("Receipts"));
+        let second = scope.spawn(|| resolve("receipts"));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert_eq!(first, second);
+    assert!(
+        mailrs_intake::maildir::deliver(root, USER, &first, "first", b"receipt", false).unwrap()
+    );
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(c.cmd("SELECT RECEIPTS").await.contains("1 EXISTS"));
+    assert!(c.cmd("RENAME receipts Filed").await.contains("OK RENAME"));
+    assert_eq!(core.fileinto_subfolder(USER, "FILED").unwrap(), first);
+    let reused = core.fileinto_subfolder(USER, "rEcEiPtS").unwrap();
+    assert_ne!(reused, first);
+    assert!(c.cmd("SELECT receipts").await.contains("0 EXISTS"));
+    assert_eq!(
+        std::fs::read(home.join(first).join("new/first")).unwrap(),
+        b"receipt"
+    );
+}
+
+#[tokio::test]
 async fn renaming_preserves_vanished_and_files_new_deliveries_by_the_visible_name() {
     use mailrs_intake::Core;
     let tmp = tempfile::tempdir().unwrap();
