@@ -81,6 +81,7 @@ export const zh: Record<Key, string> = {
   'appPasswords.devicePlaceholder': '设备，例如 iPhone 邮件',
   'appPasswords.intro': '邮件 App 用应用专用密码登录，每台设备一个。用户名填完整的邮箱地址。',
   'appPasswords.lastUsed': '最近使用 {when}',
+  'appPasswords.loadFailed': '无法加载应用专用密码。',
   'appPasswords.made': '创建于 {when}',
   'appPasswords.neverUsed': '从未使用',
   'appPasswords.revoke': '吊销',

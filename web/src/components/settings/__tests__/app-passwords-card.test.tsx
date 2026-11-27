@@ -62,6 +62,26 @@ describe('app passwords', () => {
     await vi.waitFor(() => expect(wireRevokeAppPassword).toHaveBeenCalledWith('k1'))
   })
 
+  it('keeps a slow create and the one-time password from being submitted over', async () => {
+    const response = Promise.withResolvers<{ id: string; name: string; password: string }>()
+    vi.mocked(wireListAppPasswords).mockResolvedValue([])
+    vi.mocked(wireCreateAppPassword).mockReturnValue(response.promise)
+    wrap(<AppPasswordsCard />)
+    const name = screen.getByLabelText('Device name')
+    const create = screen.getByRole('button', { name: 'Create' })
+    fireEvent.change(name, { target: { value: 'Phone' } })
+    fireEvent.click(create)
+    expect(create).toBeDisabled()
+    fireEvent.click(create)
+    expect(wireCreateAppPassword).toHaveBeenCalledTimes(1)
+    response.resolve({ id: 'k1', name: 'Phone', password: 'abcdefghijkmnpqr' })
+    await screen.findByText('abcd efgh ijkm npqr')
+    fireEvent.change(name, { target: { value: 'Laptop' } })
+    expect(create).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(create).toBeEnabled()
+  })
+
   it('offers to revoke all where the password is changed, only when there are some', async () => {
     vi.mocked(wireListAppPasswords).mockResolvedValue([PHONE])
     vi.mocked(wireRevokeAllAppPasswords).mockResolvedValue({ revoked: 1 })

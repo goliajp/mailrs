@@ -27,6 +27,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from self_host_app_password import check_app_password
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -667,6 +668,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_image(stack)
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token)
+        check_app_password(stack, tls)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
     pg_core_was_root = upgrade_pg_core and stack.compose(
         "exec", "-T", "core", "id", "-u", capture_output=True, text=True,
@@ -738,6 +740,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token)
+            check_app_password(stack, tls)
         if check_reports:
             check_spoof_report(stack, password, tls)
         if check_calendar:

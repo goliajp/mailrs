@@ -1,0 +1,71 @@
+"""Check a device password on the client protocols of a disposable installation."""
+
+import base64
+import imaplib
+import json
+import secrets
+import smtplib
+import subprocess
+import sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+def check_app_password(stack, tls):
+    address = "device-check@" + stack.env["MAILRS_DOMAIN"]
+    password = secrets.token_urlsafe(32)
+    subprocess.run([sys.executable, stack.install / "create-mailbox.py", address],
+                   env=stack.env, start_new_session=True, text=True, capture_output=True,
+                   input=f"{password}\n{password}\n", check=True)
+    session = stack.login(password, address)
+    origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    headers = {"Authorization": f"Bearer {session}", "Content-Type": "application/json"}
+
+    def api(method, path, data=None):
+        body = json.dumps(data).encode() if data is not None else None
+        with urlopen(Request(origin + path, body, headers, method=method), timeout=10) as reply:
+            return json.loads(reply.read() or b"null")
+
+    api("POST", "/api/auth/confirm", {"password": password})
+    collection = "/api/auth/app-passwords"
+    created = api("POST", collection, {"name": "Release test device"})
+    device = created["password"]
+    entry = next(item for item in api("GET", collection) if item["id"] == created["id"])
+    if "password" in entry:
+        raise RuntimeError("device directory returned a password")
+
+    def clients(expect_access):
+        with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+            try:
+                imap.login(address, device)
+            except imaplib.IMAP4.abort:
+                raise
+            except imaplib.IMAP4.error:
+                if expect_access:
+                    raise RuntimeError("IMAP rejected the active device password") from None
+            else:
+                if not expect_access or imap.select("INBOX", readonly=True)[0] != "OK":
+                    raise RuntimeError("unexpected IMAP device access")
+        with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
+            try:
+                smtp.login(address, device)
+            except smtplib.SMTPAuthenticationError as error:
+                if expect_access or error.smtp_code != 535:
+                    raise RuntimeError(f"SMTP authentication returned {error.smtp_code}") from None
+            else:
+                if not expect_access:
+                    raise RuntimeError("SMTP accepted a revoked device password")
+        basic = base64.b64encode(f"{address}:{device}".encode()).decode()
+        req = Request(origin + "/dav/", method="PROPFIND", headers={"Depth": "0", "Authorization": "Basic " + basic})
+        try:
+            with urlopen(req, timeout=10) as reply:
+                status = reply.status
+        except HTTPError as error:
+            status = error.code
+        if status != (207 if expect_access else 401):
+            raise RuntimeError(f"DAV returned {status} for the device password")
+
+    clients(True)
+    api("DELETE", collection + "/" + created["id"])
+    clients(False)
+    print("Device password accepted by IMAP, SMTP and DAV; new logins refused after revocation.", flush=True)

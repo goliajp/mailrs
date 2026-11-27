@@ -83,6 +83,7 @@ export const ja: Record<Key, string> = {
   'appPasswords.intro':
     'メールアプリはアプリパスワードでログインします。デバイスごとに 1 つ作成してください。ユーザー名にはメールアドレス全体を入力します。',
   'appPasswords.lastUsed': '最終使用 {when}',
+  'appPasswords.loadFailed': 'アプリパスワードを読み込めませんでした。',
   'appPasswords.made': '作成日 {when}',
   'appPasswords.neverUsed': '未使用',
   'appPasswords.revoke': '取り消す',

@@ -86,6 +86,7 @@ export const en = {
   'appPasswords.intro':
     'Mail apps sign in with an app password, one per device. Use your full address as the user name.',
   'appPasswords.lastUsed': 'last used {when}',
+  'appPasswords.loadFailed': 'Could not load app passwords.',
   'appPasswords.made': 'made {when}',
   'appPasswords.neverUsed': 'never used',
   'appPasswords.revoke': 'Revoke',

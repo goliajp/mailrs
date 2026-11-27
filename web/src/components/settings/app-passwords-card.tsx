@@ -15,6 +15,7 @@ import {
 } from '@/wire/endpoints/app-passwords'
 
 import { btnPrimary, btnSecondary, cardClass, inputClass, SectionHeader } from './_shared'
+import { copyText } from './api-keys/copy-text'
 import { errorText } from './rules-shared'
 
 /**
@@ -24,28 +25,33 @@ import { errorText } from './rules-shared'
  */
 export function AppPasswordsCard() {
   const t = useT()
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: appPasswordsKey,
     queryFn: ({ signal }) => wireListAppPasswords(signal),
   })
   const items = data ?? []
   const [name, setName] = useState('')
-  const [made, setMade] = useState<null | { name: string; password: string }>(null)
+  const [creating, setCreating] = useState(false)
+  const [made, setMade] = useState<null | { id: string; name: string; password: string }>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: appPasswordsKey })
   const create = async () => {
+    if (creating || made || !name.trim()) return
+    setCreating(true)
     try {
       const m = await wireCreateAppPassword(name.trim())
-      setMade({ name: m.name, password: m.password })
+      setMade(m)
       setName('')
     } catch (e) {
       toast.error(errorText(e))
     } finally {
+      setCreating(false)
       void refresh()
     }
   }
   const revoke = async (id: string) => {
     try {
       await wireRevokeAppPassword(id)
+      setMade((current) => (current?.id === id ? null : current))
       toast.success(t('appPasswords.revoked'))
     } catch (e) {
       toast.error(errorText(e))
@@ -58,6 +64,14 @@ export function AppPasswordsCard() {
       <SectionHeader title={t('appPasswords.title')} />
       <p className="text-fg-muted text-sm">{t('appPasswords.intro')}</p>
       {made && <MadeNotice made={made} onDone={() => setMade(null)} />}
+      {isError && (
+        <div className="flex items-center gap-2 text-sm" role="alert">
+          {t('appPasswords.loadFailed')}
+          <button className={btnSecondary} onClick={() => void refetch()} type="button">
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
       {items.length > 0 && (
         <ul className={`${cardClass} divide-border divide-y p-0`}>
           {items.map((a) => (
@@ -69,6 +83,7 @@ export function AppPasswordsCard() {
         <input
           aria-label={t('appPasswords.deviceName')}
           className={inputClass}
+          disabled={creating}
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('appPasswords.devicePlaceholder')}
@@ -76,7 +91,7 @@ export function AppPasswordsCard() {
         />
         <button
           className={`${btnPrimary} shrink-0 whitespace-nowrap`}
-          disabled={!name.trim()}
+          disabled={creating || !!made || !name.trim()}
           onClick={create}
           type="button"
         >
@@ -150,10 +165,7 @@ function MadeNotice({
   onDone: () => void
 }) {
   const t = useT()
-  const copy = async () => {
-    await navigator.clipboard.writeText(made.password)
-    toast.success(t('common.copied'))
-  }
+  const copy = () => copyText(made.password, t('admin.protocol.appPassword'))
   return (
     <div className={`${cardClass} space-y-2`} role="status">
       <p className="text-sm">{t('appPasswords.shownOnce', { name: made.name })}</p>

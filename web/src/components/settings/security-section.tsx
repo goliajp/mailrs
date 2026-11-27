@@ -126,7 +126,7 @@ export function SecuritySection() {
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
             <input
               aria-label={t('security.totp.code')}
               autoComplete="one-time-code"
@@ -151,7 +151,7 @@ export function SecuritySection() {
       {enabled && (
         <div className={cardClass + ' space-y-3'}>
           <h3 className="text-sm font-medium">{t('security.totp.disableTitle')}</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
             <input
               aria-label={t('security.totp.code')}
               autoComplete="one-time-code"

@@ -538,6 +538,46 @@ for (const phone of PHONES) {
       ).toBe(false)
     })
 
+    test('device password settings recover a failed directory and keep a one-time password visible', async ({
+      page,
+    }, info) => {
+      await stubApi(page)
+      await page.route('**/api/auth/totp/status', (route) =>
+        route.fulfill({ json: { enabled: true } })
+      )
+      let available = false
+      let creates = 0
+      await page.route('**/api/auth/app-passwords', (route) => {
+        if (!available) return route.fulfill({ status: 500 })
+        if (route.request().method() === 'POST') {
+          creates++
+          return route.fulfill({
+            json: { id: 'test-device', name: 'Phone', password: 'testonlyabcdefgh' },
+            status: 201,
+          })
+        }
+        return route.fulfill({ json: [] })
+      })
+      await page.goto('/settings?tab=security')
+      const error = page.getByRole('alert').filter({ hasText: 'Could not load app passwords.' })
+      await expect(error).toBeVisible()
+      available = true
+      await error.getByRole('button', { name: 'Retry' }).click()
+      await expect(error).toBeHidden()
+      const name = page.getByRole('textbox', { name: 'Device name' })
+      await name.fill('Phone')
+      const create = page.getByRole('button', { exact: true, name: 'Create' })
+      await create.click()
+      await expect(page.getByText('test only abcd efgh')).toBeVisible()
+      await name.fill('Tablet')
+      await expect(create).toBeDisabled()
+      await page.getByRole('button', { exact: true, name: 'Done' }).scrollIntoViewIfNeeded()
+      await page.screenshot({ path: info.outputPath('device-password.png') })
+      await page.getByRole('button', { exact: true, name: 'Done' }).click()
+      await expect(create).toBeEnabled()
+      expect(creates).toBe(1)
+    })
+
     for (const path of ['/settings', '/admin']) {
       test(`${path} fits the screen`, async ({ page }) => {
         await stubApi(page)
