@@ -8,10 +8,12 @@ import json
 import os
 import re
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from urllib.parse import urlsplit
 
 
@@ -368,6 +370,16 @@ def bound_file(service, container_path):
     raise ValueError(f"missing installation file mounted at {container_path}")
 
 
+def check_tls_validity(service_name, cert):
+    dates = output("openssl", "x509", "-in", cert, "-noout", "-dates")
+    validity = dict(line.split("=", 1) for line in dates.splitlines())
+    now = time.time()
+    if now < ssl.cert_time_to_seconds(validity["notBefore"]):
+        raise ValueError(f"{service_name} TLS certificate is not yet valid; check the recovery host clock and certificate")
+    if now >= ssl.cert_time_to_seconds(validity["notAfter"]):
+        raise ValueError(f"{service_name} TLS certificate has expired; install a current certificate and matching key")
+
+
 def preflight(directory, expected_domain, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     services = json.loads(output("docker", "compose", "config", "--format", "json"))["services"]
@@ -384,6 +396,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
         service = services[name]
         cert = bound_file(service, service["environment"]["MAILRS_TLS_CERT"])
         key = bound_file(service, service["environment"]["MAILRS_TLS_KEY"])
+        check_tls_validity(name, cert)
         public = output("openssl", "x509", "-in", cert, "-noout", "-pubkey")
         if public != output("openssl", "pkey", "-in", key, "-passin", "pass:", "-pubout"):
             raise ValueError(f"{name} TLS private key does not match the certificate")

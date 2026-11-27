@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -57,6 +58,22 @@ class RecoveryImageTests(unittest.TestCase):
                     archive.chmod(0o755)
                 tool["load_images"](archive)
                 self.assertEqual(json.loads((archive / "compose.images.json").read_text()), expected)
+
+
+class RecoveryCertificateTests(unittest.TestCase):
+    def test_preflight_checks_certificate_dates_on_the_recovery_host(self):
+        with tempfile.TemporaryDirectory() as name:
+            cert = Path(name) / "cert.pem"
+            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048",
+                            "-nodes", "-subj", "/CN=mail.example.org", "-days", "2",
+                            "-keyout", Path(name) / "key.pem", "-out", cert], check=True, capture_output=True)
+            check = tool["check_tls_validity"]
+            check("core", cert)
+            now = time.time()
+            for days, error in ((-1, "not yet valid"), (3, "expired")):
+                with self.subTest(days=days), patch.object(time, "time", return_value=now + days * 86400):
+                    with self.assertRaisesRegex(ValueError, f"receiver TLS certificate .*{error}"):
+                        check("receiver", cert)
 
 
 class RecoverySigningTests(unittest.TestCase):
