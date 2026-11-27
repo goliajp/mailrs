@@ -270,9 +270,8 @@ pub(crate) async fn spoof_landing_route(
             .collect();
         let mut report = Report::new(users.len(), hosted);
         for user in &users {
-            let (local, domain) = user
-                .split_once('@')
-                .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
+            let (local, domain) =
+                mailrs_core_sidestate::families::account_purge::maildir::address_parts(user)?;
             let root = std::path::Path::new(&state.maildir_root)
                 .join(domain)
                 .join(local);

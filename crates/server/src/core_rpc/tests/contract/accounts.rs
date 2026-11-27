@@ -227,6 +227,30 @@ async fn cleared(c: &Cores, d: &mut Diffs) {
 /// empty; a hash that is not argon2, or no password at all, is refused.
 async fn created_with_a_hash(c: &Cores, d: &mut Diffs) {
     let (fc, pg) = (&c.fastcore, &c.pg_core);
+    for address in [
+        "missing-domain",
+        "@example.test",
+        "reader@",
+        "two@@example.test",
+    ] {
+        let req = AddAccountRequest {
+            address: address.into(),
+            display_name: String::new(),
+            password: "pw".into(),
+            password_hash: None,
+        };
+        for (name, client) in [("fastcore", fc), ("pg-core", pg)] {
+            assert_eq!(
+                client
+                    .add_account(&req)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| e.status_code()),
+                Err(400),
+                "{name} creating {address:?}",
+            );
+        }
+    }
     let argon2 = mailrs_core::users::UserStore::hash_password("kept-pw").expect("hash");
     for (address, hash) in [
         (format!("kept-hash@{DOMAIN}"), argon2.as_str()),

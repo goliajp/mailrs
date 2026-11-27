@@ -9,12 +9,24 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// The two directory names used for a mailbox on disk.
+pub fn address_parts(address: &str) -> io::Result<(&str, &str)> {
+    let parts = address.split_once('@').filter(|(local, domain)| {
+        !local.is_empty()
+            && !matches!(*local, "." | "..")
+            && !domain.is_empty()
+            && !domain.starts_with('.')
+            && !domain.contains('@')
+            && !address.contains(['/', '\\'])
+            && !address.chars().any(char::is_control)
+    });
+    parts.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid mailbox address"))
+}
+
 /// Move `address`'s maildir to `<root>/.deleted/<domain>/<local>.<ts>`.
 /// No maildir is nothing to do.
 pub fn park(root: &Path, address: &str, ts: i64) -> io::Result<()> {
-    let Some((local, domain)) = address.split_once('@') else {
-        return Ok(());
-    };
+    let (local, domain) = address_parts(address)?;
     let from = root.join(domain).join(local);
     match std::fs::symlink_metadata(&from) {
         Ok(_) => {}
@@ -46,9 +58,7 @@ fn move_into(from: &Path, into: &Path, name: &str, made: impl FnOnce()) -> io::R
 /// Every parked maildir of `address`, oldest first: one per delete, so an
 /// address deleted, created again and deleted has two.
 pub fn parked(root: &Path, address: &str) -> io::Result<Vec<PathBuf>> {
-    let Some((local, domain)) = address.split_once('@') else {
-        return Ok(Vec::new());
-    };
+    let (local, domain) = address_parts(address)?;
     let dir = root.join(".deleted").join(domain);
     let entries = match std::fs::read_dir(&dir) {
         Ok(e) => e,
@@ -134,6 +144,26 @@ mod tests {
     fn file(dir: &Path, name: &str, bytes: usize) {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join(name), vec![b'x'; bytes]).unwrap();
+    }
+
+    #[test]
+    fn addresses_used_on_disk_have_two_directory_names() {
+        assert_eq!(
+            address_parts("first.last+案内@example.test").unwrap(),
+            ("first.last+案内", "example.test")
+        );
+        for address in [
+            "",
+            "reader@",
+            ".@example.test",
+            "team/news@example.test",
+            "reader@.deleted",
+        ] {
+            assert_eq!(
+                address_parts(address).unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
     }
 
     #[test]

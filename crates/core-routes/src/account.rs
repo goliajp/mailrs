@@ -78,6 +78,9 @@ pub async fn add_account<S: AccountStore>(
     Query(by): Query<adm::ActorQuery>,
     Json(req): Json<adm::AddAccountRequest>,
 ) -> Response {
+    let Ok((_, domain)) = maildir::address_parts(&req.address) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let Some(initial) = req.initial_password() else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -101,7 +104,6 @@ pub async fn add_account<S: AccountStore>(
     if let Err(code) = on_net(&*state, |c| quota_limits::give_default(c, &req.address)) {
         return code.into_response();
     }
-    let domain = req.address.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
     let at = now();
     let new = NewAccount {
         address: &req.address,
@@ -223,6 +225,9 @@ pub async fn remove_account<S: PurgeStore>(
     Path(address): Path<String>,
     Query(by): Query<adm::ActorQuery>,
 ) -> Response {
+    if maildir::address_parts(&address).is_err() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let existed = match state.exists(&address).await {
         Ok(e) => e,
         Err(e) => return failed(e, &address),

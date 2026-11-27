@@ -57,15 +57,15 @@ pub fn check(
             None => return Ok(Err(refused(RestoreRefusal::NoSuchParked, &dirs))),
         },
     };
-    if live_dir(root, address).is_some_and(|d| d.exists()) {
+    if live_dir(root, address)?.exists() {
         return Ok(Err(refused(RestoreRefusal::MaildirInTheWay, &dirs)));
     }
     Ok(Ok(Some(chosen)))
 }
 
-fn live_dir(root: &Path, address: &str) -> Option<PathBuf> {
-    let (local, domain) = address.split_once('@')?;
-    Some(root.join(domain).join(local))
+fn live_dir(root: &Path, address: &str) -> io::Result<PathBuf> {
+    let (local, domain) = maildir::address_parts(address)?;
+    Ok(root.join(domain).join(local))
 }
 
 /// With the core's account record back: move `dir` back to where delivery
@@ -81,13 +81,14 @@ pub fn finish(
     by: &str,
     now: i64,
 ) -> io::Result<RestoreAccountResponse> {
-    let parked = match (dir, live_dir(root, address)) {
-        (Some(from), Some(to)) => {
+    let parked = match dir {
+        Some(from) => {
+            let to = live_dir(root, address)?;
             std::fs::rename(from, &to)?;
             maildir::let_go_of(root, from)?;
             parked_id(from)
         }
-        _ => "none".to_string(),
+        None => "none".to_string(),
     };
     let uploads = crate::families::uploads::root();
     let back = outbound::release(c, address, now, outbound::Lapsed::Draft(&uploads))?;

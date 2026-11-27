@@ -39,6 +39,21 @@ fn create(address: &str, password: &str) -> adm::AddAccountRequest {
 }
 
 #[tokio::test]
+async fn account_creation_requires_one_mailbox_and_one_domain() {
+    let core = serve_fastcore().await;
+    for address in ["reader", "@example.test", "reader@", "reader@one@two.test"] {
+        let error = core
+            .add_account(&create(address, "secret"))
+            .await
+            .unwrap_err();
+        assert_eq!(error.status_code(), 400, "{address}");
+    }
+    core.add_account(&create("reader+案内@example.test", "secret"))
+        .await
+        .expect("international mailbox with a plus tag");
+}
+
+#[tokio::test]
 async fn a_second_create_is_a_conflict_and_leaves_the_account_alone() {
     let core = serve_fastcore().await;
     core.add_account(&create("alice@example.com", "first"))
