@@ -69,6 +69,8 @@ async fn run(app: &Arc<App>, secs: u64) {
 async fn a_stopped_core_is_one_grouped_alert_by_webhook_and_relay_and_never_the_local_queue() {
     let side_state = kevy_client::Connection::connect(SIDE_STATE).unwrap();
     let maildir = tempfile::tempdir().unwrap();
+    // A healthy installation has a readable spool before its core goes offline.
+    std::fs::create_dir(maildir.path().join(".spool")).unwrap();
     let state = fastcore_state(maildir.path());
     let addr = {
         let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
