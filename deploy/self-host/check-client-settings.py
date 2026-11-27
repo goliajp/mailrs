@@ -72,7 +72,7 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
                 raise ValueError(f"Outlook {protocol} {field} must be {expected}")
 
 
-def check_outlook_discovery(domain, mailhost, *, direct=False):
+def check_outlook_discovery(domain, mailhost, *, base=None):
     address = f"client-setup-check@{domain}"
     schema = "http://schemas.microsoft.com/exchange/autodiscover/outlook/"
     xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
@@ -81,9 +81,9 @@ def check_outlook_discovery(domain, mailhost, *, direct=False):
            '</Request></Autodiscover>').encode()
     opener = build_opener(HTTPSRedirects())
     errors = []
-    hosts = (mailhost,) if direct else (domain, f"autodiscover.{domain}")
-    for host in hosts:
-        url = f"https://{host}/autodiscover/autodiscover.xml"
+    origins = (base,) if base else (f"https://{domain}", f"https://autodiscover.{domain}")
+    for origin in origins:
+        url = origin + "/autodiscover/autodiscover.xml"
         try:
             request = Request(url, data=xml, headers={"Content-Type": "text/xml; charset=utf-8"})
             with opener.open(request, timeout=10) as response:
@@ -138,6 +138,10 @@ def check_mail_apps(base, mailhost, domain):
             checker(document, *args)
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
+    try:
+        check_outlook_discovery(domain, mailhost, base=base)
+    except ValueError as error:
+        errors.append(f"Outlook mailbox request: {error}")
     if errors:
         raise ValueError("\n".join(errors))
 
@@ -178,7 +182,8 @@ def main():
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
         if args.outlook_discovery or args.outlook_mailhost:
-            url = check_outlook_discovery(args.domain, args.mailhost, direct=args.outlook_mailhost)
+            base = f"https://{args.mailhost}" if args.outlook_mailhost else None
+            url = check_outlook_discovery(args.domain, args.mailhost, base=base)
             print(f"{url} returned the requested mailbox login and settings for {args.mailhost}.")
             return
         if args.mail_apps:

@@ -64,20 +64,24 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.subTest(field=field), patch.dict(mail, {field: value}), self.assertRaises(ValueError):
                 check()
 
-    def test_mail_app_check_reports_both_failed_urls(self):
+    def test_mail_app_check_reports_failed_template_profile_and_mailbox_request(self):
         check = checker["check_mail_apps"]
         response = BytesIO(b"<html/>")
         response.headers = Message()
         response.headers["Content-Type"] = "text/html"
         opener = Mock()
-        opener.open.side_effect = [OSError("connection refused"), response]
+        opener.open.side_effect = [OSError("connection refused"), response, BytesIO(b"<html/>")]
         with patch.dict(check.__globals__, build_opener=lambda *args: opener), self.assertRaises(ValueError) as raised:
-            check("https://mail.example.org", "mail.example.org", "example.org")
+            check("http://127.0.0.1:3100", "mail.example.org", "example.org")
         errors = str(raised.exception).splitlines()
-        self.assertEqual(len(errors), 2)
+        self.assertEqual(len(errors), 3)
         self.assertIn("/autodiscover/autodiscover.xml: connection refused", errors[0])
         self.assertIn("/.well-known/apple-mobileconfig?", errors[1])
         self.assertIn("content type", errors[1])
+        self.assertIn("Outlook mailbox request: http://127.0.0.1:3100/", errors[2])
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertIn(b"client-setup-check@example.org", request.data)
 
     def test_outlook_requires_both_encrypted_protocols(self):
         xml = (b'<Autodiscover><Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">'
@@ -102,11 +106,11 @@ class PublishedSettingsTests(unittest.TestCase):
             opener.open.reset_mock()
             opener.open.side_effect = [BytesIO(personal)]
             origin = "https://mail.example.org/autodiscover/autodiscover.xml"
-            self.assertEqual(check("example.org", "mail.example.org", direct=True), origin)
+            self.assertEqual(check("example.org", "mail.example.org", base="https://mail.example.org"), origin)
             self.assertEqual(opener.open.call_args.args[0].full_url, origin)
             opener.open.side_effect = [BytesIO(xml)]
             with self.assertRaisesRegex(ValueError, "Outlook IMAP LoginName"):
-                check("example.org", "mail.example.org", direct=True)
+                check("example.org", "mail.example.org", base="https://mail.example.org")
             opener.open.side_effect = [BytesIO(xml), OSError("no DNS")]
             with self.assertRaisesRegex(ValueError, "LoginName"):
                 check("example.org", "mail.example.org")
