@@ -37,6 +37,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--show-settings", action="store_true", help="print the target image settings for .env")
     mode.add_argument("--running", action="store_true", help="also verify each Mailrs container is running the expected image and healthy")
+    parser.add_argument("--check-installed-backend", action="store_true",
+                        help="compare the selected backend with the existing core container before an upgrade")
     args = parser.parse_args()
 
     kit = Path(__file__).resolve().parent
@@ -47,6 +49,13 @@ def main():
     backend = Path(command[0]).name if command else ""
     if backend not in ("mailrs-fastcore", "mailrs-pg-core"):
         raise ValueError("cannot identify the mailbox backend from the core entrypoint")
+    if args.check_installed_backend:
+        containers = docker("compose", "ps", "--all", "--quiet", "core").splitlines()
+        if len(containers) != 1:
+            raise ValueError("expected one existing core container; check the Compose project name and installation directory")
+        installed = Path(docker("inspect", "--format", "{{.Path}}", containers[0])).name
+        if installed != backend:
+            raise ValueError(f"installed core is {installed}, but Compose selects {backend}; check COMPOSE_FILE and restore the original backend selection")
     postgres = backend == "mailrs-pg-core"
     if args.show_settings:
         print(f"MAILRS_VERSION={app}")

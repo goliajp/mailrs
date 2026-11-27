@@ -577,9 +577,19 @@ def verify_pg_dump(stack):
 
 
 def verify_release_storage(stack):
-    checker = [sys.executable, ROOT / "deploy/self-host/check-release.py", "--running"]
+    release_check = [sys.executable, ROOT / "deploy/self-host/check-release.py", "--check-installed-backend"]
+    checker = [*release_check, "--running"]
     run(checker, cwd=stack.install, env=stack.env)
     storage = "postgres" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "kevy"
+    # A changed Compose selection must be caught before printing upgrade settings.
+    other_core = "mailrs-fastcore" if storage == "postgres" else "mailrs-pg-core"
+    override = stack.install / "different-backend.yml"
+    override.write_text(f"services:\n  core:\n    entrypoint: [{other_core}]\n")
+    changed = dict(stack.env, COMPOSE_FILE=stack.env["COMPOSE_FILE"] + os.pathsep + override.name)
+    result = subprocess.run([*release_check, "--show-settings"], cwd=stack.install, env=changed,
+                            capture_output=True, text=True)
+    if result.returncode == 0 or f"Compose selects {other_core}" not in result.stderr or result.stdout:
+        raise RuntimeError("upgrade check did not refuse the changed mailbox backend")
     stack.compose("stop", storage)
     try:
         result = subprocess.run(checker, cwd=stack.install, env=stack.env, capture_output=True, text=True)

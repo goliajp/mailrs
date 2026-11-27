@@ -27,7 +27,7 @@ Work in `deploy/self-host` and keep the adjacent `../kevy.toml` in place. Run th
 python3 configure.py --domain example.org --hostname mail.example.org
 ```
 
-Release kits containing `release-images.txt` automatically select the exact published Mailrs images. Add `--postgres` to the setup command for PostgreSQL. The installer checks that both image references belong to the kit’s version before creating keys or configuration. For an older kit with a separate image list, download the matching image list beside the archive and add `--release-images "../../../mailrs-images-VERSION.txt"` (replace `VERSION` with the release number) if the installer supports that option. An explicit `--version` selects your own image tag. With the default backend it pins the Mailrs application image; with PostgreSQL it also pins the SQL core. The Compose files specify the versions of shared Kevy and PostgreSQL separately.
+Release kits containing `release-images.txt` automatically select the exact published Mailrs images. Add `--postgres` to the setup command for PostgreSQL. The installer checks that both image references belong to the kit’s version before creating keys or configuration. For an older kit with a separate image list, download the matching image list beside the archive and add `--release-images "../../../mailrs-images-VERSION.txt"` (replace `VERSION` with the release number) if the installer supports that option. The bundled image list pins the application image by digest and, for PostgreSQL, the SQL core image as well. Supplying `--version` explicitly bypasses the bundled list; a plain tag can change in the registry. The Compose files specify the versions of shared Kevy and PostgreSQL separately.
 
 Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in PKCS#8 PEM format at `dkim/mail.key`. It reuses a key already present at that path. When migrating an existing key, verify a signed message at a separate mailbox before switching your MX. Older sender images require PKCS#8 PEM and can reject a traditional PKCS#1 key that produces the correct DNS record. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
 
@@ -87,6 +87,8 @@ docker compose up -d --wait
 docker compose ps
 curl --fail http://127.0.0.1:3100/api/readiness
 ```
+
+For an installation using the kit’s bundled image digests, run `python3 check-release.py --running` from this directory to confirm the running images and service health.
 
 The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. For diagnostics, `/api/health` reports the shared Kevy connection and, on PostgreSQL installations, the database probe. Its `ok` field summarizes backend health.
 
@@ -493,11 +495,13 @@ To exercise a larger mailbox, add `--recovery-messages 4096` to the rehearsal co
 
 ## Upgrade and roll back
 
-1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command prints the target image settings for the backend you already use.
+1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command compares the selected Compose configuration with the existing core container, then prints the target image settings for that backend. It works while the container is running or stopped. If the backends differ, check the project name and restore the original Compose file selection before upgrading.
 
    ```sh
-   python3 "$target/check-release.py" --show-settings
+   python3 "$target/check-release.py" --check-installed-backend --show-settings
    ```
+
+   If the target checker predates `--check-installed-backend`, inspect the existing container with `docker inspect --format '{{.Path}}' "$(docker compose ps --all --quiet core)"`. Confirm it matches the target core entrypoint before omitting that option in the commands below.
 
    Pull the target application image by its full reference in `$target/release-images.txt`. For PostgreSQL, also pull the SQL core reference from that file. Pull any changed dependencies listed in the target Compose files before stopping the existing services.
 2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of all volumes as described above. A bundled PostgreSQL backup must include the database archive. Leave the stack stopped after `backup complete`.
@@ -515,7 +519,7 @@ To exercise a larger mailbox, add `--recovery-messages 4096` to the rehearsal co
    For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check that the five Mailrs services run the release images. The running check also verifies that each bundled storage service (shared Kevy and, when configured, PostgreSQL) is healthy and runs its configured image.
 
    ```sh
-   python3 "$target/check-release.py" &&
+   python3 "$target/check-release.py" --check-installed-backend &&
      docker compose up -d --pull never --wait &&
      python3 "$target/check-release.py" --running &&
      curl --fail http://127.0.0.1:3100/api/readiness
@@ -536,7 +540,7 @@ When both releases support CalDAV and CardDAV discovery, add `--check-dav-upgrad
 
 ## Optional PostgreSQL 18 mailbox storage
 
-For a new installation you can use PostgreSQL 18 for mailbox metadata. Maildir still holds message bodies and attachments, and the shared Kevy service still holds cross-service state. The default installation above uses Kevy for mailbox metadata.
+Choose the mailbox backend when creating the installation. Changing the Compose file on an existing instance does not transfer its mailbox metadata. For a new installation you can use PostgreSQL 18 for mailbox metadata. Maildir still holds message bodies and attachments, and the shared Kevy service still holds cross-service state. The default installation above uses Kevy for mailbox metadata.
 
 For releases that publish the PostgreSQL core, select its matching version before creating any mailboxes. From the unpacked kit's `deploy/self-host` directory:
 
