@@ -39,17 +39,24 @@
       <p>If you forget your password, choose <strong>Forgot password?</strong> in the app or open your server’s webmail in a browser. Request a reset link using your registered recovery address, then return to the app to sign in.</p>
     </section>
     <section id="mail-app"><h2>In another mail app</h2>
-      <p>Add an account in your mail app using your full email address. If the app asks for manual settings, choose IMAP.</p>
-      <p>The mail hostname can differ from the domain in your email address. For a mailbox hosted at Mailrs, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
+      <p>Add an account using your full email address. If Thunderbird or another mail app cannot find the settings, open manual setup and choose IMAP.</p>
+      <p>The mail hostname can differ from the domain in your email address. For a hosted mailbox, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
       <table><caption>Mail connection settings</caption>
         <thead><tr><th scope="col">Service</th><th scope="col">Port</th><th scope="col">Encryption</th></tr></thead>
         <tbody>
           <tr><th scope="row">Incoming IMAP</th><td>993</td><td>SSL/TLS</td></tr>
           <tr><th scope="row">Outgoing SMTP</th><td>465</td><td>SSL/TLS</td></tr>
-          <tr><th scope="row">Outgoing SMTP</th><td>587</td><td>STARTTLS</td></tr>
+          <tr><th scope="row">SMTP alternative</th><td>587</td><td>STARTTLS</td></tr>
         </tbody>
       </table>
-      <p>Use your full email address as the username for both servers and enable outgoing authentication. To create an app password, sign in to webmail, open <strong>Settings → Security → App passwords</strong>, enter a name for the device and choose <strong>Create</strong>. Copy the password while it is visible and use it for both incoming and outgoing mail. You can revoke it from the same settings page when you retire the device. If the app reports a certificate error, check the server hostname with your administrator.</p>
+      <p>Use port 465 for outgoing mail. If you use port 587, select STARTTLS. Enable outgoing authentication and enter your full email address as the username for both servers.</p>
+      <h3>Get an app password</h3>
+      <ol>
+        <li>Sign in to webmail and open <strong>Settings → Security → App passwords</strong>.</li>
+        <li>Enter a name for this device and choose <strong>Create</strong>. Copy the password while it is visible.</li>
+        <li>In your mail app, use that password for both incoming and outgoing mail. If asked for the authentication method, choose <strong>Normal password</strong>.</li>
+      </ol>
+      <p>If you can receive mail but cannot send, check the outgoing server’s username, password, port and encryption. If the app reports a certificate error, confirm the hostname with your administrator. When you retire the device, revoke its app password in webmail.</p>
       <h3>Mail folders</h3>
       <p>For sent, archived or deleted mail, choose the matching folder from the server’s list. If a webmail label appears in the list, copy a message into it to apply the label and keep the original in place.</p>
       <p>To file receipts under <strong>Work</strong>, create <strong>Receipts</strong> inside it. A top-level folder named <strong>Work.Receipts</strong> is separate. If your server offers only top-level folders, give each one a distinct name.</p>

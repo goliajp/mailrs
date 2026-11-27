@@ -90,6 +90,7 @@ footer .wordmark { font-size: 1.12rem }
 #release-download.kit-links .button { color: white }
 .host-requirements { padding-inline-start: 1.3rem; color: var(--muted) }
 .host-requirements li + li { margin-top: .65rem }
+.guide section h3 { margin: 1.4rem 0 .45rem }
 .guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }
 .guide h2 { margin-bottom: .7rem; font-size: 2rem }
 .guide table { border-collapse: collapse; width: 100%; margin: 1.3rem 0; font-size: .94rem }
