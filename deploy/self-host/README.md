@@ -261,12 +261,13 @@ To create another mailbox, open **Admin → Accounts → Add account**. Enter th
 For the disposable installation and recovery exercise, run these commands from the kit root. Use the activated test environment for the upgrade exercise below as well.
 
 ```sh
-version=$(cat deploy/self-host/VERSION)
 python3 -m venv .mailrs-check
 . .mailrs-check/bin/activate
 python -m pip install -r scripts/self-host-requirements.txt
-python scripts/test-self-host.py "$version" --pull --check-admin
+python scripts/test-self-host.py --kit-backend kevy --pull --check-admin
 ```
+
+Use `--kit-backend postgres` for PostgreSQL 18. Both modes read the exact image references shipped inside the kit. From a source checkout or an older kit without an image list, pass the image version in place of `--kit-backend kevy`.
 
 Add `--check-forwarding` to confirm forwarding with a disposable destination mailbox. The exercise verifies its DKIM signature and first-hop ARC chain, checks that the original mailbox retains the message, then disables forwarding.
 
@@ -388,10 +389,10 @@ New backups record the image ID for every service, including the receiver, sende
 
 For releases with DAV discovery support, add `--check-dav` to the exercise below to discover both collections, save an event and a contact, and verify their contents after cold recovery.
 
-The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, set `version` to the Mailrs image tag being tested, and run from the root of the installation kit or source checkout:
+The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above and run from the root of the installation kit:
 
 ```sh
-python3 scripts/test-self-host.py "$version" --pull
+python3 scripts/test-self-host.py --kit-backend kevy --pull
 ```
 
 The final `Cold recovery rehearsal` line records each volume archive’s size in bytes and the time to copy the stopped volumes. Recovery timing begins with local archives, images, configuration and fresh containers already in place. It reports elapsed seconds to extract the volumes, then to verify sign-in, search and the stored mail over IMAP, and finally to verify a new inbound message and signed reply. Optional checks run before that last exchange. When setting your recovery time objective, time host provisioning, backup transfer, image loading and traffic cutover separately. For the recovery point, record when writes stopped for the most recent verified off-host backup. The interval from that cutoff to the outage is the window of mail and account changes to reconcile. Include time spent transferring and verifying backups when deciding how frequently a usable recovery point will be available.

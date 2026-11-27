@@ -4,6 +4,7 @@
 #
 #   v<X.Y.Z>                 release.yml (gate + multi-arch image + t02
 #                            deploy + GitHub Release)
+#   v<X.Y.Z>-rc.<n>          release.yml (test downloadable kit and publish a prerelease)
 #   web-v<YYYY.MM.DD>-<n>    release-web.yml (bun check + test, build
 #                            web/dist, rsync it to t02; no restart)
 #
@@ -26,12 +27,16 @@ DRY_RUN=0
 [ "${2:-}" = "--dry-run" ] && DRY_RUN=1
 cd "$(dirname "$0")/.."
 
+candidate=0
 if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     WORKFLOW=release.yml
+elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.(0|[1-9][0-9]*)$ ]]; then
+    WORKFLOW=release.yml
+    candidate=1
 elif [[ "$TAG" =~ ^web-v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]; then
     WORKFLOW=release-web.yml
 else
-    echo "!! tag must look like v1.2.3 or web-v2026.10.18-1 (got '$TAG')"
+    echo "!! tag must look like v1.2.3, v1.2.3-rc.1 or web-v2026.10.18-1 (got '$TAG')"
     exit 1
 fi
 
@@ -56,7 +61,11 @@ release_commit=$(release_head)
 echo "==> $TAG from develop @ ${release_commit:0:12} — starts $WORKFLOW"
 
 if [ "$DRY_RUN" = 1 ]; then
-    echo "==> dry run — would finish $TAG with $RELEASE_VCS flow and push the release"
+    if (( candidate )); then
+        echo "==> dry run — would tag $release_commit and push only refs/tags/$TAG"
+    else
+        echo "==> dry run — would finish $TAG with $RELEASE_VCS flow and push the release"
+    fi
     exit 0
 fi
 
@@ -87,6 +96,13 @@ case "$reply" in
     *) echo "aborted"; exit 1 ;;
 esac
 
+if (( candidate )); then
+    "$RELEASE_VCS" tag -a -m "Release candidate $TAG" "$TAG" "$release_commit"
+    "$RELEASE_VCS" push origin "refs/tags/$TAG"
+    echo "Pushed $TAG for installation tests and prerelease publication."
+    exit 0
+fi
+
 echo "==> [1/2] $RELEASE_VCS flow release $TAG"
 if [[ $RELEASE_VCS == alt ]]; then
     alt flow release start "$TAG"
@@ -102,7 +118,7 @@ echo "==> [2/2] push — this starts $WORKFLOW"
 if [[ $RELEASE_VCS == alt ]]; then
     alt push origin refs/heads/master refs/heads/develop "refs/tags/$TAG"
 else
-    git push origin master develop --tags
+    git push origin master develop "refs/tags/$TAG"
 fi
 
 echo "Pushed $TAG. Follow $WORKFLOW in the repository's GitHub Actions runs."

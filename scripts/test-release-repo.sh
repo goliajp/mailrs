@@ -24,6 +24,8 @@ for tree in git alt; do
     [[ $(release_head) == "$commit" ]]
     release_require_clean
     bash scripts/release-tag.sh v1.0.0 --dry-run
+    bash scripts/release-tag.sh v1.0.0-rc.1 --dry-run
+    if bash scripts/release-tag.sh v1.0.0-rc.01 --dry-run; then exit 1; fi
     echo staged > document
     "$RELEASE_VCS" add document
     echo unstaged > document

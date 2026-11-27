@@ -156,8 +156,6 @@ jobs:
           - platform: linux/arm64
             runner: [self-hosted, macOS, ARM64, mini]
             arch: arm64
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -316,11 +314,12 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest,enable=${{ !contains(needs.docker.outputs.version, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       - name: create manifest list and push
         working-directory: /tmp/digests
@@ -418,9 +417,38 @@ jobs:
           path: release-assets/
           if-no-files-found: error
 
+  install-kit:
+    name: Recover the downloadable kit (${{ matrix.arch }}, ${{ matrix.backend }})
+    needs: verify-kit
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        backend: [kevy, postgres]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-self-host-release
+      - name: install, exchange signed mail and restore from the final archive
+        run: |
+          kit="mailrs-self-host-${GITHUB_REF_NAME#v}"
+          sha256sum -c "$kit.tar.gz.sha256"
+          tar -xzf "$kit.tar.gz"
+          python3 -m venv "$RUNNER_TEMP/mailrs-check"
+          "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --expect-release-commit "$GITHUB_SHA"
+
   deploy:
     name: deploy to prod
-    needs: verify-kit
+    needs: install-kit
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -545,7 +573,11 @@ jobs:
 
   publish:
     name: announce release
-    needs: deploy
+    needs: [install-kit, deploy]
+    if: >-
+      ${{ !cancelled() && needs.install-kit.result == 'success' &&
+          (needs.deploy.result == 'success' ||
+           (contains(github.ref_name, '-') && needs.deploy.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -56,7 +56,7 @@ def run(args, **options):
     return subprocess.run(args, check=True, **options)
 
 
-def prepare(directory, version="local-check", pg_core_image=None):
+def prepare(directory, version="local-check", pg_core_image=None, kit_backend=None):
     install = directory / "self-host"
     install.mkdir()
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
@@ -64,12 +64,23 @@ def prepare(directory, version="local-check", pg_core_image=None):
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
     shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", install / "check-dkim.py")
-    configure = [sys.executable, install / "configure.py", "--version", version,
-                 "--domain", "example.test", "--hostname", "mail.example.test"]
+    configure = [sys.executable, install / "configure.py", "--domain", "example.test", "--hostname", "mail.example.test"]
+    if kit_backend:
+        for filename in ("VERSION", "release-images.txt"):
+            shutil.copyfile(ROOT / "deploy/self-host" / filename, install / filename)
+        if kit_backend == "postgres":
+            configure.append("--postgres")
+    else:
+        configure.extend(["--version", version])
+        if pg_core_image:
+            configure.extend(["--pg-core-image", pg_core_image])
     if pg_core_image:
         shutil.copyfile(ROOT / "deploy/self-host/compose.pg.yml", install / "compose.pg.yml")
-        configure.extend(["--pg-core-image", pg_core_image])
     output = run(configure, capture_output=True, text=True).stdout
+    if kit_backend:
+        settings = dict(line.split("=", 1) for line in (install / ".env").read_text().splitlines())
+        if settings["MAILRS_VERSION"] != version or settings.get("MAILRS_PG_CORE_IMAGE") != pg_core_image:
+            raise RuntimeError("installed image references differ from the bundled release image list")
     zone_line, = [line for line in output.splitlines() if " IN TXT " in line]
     (install / "published-dkim.txt").write_text(zone_line)
     initial_config = (install / ".env").read_bytes()
@@ -937,8 +948,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", help="mailrs image version already pulled")
+    parser.add_argument("version", nargs="?", help="mailrs image version already pulled")
     parser.add_argument("--pg-core-image", help="exercise the PostgreSQL 18 self-host configuration")
+    parser.add_argument("--kit-backend", choices=("kevy", "postgres"), help="install an unpacked release with its bundled image digests")
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
@@ -953,6 +965,19 @@ def main():
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.kit_backend:
+        if args.version or args.pg_core_image:
+            parser.error("--kit-backend reads the version and image references from the release kit")
+        source = ROOT / "deploy/self-host"
+        read_images = runpy.run_path(str(source / "configure.py"))["release_images"]
+        try:
+            args.version, pg = read_images((source / "release-images.txt").read_text(), (source / "VERSION").read_text().strip())
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if args.kit_backend == "postgres":
+            args.pg_core_image = pg
+    elif not args.version:
+        parser.error("supply an image version or select --kit-backend from a release kit")
     if args.check_browser and (not shutil.which("caddy") or not (ROOT / "web/node_modules/playwright").is_dir()):
         parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
@@ -985,7 +1010,7 @@ def main():
             env.pop(option, None)
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
-        install = prepare(directory, args.version, args.pg_core_image)
+        install = prepare(directory, args.version, args.pg_core_image, args.kit_backend)
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
         try:
