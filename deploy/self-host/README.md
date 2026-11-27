@@ -479,7 +479,9 @@ docker compose stop &&
   python3 volume-backup.py backup "$backup" --images /mnt/backups/mailrs-recovery-images
 ```
 
-Check the result before proceeding. A successful run prints `backup complete` and writes `manifest.json` last. If the backup fails, keep the partial directory out of your recovery set. For a routine backup, bring the source back online with the commands below even if the copy failed. Resolve the error and retry in a new backup directory. If the tool reported an unreadable signing key, recover that key from your protected installation files and verify its published DNS record.
+If the stop command stalls, check the project from another terminal with `docker compose ps --all` and review the Docker daemon log for the affected container. Wait for Docker to confirm the services have stopped before starting the volume backup. If the backup tool times out reading a container’s state, resolve the daemon issue and repeat the stop and backup steps.
+
+A successful run prints `backup complete` and writes `manifest.json` last. If the backup fails, keep the partial directory out of your recovery set. For a routine backup, bring the source back online with the commands below even if the copy failed. Resolve the error and retry in a new backup directory. If the tool reported an unreadable signing key, recover that key from your protected installation files and verify its published DNS record.
 
 ```sh
 docker compose up -d --wait &&

@@ -142,6 +142,18 @@ class RecoveryImageTests(unittest.TestCase):
 
 
 class RecoveryVolumeTests(unittest.TestCase):
+    def test_unresponsive_container_state_stops_backup_before_copying_data(self):
+        for responses in ([subprocess.TimeoutExpired("docker compose ps", 30)],
+                          ["container-id", subprocess.TimeoutExpired("docker inspect", 30)]):
+            with self.subTest(calls=len(responses)), tempfile.TemporaryDirectory() as name:
+                destination = Path(name) / "backup"
+                with patch("sys.argv", ["volume-backup.py", "backup", str(destination)]), \
+                     patch("os.umask"), patch("subprocess.check_output", side_effect=responses) as query:
+                    with self.assertRaisesRegex(ValueError, "core container state within 30 seconds"):
+                        tool["main"]()
+                self.assertFalse(destination.exists())
+                self.assertTrue(all(call.kwargs["timeout"] == 30 for call in query.call_args_list))
+
     def test_backup_and_restore_inspect_actual_container_mounts(self):
         stores = tool["stores"]
         def container(volume):

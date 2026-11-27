@@ -20,15 +20,19 @@ from urllib.parse import urlsplit
 APPLICATION_SERVICES = ("receiver", "sender", "web", "fetch")
 
 
-def output(*args):
-    return subprocess.check_output(args, text=True).strip()
+def output(*args, timeout=None):
+    return subprocess.check_output(args, text=True, timeout=timeout).strip()
 
 
 def service_container(service):
-    ids = output("docker", "compose", "ps", "--all", "--quiet", service).splitlines()
-    if len(ids) != 1:
-        raise ValueError(f"expected one {service} container in the selected Compose project")
-    container, = json.loads(output("docker", "inspect", ids[0]))
+    try:
+        ids = output("docker", "compose", "ps", "--all", "--quiet", service, timeout=30).splitlines()
+        if len(ids) != 1:
+            raise ValueError(f"expected one {service} container in the selected Compose project")
+        container, = json.loads(output("docker", "inspect", ids[0], timeout=30))
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(f"Docker did not return the {service} container state within 30 seconds. "
+                         "Check the Docker daemon and confirm the project state before retrying.") from error
     return container
 
 
