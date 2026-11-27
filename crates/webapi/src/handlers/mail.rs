@@ -18,15 +18,6 @@ fn map_err(e: mailrs_core_api::error::CoreApiError) -> StatusCode {
     StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-/// Wire shape UI expects from /api/mail/folders.
-#[derive(serde::Serialize)]
-pub struct FolderInfo {
-    pub name: String,
-    pub total: u32,
-    pub unseen: u32,
-    pub uidnext: u32,
-}
-
 /// GET /api/mail/folders/{name}/messages — thread summaries for a
 /// folder (INBOX / Sent / etc). Fastcore lists via
 /// `list_conversations` with the folder filter.
@@ -70,39 +61,15 @@ pub async fn list_folder_messages(
     })))
 }
 
-/// GET /api/mail/folders — fastcore-native. Returns bare `FolderInfo[]`.
-///
-/// `unseen` for INBOX comes from core's unseen-count, which reads the
-/// unread axis of the declared `threaduser` table — the same answer
-/// the "has_unread" filter gets. Other folders read 0 (Sent/Drafts/
-/// Trash have no unread axis of their own).
+/// The same folder names, visible copies and unread flags as the user's IMAP client.
 pub async fn get_folders(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
-) -> Result<Json<Vec<FolderInfo>>, StatusCode> {
-    let resp = state.core.list_mailboxes(&user).await.map_err(map_err)?;
-    let inbox_unseen = state
+) -> Result<Json<Vec<mailrs_core_api::method::mailbox::FolderStatus>>, StatusCode> {
+    state
         .core
-        .unseen_count(&user)
+        .folder_status(&user)
         .await
-        .map(|r| r.count)
-        .unwrap_or(0);
-    let folders = resp
-        .items
-        .into_iter()
-        .map(|m| {
-            let unseen = if m.name.eq_ignore_ascii_case("INBOX") {
-                inbox_unseen.max(0) as u32
-            } else {
-                0
-            };
-            FolderInfo {
-                name: m.name,
-                total: m.uidnext.saturating_sub(1),
-                unseen,
-                uidnext: m.uidnext,
-            }
-        })
-        .collect();
-    Ok(Json(folders))
+        .map(Json)
+        .map_err(map_err)
 }

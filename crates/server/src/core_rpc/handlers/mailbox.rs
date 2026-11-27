@@ -45,6 +45,37 @@ pub async fn list_mailboxes(
     }))
 }
 
+pub async fn folder_status(
+    State(state): State<Arc<CoreRpcState>>,
+    Path(user): Path<String>,
+) -> Result<Json<Vec<wire::FolderStatus>>, StatusCode> {
+    use mailrs_mail_protocols::trash_view::{TrashView, held::HeldView};
+    if !state
+        .domain
+        .get_account_with_hash(&user)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .is_some_and(|(account, _)| account.active)
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    state
+        .mailbox
+        .ensure_default_mailboxes(&user)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let account = TrashView::new(HeldView::new(crate::protocols::PgAccount::from_core(
+        &state, &user,
+    )));
+    mailrs_core_routes::folder_status::list(&account)
+        .await
+        .map(|folders| Json(folders.into_iter().map(|(_, status)| status).collect()))
+        .map_err(|error| {
+            tracing::warn!(%user, %error, "could not read folder status");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
+}
+
 /// The default folders first, in the order the kevy core lists them, then
 /// the user's own by name.
 fn folder_rank(name: &str) -> usize {

@@ -85,16 +85,12 @@ impl<A: Account> HeldView<A> {
         mailbox: &A::Mailbox,
     ) -> Result<Vec<Message<ViewKey<HeldMailbox<A::Mailbox>, A::Key>>>> {
         let hidden = self.hidden(mailbox).await?;
-        let mut kept: Vec<_> = self
-            .inner
-            .messages(mailbox)
-            .await?
-            .into_iter()
-            .filter(|m| !hidden.contains(&m.uid))
-            .map(wrap)
-            .collect();
-        renumber(&mut kept);
-        Ok(kept)
+        Ok(
+            super::keys::visible(self.inner.messages(mailbox).await?, &hidden)
+                .into_iter()
+                .map(wrap)
+                .collect(),
+        )
     }
 
     async fn review_messages(
@@ -212,7 +208,11 @@ impl<A: Account> Account for HeldView<A> {
         match mailbox {
             HeldMailbox::Filed(m) => {
                 let selected = self.inner.select(m).await?;
-                let messages = self.filed_messages(m).await?;
+                let messages: Vec<_> =
+                    super::keys::visible(selected.messages, &self.hidden(m).await?)
+                        .into_iter()
+                        .map(wrap)
+                        .collect();
                 Ok(Selected {
                     uidvalidity: selected.uidvalidity,
                     uidnext: selected.uidnext,

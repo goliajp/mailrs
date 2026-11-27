@@ -76,6 +76,19 @@ impl PgAccount {
         }
     }
 
+    pub(crate) fn from_core(state: &crate::core_rpc::CoreRpcState, user: &str) -> Self {
+        Self {
+            user: user.to_owned(),
+            mailbox: state.mailbox.clone(),
+            domain: Some(state.domain.clone()),
+            message_store: crate::message_store::default_store(),
+            events: state.event_bus.clone(),
+            maildir_root: state.maildir_root.clone(),
+            net_url: state.net_url.clone(),
+            authserv: state.authserv_id.clone().unwrap_or_default(),
+        }
+    }
+
     /// INBOX first, then by name, as fastcore lists them.
     async fn mailboxes(&self) -> Result<Vec<Mailbox>> {
         let mut all = self

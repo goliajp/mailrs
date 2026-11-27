@@ -109,6 +109,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             mb_paths::PATH_LIST_MAILBOXES,
             get(handlers::mailbox::list_mailboxes),
         )
+        .route(
+            mb_paths::PATH_FOLDER_STATUS,
+            get(handlers::mailbox::folder_status),
+        )
         .with_state(state.clone());
 
     // ── thread mutate ────────────────────────────────────────────────

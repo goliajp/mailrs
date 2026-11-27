@@ -3,7 +3,7 @@
 use mailrs_imap_proto::{format_bad, format_no, format_ok};
 
 use super::session::{State, no};
-use crate::backend::{Account, Flag, Selected};
+use crate::backend::{Account, Selected};
 
 #[derive(Clone, Copy)]
 enum Item {
@@ -34,11 +34,7 @@ impl Item {
             Self::Recent => format!("RECENT {}", sel.recent),
             Self::UidNext => format!("UIDNEXT {}", sel.uidnext),
             Self::UidValidity => format!("UIDVALIDITY {}", sel.uidvalidity),
-            Self::Unseen => {
-                let unseen = sel.messages.iter();
-                let n = unseen.filter(|m| !m.flags.contains(&Flag::Seen)).count();
-                format!("UNSEEN {n}")
-            }
+            Self::Unseen => format!("UNSEEN {}", sel.unseen()),
             Self::HighestModseq => format!("HIGHESTMODSEQ {}", sel.highest_modseq),
         }
     }

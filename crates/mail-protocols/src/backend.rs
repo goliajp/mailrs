@@ -101,6 +101,16 @@ pub struct Selected<K> {
     pub messages: Vec<Message<K>>,
 }
 
+impl<K> Selected<K> {
+    /// Number of visible messages without the IMAP Seen flag.
+    pub fn unseen(&self) -> usize {
+        self.messages
+            .iter()
+            .filter(|m| !m.flags.contains(&Flag::Seen))
+            .count()
+    }
+}
+
 /// Bytes, for GETQUOTA. A `limit` of 0 means there is none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Quota {

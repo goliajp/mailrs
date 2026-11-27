@@ -4339,6 +4339,7 @@ dependencies = [
  "mailrs-fraud-lua",
  "mailrs-inbound",
  "mailrs-intake",
+ "mailrs-mail-protocols",
  "mailrs-mailbox",
  "mailrs-mime",
  "mailrs-reputation",

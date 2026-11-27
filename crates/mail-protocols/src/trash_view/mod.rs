@@ -87,15 +87,7 @@ impl<A: Account> TrashView<A> {
 
     async fn filed_messages(&self, mailbox: &A::Mailbox) -> Result<Vec<Inner<A>>> {
         let hidden = self.hidden(mailbox).await?;
-        let mut kept: Vec<_> = self
-            .inner
-            .messages(mailbox)
-            .await?
-            .into_iter()
-            .filter(|m| !hidden.contains(&m.uid))
-            .collect();
-        renumber(&mut kept);
-        Ok(kept)
+        Ok(keys::visible(self.inner.messages(mailbox).await?, &hidden))
     }
 
     async fn trash_messages(
@@ -221,9 +213,7 @@ impl<A: Account> Account for TrashView<A> {
         match mailbox {
             ViewMailbox::Filed(m) => {
                 let selected = self.inner.select(m).await?;
-                let messages: Vec<_> = self
-                    .filed_messages(m)
-                    .await?
+                let messages: Vec<_> = keys::visible(selected.messages, &self.hidden(m).await?)
                     .into_iter()
                     .map(wrap)
                     .collect();

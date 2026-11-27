@@ -8,6 +8,17 @@ use crate::types::{MailboxId, UserAddress};
 
 pub const PATH_LIST_MAILBOXES: &str = "/v1/users/{user}/mailboxes";
 
+pub const PATH_FOLDER_STATUS: &str = "/v1/users/{user}/folder-status";
+
+/// IMAP-visible folders and message counters for the signed-in user's clients.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FolderStatus {
+    pub name: String,
+    pub total: usize,
+    pub unseen: usize,
+    pub uidnext: u32,
+}
+
 // ── wire types ──────────────────────────────────────────────────────
 
 /// Wire mirror of `mailrs_mailbox::types::Mailbox`.

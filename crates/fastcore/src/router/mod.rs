@@ -271,6 +271,7 @@ pub fn build_router_with_secret(state: Arc<FastcoreState>, secret: String) -> Ro
             post(reset_sync_cursors_route),
         )
         .route(mb::PATH_LIST_MAILBOXES, get(list_mailboxes))
+        .route(mb::PATH_FOLDER_STATUS, get(folder_status))
         .route(
             msg::PATH_GET_MESSAGE_BY_UID_USER,
             get(msgs::message_by_uid::<FastcoreState>),

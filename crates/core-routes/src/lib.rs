@@ -6,6 +6,7 @@
 
 pub mod account;
 pub mod bayes_rebuild;
+pub mod folder_status;
 pub mod fraud_rescan;
 pub mod hold;
 pub mod intake;

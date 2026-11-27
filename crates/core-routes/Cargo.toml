@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+mailrs-mail-protocols = { path = "../mail-protocols" }
 mailrs-fraud = { path = "../fraud", version = "0" }
 mailrs-fraud-lua = { path = "../fraud-lua", version = "0" }
 mailrs-mime = { path = "../mime", version = "2" }

@@ -80,6 +80,11 @@ impl Client {
         self.get_authed(path, "list_mailboxes").await
     }
 
+    pub async fn folder_status(&self, user: &str) -> ApiResult<Vec<method::mailbox::FolderStatus>> {
+        let path = format!("/v1/users/{}/folder-status", Self::enc(user));
+        self.get_authed(path, "folder_status").await
+    }
+
     /// Mailbox listing with the number of stored messages across folders.
     pub async fn mailbox_totals(
         &self,

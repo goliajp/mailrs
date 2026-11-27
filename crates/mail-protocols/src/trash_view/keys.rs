@@ -44,6 +44,16 @@ pub(super) fn unwrap<M: Clone, K: Clone>(m: &Message<ViewKey<M, K>>) -> (Message
     (msg, filed)
 }
 
+/// Filter one snapshot, keeping sequence numbers consecutive after messages disappear.
+pub(super) fn visible<K>(
+    mut messages: Vec<Message<K>>,
+    hidden: &std::collections::HashSet<u32>,
+) -> Vec<Message<K>> {
+    messages.retain(|m| !hidden.contains(&m.uid));
+    renumber(&mut messages);
+    messages
+}
+
 pub(super) fn renumber<K>(messages: &mut [Message<K>]) {
     for (i, m) in messages.iter_mut().enumerate() {
         m.seqno = i as u32 + 1;

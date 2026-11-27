@@ -7983,10 +7983,15 @@ export interface components {
             /** @description Whether the account may use the admin console. The one server-side rule (super user, or any admin.* permission); the client shows or hides admin entries by it. */
             is_admin: boolean;
         };
+        /** @description A selectable IMAP folder. A message may appear in several views, including All Mail and labels. Folder totals can overlap. */
         FolderInfo: {
+            /** @description Mailbox name as listed by IMAP. */
             name: string;
+            /** @description Visible message copies in this folder. */
             total: number;
+            /** @description Visible message copies without the IMAP Seen flag. */
             unseen: number;
+            /** @description Predicted next UID in this folder. */
             uidnext: number;
         };
         MessageSummary: {

@@ -419,6 +419,18 @@ def verify_dashboard_total(stack, token, expected):
     print(f"Home counted all {expected} stored messages in the test mailbox.", flush=True)
 
 
+def verify_dashboard_folders(stack, token, samples):
+    api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail/folders"
+    with urlopen(Request(api, headers={"Authorization": f"Bearer {token}"}), timeout=15) as response:
+        folders = {folder["name"]: folder for folder in json.load(response)}
+    for sample in samples:
+        name = sample.folder.strip('"')
+        expected = (len(sample.uids), sum(br"\seen" not in flags for flags in sample.flags.values()))
+        folder = folders.get(name)
+        if folder is None or (folder["total"], folder["unseen"]) != expected:
+            raise RuntimeError(f"Web folder {name!r} differs from the IMAP sample, expected {expected}")
+
+
 def verify_dashboard_storage(stack, token):
     api = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     auth = {"Authorization": f"Bearer {token}"}
@@ -1131,8 +1143,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                 raise RuntimeError("reusing the renamed folder name retained its old UIDVALIDITY")
         if expected_commit and not upgrade_to:
             sample_token = stack.login(sample_password, sample_address)
-            sample_total = sum(len(group.uids) for group in (sample, dotted_sample, reused_sample) if group)
-            verify_dashboard_total(stack, sample_token, sample_total)
+            samples = [group for group in (sample, dotted_sample, reused_sample) if group]
+            verify_dashboard_total(stack, sample_token, sum(len(group.uids) for group in samples))
+            verify_dashboard_folders(stack, sample_token, samples)
         if check_delete:
             recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):

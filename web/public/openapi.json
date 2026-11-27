@@ -18142,17 +18142,22 @@
       },
       "FolderInfo": {
         "type": "object",
+        "description": "A selectable IMAP folder. A message may appear in several views, including All Mail and labels. Folder totals can overlap.",
         "properties": {
           "name": {
+            "description": "Mailbox name as listed by IMAP.",
             "type": "string"
           },
           "total": {
+            "description": "Visible message copies in this folder.",
             "type": "integer"
           },
           "unseen": {
+            "description": "Visible message copies without the IMAP Seen flag.",
             "type": "integer"
           },
           "uidnext": {
+            "description": "Predicted next UID in this folder.",
             "type": "integer"
           }
         },
