@@ -63,7 +63,9 @@ def verify(stack, address, password, tls, sample):
         imap.login(address, password)
         if inventory(imap) != (sample.uid_validity, sample.uids):
             raise RuntimeError("cold restore changed the sample folder's UIDVALIDITY or message UIDs")
-        for uid, expected in zip(sample.uids, sample.digests, strict=True):
+        if len(sample.uids) != len(sample.digests):
+            raise RuntimeError("missing source message digests for the recovery sample")
+        for uid, expected in zip(sample.uids, sample.digests):
             status, rows = imap.uid("FETCH", uid, "(BODY.PEEK[])")
             bodies = [row[1] for row in rows if isinstance(row, tuple)]
             if status != "OK" or len(bodies) != 1 or hashlib.sha256(bodies[0]).digest() != expected:
