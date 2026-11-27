@@ -86,9 +86,8 @@ def check_email_recovery(stack, base, password, check_browser):
         links.close()
     if links.targets != [link.geturl()]:
         raise RuntimeError("HTML and plain-text recovery mail must link to the same reset form")
-    configured = json.loads(stack.compose("config", "--format", "json", capture_output=True, text=True).stdout)
-    web_env = configured["services"]["web"]["environment"]
-    origin = web_env.get("MAILRS_PUBLIC_BASE_URL") or "https://" + stack.env["MAILRS_HOSTNAME"]
+    # Compare with the operator's input so a dropped Compose setting fails the exercise.
+    origin = stack.env.get("MAILRS_PUBLIC_BASE_URL") or "https://" + stack.env["MAILRS_HOSTNAME"]
     expected = urlsplit(origin.rstrip("/") + "/reset-password")
     if (link.scheme, link.netloc, link.path) != ("https", expected.netloc, expected.path):
         raise RuntimeError("password reset mail points to the wrong installation")

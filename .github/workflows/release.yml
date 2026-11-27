@@ -450,13 +450,16 @@ jobs:
         with:
           name: verified-self-host-release
       - name: install, exchange signed mail and restore from the final archive
+        env:
+          # Exercise a separate public webmail origin on one backend and the default on the other.
+          MAILRS_PUBLIC_BASE_URL: ${{ matrix.backend == 'postgres' && 'https://webmail.example.test:8443/team' || '' }}
         run: |
           kit="mailrs-self-host-${GITHUB_REF_NAME#v}"
           sha256sum -c "$kit.tar.gz.sha256"
           tar -xzf "$kit.tar.gz"
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-imap-subscriptions --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-pop3 --check-imap-subscriptions --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
 
   deploy:
     name: deploy to prod
