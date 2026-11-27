@@ -1,41 +1,69 @@
-use crate::pg::PgMailboxStore;
+use crate::pg::{BackendDb, PgMailboxStore};
 use crate::types::Mailbox;
 
 impl PgMailboxStore {
     /// create a mailbox, returns it if already exists
     pub async fn create_mailbox(&self, user: &str, name: &str) -> Result<Mailbox, sqlx::Error> {
-        let uidvalidity = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i32;
+        if let Some(existing) = self.get_mailbox(user, name).await? {
+            return Ok(existing);
+        }
+        let mut tx = self.pool.begin().await?;
+        Self::insert_mailbox(&mut tx, user, name).await?;
+        tx.commit().await?;
+        self.get_mailbox(user, name)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)
+    }
 
-        sqlx::query(
+    /// IMAP names are resolved without ASCII case distinctions on this server.
+    pub async fn create_imap_folder(&self, user: &str, name: &str) -> Result<bool, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT address FROM accounts WHERE address = $1 FOR UPDATE")
+            .bind(user)
+            .fetch_one(&mut *tx)
+            .await?;
+        let names: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM mailboxes WHERE user_address = $1")
+                .bind(user)
+                .fetch_all(&mut *tx)
+                .await?;
+        if names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Ok(false);
+        }
+        let inserted = Self::insert_mailbox(&mut tx, user, name).await?;
+        tx.commit().await?;
+        Ok(inserted)
+    }
+
+    async fn insert_mailbox(
+        tx: &mut sqlx::Transaction<'_, BackendDb>,
+        user: &str,
+        name: &str,
+    ) -> Result<bool, sqlx::Error> {
+        // Retain the high-water mark across folder deletes. A rollback also
+        // rolls back the reservation, since no client could have observed it.
+        let generation: i64 = sqlx::query_scalar(
+            "INSERT INTO mailbox_generations (user_address, last_value) VALUES ($1,$2)
+             ON CONFLICT (user_address) DO UPDATE
+             SET last_value = GREATEST(mailbox_generations.last_value + 1, EXCLUDED.last_value)
+             RETURNING last_value",
+        )
+        .bind(user)
+        .bind(chrono::Utc::now().timestamp().max(1))
+        .fetch_one(&mut **tx)
+        .await?;
+        let uidvalidity = u32::try_from(generation)
+            .map_err(|_| sqlx::Error::Protocol("IMAP UIDVALIDITY exhausted".into()))?;
+        let result = sqlx::query(
             "INSERT INTO mailboxes (user_address, name, uidvalidity) VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING",
         )
         .bind(user)
         .bind(name)
-        .bind(uidvalidity)
-        .execute(&self.pool)
+        .bind(uidvalidity as i32)
+        .execute(&mut **tx)
         .await?;
-
-        let row = sqlx::query_as::<_, (i64, String, String, i32, i32, i64)>(
-            "SELECT id, user_address, name, uidvalidity, uidnext, highest_modseq
-             FROM mailboxes WHERE user_address = $1 AND name = $2",
-        )
-        .bind(user)
-        .bind(name)
-        .fetch_one(&self.pool)
-        .await?;
-
-        Ok(Mailbox {
-            id: row.0,
-            user: row.1,
-            name: row.2,
-            uidvalidity: row.3 as u32,
-            uidnext: row.4 as u32,
-            highest_modseq: row.5 as u64,
-        })
+        Ok(result.rows_affected() == 1)
     }
 
     /// Look up a mailbox by owner address and name. Returns `None` if no

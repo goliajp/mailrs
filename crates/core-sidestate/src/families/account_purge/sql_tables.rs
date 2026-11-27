@@ -18,6 +18,7 @@ pub const SQL_TABLES: &[(&str, &str)] = &[
     ("accepted_senders", "account_address"),
     ("shared_thread_copies", "account_address"),
     ("imap_unsubscribed", "account_address"),
+    ("mailbox_generations", "user_address"),
     ("thread_labels", "account_address"),
     ("label_id_counters", "account_address"),
     ("labels", "account_address"),

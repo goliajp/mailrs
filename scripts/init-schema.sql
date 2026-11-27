@@ -1022,4 +1022,9 @@ CREATE TABLE IF NOT EXISTS label_id_counters (
     last_id BIGINT NOT NULL
 );
 
-INSERT INTO schema_version (version) VALUES (73);
+CREATE TABLE IF NOT EXISTS mailbox_generations (
+    user_address TEXT PRIMARY KEY,
+    last_value BIGINT NOT NULL CHECK (last_value BETWEEN 1 AND 4294967295)
+);
+
+INSERT INTO schema_version (version) VALUES (74);

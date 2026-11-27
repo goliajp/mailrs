@@ -466,3 +466,53 @@ async fn folder_delete_rolls_back_and_keeps_facts_for_surviving_copies() {
         .unwrap();
     assert_eq!(facts, ["<two@example.com>"]);
 }
+
+#[tokio::test]
+async fn recreated_folder_outgrows_legacy_uidvalidity_after_upgrade() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    // The archived wire generation 4,000,000,000 occupies a signed INTEGER.
+    seed_mailbox(&pool, USER, "Receipts").await;
+    sqlx::query("UPDATE mailboxes SET uidvalidity = $1 WHERE user_address = $2")
+        .bind(4_000_000_000u32 as i32)
+        .bind(USER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../scripts/migrate-074-mailbox-generations.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let store = PgMailboxStore::new(pool.clone());
+    assert_eq!(
+        store
+            .create_mailbox(USER, "Receipts")
+            .await
+            .unwrap()
+            .uidvalidity,
+        4_000_000_000
+    );
+    assert!(store.delete_mailbox(USER, "Receipts").await.unwrap());
+    assert!(store.create_imap_folder(USER, "Receipts").await.unwrap());
+    assert!(!store.create_imap_folder(USER, "receipts").await.unwrap());
+    assert_eq!(
+        store
+            .get_mailbox(USER, "Receipts")
+            .await
+            .unwrap()
+            .unwrap()
+            .uidvalidity,
+        4_000_000_001
+    );
+    assert!(store.delete_mailbox(USER, "Receipts").await.unwrap());
+    assert_eq!(
+        store
+            .create_mailbox(USER, "Receipts")
+            .await
+            .unwrap()
+            .uidvalidity,
+        4_000_000_002
+    );
+}

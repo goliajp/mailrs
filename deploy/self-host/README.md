@@ -656,6 +656,8 @@ Setup records the Compose override and a generated database password in the priv
 
 PostgreSQL schema 73 preserves the IDs of existing labels and records the highest allocated label ID for each mailbox. After the upgrade, deleting a label and creating another gives the new label a fresh ID, including when the mailbox has no labels left. When testing the upgrade on a recovered copy, open a previously labeled conversation and check that the same label is still attached.
 
+PostgreSQL schema 74 preserves the IMAP UIDVALIDITY of existing folders. When a folder is deleted and another is created under the same name, the new folder receives a higher value so mail clients can discard the old folder’s cached messages. To check an upgrade, reconnect an IMAP client to an existing folder and open a message cached before the upgrade.
+
 For a cold backup, stop the whole Compose project and run the same volume backup command. With the bundled PostgreSQL service the backup includes **three** archives: `mailbox.tar`, `shared.tar` and `postgres.tar`. Save all three, the manifest, configuration, keys and exact images together. Restore into a fresh PostgreSQL installation with the same images. The restore checks the backend, all three checksums and the image IDs before extracting any archive.
 
 For a separate logical copy of the database, run the following with PostgreSQL running. Keep message files and shared state in the cold backup.
