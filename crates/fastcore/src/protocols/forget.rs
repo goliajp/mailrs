@@ -39,8 +39,16 @@ impl RealAccount {
     /// conversation's section again.
     pub(super) fn forget(&self, doomed: &Doomed) {
         let home = self.home();
-        let on_disk = |name: &str| mailrs_maildir::locate(&home, name).is_some();
-        let result = self.state.mailbox.forget_message_file(
+        let on_disk = |name: &str| {
+            let (dir, id) = mailrs_maildir::locate(&home, name)
+                .ok_or_else(|| std::io::Error::other("invalid indexed Maildir reference"))?;
+            if dir.path_of(&id)?.is_some() {
+                return Ok(true);
+            }
+            dir.check_delivery_directories()?;
+            Ok(false)
+        };
+        let result = self.state.mailbox.try_forget_message_file(
             &self.user,
             &doomed.message_id,
             &doomed.blob_ref,

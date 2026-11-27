@@ -89,7 +89,18 @@ async fn an_expunged_message_leaves_its_conversation() {
 #[tokio::test]
 async fn expunging_the_only_message_takes_the_conversation() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = delivered(tmp.path(), &[("1700000001.M1P1.h", FIRST)]);
+    let missing = "1700000000.M0P1.h";
+    let dir = delivered(
+        tmp.path(),
+        &[(missing, FIRST), ("1700000001.M1P1.h", FIRST)],
+    );
+    // An earlier copy disappeared while its IMAP index entry survived.
+    std::fs::remove_file(
+        tmp.path()
+            .join("golia.example.test/alice/new")
+            .join(missing),
+    )
+    .unwrap();
     assert!(
         dir.state
             .mailbox

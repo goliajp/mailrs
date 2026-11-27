@@ -38,6 +38,17 @@ impl KevyMailboxStore {
         file: &str,
         on_disk: impl Fn(&str) -> bool,
     ) -> io::Result<Forgotten> {
+        self.try_forget_message_file(user, message_id, file, |name| Ok(on_disk(name)))
+    }
+
+    /// A failed storage lookup leaves the index intact for a later reconciliation.
+    pub fn try_forget_message_file(
+        &self,
+        user: &str,
+        message_id: &str,
+        file: &str,
+        on_disk: impl Fn(&str) -> io::Result<bool>,
+    ) -> io::Result<Forgotten> {
         let Some(facts) = self.user_message_facts(user, message_id)? else {
             return Ok(Forgotten::NoCopy);
         };
@@ -52,16 +63,23 @@ impl KevyMailboxStore {
         if names.is_empty() {
             names.push(file_base(&facts.blob_ref).to_string());
         }
-        let left: Vec<String> = names
-            .into_iter()
-            .filter(|n| n != gone && on_disk(n))
-            .collect();
+        let mut left = Vec::new();
+        let mut missing = vec![gone.as_bytes()];
+        for name in &names {
+            if name != gone {
+                if on_disk(name)? {
+                    left.push(name.as_str());
+                } else {
+                    missing.push(name.as_bytes());
+                }
+            }
+        }
         if let Some(keep) = left.first() {
             let row = keys::user_message(user, message_id);
-            let repoint = file_base(&facts.blob_ref) == gone;
+            let repoint = !left.contains(&file_base(&facts.blob_ref));
             self.store()
                 .atomic(|ctx| {
-                    ctx.srem(files_key.as_bytes(), &[gone.as_bytes()])?;
+                    ctx.srem(files_key.as_bytes(), &missing)?;
                     if repoint {
                         ctx.hset(row.as_bytes(), &[(b"blob_ref" as &[u8], keep.as_bytes())])?;
                     }

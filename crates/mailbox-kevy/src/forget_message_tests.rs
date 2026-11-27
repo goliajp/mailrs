@@ -133,3 +133,51 @@ fn a_message_never_indexed_changes_nothing() {
         Forgotten::NoCopy
     );
 }
+
+#[test]
+fn an_unreadable_folder_preserves_the_index_until_it_can_be_checked() {
+    let s = store();
+    let user = "u@x.com";
+    deliver(&s, user, "t1", "m1", ".Sent/old", 1);
+    deliver(&s, user, "t1", "m1", "latest", 1);
+    let original = s.user_message_facts(user, "m1").unwrap().unwrap().blob_ref;
+    s.try_forget_message_file(user, "m1", "latest", |_| {
+        Err(std::io::Error::other("folder temporarily unavailable"))
+    })
+    .unwrap_err();
+    assert_eq!(
+        s.user_message_facts(user, "m1").unwrap().unwrap().blob_ref,
+        original
+    );
+    assert_eq!(
+        s.forget_message_file(user, "m1", "latest", |_| true)
+            .unwrap(),
+        Forgotten::OtherCopy
+    );
+    assert_eq!(
+        s.user_message_facts(user, "m1").unwrap().unwrap().blob_ref,
+        ".Sent/old"
+    );
+}
+
+#[test]
+fn an_unrelated_expunge_repoints_a_stale_primary_to_the_surviving_file() {
+    let s = store();
+    let user = "u@x.com";
+    for file in ["still-here", "expunged", "stale-primary"] {
+        deliver(&s, user, "t1", "m1", file, 1);
+    }
+    assert_eq!(
+        s.user_message_facts(user, "m1").unwrap().unwrap().blob_ref,
+        "stale-primary"
+    );
+    assert_eq!(
+        s.forget_message_file(user, "m1", "expunged", |n| n == "still-here")
+            .unwrap(),
+        Forgotten::OtherCopy
+    );
+    assert_eq!(
+        s.user_message_facts(user, "m1").unwrap().unwrap().blob_ref,
+        "still-here"
+    );
+}
