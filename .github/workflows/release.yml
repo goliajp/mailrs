@@ -370,6 +370,8 @@ jobs:
     name: Verify the release kit and image list
     needs: manifest
     runs-on: ubuntu-latest
+    outputs:
+      app-image: ${{ steps.verify.outputs.app-image }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -381,6 +383,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           python3 scripts/package-self-host.py "$version" release-assets --release-images "release-assets/mailrs-images-$version.txt"
       - name: verify the kit selects the published Mailrs image digests
+        id: verify
         working-directory: release-assets
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -410,6 +413,11 @@ jobs:
             )
             rm -rf -- "$dest"
           done
+          MAILRS_VERSION="${app#"$REGISTRY/$IMAGE_NAME:"}" MAILRS_BACKUP_AGE_RECIPIENT=fixture \
+            docker compose -f ../deploy/docker-compose.prod.yml config --format json | jq -e --arg app "$app" '
+              .services | [.receiver, .fastcore, .["webapi-fc"], .["fastcore-sender"], .backup, .fetch, .ops] |
+              all(.image == $app)'
+          echo "app-image=$app" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -447,16 +455,12 @@ jobs:
 
   deploy:
     name: deploy to prod
-    needs: install-kit
+    needs: [verify-kit, install-kit]
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - name: extract version from tag
-        id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       # Sync the compose file to host BEFORE the SSH script runs. If
       # this tag changed compose (e.g. new bind mount, new env, new
@@ -484,7 +488,10 @@ jobs:
 
       - name: SSH + docker pull + restart
         uses: appleboy/ssh-action@v1.2.2
+        env:
+          MAILRS_RELEASE_IMAGE: ${{ needs.verify-kit.outputs.app-image }}
         with:
+          envs: MAILRS_RELEASE_IMAGE
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
@@ -495,11 +502,12 @@ jobs:
             set -e
             cd /apps/mailrs
 
-            VERSION="${{ steps.ver.outputs.version }}"
-            echo "==> deploying mailrs v$VERSION (fastcore topology)"
-
-            # 1. pull new multi-arch image (published by the manifest job above)
-            docker pull ghcr.io/goliajp/mailrs:$VERSION
+            : "${MAILRS_RELEASE_IMAGE:?missing verified application image}"
+            MAILRS_VERSION=${MAILRS_RELEASE_IMAGE#ghcr.io/goliajp/mailrs:}
+            export MAILRS_VERSION
+            echo "==> deploying $MAILRS_RELEASE_IMAGE"
+            docker pull "$MAILRS_RELEASE_IMAGE"
+            expected_id=$(docker image inspect --format '{{.Id}}' "$MAILRS_RELEASE_IMAGE")
 
             # 2. bootstrap web/ from the image ONLY when host has no web yet.
             #    webapi-fc mounts /apps/mailrs/web → /opt/mailrs/web:ro,
@@ -514,18 +522,18 @@ jobs:
             mkdir -p web
             if [ ! -f web/index.html ]; then
               echo "==> host web/ empty — bootstrapping from image baked-in copy"
-              docker create --name mailrs-web-tmp ghcr.io/goliajp/mailrs:$VERSION
+              docker create --name mailrs-web-tmp "$MAILRS_RELEASE_IMAGE"
               docker cp mailrs-web-tmp:/opt/mailrs/web/. web/
               docker rm mailrs-web-tmp
             else
               echo "==> host web/ already populated — leaving it alone (web ships via web-v* lane)"
             fi
 
-            # 3. pin the version in .env so docker-compose picks the new tag
+            # 3. Persist the tested digest for future Compose restarts.
             if grep -q '^MAILRS_VERSION=' .env; then
-              sed -i "s|^MAILRS_VERSION=.*|MAILRS_VERSION=$VERSION|" .env
+              sed -i "s|^MAILRS_VERSION=.*|MAILRS_VERSION=$MAILRS_VERSION|" .env
             else
-              echo "MAILRS_VERSION=$VERSION" >> .env
+              echo "MAILRS_VERSION=$MAILRS_VERSION" >> .env
             fi
 
             # 4. align bind-mounted secret + data-volume ownership to UID 10001.
@@ -539,6 +547,15 @@ jobs:
             #    from the compose file (e.g. the old monolith `mailrs`
             #    service after the fastcore cutover).
             docker compose up -d --remove-orphans
+
+            for role in receiver fastcore webapi-fc fastcore-sender backup fetch ops; do
+              container=$(docker compose ps --all -q "$role")
+              actual_id=$(docker inspect --format '{{.Image}}' "$container")
+              if [ "$actual_id" != "$expected_id" ]; then
+                echo "Unexpected image for $role: $actual_id (expected $expected_id)" >&2
+                exit 1
+              fi
+            done
 
             # 6. health gate — all four fastcore roles must come up:
             #    receiver SMTP banner (:25), fastcore core-api healthz

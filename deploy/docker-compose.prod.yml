@@ -3,8 +3,8 @@
 # Prod (t02.golia.jp) runs the 4-process fastcore stack; there is no
 # monolith mailrs container and no postgres/spg in the serving path.
 # All mailrs roles ship in one image, selected per-service by
-# entrypoint. `MAILRS_VERSION` in the host `.env` pins the image tag;
-# release.yml sets it and runs `docker compose up -d` on every v* tag.
+# entrypoint. Stable releases set MAILRS_VERSION in the host .env to the
+# verified version@sha256 digest before starting the services.
 #
 #   receiver        SMTP inbound (25/465/587), antispam verdict, writes
 #                   /data/.spool — never touches kevy-fastcore or spg
