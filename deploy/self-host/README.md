@@ -713,6 +713,8 @@ python3 configure.py --domain example.org --hostname mail.example.org --postgres
 docker compose config --quiet
 ```
 
+For a kit with bundled image digests, run `python3 check-release.py --expect-backend postgres` before starting the services. If Compose selects Kevy, check whether your shell exports a `COMPOSE_FILE` that overrides the installation’s `.env`. The equivalent check for a default installation uses `--expect-backend kevy`.
+
 The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architecture references for both images. Release kits with a bundled image list pin both automatically when you select `--postgres`. For a custom SQL core, pass `--pg-core-image` with the full `mailrs-pg-core` reference from that file in place of `--postgres`.
 
 For older releases without a matching published core, use the matching source checkout and run `scripts/build-pg-core.sh --tag "$version"` on ARM64. Pass the tag it prints to `--pg-core-image`.

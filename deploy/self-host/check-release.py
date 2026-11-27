@@ -41,6 +41,8 @@ def main():
     mode.add_argument("--running", action="store_true", help="also verify each Mailrs container is running the expected image and healthy")
     parser.add_argument("--check-installed-backend", action="store_true",
                         help="compare the selected backend with the existing core container before an upgrade")
+    parser.add_argument("--expect-backend", choices=("kevy", "postgres"),
+                        help="require Compose to select this mailbox backend")
     args = parser.parse_args()
 
     kit = Path(__file__).resolve().parent
@@ -51,6 +53,10 @@ def main():
     backend = Path(command[0]).name if command else ""
     if backend not in ("mailrs-fastcore", "mailrs-pg-core"):
         raise ValueError("cannot identify the mailbox backend from the core entrypoint")
+    selected = "postgres" if backend == "mailrs-pg-core" else "kevy"
+    if args.expect_backend and selected != args.expect_backend:
+        raise ValueError(f"expected {args.expect_backend} mailbox storage, but Compose selects {selected}; "
+                         "check COMPOSE_FILE in the shell and installation .env")
     if args.check_installed_backend:
         containers = docker("compose", "ps", "--all", "--quiet", "core").splitlines()
         if len(containers) != 1:
@@ -58,7 +64,7 @@ def main():
         installed = Path(docker("inspect", "--format", "{{.Path}}", containers[0])).name
         if installed != backend:
             raise ValueError(f"installed core is {installed}, but Compose selects {backend}; check COMPOSE_FILE and restore the original backend selection")
-    postgres = backend == "mailrs-pg-core"
+    postgres = selected == "postgres"
     storage = ["kevy"]
     if postgres or "postgres" in services:
         storage.append("postgres")
