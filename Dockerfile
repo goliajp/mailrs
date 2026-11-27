@@ -226,4 +226,8 @@ USER mailrs
 # monolith, which is no longer shipped. mailrs-webapi is the closest
 # thing to a sensible default: it is the public entry point and the one
 # role the image HEALTHCHECK above matches.
+ARG VERSION=0.0.0
+ARG GIT_COMMIT=
+LABEL org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}"
 ENTRYPOINT ["mailrs-webapi"]

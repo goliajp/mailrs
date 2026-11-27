@@ -249,8 +249,16 @@ if [ "$head_after_gate" != "$HEAD_AT_START" ]; then
 fi
 
 if [ "${WEB_ONLY:-0}" != 1 ]; then
+# Pin the local image once. Another build can move the deploy-local tag
+# while the remote gate is running.
+image_id=$(docker image inspect --format '{{.Id}}' "$TAG")
+identity=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{with .Config.Labels}}{{index . "org.opencontainers.image.version"}} {{index . "org.opencontainers.image.revision"}}{{end}}' "$image_id")
+if [ "$identity" != "linux/arm64 $VERSION $HEAD_AT_START" ]; then
+    echo "Image $TAG reports '$identity'; expected linux/arm64 $VERSION $HEAD_AT_START. Rebuild before publishing." >&2
+    exit 1
+fi
 echo "==> [2/6] push $GHCR (best-effort)"
-docker tag "$TAG" "$GHCR"
+docker tag "$image_id" "$GHCR"
 GHCR_STATE="ghcr pushed"
 if ! docker push "$GHCR"; then
     echo "!! ghcr push failed — continuing with the deploy (image still ships via save|load)"
