@@ -46,19 +46,27 @@ pub struct KevyTracePublisher {
 }
 
 impl KevyTracePublisher {
-    pub fn new(client: Arc<KevyNetClient>) -> Self {
+    pub fn new(url: &str) -> Self {
+        let url = url.to_owned();
         // One writer preserves the receiver's command/reply order. A slow monitor
         // may miss frames when the queue fills, without blocking SMTP delivery.
         let (queue, frames) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
         if let Err(error) = std::thread::Builder::new()
             .name("smtp-trace".into())
             .spawn(move || {
+                // Keep a single RESP stream for the lifetime of the monitor writer.
+                let mut connection = None;
                 for frame in frames {
-                    let _ = client.with_conn(|c| {
-                        c.publish(TRACE_CHANNEL, &frame)
-                            .map(|_| ())
-                            .map_err(std::io::Error::from)
-                    });
+                    if connection.is_none() {
+                        connection = kevy_client::Connection::connect(&url).ok();
+                    }
+                    if let Some(active) = &mut connection {
+                        if active.publish(TRACE_CHANNEL, &frame).is_err() {
+                            connection = None;
+                        } else {
+                            mailrs_ops_report::kevy_contact();
+                        }
+                    }
                 }
             })
         {
@@ -261,7 +269,7 @@ mod tests {
             }
         });
 
-        let publisher = KevyTracePublisher::new(Arc::new(KevyNetClient::new(url)));
+        let publisher = KevyTracePublisher::new(url);
         for n in 0..32 {
             publisher.publish(&SmtpEvent::CommandReceived {
                 id: 7,

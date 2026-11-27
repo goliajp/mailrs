@@ -884,6 +884,10 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     if not refused.returncode or "already has an administrator" not in refused.stderr:
         raise RuntimeError("unexpected result setting up a second administrator")
     admin_token = stack.login(password, ADMIN_ADDRESS)
+    if check_browser:
+        from self_host_browser import browser_check
+        browser_check(stack, "self-host-smtp-monitor.mjs",
+                      dict(address=ADMIN_ADDRESS, password=password, smtp=stack.port("receiver", 25)))
     member_password, original, revoked_member_token = create_member(stack, admin_token, password, tls, check_browser)
     check_paused_mail(stack, admin_token, reader_token, member_password, tls, password if check_browser else None)
     return admin_token, member_password, original, revoked_member_token, password

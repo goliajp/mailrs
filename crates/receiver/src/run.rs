@@ -190,7 +190,7 @@ fn event_bus(kevy_client: &Arc<KevyNetClient>, counters: &SharedCounters) -> Eve
     // this the whole protocol trace stops inside this process — the
     // monitor page in webapi-fc connects, reports "connected", and shows
     // nothing for as long as it is left open.
-    let trace_publisher = Arc::new(KevyTracePublisher::new(kevy_client.clone()));
+    let trace_publisher = Arc::new(KevyTracePublisher::new(kevy_client.url()));
     EventBus::new(1024)
         .with_publisher(publisher)
         .with_trace_publisher(trace_publisher)
