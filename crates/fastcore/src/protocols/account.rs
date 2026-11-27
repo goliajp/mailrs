@@ -101,6 +101,7 @@ impl Account for FastcoreAccount {
             .prefix("imap-create-")
             .tempdir_in(&inbox.path)?;
         mailrs_maildir::Maildir::create(staging.path())?;
+        backend::uidvalidity(&account.state, &account.user, name, true)?;
         std::fs::rename(staging.path(), dest)?;
         Ok(true)
     }

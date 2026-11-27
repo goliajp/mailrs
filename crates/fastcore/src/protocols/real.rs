@@ -73,7 +73,7 @@ impl RealAccount {
     pub(crate) fn select(&self, mailbox: &FcMailbox) -> Result<Selected<PathBuf>> {
         let messages = self.messages(mailbox)?;
         Ok(Selected {
-            uidvalidity: backend::uidvalidity(&self.state, &self.user, &mailbox.name),
+            uidvalidity: self.uidvalidity(mailbox)?,
             uidnext: backend::uid_next(&self.state, &self.user),
             highest_modseq: backend::highest_modseq(&self.state, &self.user),
             // every scan is fresh; no message has been seen by a session
@@ -95,19 +95,22 @@ impl RealAccount {
         Ok(())
     }
 
-    pub(super) fn filed(&self, to: &FcMailbox, uid: u32) -> Filed {
-        Filed {
-            uidvalidity: backend::uidvalidity(&self.state, &self.user, &to.name),
-            uid,
-        }
+    pub(super) fn uidvalidity(&self, mailbox: &FcMailbox) -> Result<u32> {
+        Ok(backend::uidvalidity(
+            &self.state,
+            &self.user,
+            &mailbox.name,
+            false,
+        )?)
     }
 
     /// The copy carries the message's flags, in its file name and, as an
     /// APPEND's do, in the index.
     pub(crate) fn copy(&self, m: &Message<PathBuf>, to: &FcMailbox) -> Result<Filed> {
+        let uidvalidity = self.uidvalidity(to)?;
         let uid = backend::copy_to(&self.state, &self.user, &to_imap(m), to)?;
         self.index_flags(uid, &m.flags);
-        Ok(self.filed(to, uid))
+        Ok(Filed { uidvalidity, uid })
     }
 
     fn index_flags(&self, uid: u32, flags: &[Flag]) {
@@ -125,11 +128,12 @@ impl RealAccount {
         to: &FcMailbox,
     ) -> Result<Filed> {
         let msg = to_imap(m);
+        let uidvalidity = self.uidvalidity(to)?;
         let uid = backend::move_to(&self.state, &self.user, &msg, to)?;
         self.index_flags(uid, &m.flags);
         let ms = backend::bump_modseq(&self.state, &self.user);
         backend::record_vanished(&self.state, &self.user, &from.name, m.uid, ms);
-        Ok(self.filed(to, uid))
+        Ok(Filed { uidvalidity, uid })
     }
 
     /// Deleted for good, with the audit row every way of doing that writes:
@@ -212,6 +216,7 @@ impl RealAccount {
         flags: &[Flag],
         internal_date: Option<i64>,
     ) -> Result<Filed> {
+        let uidvalidity = self.uidvalidity(mailbox)?;
         let (uid, _) = backend::append(
             &self.state,
             &self.user,
@@ -221,7 +226,7 @@ impl RealAccount {
             internal_date,
         )?;
         self.index_flags(uid, flags);
-        Ok(self.filed(mailbox, uid))
+        Ok(Filed { uidvalidity, uid })
     }
 
     pub(crate) fn vanished_since(&self, mailbox: &FcMailbox, modseq: u64) -> Vec<u32> {

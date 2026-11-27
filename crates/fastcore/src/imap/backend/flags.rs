@@ -190,7 +190,7 @@ pub fn record_vanished(
     uid: u32,
     modseq: u64,
 ) {
-    let key = format!("mailrs:user:{user}:imap:vanished:{folder}");
+    let key = super::modseq::vanished_key(user, folder);
     let _ = state.mailbox.store_ref().zadd(
         key.as_bytes(),
         &[(modseq as f64, uid.to_string().as_bytes())],
@@ -204,7 +204,7 @@ pub fn vanished_since(
     folder: &str,
     since: u64,
 ) -> Vec<u32> {
-    let key = format!("mailrs:user:{user}:imap:vanished:{folder}");
+    let key = super::modseq::vanished_key(user, folder);
     let mut uids: Vec<u32> = state
         .mailbox
         .store_ref()
@@ -367,9 +367,35 @@ mod tests {
     #[test]
     fn uidvalidity_persists() {
         let st = state();
-        let v1 = uidvalidity(&st, "u@x.y", "INBOX");
-        let v2 = uidvalidity(&st, "u@x.y", "INBOX");
+        let v1 = uidvalidity(&st, "u@x.y", "INBOX", false).unwrap();
+        let v2 = uidvalidity(&st, "u@x.y", "INBOX", false).unwrap();
         assert_eq!(v1, v2);
         assert!(v1 > 1, "epoch-derived, not the old hardcoded 1");
+    }
+
+    #[test]
+    fn uidvalidity_recreation_advances_and_corruption_is_preserved() {
+        let st = state();
+        let store = st.mailbox.store_ref();
+        let key = b"mailrs:user:u@x.y:imap:uidvalidity:Receipts";
+        store.set(key, b"4000000000").unwrap();
+        assert_eq!(
+            uidvalidity(&st, "u@x.y", "Receipts", true).unwrap(),
+            4_000_000_001
+        );
+        assert_eq!(
+            uidvalidity(&st, "u@x.y", "Receipts", false).unwrap(),
+            4_000_000_001
+        );
+        for invalid in ["zero", "0", "4294967296"] {
+            store.set(key, invalid.as_bytes()).unwrap();
+            for creating in [false, true] {
+                assert!(uidvalidity(&st, "u@x.y", "Receipts", creating).is_err());
+            }
+            assert_eq!(
+                store.get(key).unwrap().unwrap().as_slice(),
+                invalid.as_bytes()
+            );
+        }
     }
 }

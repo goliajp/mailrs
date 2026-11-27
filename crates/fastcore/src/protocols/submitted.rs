@@ -42,7 +42,10 @@ impl RealAccount {
             None => false,
         };
         Ok(Some(FiledCopy {
-            filed: self.filed(mailbox, m.uid),
+            filed: Filed {
+                uidvalidity: self.uidvalidity(mailbox)?,
+                uid: m.uid,
+            },
             submitted,
         }))
     }

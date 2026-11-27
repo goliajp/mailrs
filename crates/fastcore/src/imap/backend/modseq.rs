@@ -67,18 +67,19 @@ pub(crate) fn resolve_uid(
     uid
 }
 
-/// Persistent UIDVALIDITY for one (user, mailbox). Allocated from the
-/// boot epoch on first SELECT and never changed afterwards — clients
-/// may cache uids forever.
-pub fn uidvalidity(state: &Arc<FastcoreState>, user: &str, mailbox_name: &str) -> u32 {
+pub(super) fn vanished_key(user: &str, folder: &str) -> String {
+    format!("mailrs:user:{user}:imap:vanished:{folder}")
+}
+
+/// Read the persisted generation for SELECT or reserve the next generation
+/// before publishing a newly created Maildir at a previously used name.
+pub fn uidvalidity(
+    state: &Arc<FastcoreState>,
+    user: &str,
+    mailbox_name: &str,
+    creating: bool,
+) -> std::io::Result<u32> {
     let key = format!("mailrs:user:{user}:imap:uidvalidity:{mailbox_name}");
-    // v2 Stage B.2 · Phase 2: get + conditional-set collapsed into
-    // one atomic closure. Prior implementation could race the initial
-    // get miss with a concurrent first-select on the same mailbox —
-    // both callers picked their own `now` and one raced ahead with
-    // its stamp, leaving the loser's return value diverging from
-    // what was persisted. Two IMAP clients briefly saw different
-    // UIDVALIDITY values for the same mailbox.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as u32)
@@ -88,16 +89,34 @@ pub fn uidvalidity(state: &Arc<FastcoreState>, user: &str, mailbox_name: &str) -
         .mailbox
         .store_ref()
         .atomic(|ctx| {
-            if let Some(v) = ctx.get(key.as_bytes())?
-                && let Ok(s) = std::str::from_utf8(&v)
-                && let Ok(n) = s.parse::<u32>()
-            {
-                return Ok(n);
+            let mut next = now;
+            if let Some(bytes) = ctx.get(key.as_bytes())? {
+                let stored = std::str::from_utf8(&bytes)
+                    .ok()
+                    .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
+                    .ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "invalid stored IMAP UIDVALIDITY",
+                        )
+                    })?
+                    .get();
+                if !creating {
+                    return Ok(stored);
+                }
+                next = now.max(
+                    stored
+                        .checked_add(1)
+                        .ok_or_else(|| std::io::Error::other("IMAP UIDVALIDITY exhausted"))?,
+                );
             }
-            ctx.set(key.as_bytes(), now.to_string().as_bytes());
-            Ok(now)
+            if creating {
+                ctx.del(&[vanished_key(user, mailbox_name).as_bytes()]);
+            }
+            ctx.set(key.as_bytes(), next.to_string().as_bytes());
+            Ok(next)
         })
-        .unwrap_or(now)
+        .map_err(std::io::Error::from)
 }
 
 /// Predicted next uid — the per-user allocation counter + 1. Strictly

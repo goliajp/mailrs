@@ -21,3 +21,36 @@ async fn inbox_in_any_case_is_one_mailbox() {
     assert!(r.contains("[UIDVALIDITY 42]"), "{r}");
     assert!(r.contains("* VANISHED (EARLIER) 9\r\n"), "{r}");
 }
+
+#[tokio::test]
+async fn a_recreated_folder_gets_a_new_generation_and_an_invalid_destination_preserves_the_source()
+{
+    let tmp = tempfile::tempdir().unwrap();
+    let source = inbox(tmp.path(), &["new/1700000001.M1P1.h"]);
+    let dir = directory(state(), tmp.path());
+    let key = format!("mailrs:user:{USER}:imap:uidvalidity:Receipts");
+    let store = dir.state.mailbox.store_ref();
+    store.set(key.as_bytes(), b"4000000000").unwrap();
+    crate::imap::backend::record_vanished(&dir.state, USER, "Receipts", 19, 8);
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(c.cmd("CREATE Receipts").await.contains("OK CREATE"));
+    c.cmd("ENABLE QRESYNC").await;
+    let r = c.cmd("SELECT Receipts (QRESYNC (4000000001 1))").await;
+    assert!(r.contains("[UIDVALIDITY 4000000001]"), "{r}");
+    assert!(!r.contains("VANISHED"), "{r}");
+    c.cmd("SELECT INBOX").await;
+    store.set(key.as_bytes(), b"invalid").unwrap();
+    let r = c.cmd("MOVE 1 Receipts").await;
+    assert!(super::tagged(&r).contains(" NO "), "{r}");
+    assert!(source.join("new/1700000001.M1P1.h").is_file());
+    assert_eq!(
+        std::fs::read_dir(source.join(".Receipts/new"))
+            .unwrap()
+            .count(),
+        0
+    );
+    let r = c.cmd("SELECT Receipts").await;
+    assert!(super::tagged(&r).contains(" NO "), "{r}");
+    assert!(!r.contains("[UIDVALIDITY"), "{r}");
+}
