@@ -19,7 +19,7 @@ def request(stack):
         capture_output=True, text=True,
     )
     body, status = result.stdout.rsplit("\n", 1)
-    return int(status), json.loads(body)
+    return int(status), json.loads(body) if body else None
 
 
 def populate(stack):
@@ -63,6 +63,11 @@ def populate(stack):
 def verify(stack):
     stack.compose("up", "-d", "--pull", "never", "--wait", "core")
     assert request(stack) == (200, {"accounts": 0, "ham_trained": 0, "spam_trained": 0})
+    for invalid in ("unreadable", "-1"):
+        stack.compose("exec", "-T", "kevy", "kevy-cli", "HSET", "bayes:v2:meta",
+                      "ham_msgs", invalid, capture_output=True)
+        assert request(stack)[0] == 500
+    stack.compose("exec", "-T", "kevy", "kevy-cli", "DEL", "bayes:v2:meta", capture_output=True)
     populate(stack)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = sorted(pool.map(request, [stack, stack]), key=lambda item: item[0])

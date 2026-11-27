@@ -59,6 +59,41 @@ impl Corpus {
 /// server's own score).
 pub const READ: Corpus = Corpus::V2;
 
+/// Whether either message count is positive. Missing fields are zero in a fresh
+/// store. Unreadable or malformed counts must stop an administrator's seed.
+pub fn populated(conn: &mut Connection) -> std::io::Result<bool> {
+    use std::io::{Error, ErrorKind};
+    let mut populated = false;
+    for field in [b"spam_msgs".as_slice(), b"ham_msgs"] {
+        if let Some(raw) = conn.hget(keys(READ).meta, field)? {
+            let count = std::str::from_utf8(&raw)
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())
+                .ok_or_else(|| Error::new(ErrorKind::InvalidData, "invalid spam corpus count"))?;
+            populated |= count > 0;
+        }
+    }
+    Ok(populated)
+}
+
+/// Seed a sample in both corpora. Report whether the receiver's active
+/// corpus learnt it. Store errors reach the maintenance caller.
+pub fn seed_sample(
+    conn: &mut Connection,
+    id: &str,
+    raws: &[Vec<u8>],
+    is_spam: bool,
+) -> std::io::Result<bool> {
+    let mut active = false;
+    for corpus in Corpus::ALL {
+        let learnt = learn(conn, corpus, id, raws, is_spam)?;
+        if corpus == READ {
+            active = learnt;
+        }
+    }
+    Ok(active)
+}
+
 /// The keys of one spam/ham corpus.
 pub struct Keys {
     /// Per-token spam counts.
@@ -139,34 +174,44 @@ pub fn train_in(
     raws: &[Vec<u8>],
     is_spam: bool,
 ) {
+    if let Err(err) = learn(conn, corpus, thread_id, raws, is_spam) {
+        tracing::warn!(%err, ?corpus, "spam training write failed");
+    }
+}
+
+fn learn(
+    conn: &mut Connection,
+    corpus: Corpus,
+    thread_id: &str,
+    raws: &[Vec<u8>],
+    is_spam: bool,
+) -> std::io::Result<bool> {
     let tokens: BTreeSet<String> = raws.iter().flat_map(|r| corpus.tokenize(r)).collect();
     if tokens.is_empty() {
-        return;
+        return Ok(false);
     }
     let k = keys(corpus);
     let key = trained_key(corpus, thread_id);
-    let prior = conn
-        .get(key.as_bytes())
-        .ok()
-        .flatten()
-        .and_then(|v| String::from_utf8(v).ok());
+    let prior = conn.get(key.as_bytes())?;
     let now = if is_spam { "spam" } else { "ham" };
     let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
-    if prior.as_deref() != Some(now) {
+    let changed = prior.as_deref() != Some(now.as_bytes());
+    if changed {
         if let Some(prev) = prior.as_deref() {
-            let prev_spam = prev == "spam";
-            adjust(conn, k, &tokens, prev_spam, -1);
-            let _ = conn.srem(set_of(k, prev_spam), &[thread_id.as_bytes()]);
+            let prev_spam = prev == b"spam";
+            adjust(conn, k, &tokens, prev_spam, -1)?;
+            conn.srem(set_of(k, prev_spam), &[thread_id.as_bytes()])?;
         }
-        adjust(conn, k, &tokens, is_spam, 1);
-        let _ = conn.sadd(set_of(k, is_spam), &[thread_id.as_bytes()]);
+        adjust(conn, k, &tokens, is_spam, 1)?;
+        conn.sadd(set_of(k, is_spam), &[thread_id.as_bytes()])?;
         tracing::info!(%thread_id, is_spam, ?corpus, tokens = tokens.len(), "bayes: trained thread");
     }
-    let _ = conn.set(key.as_bytes(), now.as_bytes());
-    let _ = conn.expire(
+    conn.set(key.as_bytes(), now.as_bytes())?;
+    conn.expire(
         key.as_bytes(),
         std::time::Duration::from_secs(TRAINED_TTL_SECS),
-    );
+    )?;
+    Ok(changed)
 }
 
 /// Empty `corpus`: its counts, its totals, its sets and the marker of every
@@ -198,16 +243,30 @@ fn set_of(k: &Keys, spam: bool) -> &'static [u8] {
 }
 
 /// Move every token's count, and the corpus total, by `delta`.
-fn adjust(conn: &mut Connection, k: &Keys, tokens: &[&str], spam: bool, delta: i64) {
+fn adjust(
+    conn: &mut Connection,
+    k: &Keys,
+    tokens: &[&str],
+    spam: bool,
+    delta: i64,
+) -> std::io::Result<()> {
     let key = if spam { k.spam_tokens } else { k.ham_tokens };
     let field: &[u8] = if spam { b"spam_msgs" } else { b"ham_msgs" };
     let delta = delta.to_string();
-    let _ = conn.pipeline(|p| {
+    let replies = conn.pipeline(|p| {
         for t in tokens {
             p.cmd(&[b"HINCRBY", key, t.as_bytes(), delta.as_bytes()]);
         }
         p.cmd(&[b"HINCRBY", k.meta, field, delta.as_bytes()]);
-    });
+    })?;
+    if replies
+        .iter()
+        .all(|r| matches!(r, kevy_client::Reply::Int(_)))
+    {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("spam corpus increment failed"))
+    }
 }
 
 /// Learn the thread whose messages are `raws` as triage `class`.

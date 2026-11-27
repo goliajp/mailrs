@@ -32,20 +32,12 @@ pub async fn bootstrap(State(state): State<Arc<CoreRpcState>>) -> Result<Respons
     let storage = state.clone();
     let observations = tokio::task::spawn_blocking(move || {
         let mut conn = storage.net_conn().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-        let meta = spam::keys(spam::READ).meta;
-        for field in [b"spam_msgs".as_slice(), b"ham_msgs"] {
-            if let Some(count) = conn
-                .hget(meta, field)
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-            {
-                let n = std::str::from_utf8(&count)
-                    .ok()
-                    .and_then(|v| v.parse::<i64>().ok())
-                    .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-                if n > 0 {
-                    return Ok(None);
-                }
-            }
+        let populated = spam::populated(&mut conn).map_err(|err| match err.kind() {
+            std::io::ErrorKind::InvalidData => StatusCode::INTERNAL_SERVER_ERROR,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        })?;
+        if populated {
+            return Ok(None);
         }
         screening::observations(&mut conn)
             .map(Some)
@@ -124,14 +116,7 @@ async fn train(
     let id = id.to_owned();
     tokio::task::spawn_blocking(move || {
         let mut conn = state.net_conn().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-        spam::train(&mut conn, &id, &raws, is_spam);
-        let keys = spam::keys(spam::READ);
-        let corpus = if is_spam {
-            keys.corpus_spam
-        } else {
-            keys.corpus_ham
-        };
-        conn.sismember(corpus, id.as_bytes())
+        spam::seed_sample(&mut conn, &id, &raws, is_spam)
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     })
     .await

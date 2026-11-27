@@ -340,3 +340,45 @@ aGkgdGhlcmU=\r\n"
     assert!(has(&v2, b"there"), "{v2:?}");
     assert!(!has(&v2, b"agkgdghlcmu"), "{v2:?}");
 }
+
+#[tokio::test]
+async fn bootstrap_checks_counters_and_counts_only_readable_samples() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = seeded(&url, dir.path());
+    let router = mailrs_fastcore::build_router(state.clone());
+    let request = || {
+        Request::post("/v1/admin/maintenance:bayes-bootstrap")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let mut c = kevy_client::Connection::connect(&url).unwrap();
+    let meta = keys(Corpus::V2).meta;
+    for invalid in [b"bad".as_slice(), b"-1"] {
+        c.hset(meta, &[(b"ham_msgs".as_slice(), invalid)]).unwrap();
+        assert_eq!(
+            router.clone().oneshot(request()).await.unwrap().status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+    c.del(&[meta]).unwrap();
+    state
+        .mailbox
+        .set_quarantined(USER, "t-nofile", true)
+        .unwrap();
+    let result = router.clone().oneshot(request()).await.unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(result.into_body(), 1024)
+        .await
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(report["spam_trained"], 1, "{report}");
+    assert_eq!(
+        c.smembers(keys(Corpus::V2).corpus_spam).unwrap(),
+        [b"t-held".to_vec()]
+    );
+    assert_eq!(
+        router.oneshot(request()).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+}

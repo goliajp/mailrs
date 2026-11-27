@@ -35,6 +35,21 @@ pub(crate) async fn reset_sync_cursors_route(
 pub(crate) async fn bayes_bootstrap_route(
     State(state): State<Arc<FastcoreState>>,
 ) -> axum::response::Response {
+    static BOOTSTRAP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let guard = BOOTSTRAP.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let _guard = guard;
+        seed_corpus(&state)
+    })
+    .await
+    .unwrap_or_else(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+fn seed_corpus(state: &FastcoreState) -> axum::response::Response {
+    use axum::http::StatusCode;
+    let Some(mut conn) = state.net_conn() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let users = match state.mailbox.list_account_addresses() {
         Ok(u) => u,
         Err(e) => {
@@ -44,17 +59,41 @@ pub(crate) async fn bayes_bootstrap_route(
     };
     // Single corpus-empty guard for the whole run — a per-account guard
     // (v2.8.0) let the first trained account lock out every later one.
-    if crate::bayes_train::corpus_populated(&state) {
+    let populated = match mailrs_triage::spam::populated(&mut conn) {
+        Ok(populated) => populated,
+        Err(err) => {
+            tracing::warn!(%err, "read spam corpus");
+            return match err.kind() {
+                std::io::ErrorKind::InvalidData => StatusCode::INTERNAL_SERVER_ERROR,
+                _ => StatusCode::SERVICE_UNAVAILABLE,
+            }
+            .into_response();
+        }
+    };
+    if populated {
         return (
             axum::http::StatusCode::CONFLICT,
             Json(serde_json::json!({ "error": "corpus already populated" })),
         )
             .into_response();
     }
+    let observations = match mailrs_core_sidestate::families::screening::observations(&mut conn) {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::warn!(%err, "read reader junk decisions");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    };
     let mut total_spam = 0u64;
     let mut total_ham = 0u64;
     for user in &users {
-        let (s, h) = crate::bayes_train::bootstrap(&state, user);
+        let (s, h) = match crate::bayes_train::bootstrap(state, &mut conn, user, &observations) {
+            Ok(counts) => counts,
+            Err(err) => {
+                tracing::warn!(%err, %user, "seed spam corpus");
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+        };
         total_spam += s;
         total_ham += h;
     }

@@ -272,7 +272,7 @@ docker compose exec -T core sh -ec '
     http://localhost:3301/v1/admin/maintenance:bayes-bootstrap'
 ```
 
-The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes.
+The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes. HTTP 503 means the core could not access the training store. If a request fails, check the core logs and store health before retrying.
 
 ## Review a paused sender
 

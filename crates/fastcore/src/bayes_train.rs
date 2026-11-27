@@ -94,96 +94,52 @@ pub fn classify_triage(state: &Arc<FastcoreState>, raw: &[u8]) -> Option<&'stati
     mailrs_triage::classify(&mut conn, raw)
 }
 
-/// True if the corpus already holds any trained messages. The caller
-/// (route handler) checks this ONCE before looping over accounts — a
-/// per-account guard would let the first account's training lock out
-/// every later account (v2.8.0 bug).
-pub fn corpus_populated(state: &Arc<FastcoreState>) -> bool {
-    let Some(mut conn) = state.net_conn() else {
-        return false;
-    };
-    let meta = mailrs_triage::spam::keys(mailrs_triage::spam::READ).meta;
-    let Ok(replies) = conn.pipeline(|p| {
-        p.cmd(&[b"HGET", meta, b"spam_msgs"]);
-        p.cmd(&[b"HGET", meta, b"ham_msgs"]);
-    }) else {
-        return false;
-    };
-    replies.iter().any(|r| {
-        matches!(r, kevy_client::Reply::Bulk(b)
-            if std::str::from_utf8(b).ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0) > 0)
-    })
-}
-
 /// One-shot corpus seed. Spam = the conversations this reader filed as
-/// Junk and has not taken out ([`user_junked_threads`]), and the ones the
+/// Junk and has not taken out, and the ones the
 /// fraud rules hold. Never the server's own Junk (`category = spam`): that
 /// is what the score decided, and a corpus seeded from it learns to agree
 /// with the score, newsletters and all.
 /// Ham = an equal count of the most-recent Inbox threads.
 ///
-/// No per-account guard — the caller gates on [`corpus_populated`]
-/// once. Returns `(spam_trained, ham_trained)`.
-///
-/// [`user_junked_threads`]: mailrs_core_sidestate::families::junk_corrections::user_junked_threads
-pub fn bootstrap(state: &Arc<FastcoreState>, user: &str) -> (u64, u64) {
-    let spam_ids = judged_spam(state, user);
-
-    // Ham sample: same count, most-recent inbox threads.
-    let want_ham = spam_ids.len() as i64;
-    // Inbox is the declared bucket minus threads the user only ever sent —
-    // the same definition the mail list uses, so the ham sample is drawn
-    // from what the user actually sees as Inbox.
-    let ham_ids: Vec<String> = if want_ham > 0 {
-        state
-            .mailbox
-            .list_thread_ids_by_bucket_unsent_via_table(
-                user,
-                "inbox",
-                mailrs_mailbox_kevy::ArchiveScope::All,
-                want_ham as usize,
-            )
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-
-    let mut spam_trained = 0u64;
-    for tid in &spam_ids {
-        train_thread(state, user, tid, true);
-        spam_trained += 1;
-    }
-    let mut ham_trained = 0u64;
-    for tid in &ham_ids {
-        train_thread(state, user, tid, false);
-        ham_trained += 1;
-    }
-    tracing::info!(%user, spam_trained, ham_trained, "bayes bootstrap complete");
-    (spam_trained, ham_trained)
-}
-
-/// What may be learnt as spam for `user`: their own Junk filings and their
-/// held conversations, sorted, each once.
-pub(crate) fn judged_spam(state: &Arc<FastcoreState>, user: &str) -> Vec<String> {
+/// The caller checks the shared corpus once for the whole installation.
+pub fn bootstrap(
+    state: &FastcoreState,
+    conn: &mut kevy_client::Connection,
+    user: &str,
+    observations: &[mailrs_reputation::Observation],
+) -> std::io::Result<(u64, u64)> {
+    use mailrs_core_sidestate::families::junk_corrections;
     use mailrs_mailbox_kevy::{ListThreadsFilter, QuarantineScope};
-    let mut ids: std::collections::BTreeSet<String> = state
-        .net_conn()
-        .and_then(|mut c| mailrs_core_sidestate::families::screening::observations(&mut c).ok())
-        .map(|all| {
-            mailrs_core_sidestate::families::junk_corrections::user_junked_threads(&all, user)
-        })
-        .unwrap_or_default();
+    let mut judged = junk_corrections::user_junked_threads(observations, user);
     let held = ListThreadsFilter {
         quarantine: QuarantineScope::Only,
         ..Default::default()
     };
-    if let Ok((rows, _)) = state
+    let (rows, _) = state
         .mailbox
-        .list_threads_by_activity(user, &held, 0, 1 << 30)
-    {
-        ids.extend(rows.into_iter().map(|r| r.thread_id));
+        .list_threads_by_activity(user, &held, 0, 1 << 30)?;
+    judged.extend(rows.into_iter().map(|row| row.thread_id));
+    let mut spam = 0;
+    for id in &judged {
+        let raws = fetch_thread_raw(state, user, id);
+        spam += u64::from(mailrs_triage::spam::seed_sample(conn, id, &raws, true)?);
     }
-    ids.into_iter().collect()
+    let mut ham = 0;
+    if spam > 0 {
+        let inbox = state.mailbox.list_thread_ids_by_bucket_unsent_via_table(
+            user,
+            "inbox",
+            mailrs_mailbox_kevy::ArchiveScope::All,
+            spam as usize,
+        )?;
+        for id in inbox {
+            if !judged.contains(&id) {
+                let raws = fetch_thread_raw(state, user, &id);
+                ham += u64::from(mailrs_triage::spam::seed_sample(conn, &id, &raws, false)?);
+            }
+        }
+    }
+    Ok((spam, ham))
 }
 
 /// Header-heuristic seed label for a raw message — the one-time
