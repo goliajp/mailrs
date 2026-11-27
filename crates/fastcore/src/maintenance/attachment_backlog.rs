@@ -19,9 +19,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use super::backfill_attachment_text::{PAUSE_EVERY, Select, Tally, classify};
+use super::backfill_attachment_text::{Found, PAUSE_EVERY, Select, Tally, classify};
 use super::prelude::*;
-use super::thread_cursor::{After, threads_after, users_from};
+use super::thread_cursor::{After, try_threads_after, users_from};
 
 /// Copies queued per batch: one worker round's worth.
 pub(crate) const BATCH: usize = 8;
@@ -44,6 +44,7 @@ pub(crate) enum RunState {
     Running,
     Stopped,
     PausedMemory,
+    PausedStorage,
     Done,
 }
 
@@ -202,6 +203,15 @@ fn may_go_on(state: &FastcoreState) -> bool {
     p.is_some_and(|p| p.state == RunState::Running)
 }
 
+fn pause_storage(state: &FastcoreState, error: std::io::Error) {
+    tracing::error!(%error, "attachment backlog: storage failed; retaining cursor for resume");
+    update(state, |p| {
+        if p.state == RunState::Running {
+            p.state = RunState::PausedStorage;
+        }
+    });
+}
+
 async fn run(state: &Arc<FastcoreState>) {
     loop {
         if !may_go_on(state) {
@@ -213,25 +223,38 @@ async fn run(state: &Arc<FastcoreState>) {
         let batch = match tokio::task::spawn_blocking(move || next_batch(&walker, after)).await {
             Ok(Ok(b)) => b,
             Ok(Err(e)) => {
-                tracing::error!(error = %e, "attachment backlog: listing accounts failed");
+                pause_storage(state, e);
                 return;
             }
             Err(e) => std::panic::resume_unwind(e.into_panic()),
         };
         let mut queued = 0u64;
         for (user, mid) in &batch.items {
-            match state.mailbox.queue_attachment_text(user, mid) {
-                Ok(()) => queued += 1,
-                Err(e) => tracing::warn!(error = %e, %user, %mid, "attachment backlog: not queued"),
+            if let Err(e) = state.mailbox.queue_attachment_text(user, mid) {
+                update(state, |p| p.queued += queued);
+                pause_storage(state, e);
+                return;
             }
+            queued += 1;
         }
         update(state, |p| p.queued += queued);
-        // the cursor moves only past a batch the worker has taken
-        while batch
-            .items
-            .iter()
-            .any(|(u, m)| state.mailbox.attachment_text_queued(u, m).unwrap_or(false))
-        {
+        loop {
+            let pending =
+                batch
+                    .items
+                    .iter()
+                    .chain(&batch.waiting)
+                    .try_fold(false, |pending, (user, mid)| {
+                        Ok(pending || state.mailbox.attachment_text_queued(user, mid)?)
+                    });
+            match pending {
+                Ok(false) => break,
+                Ok(true) => {}
+                Err(e) => {
+                    pause_storage(state, e);
+                    return;
+                }
+            }
             tokio::time::sleep(POLL).await;
             if !may_go_on(state) {
                 return;
@@ -264,6 +287,7 @@ async fn run(state: &Arc<FastcoreState>) {
 /// The next copies to read after a cursor.
 struct Batch {
     items: Vec<(String, String)>,
+    waiting: Vec<(String, String)>,
     tally: Tally,
     /// The last thread walked whole.
     last: Option<After>,
@@ -276,30 +300,29 @@ fn next_batch(state: &Arc<FastcoreState>, after: Option<After>) -> std::io::Resu
     let version = crate::attachment_text::version_here();
     let mut b = Batch {
         items: Vec::new(),
+        waiting: Vec::new(),
         tally: Tally::default(),
         last: None,
         done: true,
     };
     'walk: for user in &users_from(users, after.as_ref()) {
-        let on_disk = crate::maildir_scan::paths_on_disk(state, user);
-        for tid in threads_after(state, user, after.as_ref()) {
+        let on_disk = crate::maildir_scan::attachment_paths_on_disk(state, user)?;
+        for tid in try_threads_after(state, user, after.as_ref())? {
             // a batch ends between threads, so the cursor names a whole one
-            if b.items.len() >= BATCH || b.tally.walked >= WALK_PER_BATCH {
+            if b.items.len() + b.waiting.len() >= BATCH || b.tally.walked >= WALK_PER_BATCH {
                 b.done = false;
                 break 'walk;
             }
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
-            {
+            for mid in state.mailbox.user_thread_message_ids(user, &tid)? {
                 if (b.tally.walked + 1).is_multiple_of(PAUSE_EVERY) {
                     std::thread::sleep(WALK_PAUSE);
                 }
-                let found = classify(state, user, &mid, &on_disk, version);
+                let found = classify(state, user, &mid, &on_disk, version)?;
                 b.tally.add(&found);
                 if found.selected(Select::Text) {
                     b.items.push((user.clone(), mid));
+                } else if found == Found::Queued {
+                    b.waiting.push((user.clone(), mid));
                 }
             }
             b.last = Some(After {
@@ -329,6 +352,45 @@ mod tests {
         let raw = serde_json::to_string(&p).unwrap();
         assert!(raw.contains(r#""state":"paused_memory""#), "{raw}");
         assert_eq!(serde_json::from_str::<Progress>(&raw).unwrap(), p);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn broken_maildir_pauses_and_repair_resumes_after_the_saved_thread() {
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        let state = Arc::new(state);
+        super::super::hangup::seed(&state, "u@x", 2);
+        let dir = root.path().join("x/u");
+        std::fs::create_dir_all(&dir).unwrap();
+        let new = dir.join("new");
+        std::fs::write(&new, b"not a directory").unwrap();
+
+        let mut checkpoint = Progress {
+            after_user: Some("u@x".into()),
+            after_thread: Some("t0".into()),
+            messages_walked: 1,
+            max_rss_bytes: u64::MAX,
+            ..Progress::default()
+        };
+        save(&state, &mut checkpoint);
+        run(&state).await;
+        let paused = load(&state).unwrap();
+        assert_eq!(paused.state, RunState::PausedStorage);
+        assert_eq!(paused.after_thread, checkpoint.after_thread);
+        assert_eq!(paused.messages_walked, 1);
+        assert_eq!(paused.batches, 0);
+
+        std::fs::remove_file(&new).unwrap();
+        std::fs::create_dir(&new).unwrap();
+        update(&state, |p| p.state = RunState::Running);
+        run(&state).await;
+        let done = load(&state).unwrap();
+        assert_eq!(done.state, RunState::Done);
+        assert_eq!(done.after_thread.as_deref(), Some("t1"));
+        assert_eq!(done.messages_walked, 2);
+        assert_eq!(done.batches, 1);
     }
 
     /// A walk over mail with nothing to read finishes the run at once.

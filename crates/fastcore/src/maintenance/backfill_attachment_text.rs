@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use super::prelude::*;
-use super::thread_cursor::{After, next, threads_after, users_from};
+use super::thread_cursor::{After, next, try_threads_after, users_from};
 
 /// Messages between pauses.
 pub(super) const PAUSE_EVERY: u64 = 100;
@@ -93,7 +93,7 @@ pub(crate) async fn backfill_attachment_text_route(
     match super::hangup::run_blocking(move |h| walk(&state, select, &q, h)).await {
         Ok(Ok(report)) => Json(report).into_response(),
         Ok(Err(e)) => {
-            tracing::error!(error = %e, "backfill-attachment-text: listing accounts failed");
+            tracing::error!(error = %e, "backfill-attachment-text: scanning mail or queueing attachments failed");
             axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
         Err(e) => {
@@ -136,44 +136,37 @@ pub(super) fn classify(
     mid: &str,
     on_disk: &HashMap<String, PathBuf>,
     version: u32,
-) -> Found {
-    let Some(raw) = state
-        .mailbox
-        .user_message_facts(user, mid)
-        .ok()
-        .flatten()
-        .and_then(|copy| {
-            on_disk
-                .get(crate::maildir_scan::base_id(&copy.blob_ref))
-                .cloned()
-        })
-        .and_then(|path| std::fs::read(path).ok())
-    else {
-        return Found::NoFile;
+) -> std::io::Result<Found> {
+    let Some(copy) = state.mailbox.user_message_facts(user, mid)? else {
+        return Ok(Found::NoFile);
+    };
+    let Some(path) = on_disk.get(crate::maildir_scan::base_id(&copy.blob_ref)) else {
+        return Ok(Found::NoFile);
+    };
+    let raw = match std::fs::read(path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Found::NoFile),
+        Err(e) => return Err(e),
     };
     if !crate::attachment_text::may_carry_readable(&raw)
         || !crate::attachment_text::reads_anything(&raw)
     {
-        return Found::NothingReadable;
+        return Ok(Found::NothingReadable);
     }
-    let done = state.mailbox.attachment_text_state(mid).ok().flatten();
+    let done = state.mailbox.attachment_text_state(mid)?;
     if let Some(done) = done.clone()
         && crate::attachment_text::covers(done.version, version)
     {
-        return Found::Done(done);
+        return Ok(Found::Done(done));
     }
-    if state
-        .mailbox
-        .attachment_text_queued(user, mid)
-        .unwrap_or(false)
-    {
-        return Found::Queued;
+    if state.mailbox.attachment_text_queued(user, mid)? {
+        return Ok(Found::Queued);
     }
-    match done {
+    Ok(match done {
         Some(d) if crate::attachment_text::lacks_only_qr(d.version, version) => Found::QrOnly,
         Some(_) => Found::Text { read_before: true },
         None => Found::Text { read_before: false },
-    }
+    })
 }
 
 /// Counts of one walk, by what each copy was.
@@ -250,18 +243,14 @@ fn walk(
     'walk: for user in &users_from(users.clone(), after.as_ref()) {
         // one directory scan per mailbox: finding a flagged file by its id
         // lists cur/ each time, which made a full walk take half an hour
-        let on_disk = crate::maildir_scan::paths_on_disk(state, user);
-        for tid in threads_after(state, user, after.as_ref()) {
+        let on_disk = crate::maildir_scan::attachment_paths_on_disk(state, user)?;
+        for tid in try_threads_after(state, user, after.as_ref())? {
             // a page ends between threads, so the cursor names a whole one
             if t.walked >= q.limit {
                 stopped_early = true;
                 break 'walk;
             }
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
-            {
+            for mid in state.mailbox.user_thread_message_ids(user, &tid)? {
                 if hangup.hung_up() {
                     tracing::warn!(
                         walked = t.walked,
@@ -273,17 +262,13 @@ fn walk(
                 if (t.walked + 1).is_multiple_of(PAUSE_EVERY) {
                     std::thread::sleep(std::time::Duration::from_millis(q.pause_ms));
                 }
-                let found = classify(state, user, &mid, &on_disk, version);
+                let found = classify(state, user, &mid, &on_disk, version)?;
                 t.add(&found);
                 if q.dry_run || !found.selected(select) {
                     continue;
                 }
-                match state.mailbox.queue_attachment_text(user, &mid) {
-                    Ok(()) => queued += 1,
-                    Err(e) => {
-                        tracing::warn!(error = %e, %user, %mid, "queueing attachment text failed")
-                    }
-                }
+                state.mailbox.queue_attachment_text(user, &mid)?;
+                queued += 1;
             }
             last = Some(After {
                 user: user.clone(),
@@ -367,6 +352,18 @@ mod tests {
         let state = crate::tests::fresh_state();
         let (status, _) = answer(state, query(None, true)).await;
         assert_eq!(status, 400);
+    }
+
+    #[test]
+    fn unreadable_file_aborts_the_walk_and_missing_file_is_counted() {
+        let state = crate::tests::fresh_state();
+        super::super::hangup::seed(&state, "u@x", 1);
+        let dir = tempfile::tempdir().unwrap();
+        let files = HashMap::from([("missing-file".to_owned(), dir.path().to_owned())]);
+        let classify_copy = || classify(&state, "u@x", "m0@x", &files, 1);
+        assert!(classify_copy().is_err());
+        dir.close().unwrap();
+        assert_eq!(classify_copy().unwrap(), Found::NoFile);
     }
 
     #[test]

@@ -41,14 +41,19 @@ pub(crate) fn threads_after(
     user: &str,
     after: Option<&After>,
 ) -> Vec<String> {
-    let all = state
-        .mailbox
-        .all_thread_ids_for_user(user)
-        .unwrap_or_default();
-    match after {
+    try_threads_after(state, user, after).unwrap_or_default()
+}
+
+pub(super) fn try_threads_after(
+    state: &crate::FastcoreState,
+    user: &str,
+    after: Option<&After>,
+) -> std::io::Result<Vec<String>> {
+    let all = state.mailbox.all_thread_ids_for_user(user)?;
+    Ok(match after {
         Some(a) if a.user == user => all.into_iter().filter(|t| *t > a.thread).collect(),
         _ => all,
-    }
+    })
 }
 
 /// The cursor a page hands back: where the next one starts.

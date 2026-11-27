@@ -323,6 +323,19 @@ docker compose exec -T core sh -ec '
 
 The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes. HTTP 503 means the core could not access the training store. If a request fails, check the core logs and store health before retrying.
 
+## Update attachment search on Kevy
+
+After upgrading a Kevy installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position after each batch. From the installation directory, start or resume it with the following command.
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS -X POST \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    "http://localhost:3301/v1/admin/maintenance:backfill-attachment-text?select=text&dry_run=false"'
+```
+
+To inspect progress, run the same command with `select=text&dry_run=true&limit=1` and read the `backlog` field. To request a stop, use `select=text&stop=true`. A status of `paused_storage` means an operation on stored mail or the attachment queue failed. Inspect `docker compose logs core`, check the mailbox volume and directory permissions, then start the task again after repair. A status of `paused_memory` means the core exceeded its memory limit for this task or could not measure memory use. Resume when the core has sufficient headroom. The `after_user` and `after_thread` fields identify the last completed thread.
+
 ## Review a paused sender
 
 When an account exceeds its outbound limits, open **Admin → Queues** as a super administrator. The paused senders panel shows the address, the reason for the pause, when it started and how many messages are held. While the pause is active, SMTP submission from this account returns `550 5.7.1`. Incoming mail still reaches its inbox. Check the activity with the mailbox owner before releasing it.

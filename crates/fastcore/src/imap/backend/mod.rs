@@ -89,20 +89,47 @@ pub fn maildir_root() -> PathBuf {
 
 /// [`list_mailboxes`] under `root` rather than `MAILRS_MAILDIR`.
 pub fn list_mailboxes_in(root: &std::path::Path, user: &str) -> Vec<MailboxInfo> {
+    discover_mailboxes(root, user, |_| Ok(())).expect("directory errors are ignored")
+}
+
+pub(crate) fn try_list_mailboxes_in(
+    root: &std::path::Path,
+    user: &str,
+) -> std::io::Result<Vec<MailboxInfo>> {
+    discover_mailboxes(root, user, Err)
+}
+
+fn discover_mailboxes(
+    root: &std::path::Path,
+    user: &str,
+    on_error: impl Fn(std::io::Error) -> std::io::Result<()>,
+) -> std::io::Result<Vec<MailboxInfo>> {
     let Some((local, domain)) = user.split_once('@') else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let base = root.join(domain).join(local);
     let mut out = vec![MailboxInfo {
         name: "INBOX".into(),
         path: base.clone(),
     }];
-    let Ok(iter) = std::fs::read_dir(&base) else {
-        return out;
+    let iter = match std::fs::read_dir(&base) {
+        Ok(iter) => iter,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                on_error(e)?;
+            }
+            return Ok(out);
+        }
     };
     let mut subs: Vec<MailboxInfo> = Vec::new();
-    for entry in iter.flatten() {
-        let Ok(ft) = entry.file_type() else { continue };
+    for entry in iter {
+        let (ft, entry) = match entry.and_then(|entry| Ok((entry.file_type()?, entry))) {
+            Ok(pair) => pair,
+            Err(e) => {
+                on_error(e)?;
+                continue;
+            }
+        };
         if !ft.is_dir() {
             continue;
         }
@@ -115,8 +142,14 @@ pub fn list_mailboxes_in(root: &std::path::Path, user: &str) -> Vec<MailboxInfo>
         // dot-prefixed. `..` / `.` filtered above. Anything else that
         // has its own {cur,new,tmp} triplet counts as a mailbox.
         let sub_path = base.join(&name);
-        if !sub_path.join("new").is_dir() {
-            continue;
+        match sub_path.join("new").metadata() {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                on_error(e)?;
+                continue;
+            }
         }
         // IMAP name = subfolder without leading dot; nested dots
         // preserved so `.Work.Client` shows as `Work.Client`.
@@ -128,7 +161,7 @@ pub fn list_mailboxes_in(root: &std::path::Path, user: &str) -> Vec<MailboxInfo>
     }
     subs.sort_by(|a, b| a.name.cmp(&b.name));
     out.extend(subs);
-    out
+    Ok(out)
 }
 
 /// Look up a mailbox under `root` by IMAP name (`INBOX`, `Sent`,
