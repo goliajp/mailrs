@@ -89,7 +89,9 @@ def run_in_volume(image, volume, writable, command, *args, **io):
     mount = f"type=volume,source={volume},target=/volume,volume-nocopy"
     if not writable:
         mount += ",readonly"
-    return subprocess.run(["docker", "run", "--rm", "-i", "--pull=never", "--network=none",
+    attach_input = ["-i"] if "stdin" in io else []
+    io.setdefault("stdin", subprocess.DEVNULL)
+    return subprocess.run(["docker", "run", "--rm", *attach_input, "--pull=never", "--network=none",
                     "--user=0:0", "--mount", mount, "--entrypoint", command,
                     image, *args], check=True, **io)
 

@@ -21,6 +21,18 @@ class RecoveryImageTests(unittest.TestCase):
         container = {"Image": image, "ImageManifestDescriptor": {"digest": selected}}
         return tool["archived_identity"]("core", container, self.paths)
 
+    def test_only_archive_extraction_attaches_input_to_docker(self):
+        with patch("subprocess.run") as run, tempfile.TemporaryFile() as archive:
+            for command, streams, expected in [
+                ("find", {"stdout": subprocess.PIPE}, subprocess.DEVNULL),
+                ("tar", {"stdout": archive}, subprocess.DEVNULL),
+                ("tar", {"stdin": archive}, archive),
+            ]:
+                with self.subTest(command=command, streams=list(streams)):
+                    tool["run_in_volume"]("image", "volume", "stdin" in streams, command, **streams)
+                    self.assertEqual("-i" in run.call_args.args[0], "stdin" in streams)
+                    self.assertEqual(run.call_args.kwargs["stdin"], expected)
+
     def test_index_uses_installed_platform(self):
         self.assertEqual(self.select("index", "amd-manifest")["ids"], self.paths[1][0])
 
