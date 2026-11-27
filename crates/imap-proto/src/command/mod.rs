@@ -37,11 +37,15 @@ pub enum ImapCommand {
     Select {
         /// Mailbox name.
         mailbox: String,
+        /// UIDVALIDITY and modification sequence supplied with QRESYNC.
+        qresync: Option<(u32, u64)>,
     },
     /// `EXAMINE <mailbox>` — open a mailbox read-only.
     Examine {
         /// Mailbox name.
         mailbox: String,
+        /// UIDVALIDITY and modification sequence supplied with QRESYNC.
+        qresync: Option<(u32, u64)>,
     },
     /// `FETCH <seq> <attrs>` — retrieve message attributes / parts.
     Fetch {

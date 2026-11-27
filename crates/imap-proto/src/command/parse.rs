@@ -39,12 +39,14 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
             let (reference, pattern) = parse_list_args(args)?;
             ImapCommand::List { reference, pattern }
         }
-        b"SELECT" => ImapCommand::Select {
-            mailbox: parse_select_mailbox(args)?,
-        },
-        b"EXAMINE" => ImapCommand::Examine {
-            mailbox: parse_select_mailbox(args)?,
-        },
+        b"SELECT" | b"EXAMINE" => {
+            let (mailbox, qresync) = parse_select_mailbox(args)?;
+            if cmd_upper == b"SELECT" {
+                ImapCommand::Select { mailbox, qresync }
+            } else {
+                ImapCommand::Examine { mailbox, qresync }
+            }
+        }
         b"FETCH" => {
             let (seq, attrs) = args
                 .split_once(' ')
@@ -252,19 +254,38 @@ fn parse_token(bytes: &[u8], start: usize) -> Result<(String, usize), ParseError
     }
 }
 
-fn parse_select_mailbox(args: &str) -> Result<String, ParseError> {
+type SelectArgs = (String, Option<(u32, u64)>);
+
+fn parse_select_mailbox(args: &str) -> Result<SelectArgs, ParseError> {
     let args = args.trim();
-    if args.starts_with('"') {
-        let (mailbox, end) = parse_token(args.as_bytes(), 0)?;
-        if end == args.len() {
-            return Ok(mailbox);
-        }
-        // SELECT and EXAMINE pass the optional QRESYNC parameters to the session.
-        if args[end..].trim_start().starts_with('(') {
-            return Ok(args.to_owned());
-        }
+    let (mailbox, tail) = if args.starts_with('"') {
+        let (name, end) = parse_token(args.as_bytes(), 0)?;
+        (name, &args[end..])
+    } else if let Some(start) = args.find(" (") {
+        (args[..start].trim_end().to_owned(), &args[start..])
+    } else {
+        return Ok((args.to_owned(), None));
+    };
+    if tail.is_empty() {
+        return Ok((mailbox, None));
     }
-    parse_mailbox(args)
+    let invalid = || ParseError::MissingArgument("invalid mailbox selection parameters".into());
+    let params = tail
+        .strip_prefix(' ')
+        .and_then(|s| s.trim_start().strip_prefix('('))
+        .and_then(|s| s.strip_suffix(')'))
+        .ok_or_else(invalid)?;
+    let (extension, values) = params.split_once(' ').unwrap_or((params, ""));
+    if extension.eq_ignore_ascii_case("QRESYNC") {
+        let mut values = values
+            .trim_start_matches('(')
+            .trim_end_matches(')')
+            .split_whitespace();
+        let uid_validity = values.next().and_then(|v| v.parse().ok());
+        let modseq = values.next().and_then(|v| v.parse().ok());
+        return Ok((mailbox, Some(uid_validity.zip(modseq).ok_or_else(invalid)?)));
+    }
+    Ok((mailbox, None))
 }
 
 fn parse_mailbox(args: &str) -> Result<String, ParseError> {
@@ -337,7 +358,20 @@ mod tests {
     #[test]
     fn select_preserves_quoted_mailbox_with_qresync_parameters() {
         let args = r#""All Mail" (QRESYNC (12 34))"#;
-        assert_eq!(parse_select_mailbox(args).unwrap(), args);
+        assert_eq!(
+            parse_select_mailbox(args).unwrap(),
+            ("All Mail".into(), Some((12, 34)))
+        );
+        let literal = r#""Labels/Archive (QRESYNC (12 34))""#;
+        assert_eq!(
+            parse_select_mailbox(literal).unwrap(),
+            ("Labels/Archive (QRESYNC (12 34))".into(), None)
+        );
+        let escaped = r#""Projects (\"Closed\")" (qresync (12 34))"#;
+        assert_eq!(
+            parse_select_mailbox(escaped).unwrap(),
+            (r#"Projects ("Closed")"#.into(), Some((12, 34)))
+        );
     }
 
     #[test]
@@ -349,6 +383,7 @@ mod tests {
                 format!("SELECT {wire}"),
                 ImapCommand::Select {
                     mailbox: name.into(),
+                    qresync: None,
                 },
             ),
             (
@@ -412,7 +447,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Select {
-                mailbox: "INBOX".into()
+                mailbox: "INBOX".into(),
+                qresync: None,
             }
         );
     }
@@ -423,7 +459,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Select {
-                mailbox: "Sent Items".into()
+                mailbox: "Sent Items".into(),
+                qresync: None,
             }
         );
     }
@@ -514,7 +551,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Select {
-                mailbox: "INBOX".into()
+                mailbox: "INBOX".into(),
+                qresync: None,
             }
         );
     }
@@ -693,7 +731,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Examine {
-                mailbox: "INBOX".into()
+                mailbox: "INBOX".into(),
+                qresync: None,
             }
         );
     }
@@ -704,7 +743,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Examine {
-                mailbox: "Sent Items".into()
+                mailbox: "Sent Items".into(),
+                qresync: None,
             }
         );
     }
@@ -1215,7 +1255,8 @@ mod tests {
         assert_eq!(
             cmd.command,
             ImapCommand::Select {
-                mailbox: "INBOX".into()
+                mailbox: "INBOX".into(),
+                qresync: None,
             }
         );
     }

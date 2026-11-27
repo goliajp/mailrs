@@ -86,8 +86,14 @@ where
         ImapCommand::Status { mailbox, items } => {
             status_response(session, tag, &mailbox, &items).await
         }
-        ImapCommand::Select { mailbox } => select(session, tag, &mailbox, false, *qresync).await,
-        ImapCommand::Examine { mailbox } => select(session, tag, &mailbox, true, *qresync).await,
+        ImapCommand::Select {
+            mailbox,
+            qresync: params,
+        } => select(session, tag, &mailbox, false, params.filter(|_| *qresync)).await,
+        ImapCommand::Examine {
+            mailbox,
+            qresync: params,
+        } => select(session, tag, &mailbox, true, params.filter(|_| *qresync)).await,
         ImapCommand::Enable(caps) => enable(tag, &caps, qresync),
         ImapCommand::Close => close(session, tag, *qresync).await,
         ImapCommand::Unselect => unselect(session, tag),

@@ -343,6 +343,25 @@ async fn sort_reverses_only_the_following_key_and_keeps_mailbox_ties() {
 }
 
 #[tokio::test]
+async fn quoted_folder_suffix_cannot_select_a_different_mailbox() {
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_plain(listener, directory(), None));
+    let mut c = Client::connect(addr).await;
+    c.line().await;
+    c.send(&format!("a LOGIN {USER} \"{PASSWORD}\"\r\n")).await;
+    assert!(tagged(&c.until("a ").await).starts_with("a OK"));
+    for verb in ["SELECT", "EXAMINE"] {
+        c.send(&format!("s {verb} \"INBOX\" (QRESYNC (42 1))\r\n"))
+            .await;
+        assert!(tagged(&c.until("s ").await).starts_with("s OK"));
+        c.send(&format!("s {verb} \"INBOX (archive)\"\r\n")).await;
+        assert!(tagged(&c.until("s ").await).starts_with("s NO"));
+        c.send("f FETCH 1 (FLAGS)\r\n").await;
+        assert!(tagged(&c.until("f ").await).starts_with("f NO"));
+    }
+}
+
+#[tokio::test]
 async fn subscription_survives_reconnect_and_leaves_mailbox_selectable() {
     let cert = cert();
     let (listener, addr) = listener().await;

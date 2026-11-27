@@ -113,25 +113,6 @@ pub(super) fn match_wildcard(name: &str, pattern: &str) -> bool {
     reachable[name.len()]
 }
 
-/// `SELECT "INBOX" (QRESYNC (uidvalidity modseq))` — the proto hands the
-/// whole tail as the mailbox arg; split the optional QRESYNC parameter
-/// list off (RFC 7162 §3.2.5).
-fn qresync_params(mailbox: &str) -> (&str, Option<(u32, u64)>) {
-    let Some((name, params)) = mailbox.split_once(" (") else {
-        return (mailbox, None);
-    };
-    let name = name.trim().trim_matches('"');
-    let up = params.to_ascii_uppercase();
-    let parsed = up.strip_prefix("QRESYNC (").and_then(|rest| {
-        let rest = rest.trim_end_matches(')');
-        let mut it = rest.split_whitespace();
-        let uv = it.next()?.parse::<u32>().ok()?;
-        let ms = it.next()?.parse::<u64>().ok()?;
-        Some((uv, ms))
-    });
-    (name, parsed)
-}
-
 fn select_lines<K>(sel: &Selected<K>, read_only: bool, writable: bool) -> Vec<String> {
     let flags_line = match writable {
         true => format_flags(&["\\Seen", "\\Answered", "\\Flagged", "\\Deleted", "\\Draft"]),
@@ -190,14 +171,17 @@ pub(super) async fn select<A: Account>(
     tag: &str,
     mailbox: &str,
     examine: bool,
-    qresync: bool,
+    params: Option<(u32, u64)>,
 ) -> Vec<String> {
     let Some(account) = session.account().cloned() else {
         return vec![format_no(tag, "not authenticated")];
     };
+    // Opening another mailbox closes the previous selection even if opening fails.
+    *session = State::Authed {
+        account: account.clone(),
+    };
     let verb = if examine { "EXAMINE" } else { "SELECT" };
-    let (name, params) = qresync_params(mailbox);
-    let mb = match account.mailbox(name).await {
+    let mb = match account.mailbox(mailbox).await {
         Ok(Some(mb)) => mb,
         Ok(None) => return vec![format_no(tag, "no such mailbox")],
         Err(e) => return vec![no(tag, verb, &e)],
@@ -211,8 +195,7 @@ pub(super) async fn select<A: Account>(
     let mut out = select_lines(&sel, read_only, writable);
     // only when the client ENABLEd it, supplied params, and its cached
     // uidvalidity still matches
-    if qresync
-        && let Some((client_uv, client_ms)) = params
+    if let Some((client_uv, client_ms)) = params
         && client_uv == sel.uidvalidity
     {
         match qresync_delta(&*account, &mb, &sel, client_ms).await {
