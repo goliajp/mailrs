@@ -123,19 +123,12 @@ jobs:
           path: release-assets/
           if-no-files-found: error
 
-  # Multi-arch build via native runners (no QEMU). amd64 → ubuntu-latest,
-  # arm64 → ubuntu-24.04-arm (GitHub-hosted, free for public repos). Each
-  # matrix leg builds + pushes by digest; the `manifest` job below merges
-  # the two digests into a single multi-arch tag.
-  #
-  # History: v1.7.31 tried docker buildx multi-arch with QEMU emulation on
-  # a single ubuntu-latest runner; arm64 emulation took >1h and timed out.
-  # Native runners do each arch in ~10-15 min and run in parallel.
+  # Build each digest on its native Linux architecture before assembling the release manifest.
   docker:
     name: docker build (${{ matrix.platform }})
     needs: gate
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: read
       packages: write
@@ -143,43 +136,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # amd64 builds on the self-hosted lx64 runner (Linux/X64,
-          # dedicated, docker native at /usr/bin/docker — no PATH
-          # gymnastics unlike the macOS mini). Consistent with the
-          # arm64→mini move; both arches now build on dedicated
-          # zero-queue runners independent of GitHub-hosted pool
-          # availability. Fallback: revert to `ubuntu-latest` if lx64
-          # goes offline.
           - platform: linux/amd64
             runner: [self-hosted, Linux, X64, lx64]
             arch: amd64
-          # arm64 builds on the self-hosted Mac mini (mini-goliajp,
-          # macOS/ARM64) instead of GitHub-hosted `ubuntu-24.04-arm`.
-          # The hosted arm64 pool queues badly (v2.8.1 waited ~1.5h).
-          # The dedicated mini has zero queue. It builds
-          # linux/arm64 natively via Docker Desktop's arm64 Linux VM
-          # (no QEMU). Requires Docker running on the mini.
-          # Fallback: revert this line to `ubuntu-24.04-arm` if the
-          # mini is offline.
+            cargo-jobs: 8
+            timeout: 90
           - platform: linux/arm64
-            runner: [self-hosted, macOS, ARM64, mini]
+            runner: ubuntu-24.04-arm
             arch: arm64
+            cargo-jobs: 2
+            timeout: 240
     steps:
       - uses: actions/checkout@v4
 
       - name: extract version from tag
         id: ver
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      # The self-hosted mini (arm64 leg) runs OrbStack, whose `docker`
-      # CLI lives at /usr/local/bin/docker. The runner service's PATH
-      # doesn't include /usr/local/bin, so docker/login-action can't
-      # find `docker`. Prepend it here (GITHUB_PATH applies to later
-      # steps). No-op on the hosted amd64 runner where docker is
-      # already on PATH.
-      - name: ensure docker on PATH (self-hosted mini)
-        if: matrix.arch == 'arm64'
-        run: echo "/usr/local/bin" >> "$GITHUB_PATH"
 
       - name: set up docker buildx
         uses: docker/setup-buildx-action@v3
@@ -206,6 +178,7 @@ jobs:
           # across versions (a test tag's build once poisoned the cache
           # scope and shipped its image as v2.9.0 — 2026-07-15 incident).
           build-args: |
+            CARGO_BUILD_JOBS=${{ matrix.cargo-jobs }}
             VERSION=${{ steps.ver.outputs.version }}
             CACHE_BUST=${{ github.ref_name }}
             GIT_COMMIT=${{ github.sha }}
@@ -224,6 +197,7 @@ jobs:
           file: ./deploy/Dockerfile.pg-core
           platforms: ${{ matrix.platform }}
           build-args: |
+            CARGO_BUILD_JOBS=${{ matrix.cargo-jobs }}
             VERSION=${{ steps.ver.outputs.version }}
             GIT_COMMIT=${{ github.sha }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-pg-core,push-by-digest=true,name-canonical=true,push=true
