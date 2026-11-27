@@ -88,15 +88,7 @@ impl<A: Account> Maildrop<A> {
                 tx.write_all(format!("+OK {count} {size}\r\n").as_bytes())
                     .await?;
             }
-            "LIST" => self.list(arg, tx).await?,
-            "UIDL" => {
-                tx.write_all(b"+OK unique-id listing follows\r\n").await?;
-                for (n, m) in self.numbered() {
-                    let id = self.account.unique_id(m);
-                    tx.write_all(format!("{n} {id}\r\n").as_bytes()).await?;
-                }
-                tx.write_all(b".\r\n").await?;
-            }
+            "LIST" | "UIDL" => self.list(arg, verb == "UIDL", tx).await?,
             "RETR" => self.send(arg.parse().unwrap_or(0), None, tx).await?,
             "TOP" => {
                 let mut sub = arg.splitn(2, ' ');
@@ -120,20 +112,37 @@ impl<A: Account> Maildrop<A> {
         Ok(true)
     }
 
-    async fn list<W: AsyncWrite + Unpin>(&self, arg: &str, tx: &mut W) -> std::io::Result<()> {
+    async fn list<W: AsyncWrite + Unpin>(
+        &self,
+        arg: &str,
+        unique_ids: bool,
+        tx: &mut W,
+    ) -> std::io::Result<()> {
+        let value = |message: &Message<A::Key>| {
+            if unique_ids {
+                self.account.unique_id(message)
+            } else {
+                message.size.to_string()
+            }
+        };
         if !arg.is_empty() {
             let idx: u32 = arg.parse().unwrap_or(0);
             return match self.live(idx) {
                 Some(m) => {
-                    tx.write_all(format!("+OK {idx} {}\r\n", m.size).as_bytes())
+                    tx.write_all(format!("+OK {idx} {}\r\n", value(m)).as_bytes())
                         .await
                 }
                 None => tx.write_all(b"-ERR no such message\r\n").await,
             };
         }
-        tx.write_all(b"+OK maildrop follows\r\n").await?;
+        let greeting: &[u8] = if unique_ids {
+            b"+OK unique-id listing follows\r\n"
+        } else {
+            b"+OK maildrop follows\r\n"
+        };
+        tx.write_all(greeting).await?;
         for (n, m) in self.numbered() {
-            tx.write_all(format!("{n} {}\r\n", m.size).as_bytes())
+            tx.write_all(format!("{n} {}\r\n", value(m)).as_bytes())
                 .await?;
         }
         tx.write_all(b".\r\n").await

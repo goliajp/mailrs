@@ -115,6 +115,10 @@ async fn a_maildrop_is_numbered_from_one_and_dele_applies_at_quit() {
     c.send("UIDL\r\n").await;
     let r = c.until(".").await;
     assert_eq!(r, "+OK unique-id listing follows\r\n1 u1\r\n2 u2\r\n.\r\n");
+    c.send("UIDL 2\r\nUIDL 3\r\nNOOP\r\n").await;
+    assert_eq!(c.line().await, "+OK 2 u2\r\n");
+    assert!(c.line().await.starts_with("-ERR"));
+    assert_eq!(c.line().await, "+OK\r\n");
     c.send("RETR 2\r\n").await;
     for want in [
         "+OK 25 octets\r\n",
@@ -125,7 +129,12 @@ async fn a_maildrop_is_numbered_from_one_and_dele_applies_at_quit() {
     ] {
         assert_eq!(c.line().await, want, "byte-stuffed and terminated");
     }
-    c.send("DELE 1\r\nSTAT\r\nQUIT\r\n").await;
+    c.send("DELE 1\r\nUIDL 1\r\nRSET\r\nUIDL 1\r\nDELE 1\r\nSTAT\r\nQUIT\r\n")
+        .await;
+    assert!(c.line().await.starts_with("+OK"));
+    assert!(c.line().await.starts_with("-ERR"));
+    assert!(c.line().await.starts_with("+OK"));
+    assert_eq!(c.line().await, "+OK 1 u1\r\n");
     assert!(c.line().await.starts_with("+OK"));
     assert_eq!(c.line().await, "+OK 1 25\r\n");
     assert_eq!(c.line().await, "+OK bye\r\n");
