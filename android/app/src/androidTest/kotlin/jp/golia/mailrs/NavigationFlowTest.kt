@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -157,19 +158,38 @@ class NavigationFlowTest : MailrsUiTest() {
         val before = compose.onAllNodesWithTag("row.conversation").fetchSemanticsNodes().size
         assertTrue("the fixture listed nothing", before > 0)
 
-        // Nothing listens on port 1.
+        lateinit var vm: MailViewModel
+        compose.activityRule.scenario.onActivity { vm = ViewModelProvider(it)[MailViewModel::class.java] }
+        compose.onAllNodesWithTag("row.conversation").onFirst().performClick()
+        compose.waitUntil(TIMEOUT_MS) { !vm.state.value.busy && vm.state.value.messages.isNotEmpty() }
+        val saved = vm.state.value.messages
+        waitForTag("button.back", "the thread did not finish opening")
+        compose.onNodeWithTag("button.back").performClick()
+        waitForTag("list.conversations", "back did not return to the inbox")
+
         compose.activityRule.scenario.onActivity { it.useStubServer("http://127.0.0.1:1") }
         compose.onNodeWithTag("button.refresh").performClick()
-
-        // Long enough for the connect to fail and the state to settle.
-        compose.waitUntil(TIMEOUT_MS) {
-            compose.onAllNodesWithTag("conclusion").fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodesWithTag("row.conversation").fetchSemanticsNodes().size == before
-        }
-        compose.onAllNodesWithTag("row.conversation").fetchSemanticsNodes().size.let {
-            assertEquals("the rows were thrown away when the server went", before, it)
-        }
+        compose.waitUntil(TIMEOUT_MS) { !vm.state.value.busy }
+        assertEquals(before, compose.onAllNodesWithTag("row.conversation").fetchSemanticsNodes().size)
         compose.onAllNodesWithTag("conclusion").assertCountEquals(0)
+
+        compose.onAllNodesWithTag("row.conversation").onFirst().performClick()
+        compose.waitUntil(TIMEOUT_MS) { !vm.state.value.busy && vm.state.value.open != null }
+        assertEquals("the cached thread changed offline", saved, vm.state.value.messages)
+        compose.onNodeWithTag("list.messages").assertIsDisplayed()
+        waitForTag("button.back", "the thread did not finish opening")
+        compose.onNodeWithTag("button.back").performClick()
+        waitForTag("button.refresh", "could not return to the inbox to retry")
+
+        val server = stubBase()
+        val beforeRetry = org.json.JSONObject(readStub("/debug/list-fetches")).getInt("fetches")
+        compose.activityRule.scenario.onActivity { it.useStubServer(server) }
+        compose.onNodeWithTag("button.refresh").performClick()
+        compose.waitUntil(TIMEOUT_MS) { !vm.state.value.busy }
+        val afterRetry = org.json.JSONObject(readStub("/debug/list-fetches")).getInt("fetches")
+        assertTrue("refresh did not reach the server after reconnecting", afterRetry > beforeRetry)
+        assertEquals(null, vm.state.value.error)
+        compose.onNodeWithTag("list.conversations").assertIsDisplayed()
     }
 
     /**
