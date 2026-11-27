@@ -9,6 +9,7 @@ import os
 import re
 
 FOLDER = "INBOX"
+SAMPLE_FLAGS = ((), (br"\Seen",), (br"\Flagged",), (br"\Seen", br"\Flagged"))
 
 
 @dataclass
@@ -31,21 +32,31 @@ def inventory(imap):
     return validity[0], result[0].split()
 
 
-def internal_dates(imap, uids):
-    status, rows = imap.uid("FETCH", "1:*", "(UID INTERNALDATE)")
+def message_metadata(imap, uids):
+    status, rows = imap.uid("FETCH", "1:*", "(UID INTERNALDATE FLAGS)")
     dates = {}
+    flags = {}
     if status != "OK":
-        raise RuntimeError("could not fetch recovery sample INTERNALDATE values")
+        raise RuntimeError("could not fetch recovery sample dates and flags")
     for row in rows:
         if not isinstance(row, bytes):
             continue
         uid = re.search(rb'\bUID (\d+)\b', row)
         date = re.search(rb'\bINTERNALDATE "([^"]+)"', row)
-        if uid and date:
+        listed = re.search(rb'\bFLAGS \(([^)]*)\)', row, re.IGNORECASE)
+        if uid and date and listed:
+            flags[uid[1]] = {flag.lower() for flag in listed[1].split()} - {br"\recent"}
             dates[uid[1]] = date[1]
     if set(dates) != set(uids):
-        raise RuntimeError("incomplete INTERNALDATE inventory for recovery sample")
-    return dates
+        raise RuntimeError("incomplete dates or flags for recovery sample")
+    return dates, flags
+
+
+def confirm_flags(uids, flags):
+    for index, uid in enumerate(uids):
+        expected = {flag.lower() for flag in SAMPLE_FLAGS[index % len(SAMPLE_FLAGS)]}
+        if flags[uid] != expected:
+            raise RuntimeError(f"unexpected persistent flags on recovery sample UID {uid.decode()}")
 
 
 def seed(stack, address, password, tls, count):
@@ -66,14 +77,16 @@ def seed(stack, address, password, tls, count):
             msg.add_attachment(os.urandom(192 * 1024), maintype="application",
                                subtype="octet-stream", filename=f"sample-{index}.bin")
             raw = msg.as_bytes()
-            if imap.append(FOLDER, None, None, raw)[0] != "OK":
+            flags = b"(" + b" ".join(SAMPLE_FLAGS[index % len(SAMPLE_FLAGS)]) + b")"
+            if imap.append(FOLDER, flags.decode("ascii"), None, raw)[0] != "OK":
                 raise RuntimeError(f"could not append recovery sample {index}")
             digests.append(hashlib.sha256(raw).digest())
             total += len(raw)
         validity, uids = inventory(imap)
         if len(uids) != count or len(set(uids)) != count:
             raise RuntimeError("source folder did not retain all recovery samples")
-        dates = internal_dates(imap, uids)
+        dates, flags = message_metadata(imap, uids)
+        confirm_flags(uids, flags)
     print(f"Stored {count} recovery messages ({total} RFC 5322 bytes).", flush=True)
     return Sample(validity, uids, dates, digests, total)
 
@@ -83,7 +96,9 @@ def verify(stack, address, password, tls, sample):
         imap.login(address, password)
         if inventory(imap) != (sample.uid_validity, sample.uids):
             raise RuntimeError("cold restore changed the sample folder's UIDVALIDITY or message UIDs")
-        if internal_dates(imap, sample.uids) != sample.internal_dates:
+        dates, flags = message_metadata(imap, sample.uids)
+        confirm_flags(sample.uids, flags)
+        if dates != sample.internal_dates:
             raise RuntimeError("cold restore changed a sample message's INTERNALDATE")
         if len(sample.uids) != len(sample.digests):
             raise RuntimeError("missing source message digests for the recovery sample")
@@ -92,4 +107,4 @@ def verify(stack, address, password, tls, sample):
             bodies = [row[1] for row in rows if isinstance(row, tuple)]
             if status != "OK" or len(bodies) != 1 or hashlib.sha256(bodies[0]).digest() != expected:
                 raise RuntimeError(f"cold restore changed the message at UID {uid.decode()}")
-    print(f"Verified {len(sample.uids)} restored UIDs, INTERNALDATE values and full-message SHA-256 digests.", flush=True)
+    print(f"Verified {len(sample.uids)} restored UIDs, persistent flags, INTERNALDATE values and full-message SHA-256 digests.", flush=True)
