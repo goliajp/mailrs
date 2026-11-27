@@ -17,6 +17,8 @@ from configure import dns_name
 
 def check(host, *, address=None, tls=None):
     tls = tls or ssl.create_default_context()
+    if ssl.HAS_NEVER_CHECK_COMMON_NAME:
+        tls.hostname_checks_common_name = False
     origin = f"https://{host}"
     destination = f" via {address}" if address is not None else ""
     errors = []
@@ -26,6 +28,14 @@ def check(host, *, address=None, tls=None):
             if address is not None:
                 with socket.create_connection((str(address), connection.port), timeout=10) as tcp:
                     connection.sock = tls.wrap_socket(tcp, server_hostname=connection.host)
+            else:
+                connection.connect()
+            if not ssl.HAS_NEVER_CHECK_COMMON_NAME:
+                # Older LibreSSL uses the Common Name when the SAN is absent.
+                names = connection.sock.getpeercert().get("subjectAltName", ())
+                if not names:
+                    raise ssl.CertificateError("certificate has no Subject Alternative Name")
+                ssl.match_hostname({"subjectAltName": names}, connection.host)
             connection.request("PROPFIND", path, headers={"Depth": "0"})
             response = connection.getresponse()
             if path == "/dav/":

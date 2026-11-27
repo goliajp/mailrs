@@ -7,10 +7,15 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 from pathlib import Path
 import runpy
+import sys
 import unittest
 
 
-checker = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/check-client-settings.py"))
+SELF_HOST = Path(__file__).resolve().parents[1] / "deploy/self-host"
+checker = runpy.run_path(str(SELF_HOST / "check-client-settings.py"))
+with patch.object(sys, "path", [str(SELF_HOST), *sys.path]):
+    check_dav = runpy.run_path(str(SELF_HOST / "check-dav.py"))["check"]
+
 DOCUMENT = """<clientConfig version="1.1"><emailProvider id="mail.example.org">
 <domain>example.org</domain>
 <incomingServer type="imap"><hostname>mail.example.org</hostname><port>993</port>
@@ -171,10 +176,6 @@ class PublishedSettingsTests(unittest.TestCase):
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread
 
-        directory = Path(__file__).resolve().parents[1] / "deploy/self-host"
-        import sys
-        with patch.object(sys, "path", [str(directory), *sys.path]):
-            check = runpy.run_path(str(directory / "check-dav.py"))["check"]
         responses = {
             "/.well-known/caldav": (308, "Location", "/dav/"),
             "/.well-known/carddav": (308, "Location", "/dav/"),
@@ -204,17 +205,17 @@ class PublishedSettingsTests(unittest.TestCase):
             worker.start()
             try:
                 host = f"mail.example.test:{server.server_port}"
-                check(host, address="127.0.0.1", tls=trust)
+                check_dav(host, address="127.0.0.1", tls=trust)
                 self.assertEqual(requests, [(path, "0", None) for path in responses])
                 responses["/.well-known/caldav"] = (308, "Location", "https://elsewhere.example/dav/")
                 responses["/.well-known/carddav"] = (405, "Allow", "GET")
                 responses["/dav/"] = (401, "Content-Type", "text/plain")
                 with self.assertRaises(ValueError) as failure:
-                    check(host, address="127.0.0.1", tls=trust)
+                    check_dav(host, address="127.0.0.1", tls=trust)
                 for expected in ("elsewhere.example", "HTTP 405", "Basic authentication challenge"):
                     self.assertIn(expected, str(failure.exception))
                 with self.assertRaisesRegex(ValueError, "certificate verify failed"):
-                    check(f"wrong.example.test:{server.server_port}", address="127.0.0.1", tls=trust)
+                    check_dav(f"wrong.example.test:{server.server_port}", address="127.0.0.1", tls=trust)
             finally:
                 server.shutdown()
                 worker.join()
@@ -258,6 +259,10 @@ class PublishedSettingsTests(unittest.TestCase):
                     for opener in (None, build_opener(ProxyHandler({}), mapped)):
                         with self.subTest(mapped=opener is not None), self.assertRaisesRegex(ValueError, "certificate"):
                             checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)
+                for address in (None, "127.0.0.1"):
+                    with self.subTest(dav_address=address), self.assertRaisesRegex(ValueError, "certificate"):
+                        check_dav(f"localhost:{server.server_port}", address=address,
+                                  tls=ssl.create_default_context(cafile=install / "ca.pem"))
             finally:
                 server.shutdown()
                 worker.join()
