@@ -265,98 +265,51 @@ impl Maildir {
             Some(epoch) => format!("{epoch}.I{unique}"),
             None => unique,
         };
-        let tmp_path = self.root.join("tmp").join(&filename);
-        let new_path = self.root.join("new").join(&filename);
-
-        let mut file = fs::File::create(&tmp_path)?;
-        file.write_all(data)?;
-        file.sync_data()?;
-        drop(file);
-
-        fs::rename(&tmp_path, &new_path)?;
+        let new = self.root.join("new");
+        let directory = fs::File::open(&new)?;
+        self.stage(data)?.persist_noclobber(new.join(&filename))?;
+        directory.sync_all()?;
         Ok(MessageId(filename))
     }
 
-    /// Atomically deliver N messages, batching the durability sync to
-    /// amortize fsync cost across the whole batch.
+    /// Stage and sync all message bodies before publishing the first one.
+    /// Each name appears atomically in `new/`. The final directory sync is
+    /// shared across the batch. Returned IDs follow the input order.
     ///
-    /// **When to use:** N ≥ 4. Measured on APFS (Apple M-series,
-    /// 2026-05-24, `benches/deliver.rs`):
-    /// - N=1:  **0.51×** speed (batch is SLOWER — use [`Self::deliver`])
-    /// - N=8:  **3.88×** speed
-    /// - N=64: **15.27×** speed (3700 msg/s ceiling at this batch size)
-    ///
-    /// The crossover happens at N≈2 because the batch always pays
-    /// for 2 directory fsyncs regardless of N, while N × per-file
-    /// [`Self::deliver`] pays 1 fsync each. With only one message
-    /// the extra directory fsync is pure overhead.
-    ///
-    /// Strategy:
-    /// 1. Write all messages to `tmp/{filename}` (no per-file fsync).
-    /// 2. **One** fsync on the `tmp/` directory — commits both the
-    ///    directory entries and (on APFS / ext4 / btrfs) the contained
-    ///    file data. For paranoid portability across less common
-    ///    filesystems consider [`Self::deliver`] in a loop instead.
-    /// 3. Rename each tmp → new.
-    /// 4. **One** fsync on the `new/` directory — commits all renames.
-    ///
-    /// Total fsync syscalls: **2** (instead of N for the per-message
-    /// path). On a modern NVMe SSD where the wait-for-write-barrier
-    /// dominates per-fsync cost, batching N=10 messages can be
-    /// 5-10× faster wall-clock than N × `deliver()`.
-    ///
-    /// **Atomicity:** each individual rename is atomic. The batch as a
-    /// whole is NOT transactional — if the process crashes between
-    /// steps 3 and 4, some messages will be visible in `new/`
-    /// (durable per step 3 implicitly) and others may still be in
-    /// `tmp/` (cleanup via [`Self::cleanup_tmp`]). No messages are
-    /// ever lost or duplicated.
-    ///
-    /// **Order:** returned `MessageId`s correspond positionally to the
-    /// input slice (`ids[i]` is the id of `messages[i]`).
-    ///
-    /// **Empty input:** returns `Ok(Vec::new())` without any syscalls.
+    /// If publication fails partway through, an already published message
+    /// can remain visible. A failure to sync the directory leaves durability
+    /// uncertain. An empty batch performs no filesystem operations.
     pub fn deliver_batch(&self, messages: &[&[u8]]) -> io::Result<Vec<MessageId>> {
         if messages.is_empty() {
             return Ok(Vec::new());
         }
-        let tmp_dir = self.root.join("tmp");
-        let new_dir = self.root.join("new");
-
-        // Phase 1: write all messages to tmp/ (no per-file fsync).
-        let mut ids = Vec::with_capacity(messages.len());
-        let mut tmp_paths = Vec::with_capacity(messages.len());
+        let new = self.root.join("new");
+        let directory = fs::File::open(&new)?;
+        let mut staged = Vec::with_capacity(messages.len());
         for msg in messages {
-            let filename = self.generate_filename();
-            let tmp_path = tmp_dir.join(&filename);
-            let mut file = fs::File::create(&tmp_path)?;
-            file.write_all(msg)?;
-            // Deliberately NOT calling file.sync_all() — the dir
-            // fsync below covers it.
-            drop(file);
-            ids.push(MessageId(filename));
-            tmp_paths.push(tmp_path);
+            staged.push((MessageId(self.generate_filename()), self.stage(msg)?));
         }
-
-        // Phase 2: ONE fsync on tmp/. On APFS this implicitly flushes
-        // the newly-written file contents because APFS journals
-        // directory + inode updates together; same for ext4 with
-        // data=ordered (default) and for btrfs. On other filesystems
-        // (XFS, ZFS) data may not be durable until a subsequent
-        // file-level fsync — callers worried about that should use
-        // `deliver()` in a loop.
-        fs::File::open(&tmp_dir)?.sync_all()?;
-
-        // Phase 3: rename all tmp → new.
-        for (id, tmp_path) in ids.iter().zip(tmp_paths.iter()) {
-            let new_path = new_dir.join(&id.0);
-            fs::rename(tmp_path, &new_path)?;
+        let mut ids = Vec::with_capacity(staged.len());
+        for (id, path) in staged {
+            path.persist_noclobber(new.join(&id.0))?;
+            ids.push(id);
         }
-
-        // Phase 4: ONE fsync on new/ to durable the renames.
-        fs::File::open(&new_dir)?.sync_all()?;
-
+        directory.sync_all()?;
         Ok(ids)
+    }
+
+    fn stage(&self, data: &[u8]) -> io::Result<tempfile::TempPath> {
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // Retain File::create's mode subject to the process umask.
+            builder.permissions(fs::Permissions::from_mode(0o666));
+        }
+        let mut file = builder.tempfile_in(self.root.join("tmp"))?;
+        file.write_all(data)?;
+        file.as_file().sync_data()?;
+        Ok(file.into_temp_path())
     }
 
     /// generate a unique maildir filename: {timestamp}.M{micros}P{pid}Q{seq}.{hostname}

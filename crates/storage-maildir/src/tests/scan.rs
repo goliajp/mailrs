@@ -249,6 +249,24 @@ fn deliver_batch_multiple_messages_all_delivered_in_order() {
 }
 
 #[test]
+fn failed_publication_discards_staged_files_and_allows_retry() {
+    let dir = tmpdir();
+    let md = Maildir::create(dir.path()).unwrap();
+    let new = dir.path().join("new");
+    fs::remove_dir(&new).unwrap();
+    fs::write(&new, b"broken mount").unwrap();
+    assert!(md.deliver(b"single").is_err());
+    assert!(md.deliver_batch(&[b"first", b"second"]).is_err());
+    assert_eq!(fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
+    assert_eq!(fs::read(&new).unwrap(), b"broken mount");
+    fs::remove_file(&new).unwrap();
+    fs::create_dir(&new).unwrap();
+    let ids = md.deliver_batch(&[b"first", b"second"]).unwrap();
+    assert_eq!(fs::read(new.join(&ids[0].0)).unwrap(), b"first");
+    assert_eq!(fs::read(new.join(&ids[1].0)).unwrap(), b"second");
+}
+
+#[test]
 fn deliver_batch_contents_match_input() {
     let dir = tmpdir();
     let md = Maildir::create(dir.path()).unwrap();

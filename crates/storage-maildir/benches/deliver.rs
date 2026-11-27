@@ -1,10 +1,5 @@
-//! Throughput comparison: `Maildir::deliver` (N × per-message fsync)
-//! vs `Maildir::deliver_batch` (single dir fsync for the whole batch).
-//!
-//! Designed to answer: does batched fsync actually help on the host
-//! filesystem? On APFS / ext4 / btrfs we expect 3-10×. Run on the
-//! target deployment FS to confirm before committing API to the
-//! production delivery loop.
+//! Compare syncing the destination directory after each message and once per batch.
+//! Each message body is synced before publication.
 //!
 //! Run: `cargo bench -p mailrs-maildir --bench deliver`
 
@@ -23,7 +18,7 @@ const MSG: &[u8] = b"From: alice@example.com\r\n\
                      Realistic for transactional mail (notifications,\r\n\
                      receipts, password resets, etc).\r\n";
 
-/// Per-message deliver: N fsync syscalls (one per message).
+/// Publish each message separately.
 fn bench_deliver_loop(c: &mut Criterion) {
     for &n in &[1usize, 8, 64] {
         c.bench_function(&format!("deliver_loop/n={n}"), |b| {
@@ -44,8 +39,7 @@ fn bench_deliver_loop(c: &mut Criterion) {
     }
 }
 
-/// Batched deliver: 2 fsync syscalls total (tmp dir + new dir),
-/// regardless of N.
+/// Publish the batch with a shared directory sync.
 fn bench_deliver_batch(c: &mut Criterion) {
     for &n in &[1usize, 8, 64] {
         let msgs: Vec<&[u8]> = (0..n).map(|_| MSG).collect();

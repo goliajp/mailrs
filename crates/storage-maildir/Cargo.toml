@@ -16,6 +16,7 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
+tempfile = "3"
 hostname = "0.4"
 # Sharded HashMap for the per-path "have we ensured this Maildir's
 # tmp/new/cur exist?" cache. See `Maildir::create_cached`. DashMap
@@ -25,7 +26,6 @@ dashmap = "6"
 
 [dev-dependencies]
 filetime = "0.2"
-tempfile = "3"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]
