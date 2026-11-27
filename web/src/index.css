@@ -282,6 +282,20 @@ label,
   }
 }
 
+.mail-row-touch-action {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 44px;
+  height: 24px;
+}
+
+.mail-row-touch-action::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
+}
+
 /* mobile touch target: ensure minimum 44x44px hit area without changing visual size */
 @media (hover: none) {
   .touch-target {

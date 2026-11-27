@@ -70,20 +70,8 @@ const THREADS = [
   },
 ]
 
-/**
- * Tap the row where a thumb would, not at its geometric centre.
- *
- * The row's activation is a button stretched under the content, and the
- * archive / star cluster sits on top of it — near the middle of the row
- * once the date is long. Clicking the element's centre lands on Archive.
- * That is not new: the cluster occupied the same pixels when it was
- * nested inside the row button, and clicking it selected nothing then
- * either.
- */
 async function openFirstRow(page: Page) {
-  const box = await page.locator('[role="listitem"]').first().boundingBox()
-  if (!box) throw new Error('no conversation row to open')
-  await page.mouse.click(box.x + 60, box.y + box.height / 2)
+  await page.getByRole('listitem').first().tap()
 }
 
 /** Non-GET requests the app made, in order. */
@@ -254,7 +242,7 @@ test.describe('mail labels on a touch screen', () => {
 
 for (const phone of PHONES) {
   test.describe(phone.name, () => {
-    test.use({ viewport: { height: phone.height, width: phone.width } })
+    test.use({ hasTouch: true, viewport: { height: phone.height, width: phone.width } })
 
     /**
      * A control inside a control is invalid HTML and puts a focusable
@@ -299,14 +287,17 @@ for (const phone of PHONES) {
       expect(writes.filter((w) => w.endsWith('/read'))).toEqual([])
     })
 
-    test('opening a thread marks it read, once', async ({ page }) => {
+    test('tapping the middle of a thread opens it and marks it read once', async ({ page }, info) => {
       await stubApi(page)
       const writes = recordWrites(page)
       await page.goto('/mail')
+      await expect(page.getByRole('listitem').first()).toBeVisible()
+      await page.screenshot({ path: info.outputPath('conversation-row.png') })
       await openFirstRow(page)
       await expect
         .poll(() => writes.filter((w) => w.endsWith('/read')).length, { timeout: 5000 })
         .toBe(1)
+      expect(writes.filter((w) => w.endsWith('/archive'))).toEqual([])
       // And stays at one: both shells used to run the effect.
       await page.waitForTimeout(600)
       expect(writes.filter((w) => w.endsWith('/read'))).toEqual(['/api/conversations/t1/read'])

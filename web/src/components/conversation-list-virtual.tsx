@@ -345,6 +345,7 @@ export function VirtualConversationList({
                     convo={item.convo}
                     isJunkView={folder === 'Junk'}
                     isNpView={folder === 'NP'}
+                    isSearching={isSearching}
                     myEmail={myEmail}
                     onContextAction={onContextAction}
                     onSelect={onSelect}

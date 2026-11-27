@@ -13,7 +13,7 @@ import { SenderAvatar } from '@/components/sender-avatar'
 import { currentLocale, type Key, type Translate, useT } from '@/i18n'
 import { ACTIONS, rowActions, toggle } from '@/lib/actions'
 import { extractEmail, extractName } from '@/lib/avatar'
-import { formatFullDate } from '@/lib/format'
+import { formatDate, formatFullDate, formatTimeOfDay } from '@/lib/format'
 import {
   MAIL_ROW_CONTENT,
   MAIL_ROW_FOCUS,
@@ -28,6 +28,7 @@ export const ConversationItem = memo(function ConversationItem({
   convo,
   isJunkView,
   isNpView,
+  isSearching,
   myEmail,
   onContextAction,
   onSelect,
@@ -48,6 +49,7 @@ export const ConversationItem = memo(function ConversationItem({
    * view. Drives the "Move to Inbox" context item.
    */
   isNpView: boolean
+  isSearching: boolean
   myEmail: string
   onContextAction: (threadId: string, action: SingleAction) => void
   onSelect: (threadId: string) => void
@@ -66,6 +68,7 @@ export const ConversationItem = memo(function ConversationItem({
   const name = isOwn ? 'Me' : extractName(displayParticipant)
   const extraParticipants = Math.max(0, others.length - 1)
   const hasUnread = convo.unread_count > 0
+  const fullDate = formatFullDate(convo.last_date)
   const isFlagged = convo.flagged
   const isPinned = convo.pinned
   const isArchived = convo.archived
@@ -219,41 +222,17 @@ export const ConversationItem = memo(function ConversationItem({
                   })}
                 </span>
               )}
-              {/* mobile: always show action buttons; desktop: show on hover
-                  (group-hover, no useState — keeps the row out of the
-                  re-render path for hover changes). */}
-              {!batchMode && (
-                <span className="pointer-events-auto flex items-center gap-0.5 md:hidden">
-                  <button
-                    aria-label={t(archiveLabel(isArchived))}
-                    className="touch-target text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary rounded p-1"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onContextAction(convo.thread_id, archiveAction(isArchived))
-                    }}
-                    title={t(archiveLabel(isArchived))}
-                  >
-                    <ArchiveIcon archived={isArchived} className="h-4 w-4" />
-                  </button>
-                  <button
-                    aria-label={t(starLabel(isFlagged))}
-                    className={getStarClass({ density: 'mobile', isFlagged })}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onContextAction(convo.thread_id, starAction(isFlagged))
-                    }}
-                    title={t(starLabel(isFlagged))}
-                  >
-                    <Star className="h-4 w-4" fill={starFill(isFlagged)} />
-                  </button>
-                </span>
-              )}
               {/* Desktop hover actions sit on top of the date, which keeps its
                   width: nothing in the row moves under the pointer, and the
                   rest of the row still opens the conversation. Shown on
                   keyboard focus too. */}
               <span className="relative shrink-0">
-                <span className={dateClass(batchMode)}>{formatFullDate(convo.last_date)}</span>
+                <span className={dateClass(batchMode)} title={fullDate}>
+                  <span className="md:hidden">
+                    {isSearching ? formatDate(convo.last_date) : formatTimeOfDay(convo.last_date)}
+                  </span>
+                  <span className="hidden md:inline">{fullDate}</span>
+                </span>
                 {!batchMode && (
                   <span className="pointer-events-auto absolute inset-y-0 right-0 hidden items-center gap-0.5 md:group-focus-within:flex md:group-hover:flex">
                     <button
@@ -281,6 +260,35 @@ export const ConversationItem = memo(function ConversationItem({
                   </span>
                 )}
               </span>
+              {/* mobile: always show action buttons; desktop: show on hover
+                  (group-hover, no useState — keeps the row out of the
+                  re-render path for hover changes). */}
+              {!batchMode && (
+                <span className="pointer-events-auto flex items-center md:hidden">
+                  <button
+                    aria-label={t(archiveLabel(isArchived))}
+                    className="mail-row-touch-action text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary rounded"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onContextAction(convo.thread_id, archiveAction(isArchived))
+                    }}
+                    title={t(archiveLabel(isArchived))}
+                  >
+                    <ArchiveIcon archived={isArchived} className="h-4 w-4" />
+                  </button>
+                  <button
+                    aria-label={t(starLabel(isFlagged))}
+                    className={getStarClass({ density: 'mobile', isFlagged })}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onContextAction(convo.thread_id, starAction(isFlagged))
+                    }}
+                    title={t(starLabel(isFlagged))}
+                  >
+                    <Star className="h-4 w-4" fill={starFill(isFlagged)} />
+                  </button>
+                </span>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -366,7 +374,7 @@ function getStarClass({
   isFlagged: boolean
 }): string {
   const base =
-    density === 'mobile' ? 'touch-target rounded p-1' : 'hover:bg-bg-secondary rounded p-0.5'
+    density === 'mobile' ? 'mail-row-touch-action rounded' : 'hover:bg-bg-secondary rounded p-0.5'
   const color = isFlagged ? 'text-warning' : 'text-fg-muted hover:text-fg-secondary'
   return `${base} ${color}`
 }
