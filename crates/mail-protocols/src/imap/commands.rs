@@ -68,8 +68,12 @@ where
         ImapCommand::Login { username, password } => {
             login(dir, session, tag, &username, &password).await
         }
-        ImapCommand::List { pattern, .. } => list_response(session, tag, &pattern, "LIST").await,
-        ImapCommand::Lsub { pattern, .. } => list_response(session, tag, &pattern, "LSUB").await,
+        ImapCommand::List { reference, pattern } => {
+            list_response(session, tag, &reference, &pattern, "LIST").await
+        }
+        ImapCommand::Lsub { reference, pattern } => {
+            list_response(session, tag, &reference, &pattern, "LSUB").await
+        }
         ImapCommand::Create { .. } | ImapCommand::Delete { .. } | ImapCommand::Rename { .. } => {
             fixed(session, tag)
         }

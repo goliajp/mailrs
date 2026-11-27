@@ -14,6 +14,7 @@ use crate::backend::{Account, Selected};
 pub(super) async fn list_response<A: Account>(
     session: &State<A>,
     tag: &str,
+    reference: &str,
     pattern: &str,
     word: &str,
 ) -> Vec<String> {
@@ -37,17 +38,54 @@ pub(super) async fn list_response<A: Account>(
         };
         names.retain(|name| !hidden.contains(name));
     }
-    let mut out = Vec::with_capacity(names.len() + 1);
+    let mut out = list_entries(&names, reference, pattern, word);
+    out.push(format_ok(tag, &format!("{word} completed")));
+    out
+}
+
+fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) -> Vec<String> {
+    use std::collections::{BTreeSet, HashSet};
+
+    let mut parents = BTreeSet::new();
     for name in names {
-        if match_wildcard(&name, pattern) {
-            // RFC 6154 §5.1: the SPECIAL-USE attribute lets MUAs map the
-            // folder to their own Junk / Sent / Drafts / Trash / Archive
-            let flags = format!("\\HasNoChildren{}", special_use_flag(&name));
-            let line = format_list(&flags, "/", &name);
-            out.push(line.replacen("LIST", word, 1));
+        for (index, _) in name.match_indices('/') {
+            if index > 0 {
+                parents.insert(&name[..index]);
+            }
         }
     }
-    out.push(format_ok(tag, &format!("{word} completed")));
+    let reference = reference.to_lowercase();
+    let matches = |name: &str| {
+        name.to_lowercase()
+            .strip_prefix(&reference)
+            .is_some_and(|suffix| match_wildcard(suffix, pattern))
+    };
+    let mut out = Vec::new();
+    for name in names.iter().filter(|name| matches(name)) {
+        let children = if parents.contains(name.as_str()) {
+            "\\HasChildren"
+        } else {
+            "\\HasNoChildren"
+        };
+        // Only Mailrs's top-level system folders have delivery or filing roles.
+        let role = if name.contains(['/', '.']) {
+            ""
+        } else {
+            special_use_flag(name)
+        };
+        let flags = format!("{children}{role}");
+        out.push(format_list(&flags, "/", name).replacen("LIST", word, 1));
+    }
+    if pattern.ends_with('%') {
+        let selectable: HashSet<_> = names.iter().map(String::as_str).collect();
+        for parent in parents {
+            if !selectable.contains(parent) && matches(parent) {
+                out.push(
+                    format_list("\\Noselect \\HasChildren", "/", parent).replacen("LIST", word, 1),
+                );
+            }
+        }
+    }
     out
 }
 
@@ -272,5 +310,46 @@ mod tests {
     fn wildcard_matches_prefix() {
         assert!(match_wildcard("Sent", "S*"));
         assert!(!match_wildcard("Draft", "S*"));
+    }
+}
+
+#[cfg(test)]
+mod listing_tests {
+    use super::list_entries;
+
+    #[test]
+    fn browse_nested_mailboxes_relative_to_a_literal_reference() {
+        let names = [
+            "Inbox",
+            "Work",
+            "Work/Sent",
+            "Work/Old/2024",
+            "Work/Old/2025",
+            "W%/Exact",
+        ]
+        .map(String::from);
+        let rows = list_entries(&names, "Work/", "%", "LIST");
+        assert_eq!(
+            rows,
+            [
+                "* LIST (\\HasNoChildren) \"/\" Work/Sent\r\n",
+                "* LIST (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",
+            ]
+        );
+        assert!(list_entries(&names, "Absent/", "*", "LIST").is_empty());
+        assert_eq!(
+            list_entries(&names, "W%/", "*", "LSUB"),
+            ["* LSUB (\\HasNoChildren) \"/\" \"W%/Exact\"\r\n",]
+        );
+        assert!(
+            list_entries(&names, "", "%", "LIST")
+                .iter()
+                .any(|row| row.contains("(\\HasChildren)") && row.ends_with(" Work\r\n"))
+        );
+        let subscribed = ["Work/Old/2025".to_owned()];
+        assert_eq!(
+            list_entries(&subscribed, "Work/", "%", "LSUB"),
+            ["* LSUB (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",]
+        );
     }
 }
