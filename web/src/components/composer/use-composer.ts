@@ -21,6 +21,7 @@ import {
 } from '@/lib/send-mail'
 import { authAtom } from '@/store/auth'
 import { conversationKeys } from '@/store/query-keys-v21'
+import { connectionStatusAtom } from '@/store/ui'
 import { wireDeletePendingSend } from '@/wire/endpoints/mail'
 import { wireListTemplates } from '@/wire/endpoints/templates'
 
@@ -70,6 +71,7 @@ export function sendAddresses(own: string | undefined, sendAs: string[] | undefi
 export function useComposer(start: ComposerStart, opts: Options) {
   const t = useT()
   const auth = useAtomValue(authAtom)
+  const offline = useAtomValue(connectionStatusAtom) === 'offline'
   const editorRef = useRef<StructuredComposeHandle>(null)
   // from the server, which is where Settings → Signatures saves it
   const { html: signature } = useDefaultSignature()
@@ -146,7 +148,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
   })
 
   const send = async (force = false): Promise<void> => {
-    if (sending) return
+    if (sending || offline || !navigator.onLine) return
     const content = editorRef.current?.getContent()
     if (!content || !content.compose.text.trim()) {
       setError(t('compose.needBody'))
@@ -228,7 +230,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
       opts.onSent()
     } catch (err) {
       void saveNow()
-      toast.error(errorText(err, t('compose.networkDraftSaved')), {
+      toast.error(errorText(err, t('compose.sendFailed')), {
         action: { label: t('common.retry'), onClick: () => void send() },
         duration: 10000,
       })
@@ -273,6 +275,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
     from,
     fromOptions,
     mode,
+    offline,
     saveNow,
     scheduledAt,
     send,

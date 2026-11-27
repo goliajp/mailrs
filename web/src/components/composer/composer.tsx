@@ -93,10 +93,15 @@ export function ComposerView({
         </Suspense>
       </div>
       <DraftFileList files={c.files} />
+      {c.offline && (
+        <p className="bg-warning/10 text-fg shrink-0 px-4 py-2 text-xs" role="status">
+          {t('compose.offlineDraft')}
+        </p>
+      )}
       <AutosaveWarning
         error={c.autosave.lastError}
         refused={c.files.refused}
-        show={c.autosave.shouldWarn}
+        show={!c.offline && c.autosave.shouldWarn}
       />
       <ComposerActions
         ai={ai}

@@ -7,7 +7,7 @@
 import type { ComposerStart } from '../start'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ import { NewConversation } from '@/components/new-conversation'
 import { ReplyBox } from '@/components/reply-box'
 import { authAtom } from '@/store/auth'
 import { composerWindowsAtom } from '@/store/composer-windows'
-import { composeDraftSourceAtom, composingNewAtom } from '@/store/ui'
+import { composeDraftSourceAtom, composingNewAtom, connectionStatusAtom } from '@/store/ui'
 
 import { FloatingComposers } from '../floating-composers'
 
@@ -150,6 +150,7 @@ function setup(shell: Shell, fromDraft = false) {
       </Provider>
     </QueryClientProvider>
   )
+  return store
 }
 
 async function write(shell: Shell, text: string) {
@@ -237,6 +238,49 @@ describe.each(SHELLS)('the composer in the $name', (shell) => {
     )
     const [, options] = net.toastError.mock.calls[0]
     expect(options.action.label).toBe('Retry')
+  })
+
+  it('keeps offline edits available to send after reconnecting', async () => {
+    const store = setup(shell)
+    act(() => store.set(connectionStatusAtom, 'offline'))
+    await write(shell, 'edited offline')
+    expect(screen.getByText(/Keep this message open/)).toBeVisible()
+    expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled()
+    clickSend()
+    expect(net.sendMail).not.toHaveBeenCalled()
+    act(() => store.set(connectionStatusAtom, 'connected'))
+    expect(screen.queryByText(/Keep this message open/)).toBeNull()
+    clickSend()
+    await waitFor(() =>
+      expect(net.sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.stringContaining('edited offline') })
+      )
+    )
+  })
+
+  it('sends the latest edit using the draft allocated by a pending save', async () => {
+    let finish!: (result: { id: number; success: boolean }) => void
+    net.saveDraft.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    setup(shell)
+    await write(shell, 'first version')
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(net.saveDraft).toHaveBeenCalledTimes(1))
+    await write(shell, 'latest version')
+    clickSend()
+    await act(async () => finish({ id: 83, success: true }))
+    await waitFor(() => expect(net.sendMail).toHaveBeenCalledTimes(1))
+    expect(net.saveDraft).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        body: 'latest version',
+        id: 83,
+      })
+    )
   })
 
   it('schedules a send', async () => {

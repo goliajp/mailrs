@@ -156,10 +156,11 @@ export const en = {
   'compose.mode.replyAll': word('en', 'compose.mode.replyAll'),
   'compose.needBody': 'Message body is required',
   'compose.needRecipient': 'Recipient is required',
-  'compose.networkDraftSaved': 'Network error — draft saved',
   'compose.networkError': 'Network error',
   'compose.newHeader': word('en', 'compose.newHeader'),
   'compose.noSuggestions': 'No suggestions',
+  'compose.offlineDraft':
+    'You’re offline. Keep this message open until you reconnect to save or send your changes.',
   'compose.polish': 'Polish',
   'compose.polished': 'Text polished',
   'compose.polishFailed': 'Polish failed',

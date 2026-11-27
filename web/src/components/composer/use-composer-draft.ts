@@ -74,6 +74,7 @@ export function useComposerDraft(
   const prefilled = isPrefilled(start)
   const threadId = replyThreadOf(start)
 
+  const pendingSave = useRef<null | Promise<void>>(null)
   const saveNow = useCallback(async () => {
     if (sentRef.current) return
     const body = editorRef.current?.getMarkdown() ?? ''
@@ -82,35 +83,53 @@ export function useComposerDraft(
     const fieldsTyped = !prefilled && Boolean(to.trim() || subject.trim())
     if (!body.trim() && !fieldsTyped && attachments.length === 0) return
     const snapshot = draftSnapshot({ ...draft, body })
-    if (snapshot === lastSavedRef.current) return
-    // a failure retries on the next tick, and says so once retrying has
-    // stopped being an explanation — see use-autosave-status
-    await autosave.record(async () => {
-      const from = await draft.resolveSender()
-      const res = await saveDraftMut.mutateAsync({
-        attachments,
-        bcc,
-        body,
-        cc,
-        from,
-        id: draftIdRef.current ?? undefined,
-        reply_to_thread_id: threadId,
-        scheduled_at: epochSecondsFromLocalInput(scheduledAt) ?? undefined,
-        subject,
-        to,
+    // Each new draft gets its server ID from its first successful write.
+    // A close or send can capture newer edits while that write is in flight.
+    const persist = async () => {
+      if (sentRef.current || snapshot === lastSavedRef.current) return
+      // a failure retries on the next tick, and says so once retrying has
+      // stopped being an explanation — see use-autosave-status
+      await autosave.record(async () => {
+        const from = await draft.resolveSender()
+        const res = await saveDraftMut.mutateAsync({
+          attachments,
+          bcc,
+          body,
+          cc,
+          from,
+          id: draftIdRef.current ?? undefined,
+          reply_to_thread_id: threadId,
+          scheduled_at: epochSecondsFromLocalInput(scheduledAt) ?? undefined,
+          subject,
+          to,
+        })
+        if (res.id !== undefined) draftIdRef.current = Number(res.id)
+        lastSavedRef.current = draftSnapshot({ ...draft, body, from })
+        savedFilesRef.current = filesKey(attachments)
+        onSaved(draftIdRef.current)
       })
-      if (res.id !== undefined) draftIdRef.current = Number(res.id)
-      lastSavedRef.current = draftSnapshot({ ...draft, body, from })
-      savedFilesRef.current = filesKey(attachments)
-      onSaved(draftIdRef.current)
-    })
+    }
+    const pending = pendingSave.current ? pendingSave.current.then(persist) : persist()
+    pendingSave.current = pending
+    try {
+      await pending
+    } finally {
+      if (pendingSave.current === pending) pendingSave.current = null
+    }
   }, [autosave, editorRef, onSaved, prefilled, saveDraftMut, threadId])
 
   const saveNowRef = useRef(saveNow)
   saveNowRef.current = saveNow
   useEffect(() => {
-    const timer = setInterval(() => void saveNowRef.current(), 3000)
-    return () => clearInterval(timer)
+    function autosaveIfConnected() {
+      if (navigator.onLine && !pendingSave.current) void saveNowRef.current()
+    }
+    const timer = setInterval(autosaveIfConnected, 3000)
+    window.addEventListener('online', autosaveIfConnected)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', autosaveIfConnected)
+    }
   }, [])
 
   // a reopened session's body goes in once the lazy editor has mounted

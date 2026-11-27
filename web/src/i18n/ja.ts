@@ -153,10 +153,11 @@ export const ja: Record<Key, string> = {
   'compose.mode.replyAll': word('ja', 'compose.mode.replyAll'),
   'compose.needBody': '本文を入力してください',
   'compose.needRecipient': '宛先を入力してください',
-  'compose.networkDraftSaved': 'ネットワークエラー。下書きは保存しました',
   'compose.networkError': 'ネットワークエラー',
   'compose.newHeader': word('ja', 'compose.newHeader'),
   'compose.noSuggestions': '候補はありません',
+  'compose.offlineDraft':
+    'オフラインです。保存または送信できるよう、再接続するまでこのメールを開いたままにしてください。',
   'compose.polish': '整える',
   'compose.polished': '文章を整えました',
   'compose.polishFailed': '整えられませんでした',
