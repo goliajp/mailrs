@@ -309,24 +309,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
-            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
-
       - name: create manifest list and push
         working-directory: /tmp/digests
         run: |
-          args=()
-          while IFS= read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          [[ ${#args[@]} -gt 0 ]]
+          args=(-t "$REGISTRY/$IMAGE_NAME:${GITHUB_REF_NAME#v}")
           pg_image="$REGISTRY/$IMAGE_NAME-pg-core"
           pg_args=(-t "$pg_image:${GITHUB_REF_NAME#v}-pg")
           for arch in amd64 arm64; do
@@ -590,7 +576,7 @@ jobs:
 
   publish:
     name: announce release
-    needs: [install-kit, deploy]
+    needs: [verify-kit, install-kit, deploy]
     if: >-
       ${{ !cancelled() && needs.install-kit.result == 'success' &&
           (needs.deploy.result == 'success' ||
@@ -599,6 +585,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -608,6 +595,30 @@ jobs:
         with:
           name: verified-self-host-release
           path: release-assets
+
+      - name: log in to promote the stable image
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: promote the deployed digest to stable image tags
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          VERIFIED_APP: ${{ needs.verify-kit.outputs.app-image }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          repo="$REGISTRY/$IMAGE_NAME"
+          aliases=("${version%.*}" "${version%%.*}" latest)
+          args=()
+          for alias in "${aliases[@]}"; do args+=(-t "$repo:$alias"); done
+          docker buildx imagetools create "${args[@]}" "$VERIFIED_APP"
+          docker buildx imagetools inspect --raw "$VERIFIED_APP" > "$RUNNER_TEMP/mailrs-verified-index.json"
+          for alias in "${aliases[@]}"; do
+            docker buildx imagetools inspect --raw "$repo:$alias" | cmp - "$RUNNER_TEMP/mailrs-verified-index.json"
+          done
 
       - name: create github release
         uses: softprops/action-gh-release@v2
