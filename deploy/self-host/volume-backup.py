@@ -76,6 +76,11 @@ def stores(restoring):
     for service, container in applications.items():
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
+        if service != "fetch":
+            mailbox = [m.get("Name") for m in container["Mounts"]
+                       if m["Destination"] == "/data" and m["Type"] == "volume"]
+            if mailbox != [volumes["mailbox"]]:
+                raise ValueError(f"{service} must mount the core mailbox volume at /data")
         images[service] = container["Image"]
     return volumes, images, source, applications["sender"]
 
@@ -388,13 +393,39 @@ def check_mail_certificate(service_name, cert, hostname):
                          f"{verification.stderr.strip()}")
 
 
+def check_recovery_volumes(config, postgres):
+    services = config["services"]
+    declarations = config.get("volumes", {})
+
+    def volume_at(service, target):
+        for mount in services[service].get("volumes", []):
+            if mount["target"] == target and mount["type"] == "volume":
+                source = mount.get("source")
+                if source and source in declarations:
+                    return declarations[source].get("name") or source
+        raise ValueError(f"expected a named volume mounted at {target} on {service}")
+
+    mailbox = volume_at("core", "/data")
+    for service in ("receiver", "sender", "web"):
+        if volume_at(service, "/data") != mailbox:
+            raise ValueError(f"{service} must mount the core mailbox volume at /data")
+    stores = [mailbox, volume_at("kevy", "/data")]
+    if postgres:
+        stores.append(volume_at("postgres", "/var/lib/postgresql"))
+    if len(set(stores)) != len(stores):
+        raise ValueError("each store must use a separate volume")
+
+
 def preflight(directory, expected_domain, allow_rotation=False):
     manifest = verify(directory, expected_domain)
-    services = json.loads(output("docker", "compose", "config", "--format", "json"))["services"]
+    config = json.loads(output("docker", "compose", "config", "--format", "json"))
+    services = config["services"]
     core = services["core"]
     env = core["environment"]
     names = ["core", "kevy", *APPLICATION_SERVICES]
-    if uses_bundled_postgres(env, core.get("entrypoint")):
+    postgres = uses_bundled_postgres(env, core.get("entrypoint"))
+    check_recovery_volumes(config, postgres)
+    if postgres:
         names.append("postgres")
     images = {name: output("docker", "image", "inspect", "--format", "{{.Id}}", services[name]["image"])
               for name in names}

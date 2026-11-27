@@ -60,6 +60,49 @@ class RecoveryImageTests(unittest.TestCase):
                 self.assertEqual(json.loads((archive / "compose.images.json").read_text()), expected)
 
 
+class RecoveryVolumeTests(unittest.TestCase):
+    def test_backup_and_restore_inspect_actual_container_mounts(self):
+        stores = tool["stores"]
+        def container(volume):
+            return {"Config": {"Env": [], "Labels": {"com.docker.compose.project": "demo"}},
+                    "Image": "test", "State": {"Status": "created"},
+                    "Mounts": [{"Type": "volume", "Destination": "/data", "Name": volume}]}
+
+        containers = {role: container("mailbox") for role in ("core", "receiver", "sender", "web")}
+        containers.update(kevy=container("shared"), fetch=container("unused"))
+        with patch.dict(stores.__globals__, service_container=containers.__getitem__, output=lambda *args: ""):
+            for restoring in (False, True):
+                self.assertEqual(stores(restoring)[0]["mailbox"], "mailbox")
+                with patch.dict(containers, web=container("other")), self.assertRaisesRegex(ValueError, "web must mount"):
+                    stores(restoring)
+
+    def test_preflight_uses_the_resolved_volume_names(self):
+        volumes = {key: {"name": key} for key in ("mailbox", "shared", "pg")}
+        volumes["alias"] = {"name": "mailbox"}
+
+        def mount(source, target="/data"):
+            return {"type": "volume", "source": source, "target": target}
+
+        services = {role: {"volumes": [mount("mailbox")]} for role in ("core", "receiver", "sender", "web")}
+        services["sender"]["volumes"] = [mount("alias")]
+        services["kevy"] = {"volumes": [mount("shared")]}
+        services["postgres"] = {"volumes": [mount("pg", "/var/lib/postgresql")]}
+        config = {"volumes": volumes, "services": services}
+        check = tool["check_recovery_volumes"]
+        check(config, False)
+        check(config, True)
+        for role, replacement, error in (
+            ("postgres", mount("alias", "/var/lib/postgresql"), "separate volume"),
+            ("kevy", mount("alias"), "separate volume"),
+            ("web", mount("shared"), "web must mount"),
+            ("receiver", {"type": "bind", "target": "/data", "source": "/srv/mail"}, "named volume"),
+            ("core", {"type": "volume", "target": "/data"}, "named volume"),
+        ):
+            with self.subTest(service=role), patch.dict(services, {role: {"volumes": [replacement]}}):
+                with self.assertRaisesRegex(ValueError, error):
+                    check(config, True)
+
+
 class RecoveryCertificateTests(unittest.TestCase):
     def test_preflight_checks_certificate_dates_and_public_hostname(self):
         with tempfile.TemporaryDirectory() as name:
