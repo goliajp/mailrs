@@ -4,14 +4,21 @@ This installation serves a single email domain. The web client, SMTP receiver, m
 
 ## Prepare the host
 
-Use Linux with Docker Compose, Python 3.9 or later, OpenSSL, a domain you control, and a mail host with a public address. The published Mailrs 2.264.0 tag contains a Linux ARM64 image. The installation and upgrade exercises used Linux ARM64. Check the image architecture available for your chosen release before provisioning the host. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
+Use Linux with Docker Compose, Python 3.9 or later, OpenSSL, a domain you control, and a mail host with a public address. Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
 
 For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the [Mailrs releases page](https://github.com/goliajp/mailrs/releases). Put that one release’s archive and checksum in an empty directory. In that directory, run:
 
 ```sh
-sha256sum -c mailrs-self-host-*.tar.gz.sha256 &&
+sha256sum mailrs-self-host-*.tar.gz |
+  cmp - mailrs-self-host-*.tar.gz.sha256 &&
   tar -xzf mailrs-self-host-*.tar.gz &&
   cd mailrs-self-host-*/deploy/self-host
+```
+
+The kit’s `release-images.txt` lists the application image first and the optional PostgreSQL core second. To see the platforms available for each, run the following from `deploy/self-host` on a machine with Docker Buildx and registry access.
+
+```sh
+xargs -n 1 docker buildx imagetools inspect < release-images.txt
 ```
 
 Work in `deploy/self-host` and keep the adjacent `../kevy.toml` in place. Run the setup command with your email domain and the public mail hostname. The kit reads the image tag from its `VERSION` file. From a source checkout, add `--version` with the image tag you intend to run.

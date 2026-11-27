@@ -1,6 +1,11 @@
 // Exercise the shipped installation page with a fixed release catalog.
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const releases = 'https://github.com/goliajp/mailrs/releases'
@@ -26,6 +31,31 @@ before(async () => {
 after(async () => {
   await browser?.close()
 })
+
+function verifyUnpackInstructions(instructions) {
+  const directory = mkdtempSync(join(tmpdir(), 'mailrs-kit-'))
+  const archive = join(directory, name)
+  const extracted = join(directory, 'mailrs-self-host-2.30.0')
+  const unpack = () => spawnSync('sh', ['-c', instructions + ' && test -f configure.py'], { cwd: directory })
+  try {
+    const pack = fileURLToPath(new URL('../../scripts/package-self-host.py', import.meta.url))
+    execFileSync('python3', [pack, '2.30.0', directory])
+    assert.equal(unpack().status, 0)
+    rmSync(extracted, { recursive: true })
+    const original = readFileSync(archive)
+    writeFileSync(archive, 'changed during download', { flag: 'a' })
+    assert.notEqual(unpack().status, 0)
+    assert.equal(existsSync(extracted), false)
+    writeFileSync(archive, original)
+    copyFileSync(archive, join(directory, 'other.tar.gz'))
+    const checksum = archive + '.sha256'
+    writeFileSync(checksum, readFileSync(checksum, 'utf8').replace(name, 'other.tar.gz'))
+    assert.notEqual(unpack().status, 0)
+    assert.equal(existsSync(extracted), false)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
 
 const web = { ...stable, tag_name: 'web-v2026.09.10-1' }
 const preview = { ...stable, prerelease: true }
@@ -74,6 +104,14 @@ for (const [label, latest, pages, expected] of [
       await page.goto(url, { waitUntil: 'networkidle' })
       const slot = page.locator('#release-download')
       await slot.filter({ hasText: expected }).waitFor()
+      const instructions = await page.locator('#release-unpack').textContent()
+      if (expected === download) {
+        assert.match(instructions, /^kit=mailrs-self-host-2\.30\.0\n/)
+        assert.doesNotMatch(instructions, /\*/)
+      } else {
+        assert.doesNotMatch(instructions, /^kit=/)
+      }
+      if (label === 'stable kit' || label === 'API unavailable') verifyUnpackInstructions(instructions)
       assert.equal(pending.length, 0)
       const links = await slot.locator('a').evaluateAll((as) => as.map((a) => a.href))
       assert.deepEqual(

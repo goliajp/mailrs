@@ -49,6 +49,12 @@
         link('Browse all releases', releases), '.');
       return;
     }
+    document.getElementById('release-unpack').textContent =
+      [`kit=mailrs-self-host-${version}`,
+        'sha256sum "$kit.tar.gz" |',
+        '  cmp - "$kit.tar.gz.sha256" &&',
+        '  tar -xzf "$kit.tar.gz" &&',
+        '  cd "$kit/deploy/self-host"'].join('\n');
     slot.replaceChildren(link(`Download Mailrs ${version}`, base + archive),
       ' and its ', link('SHA-256 checksum', base + archive + '.sha256'), '.');
   } catch {

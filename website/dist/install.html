@@ -17,10 +17,11 @@
     <p class="lead">The default Mailrs installation uses embedded kevy for mailbox metadata, Maildir files for message bodies and a shared kevy service for sessions and delivery queues.</p>
     <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose, Python 3.9 or later, OpenSSL and persistent storage. Check that your provider allows inbound and outbound TCP port 25. Keep your current MX records in place during setup. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
     <section id="configure"><h2>Configure your installation</h2><p><span id="release-download">Find the archive and checksum for your server version on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>.</span></p>
-      <p>Once you have the installation kit, put its archive and matching checksum in an empty directory. In that directory, verify and unpack the archive:</p>
-<pre><code>sha256sum -c *.sha256 &amp;&amp;
-  tar -xzf *.tar.gz &amp;&amp;
-  cd */deploy/self-host</code></pre>
+      <p>Once you have the installation kit, put its archive and matching checksum in an empty directory. Run the following commands there. If the checksum differs, download both files again from the same release.</p>
+<pre><code id="release-unpack">sha256sum mailrs-self-host-*.tar.gz |
+  cmp - mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
+  tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
+  cd mailrs-self-host-*/deploy/self-host</code></pre>
       <p>Choose your mailbox storage before running setup. The command below selects Kevy. For <a href="#postgresql">PostgreSQL</a>, add <code class="flag">--postgres</code>. Substitute your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
       <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. If you have an older kit, follow its installation guide to select the matching images.</p>
