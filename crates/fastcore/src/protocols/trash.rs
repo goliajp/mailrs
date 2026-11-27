@@ -2,7 +2,7 @@
 //! the Trash or under a label, and moving a message's conversation in and
 //! out of them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use mailrs_mail_protocols::backend::{Error, LabelFolder, Message, Result, ShownMessage, Trashed};
@@ -29,7 +29,7 @@ impl RealAccount {
     /// Read from the files of each conversation in the Trash, so only the
     /// mailboxes holding one are listed; with nothing in the Trash, nothing
     /// is. A mailbox named Trash is shown whole. Uids are the user's own
-    /// allocator's, unique across mailboxes already.
+    /// allocator's, with a separate UID for each filed copy in the view.
     pub(crate) fn trashed(&self) -> Result<Trashed<FcMailbox, PathBuf>> {
         let store = &self.state.mailbox;
         let tids = store.trashed_threads(&self.user).map_err(Error::Io)?;
@@ -150,13 +150,19 @@ impl RealAccount {
     ) -> Result<Vec<ShownMessage<FcMailbox, PathBuf>>> {
         let store = &self.state.mailbox;
         let mut files: HashSet<String> = HashSet::new();
+        let mut primary_files = HashMap::new();
         for tid in tids {
-            for (message_id, _, blob_ref) in store
+            for (message_id, uid, blob_ref) in store
                 .thread_message_files(&self.user, tid)
                 .map_err(Error::Io)?
             {
                 // Older mailboxes may only have the primary file indexed.
-                files.extend(blob_ref);
+                if let Some(file) = blob_ref {
+                    if let Some(uid) = uid {
+                        primary_files.insert(uid, file.clone());
+                    }
+                    files.insert(file);
+                }
                 files.extend(store.message_files(&self.user, &message_id)?);
             }
         }
@@ -180,11 +186,19 @@ impl RealAccount {
                 continue;
             }
             for m in self.messages(&mb)? {
-                let filed = base_name(&m.key).map(|b| backend::blob_ref_for(&mb, b));
-                if all || filed.is_some_and(|f| files.contains(&f)) {
+                let Some(base) = base_name(&m.key) else {
+                    continue;
+                };
+                let filed = backend::blob_ref_for(&mb, base);
+                if all || files.contains(&filed) {
                     messages.push(ShownMessage {
                         mailbox: mb.clone(),
-                        uid: m.uid,
+                        uid: store.conversation_file_uid(
+                            &self.user,
+                            m.uid,
+                            &filed,
+                            primary_files.get(&m.uid).map(String::as_str),
+                        )?,
                         message: m,
                     });
                 }

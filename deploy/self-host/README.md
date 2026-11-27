@@ -271,7 +271,7 @@ To create another mailbox, open **Admin → Accounts → Add account**. Enter th
 
 ## Connect mail clients
 
-Mailrs groups Trash by conversation. In an IMAP client, moving a reply to Trash also puts the original message and copies filed elsewhere in that mailbox into Trash. Clients that mark messages for deletion apply this change when they expunge the folder. To bring the conversation back, move a message from Trash to Inbox. Expunging a message inside Trash permanently removes that copy.
+Mailrs groups Trash by conversation. In an IMAP client, moving a reply to Trash also puts the original message and copies filed in other folders into Trash. Clients that mark messages for deletion apply this change when they expunge a folder such as Inbox. Expunging a draft removes that draft. To bring the conversation back, move a message from Trash to Inbox. An ordinary IMAP EXPUNGE inside Trash permanently removes every copy marked for deletion there. Clients can use UID EXPUNGE to remove just the selected copies.
 
 ### Connect the Mailrs app on iPhone or Android
 

@@ -143,4 +143,24 @@ async fn trash_includes_each_filed_copy_of_a_reply() {
         let r = c.cmd(&format!("EXAMINE {folder}")).await;
         assert!(r.contains(&format!("* {count} EXISTS")), "{folder}: {r}");
     }
+    let r = c.cmd("UID SEARCH HEADER Message-ID second@test").await;
+    let uids: Vec<_> = r
+        .lines()
+        .find_map(|line| line.strip_prefix("* SEARCH "))
+        .unwrap()
+        .split_whitespace()
+        .collect();
+    assert_eq!(uids.len(), 2, "{r}");
+    assert_ne!(uids[0], uids[1], "{r}");
+    c.cmd("SELECT Trash").await;
+    c.cmd(&format!("UID STORE {} +FLAGS.SILENT (\\Deleted)", uids[0]))
+        .await;
+    let result = c.cmd(&format!("UID EXPUNGE {}", uids[0])).await;
+    assert!(tagged(&result).contains(" OK "), "{result}");
+    let r = c.cmd("UID SEARCH HEADER Message-ID second@test").await;
+    assert!(
+        r.lines()
+            .any(|line| line == format!("* SEARCH {}", uids[1])),
+        "{r}"
+    );
 }

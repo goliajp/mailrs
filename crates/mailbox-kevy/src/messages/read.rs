@@ -386,6 +386,30 @@ mod tests {
     }
 
     #[test]
+    fn a_newly_visible_copy_preserves_the_indexed_copys_uid() {
+        let s = store();
+        let user = "reader@example.test";
+        let uid = s.allocate_uid(user, "reply").unwrap();
+        let indexed = ".Receipts/copy";
+        let other = s
+            .conversation_file_uid(user, uid, "original", Some(indexed))
+            .unwrap();
+        assert_ne!(uid, other);
+        assert_eq!(
+            s.conversation_file_uid(user, uid, indexed, Some(indexed))
+                .unwrap(),
+            uid
+        );
+        // Deleting the indexed file repoints the message row to the survivor.
+        assert_eq!(
+            s.conversation_file_uid(user, uid, "original", Some("original"))
+                .unwrap(),
+            other
+        );
+        assert!(s.allocate_uid(user, "next").unwrap() > other);
+    }
+
+    #[test]
     fn register_uid_raises_allocation_counter() {
         let s = store();
         // simulate migration: register a known high uid

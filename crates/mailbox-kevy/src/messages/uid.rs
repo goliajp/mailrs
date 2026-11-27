@@ -6,6 +6,54 @@ use super::KevyMailboxStore;
 use super::keys;
 
 impl KevyMailboxStore {
+    /// UIDs from different physical mailboxes can coincide in a conversation
+    /// view. Keep the indexed file's UID and reserve a stable UID for each other
+    /// file, even after the first copy disappears.
+    pub fn conversation_file_uid(
+        &self,
+        user: &str,
+        filed_uid: u32,
+        file: &str,
+        indexed_file: Option<&str>,
+    ) -> io::Result<u32> {
+        let key = format!("mailrs:user:{user}:imap:view_uids");
+        let owner = format!("uid:{filed_uid}");
+        let copy = format!("file:{filed_uid}:{file}");
+        let counter = keys::user_next_uid(user);
+        self.store()
+            .atomic(|ctx| {
+                let is_primary = match ctx.hget(key.as_bytes(), owner.as_bytes())? {
+                    None => {
+                        // Preserve the UID of the file older clients already saw.
+                        let original = indexed_file.unwrap_or(file).as_bytes();
+                        ctx.hset(key.as_bytes(), &[(owner.as_bytes(), original)])?;
+                        original == file.as_bytes()
+                    }
+                    Some(primary) => primary == file.as_bytes(),
+                };
+                if is_primary {
+                    return Ok(filed_uid);
+                }
+                if let Some(saved) = ctx.hget(key.as_bytes(), copy.as_bytes())? {
+                    return std::str::from_utf8(&saved)
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or_else(|| io::Error::other("invalid saved conversation UID").into());
+                }
+                let next = ctx.incr(counter.as_bytes())?;
+                let uid = u32::try_from(next)
+                    .ok()
+                    .filter(|n| *n > 0 && *n < u32::MAX)
+                    .ok_or_else(|| io::Error::other("conversation UID range exhausted"))?;
+                ctx.hset(
+                    key.as_bytes(),
+                    &[(copy.as_bytes(), uid.to_string().as_bytes())],
+                )?;
+                Ok(uid)
+            })
+            .map_err(io::Error::from)
+    }
+
     /// Look up a message by (user, uid) via the per-user uid → message_id
     /// hash. Returns the raw payload bytes (JSON MessageWire) or None
     /// when the uid isn't indexed (or the message was deleted).
