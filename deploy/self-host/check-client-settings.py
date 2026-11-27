@@ -72,7 +72,7 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
                 raise ValueError(f"Outlook {protocol} {field} must be {expected}")
 
 
-def check_outlook_discovery(domain, mailhost):
+def check_outlook_discovery(domain, mailhost, *, direct=False):
     address = f"client-setup-check@{domain}"
     schema = "http://schemas.microsoft.com/exchange/autodiscover/outlook/"
     xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
@@ -81,7 +81,8 @@ def check_outlook_discovery(domain, mailhost):
            '</Request></Autodiscover>').encode()
     opener = build_opener(HTTPSRedirects())
     errors = []
-    for host in (domain, f"autodiscover.{domain}"):
+    hosts = (mailhost,) if direct else (domain, f"autodiscover.{domain}")
+    for host in hosts:
         url = f"https://{host}/autodiscover/autodiscover.xml"
         try:
             request = Request(url, data=xml, headers={"Content-Type": "text/xml; charset=utf-8"})
@@ -171,12 +172,13 @@ def main():
     source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
     source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
     source.add_argument("--outlook-discovery", action="store_true", help="request settings for a test address through the email domain or its autodiscover host")
+    source.add_argument("--outlook-mailhost", action="store_true", help="send the Outlook discovery POST directly to the mail host")
     args = parser.parse_args()
     primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
-        if args.outlook_discovery:
-            url = check_outlook_discovery(args.domain, args.mailhost)
+        if args.outlook_discovery or args.outlook_mailhost:
+            url = check_outlook_discovery(args.domain, args.mailhost, direct=args.outlook_mailhost)
             print(f"{url} returned the requested mailbox login and settings for {args.mailhost}.")
             return
         if args.mail_apps:

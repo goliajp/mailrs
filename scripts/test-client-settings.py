@@ -99,6 +99,14 @@ class PublishedSettingsTests(unittest.TestCase):
                 request = call.args[0]
                 self.assertEqual(request.get_method(), "POST")
                 self.assertIn(b"<EMailAddress>" + actual + b"</EMailAddress>", request.data)
+            opener.open.reset_mock()
+            opener.open.side_effect = [BytesIO(personal)]
+            origin = "https://mail.example.org/autodiscover/autodiscover.xml"
+            self.assertEqual(check("example.org", "mail.example.org", direct=True), origin)
+            self.assertEqual(opener.open.call_args.args[0].full_url, origin)
+            opener.open.side_effect = [BytesIO(xml)]
+            with self.assertRaisesRegex(ValueError, "Outlook IMAP LoginName"):
+                check("example.org", "mail.example.org", direct=True)
             opener.open.side_effect = [BytesIO(xml), OSError("no DNS")]
             with self.assertRaisesRegex(ValueError, "LoginName"):
                 check("example.org", "mail.example.org")

@@ -330,7 +330,7 @@ From another machine, check the public route with a synthetic address. This send
 python3 check-client-settings.py --outlook-discovery example.org mail.example.org
 ```
 
-If the POST check reports a login-name mismatch, send the same POST directly to the mail host. A response containing the literal `%EMAILADDRESS%` means that endpoint returned the generic profile. Check the installed Mailrs version and whether an upstream proxy preserved the POST method and XML body. The generic profile is expected for GET.
+If the domain check fails, run `python3 check-client-settings.py --outlook-mailhost example.org mail.example.org` to send the same POST directly to the mail host. If this succeeds, check the domain website’s routing. A response containing the literal `%EMAILADDRESS%` means that endpoint returned the generic profile. Check the installed Mailrs version and whether an upstream proxy preserved the POST method and XML body. The generic profile is expected for GET.
 
 ### Connect Apple Mail
 
