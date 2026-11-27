@@ -109,6 +109,7 @@ export function MailFolders() {
             label={t(MAIL_LISTS[id].label)}
             onClick={() => open(id)}
             selected={active === id}
+            tabbable={active === id || (active === 'label' && id === 'inbox')}
           />
         ))}
       </div>
@@ -139,12 +140,14 @@ function FolderButton({
   label,
   onClick,
   selected,
+  tabbable,
 }: {
   count: number
   icon: LucideIcon
   label: string
   onClick: () => void
   selected: boolean
+  tabbable: boolean
 }) {
   return (
     <button
@@ -152,7 +155,7 @@ function FolderButton({
       className={folderClass(selected)}
       onClick={onClick}
       role="tab"
-      tabIndex={selected ? 0 : -1}
+      tabIndex={tabbable ? 0 : -1}
       type="button"
     >
       <Icon aria-hidden className="h-4 w-4 shrink-0" />

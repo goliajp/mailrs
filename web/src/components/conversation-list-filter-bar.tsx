@@ -131,7 +131,7 @@ export const FilterBar = memo(function FilterBar() {
             key={id}
             onClick={() => handleTab(id)}
             role="tab"
-            tabIndex={tabStop(activeList === id)}
+            tabIndex={tabStop(activeList === id || (activeList === 'label' && id === 'inbox'))}
             type="button"
           >
             <span>{t(MAIL_LISTS[id].label)}</span>

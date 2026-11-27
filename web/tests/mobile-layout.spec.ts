@@ -218,6 +218,40 @@ async function offenders(page: Page): Promise<string[]> {
   })
 }
 
+test.describe('mail labels on a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
+
+  test('select a Chinese label and return to Inbox with the keyboard', async ({ page }) => {
+    await stubApi(page)
+    const name = '收据 "2026"'
+    await page.route('**/api/labels', (route) =>
+      route.fulfill({ json: [{ id: 'receipts', color: 'blue', created_at: 1, name }] })
+    )
+    await page.goto('/mail')
+    const label = page.getByRole('toolbar').getByRole('button', { name, exact: true })
+    await label.tap()
+    await expect(label).toHaveAttribute('aria-pressed', 'true')
+    const bounds = await label.boundingBox()
+    expect(bounds?.height).toBeGreaterThanOrEqual(44)
+    expect(bounds?.width).toBeGreaterThanOrEqual(44)
+    const inbox = page.getByRole('tab', { name: 'Inbox', exact: true })
+    await expect(inbox).toHaveAttribute('aria-selected', 'false')
+    await expect(inbox).toHaveAttribute('tabindex', '0')
+    await label.focus()
+    for (
+      let step = 0;
+      step < 5 && !(await inbox.evaluate((el) => el === document.activeElement));
+      step++
+    ) {
+      await page.keyboard.press('Shift+Tab')
+    }
+    await expect(inbox).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(inbox).toHaveAttribute('aria-selected', 'true')
+    await expect(label).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
 for (const phone of PHONES) {
   test.describe(phone.name, () => {
     test.use({ viewport: { height: phone.height, width: phone.width } })

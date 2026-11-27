@@ -80,7 +80,7 @@ export function useKeyboardNav() {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return
+      if (e.defaultPrevented || isEditableTarget(e.target)) return
       // A key held with Alt, Ctrl or Cmd belongs to the browser and the
       // system (copy, paste, find); Shift is part of `Shift+I`, `#`, `!`
       if (e.altKey || e.ctrlKey || e.metaKey) return
@@ -157,6 +157,11 @@ export function useKeyboardNav() {
         }
 
         case 'Enter': {
+          if (
+            e.target instanceof Element &&
+            e.target.closest('button, a[href], summary, [role="button"]')
+          )
+            return
           if (selectedThreadId !== null) {
             e.preventDefault()
             setMobileView('thread')

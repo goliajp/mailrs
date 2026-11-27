@@ -16,7 +16,7 @@ export function LabelBar() {
   return (
     <div
       aria-label={t('labels.title')}
-      className="border-border folders:hidden flex gap-1 overflow-x-auto border-b px-3 py-1.5 text-xs"
+      className="border-border folders:hidden flex gap-1 overflow-x-auto border-b px-3 py-1.5 text-xs pointer-coarse:py-0"
       role="toolbar"
     >
       {data.map((l) => (
@@ -36,7 +36,8 @@ export function LabelBar() {
 }
 
 function chipClass(active: boolean): string {
-  const base = 'flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors'
+  const base =
+    'flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11'
   if (active) return `${base} bg-bg-tertiary text-fg font-medium`
   return `${base} text-fg-secondary hover:bg-bg-secondary`
 }
