@@ -74,7 +74,10 @@ impl AttachmentTextStore for PgAttachmentText {
             return Ok(None);
         };
         let store = crate::message_store::default_store();
-        crate::body::read(store.as_ref(), &self.maildir_root, user, &file).await
+        let (dir, id) = crate::body::locate(&self.maildir_root, user, &file)?;
+        store
+            .fetch_indexed(&dir.path().to_string_lossy(), &id)
+            .await
     }
     async fn state(&self, mid: &str) -> io::Result<Option<AttachmentTextState>> {
         self.mailbox

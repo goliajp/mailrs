@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(paused.batches, 0);
 
         std::fs::remove_file(&new).unwrap();
-        std::fs::create_dir(&new).unwrap();
+        mailrs_maildir::Maildir::create(&dir).unwrap();
         update(&state, |p| p.state = RunState::Running);
         run(&state).await;
         let done = load(&state).unwrap();
@@ -385,7 +385,11 @@ mod tests {
     /// A walk over mail with nothing to read finishes the run at once.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_run_over_nothing_to_read_is_done_and_queues_nothing() {
-        let state = crate::tests::fresh_state();
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        mailrs_maildir::Maildir::create(root.path().join("x/u")).unwrap();
+        let state = Arc::new(state);
         super::super::hangup::seed(&state, "u@x", 3);
         assert_eq!(progress(&state).unwrap(), serde_json::Value::Null);
         start(&state, u64::MAX).unwrap();

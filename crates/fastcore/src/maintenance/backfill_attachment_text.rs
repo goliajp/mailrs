@@ -93,11 +93,26 @@ pub(super) fn classify(
         return Ok(Found::NoFile);
     };
     let Some(path) = on_disk.get(crate::maildir_scan::base_id(&copy.blob_ref)) else {
+        if let Some((dir, _)) =
+            crate::maildir_scan::indexed_maildir(&state.maildir_root, user, &copy.blob_ref)
+        {
+            dir.check_delivery_directories()?;
+        }
         return Ok(Found::NoFile);
     };
     let raw = match std::fs::read(path) {
         Ok(raw) => raw,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Found::NoFile),
+        // A flag change can rename a file between scanning and reading it.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            match crate::maildir_scan::try_read_maildir_file_in(
+                &state.maildir_root,
+                user,
+                &copy.blob_ref,
+            )? {
+                Some(raw) => raw,
+                None => return Ok(Found::NoFile),
+            }
+        }
         Err(e) => return Err(e),
     };
     if !crate::attachment_text::may_carry_readable(&raw)
@@ -295,7 +310,10 @@ mod tests {
 
     #[test]
     fn unreadable_file_aborts_the_walk_and_missing_file_is_counted() {
-        let state = crate::tests::fresh_state();
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        mailrs_maildir::Maildir::create(root.path().join("x/u")).unwrap();
         super::super::hangup::seed(&state, "u@x", 1);
         let dir = tempfile::tempdir().unwrap();
         let files = HashMap::from([("missing-file".to_owned(), dir.path().to_owned())]);
@@ -312,6 +330,7 @@ mod tests {
         let mut state = crate::tests::fresh_state_owned();
         state.maildir_root = root.path().to_string_lossy().into_owned();
         let state = Arc::new(state);
+        mailrs_maildir::Maildir::create(root.path().join("x/u")).unwrap();
         seed(&state, "u@x", 5);
         let q = query(Some(Select::QrOnly), true);
         let all = walk(&state, Select::QrOnly, &q, &Hangup::never()).unwrap();

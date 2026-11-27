@@ -30,6 +30,12 @@ pub trait MessageStore: Send + Sync {
     /// not present.
     async fn fetch(&self, path: &str, id: &MessageId) -> io::Result<Option<Vec<u8>>>;
 
+    /// Read a message known to the index. A temporarily missing backing
+    /// mailbox must be reported as an error so work can be retried.
+    async fn fetch_indexed(&self, path: &str, id: &MessageId) -> io::Result<Option<Vec<u8>>> {
+        self.fetch(path, id).await
+    }
+
     /// List the unprocessed (newly-delivered) messages under `path`.
     async fn list_unprocessed(&self, path: &str) -> io::Result<Vec<Entry>>;
 
@@ -61,6 +67,12 @@ impl MessageStore for MaildirStore {
         let path = path.to_string();
         let id = id.clone();
         blocking(move || Maildir::open(&path).fetch(&id)).await
+    }
+
+    async fn fetch_indexed(&self, path: &str, id: &MessageId) -> io::Result<Option<Vec<u8>>> {
+        let path = path.to_owned();
+        let id = id.clone();
+        blocking(move || Maildir::open(path).fetch_indexed(&id)).await
     }
 
     async fn list_unprocessed(&self, path: &str) -> io::Result<Vec<Entry>> {

@@ -350,7 +350,7 @@ Mailrs queues supported attachments for indexing when a message arrives. If a me
 docker compose logs --since 30m core | grep 'attachment text'
 ```
 
-On Kevy and PostgreSQL installations, a storage failure while reading the original or writing the search index leaves the job queued. Check the mailbox volume and the selected backend when the worker reports `storage unavailable; queued for retry`. Once storage recovers, the worker retries automatically. To verify recovery, search for a distinctive word in the attachment that does not occur in the message subject or body.
+On Kevy and PostgreSQL installations, a storage failure while reading the original or writing the search index leaves the job queued. Check the mailbox volume and the selected backend when the worker reports `storage unavailable; queued for retry`. Once storage recovers, the worker retries automatically. If a backfill reports `paused_storage`, check that both `new/` and `cur/` are accessible in the affected mailbox folder on the mounted volume. Restore the original mount and resume the backfill. An empty replacement directory can make stored mail appear to be missing. To verify recovery, search for a distinctive word in the attachment that does not occur in the message subject or body.
 
 On releases with the attachment backfill endpoint, inspect older mail on Kevy or PostgreSQL from the installation directory. This request reads a page and reports counts. It ends at a thread boundary, so a page can include more than the requested number of messages.
 

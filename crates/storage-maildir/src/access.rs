@@ -29,6 +29,23 @@ impl Maildir {
         }
     }
 
+    /// An index entry identifies an existing mailbox. Only report a missing
+    /// message when both delivery directories can still be inspected.
+    pub fn fetch_indexed(&self, id: &MessageId) -> io::Result<Option<Vec<u8>>> {
+        let bytes = self.fetch(id)?;
+        if bytes.is_none() {
+            self.check_delivery_directories()?;
+        }
+        Ok(bytes)
+    }
+
+    /// Confirm a complete lookup is possible without enumerating the files.
+    pub fn check_delivery_directories(&self) -> io::Result<()> {
+        fs::read_dir(self.root.join("new"))?;
+        fs::read_dir(self.root.join("cur"))?;
+        Ok(())
+    }
+
     /// Mark a message processed: move it from `new/` to `cur/` with the
     /// given `flags` in the `:2,FLAGS` suffix. If it is already in `cur/`,
     /// its suffix is updated to `flags`. Returns `NotFound` if no file for
@@ -198,6 +215,7 @@ mod tests {
         let cur = maildir.path().join("cur");
         fs::remove_dir(&cur).unwrap();
         assert!(maildir.fetch(&id).unwrap().is_none());
+        assert!(maildir.fetch_indexed(&id).is_err());
         fs::write(cur, b"broken directory").unwrap();
         assert!(maildir.fetch(&id).is_err());
     }

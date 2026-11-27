@@ -390,6 +390,16 @@ async fn postgres_text_backlog_persists_stop_and_resumes_without_queueing_twice(
     step(&c.pg_core_state).await.unwrap();
     assert_eq!(report!("select=status")["state"], "paused_memory");
     report!("select=text&dry_run=false");
+    let user_dir = crate::body::user_root(&c.pg_core_state.maildir_root, ALICE).unwrap();
+    let offline = user_dir.with_extension("offline");
+    std::fs::rename(&user_dir, &offline).unwrap();
+    step(&c.pg_core_state).await.unwrap();
+    let paused = report!("select=status");
+    assert_eq!(paused["state"], "paused_storage");
+    assert_eq!(paused["messages_walked"], 0);
+    assert!(paused["after_thread"].is_null());
+    std::fs::rename(offline, user_dir).unwrap();
+    report!("select=text&dry_run=false");
     let (one, two) = tokio::join!(step(&c.pg_core_state), step(&c.pg_core_state));
     one.unwrap();
     two.unwrap();
