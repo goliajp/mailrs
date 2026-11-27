@@ -37,6 +37,33 @@ struct MailCacheTests {
         #expect(cache.readConversations(list: "junk") == nil)
     }
 
+    @MainActor
+    @Test func labelsWithSimilarIDsKeepSeparateOfflineRows() {
+        let cache = MailCache(directory: temp())
+        defer { cache.clear() }
+        let session = Session(cache: cache)
+        session.activeList = .label
+        for id in ["work/a", "work-a", "Work-a"] {
+            session.activeLabel = .init(id: id, name: "Projects", color: nil)
+            #expect(cache.readConversations(list: session.listCacheKey) == nil)
+            cache.writeConversations([convo(id)], list: session.listCacheKey)
+        }
+        for id in ["work/a", "work-a", "Work-a"] {
+            session.activeLabel = .init(id: id, name: "Renamed", color: nil)
+            #expect(cache.readConversations(list: session.listCacheKey)?.first?.threadId == id)
+        }
+    }
+
+    @Test func threadKeysKeepCasePunctuationAndLongIdentifiers() {
+        let cache = MailCache(directory: temp())
+        defer { cache.clear() }
+        for id in ["mail/a", "mail-a", "Mail-a", String(repeating: "x", count: 512)] {
+            #expect(cache.readMessages(threadId: id) == nil)
+            cache.writeMessages([], threadId: id)
+            #expect(cache.readMessages(threadId: id)?.isEmpty == true)
+        }
+    }
+
     /// Yesterday's schema answers nil today — and stops being asked.
     @Test func aCorruptFileAnswersNilAndIsDeleted() {
         let dir = temp()

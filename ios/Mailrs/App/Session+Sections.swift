@@ -8,6 +8,7 @@ extension Session {
     /// The cache slot of what is on screen: each section is its own list,
     /// or its rows would overwrite the whole Inbox's.
     var listCacheKey: String {
+        if activeList == .label { return "label:" + (activeLabel?.id ?? "") }
         guard activeList == .inbox, let inboxSection else { return activeList.rawValue }
         return "\(activeList.rawValue).\(inboxSection.rawValue)"
     }

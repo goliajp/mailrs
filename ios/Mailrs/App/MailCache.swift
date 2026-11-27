@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Last-known mail, on disk, so a cold launch opens on the mailbox
@@ -38,19 +39,19 @@ struct MailCache {
     }
 
     func readConversations(list: String) -> [Wire.Conversation]? {
-        read([Wire.Conversation].self, from: "conversations-\(sanitized(list)).json")
+        read([Wire.Conversation].self, from: listFile(list))
     }
 
     func writeConversations(_ rows: [Wire.Conversation], list: String) {
-        write(rows, to: "conversations-\(sanitized(list)).json")
+        write(rows, to: listFile(list))
     }
 
     func readMessages(threadId: String) -> [Wire.Message]? {
-        read([Wire.Message].self, from: "thread-\(sanitized(threadId)).json")
+        read([Wire.Message].self, from: "thread.v2-\(digest(threadId)).json")
     }
 
     func writeMessages(_ messages: [Wire.Message], threadId: String) {
-        write(messages, to: "thread-\(sanitized(threadId)).json")
+        write(messages, to: "thread.v2-\(digest(threadId)).json")
     }
 
     private func read<T: Decodable>(_ type: T.Type, from name: String) -> T? {
@@ -71,13 +72,16 @@ struct MailCache {
         try? data.write(to: directory.appendingPathComponent(name), options: .atomic)
     }
 
-    /// List keys come from an enum today, but a filename component that
-    /// trusts its input is a path traversal waiting for the input to
-    /// stop being an enum.
-    private func sanitized(_ key: String) -> String {
-        String(key.unicodeScalars.map { scalar in
-            guard CharacterSet.alphanumerics.contains(scalar) else { return Character("-") }
-            return Character(scalar)
-        })
+    private func listFile(_ key: String) -> String {
+        if key.hasPrefix("label:") {
+            return "label.\(digest(key)).json"
+        }
+        // Keep existing offline copies of the built-in lists and inbox sections.
+        let name = key.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }
+        return "conversations-\(String(name)).json"
+    }
+
+    private func digest(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
