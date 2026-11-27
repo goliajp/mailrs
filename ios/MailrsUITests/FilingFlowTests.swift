@@ -106,6 +106,21 @@ final class FilingFlowTests: MailrsUITestCase {
                       "releasing never reached the server")
     }
 
+    func testQuotedChineseLabelOpensItsConversations() {
+        let app = launch(signedIn: true)
+        inboxListed(app)
+        app.buttons["Lists"].tap()
+        let label = app.buttons[#"收据 "2026""#]
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap()
+        XCTAssertTrue(app.navigationBars[#"收据 "2026""#].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["一月差旅收据"].waitForExistence(timeout: 10))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "international-label"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     /// A label is a list of its own, and the row menu puts one on.
     func testALabelListsItsConversationsAndIsPutOn() {
         let app = launch(signedIn: true)
@@ -119,7 +134,7 @@ final class FilingFlowTests: MailrsUITestCase {
         XCTAssertTrue(waitForVerb("label t1").contains("label t1"), "labelling never reached the server")
 
         app.buttons["Lists"].tap()
-        let list = app.buttons["list.label.1"]
+        let list = app.buttons["Work"]
         XCTAssertTrue(list.waitForExistence(timeout: 5), "no label among the lists")
         list.tap()
         XCTAssertTrue(app.staticTexts["Labelled: lab1"].waitForExistence(timeout: 10),

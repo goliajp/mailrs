@@ -16,11 +16,12 @@ import re
 import time
 from urllib.parse import parse_qs, urlparse
 
-# Two labels, one of them named in Japanese: a label name is the reader's
+# Labels in multiple languages: a label name is the reader's
 # own text and the one place a list title is not from the app's strings.
 LABELS = [
     {"id": "1", "name": "Work", "color": "blue", "created_at": 1754400000},
     {"id": "2", "name": "旅行", "color": "green", "created_at": 1754400001},
+    {"id": "3", "name": '收据 "2026"', "color": "orange", "created_at": 1754400002},
 ]
 
 
@@ -76,6 +77,9 @@ def get(handler, verbs):
         handler._send([_row("snz1", "Snoozed thread", 1754330000, snoozed_until=later)])
         return True
     label = q.get("label", [None])[0]
+    if label == "3":
+        handler._send([_row("receipt1", "一月差旅收据", 1754340000, labels=[label])])
+        return True
     if label is not None:
         ids = _moved(verbs, "label", "unlabel", ["lab1"] if label == "1" else [])
         handler._send([_row(t, "Labelled: " + t, 1754340000, labels=[label]) for t in ids])

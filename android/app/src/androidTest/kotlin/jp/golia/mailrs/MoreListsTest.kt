@@ -62,6 +62,16 @@ class MoreListsTest : MailrsUiTest() {
         shows("Work", "the label list is not headed by the label")
     }
 
+    @Test
+    fun a_quoted_chinese_label_opens_its_conversations() {
+        signIn()
+        waitForTag("list.conversations", "the inbox never listed")
+        openList("drawer.label.3")
+        shows("收据 \"2026\"", "the label title changed")
+        shows("一月差旅收据", "the label did not open its conversations")
+        saveScreenshot("international-label")
+    }
+
     /** Review offers to put a conversation back, and it goes to the server. */
     @Test
     fun a_held_conversation_can_be_released() {
