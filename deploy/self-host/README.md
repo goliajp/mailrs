@@ -236,6 +236,8 @@ Mailrs recognizes the standard read marker, Mailrs folder headers and Gmail Take
 
 Open a few messages from the old mailbox and compare the body, attachments and read state. Check Sent and archived mail separately before switching the domain's MX. In an IMAP client that uses server-side sorting, sort by sent date to compare the original chronology across time zones. Messages without a usable Date header are ordered by their mailbox arrival time.
 
+On versions with IMAP label folders, you can organize imported mail with labels created in webmail. Refresh your mail app’s folder list after creating a label. Copy a message into that folder and check that it appears there as well as in its original mailbox.
+
 ### Connect Thunderbird
 
 For an address such as `reader@example.org`, Thunderbird looks for settings under the email domain `example.org`. Mailrs serves the settings on the webmail host. If the two hosts differ, publish the settings on the email domain as well. For example, add this route inside the existing Caddy site for `example.org` when it runs on the Docker host.

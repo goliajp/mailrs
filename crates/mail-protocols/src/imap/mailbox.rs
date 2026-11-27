@@ -21,6 +21,12 @@ pub(super) async fn list_response<A: Account>(
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
+    if pattern.is_empty() && word == "LIST" {
+        return vec![
+            format_list("\\Noselect", "/", ""),
+            format_ok(tag, "LIST completed"),
+        ];
+    }
     let names = match account.mailbox_names().await {
         Ok(n) => n,
         Err(e) => return vec![no(tag, word, &e)],
@@ -39,52 +45,28 @@ pub(super) async fn list_response<A: Account>(
     out
 }
 
-/// IMAP wildcard match — `*` recursive, `%` single-level (RFC 3501
-/// §6.3.8 says `%` is one hierarchy level but there is no hierarchy
-/// separator in these names, so `%` and `*` collapse). An empty pattern
-/// matches everything, matching most clients' initial LIST probe.
+/// A star spans hierarchy delimiters; a percent wildcard stays on one level.
 pub(super) fn match_wildcard(name: &str, pattern: &str) -> bool {
-    if pattern.is_empty() || pattern == "*" || pattern == "%" {
-        return true;
-    }
-    // split on `*` / `%`; each literal segment must appear in order
-    let mut segments: Vec<&str> = Vec::new();
-    let mut cur = 0;
-    let bytes = pattern.as_bytes();
-    for (i, b) in bytes.iter().enumerate() {
-        if *b == b'*' || *b == b'%' {
-            if i > cur {
-                segments.push(&pattern[cur..i]);
+    let name: Vec<_> = name.to_lowercase().chars().collect();
+    // reachable[i] means the pattern so far matches the first i characters.
+    let mut reachable = vec![false; name.len() + 1];
+    reachable[0] = true;
+    for pattern_char in pattern.to_lowercase().chars() {
+        match pattern_char {
+            '*' | '%' => {
+                for (i, &ch) in name.iter().enumerate() {
+                    reachable[i + 1] |= reachable[i] && (pattern_char == '*' || ch != '/');
+                }
             }
-            segments.push("*");
-            cur = i + 1;
+            literal => {
+                for (i, &ch) in name.iter().enumerate().rev() {
+                    reachable[i + 1] = reachable[i] && ch == literal;
+                }
+                reachable[0] = false;
+            }
         }
     }
-    if cur < bytes.len() {
-        segments.push(&pattern[cur..]);
-    }
-    let name_lower = name.to_lowercase();
-    let mut pos = 0;
-    let mut requires_prefix = !pattern.starts_with('*') && !pattern.starts_with('%');
-    let requires_suffix = !pattern.ends_with('*') && !pattern.ends_with('%');
-    let last_idx = segments.len().saturating_sub(1);
-    for (i, seg) in segments.iter().enumerate() {
-        if *seg == "*" {
-            continue;
-        }
-        let seg_l = seg.to_lowercase();
-        let found = match i == 0 && requires_prefix {
-            true => name_lower.starts_with(&seg_l).then_some(0),
-            false => name_lower[pos..].find(&seg_l).map(|p| p + pos),
-        };
-        let Some(f) = found else { return false };
-        pos = f + seg_l.len();
-        requires_prefix = false;
-        if i == last_idx && requires_suffix && pos != name_lower.len() {
-            return false;
-        }
-    }
-    true
+    reachable[name.len()]
 }
 
 /// `SELECT "INBOX" (QRESYNC (uidvalidity modseq))` — the proto hands the
@@ -272,6 +254,12 @@ mod tests {
     fn wildcard_matches_percent() {
         assert!(match_wildcard("INBOX", "%"));
         assert!(match_wildcard("Work.Client", "%"));
+        assert!(!match_wildcard("Work/Client", "%"));
+        assert!(match_wildcard("Work/Client", "work/%"));
+        assert!(match_wildcard("Work/Client/2026", "work/*"));
+        assert!(!match_wildcard("Work/Client/2026", "work/%"));
+        assert!(match_wildcard("Drafts", "*s"));
+        assert!(match_wildcard("Sent Items", "*t*s"));
     }
 
     #[test]

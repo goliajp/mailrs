@@ -125,6 +125,12 @@ async fn without_a_certificate_143_takes_logins_in_clear() {
     let r = c.until("a2 ").await;
     assert!(tagged(&r).starts_with("a2 OK "), "{r}");
 
+    c.send("root LIST \"\" \"\"\r\n").await;
+    let r = c.until("root ").await;
+    assert_eq!(r.lines().next(), Some("* LIST (\\Noselect) \"/\" \"\""));
+    assert_eq!(r.lines().count(), 2, "{r}");
+    assert!(tagged(&r).starts_with("root OK"), "{r}");
+
     // every advertised verb answers: NAMESPACE was listed long before it was
     assert!(greeting.contains(" NAMESPACE "), "{greeting}");
     c.send("a3 NAMESPACE\r\n").await;
