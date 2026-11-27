@@ -3,6 +3,7 @@ import type { Key } from '@/i18n'
 
 import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 
 import { useT } from '@/i18n'
@@ -65,11 +66,14 @@ function TwoStepVerification() {
     queryClient.invalidateQueries({ queryKey: settingsKeys.totpStatus() })
 
   const handleSetup = async () => {
+    setSubmitting(true)
     try {
       const data = await wireTotpSetup()
       setSetup(data)
     } catch (e) {
       toast.error(errorText(e, t('security.totp.setupFailed')))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -135,7 +139,7 @@ function TwoStepVerification() {
       </div>
 
       {!enabled && !setup && (
-        <button className={btnPrimary} onClick={handleSetup} type="button">
+        <button className={btnPrimary} disabled={submitting} onClick={handleSetup} type="button">
           {t('security.totp.setUp')}
         </button>
       )}
@@ -143,9 +147,18 @@ function TwoStepVerification() {
       {setup && (
         <div className={cardClass + ' space-y-4'}>
           <h3 className="text-sm font-medium">{t('security.totp.scan')}</h3>
-          <div className="bg-surface rounded-md p-3">
-            <p className="text-fg-secondary font-mono text-xs break-all">{setup.otpauth_url}</p>
-          </div>
+          <QRCodeSVG
+            aria-label={t('security.totp.scan')}
+            className="h-auto max-w-full"
+            marginSize={4}
+            role="img"
+            size={192}
+            value={setup.otpauth_url}
+          />
+          <details className="text-sm">
+            <summary className="cursor-pointer">{t('security.totp.manualKey')}</summary>
+            <code className="mt-2 block break-all select-all">{setup.secret}</code>
+          </details>
 
           {setup.recovery_codes.length > 0 && (
             <div className="border-warning bg-warning/10 rounded-lg border p-3">

@@ -406,6 +406,7 @@ export const ja: Record<Key, string> = {
   'security.totp.enabled': 'オン',
   'security.totp.enabledToast': '2 段階認証をオンにしました',
   'security.totp.invalidCode': 'コードが正しくありません',
+  'security.totp.manualKey': 'セットアップキーを手入力する',
   'security.totp.recoveryCodes': 'リカバリーコード',
   'security.totp.recoveryCodesNote':
     'これらのコードは安全な場所に保管してください。各コードは 1 回だけ使えます。',

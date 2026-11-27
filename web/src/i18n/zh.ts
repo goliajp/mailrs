@@ -394,6 +394,7 @@ export const zh: Record<Key, string> = {
   'security.totp.enabled': '已开启',
   'security.totp.enabledToast': '两步验证已开启',
   'security.totp.invalidCode': '验证码不对',
+  'security.totp.manualKey': '手动输入设置密钥',
   'security.totp.recoveryCodes': '恢复码',
   'security.totp.recoveryCodesNote': '把这些恢复码保存在安全的地方，每个只能用一次。',
   'security.totp.scan': '扫描二维码',

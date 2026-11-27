@@ -580,6 +580,50 @@ for (const phone of PHONES) {
       await expect(alert).toBeHidden()
     })
 
+    test('enrolls an authenticator with a QR code and a manual setup key', async ({
+      page,
+    }, info) => {
+      await stubApi(page)
+      let enabled = false
+      await page.route('**/api/auth/totp/status', (route) => route.fulfill({ json: { enabled } }))
+      await page.route('**/api/auth/sessions', (route) => route.fulfill({ json: [] }))
+      await page.route('**/api/auth/app-passwords', (route) => route.fulfill({ json: [] }))
+      const setupKey = 'JBSWY3DPEHPK3PXP'
+      const release = Promise.withResolvers<void>()
+      await page.route('**/api/auth/totp/setup', async (route) => {
+        await release.promise
+        await route.fulfill({
+          json: {
+            otpauth_url: `otpauth://totp/Mailrs:reader@example.test?secret=${setupKey}&issuer=Mailrs`,
+            recovery_codes: ['aabb1234', 'ccdd5678'],
+            secret: setupKey,
+          },
+        })
+      })
+      await page.route('**/api/auth/totp/enable', async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ code: '123456' })
+        enabled = true
+        await route.fulfill({ status: 200, json: { success: true } })
+      })
+      await page.goto('/settings?tab=security')
+      const setup = page.getByRole('button', { name: 'Set up two-step verification' })
+      try {
+        await setup.click()
+        await expect(setup).toBeDisabled()
+      } finally {
+        release.resolve()
+      }
+      await expect(page.getByRole('img', { name: 'Scan the QR code' })).toBeVisible()
+      await expect(page.getByText(setupKey)).toBeHidden()
+      await page.screenshot({ path: info.outputPath('authenticator-enrollment.png') })
+      await page.getByText('Enter a setup key instead').click()
+      await expect(page.getByText(setupKey)).toBeVisible()
+      await page.getByLabel('Two-step verification code', { exact: true }).fill('123456')
+      await page.getByRole('button', { name: 'Verify and turn on' }).click()
+      await expect(page.getByText('On', { exact: true })).toBeVisible()
+      await expect(page.getByText(setupKey)).toHaveCount(0)
+    })
+
     test('signed-in devices distinguishes an unavailable list from an empty one', async ({
       page,
     }) => {

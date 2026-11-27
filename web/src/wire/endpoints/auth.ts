@@ -8,6 +8,7 @@
  */
 
 import { http } from '@/lib/http'
+import { z } from '@/lib/zod'
 
 import { wireFetch } from '../client'
 import {
@@ -214,8 +215,10 @@ export async function wireResetPasswordWithCode(
   })
 }
 
+const totpChangeResponse = z.object({ success: z.literal(true) })
+
 export async function wireTotpDisable(code: string): Promise<void> {
-  await wireFetch(emptyResponseSchema, {
+  await wireFetch(totpChangeResponse, {
     allowEmpty: true,
     body: { code },
     method: 'POST',
@@ -224,7 +227,7 @@ export async function wireTotpDisable(code: string): Promise<void> {
 }
 
 export async function wireTotpEnable(code: string): Promise<void> {
-  await wireFetch(emptyResponseSchema, {
+  await wireFetch(totpChangeResponse, {
     allowEmpty: true,
     body: { code },
     method: 'POST',

@@ -407,6 +407,7 @@ export const en = {
   'security.totp.enabled': 'On',
   'security.totp.enabledToast': 'Two-step verification is on',
   'security.totp.invalidCode': 'The code is not right',
+  'security.totp.manualKey': 'Enter a setup key instead',
   'security.totp.recoveryCodes': 'Recovery codes',
   'security.totp.recoveryCodesNote': 'Keep these codes somewhere safe. Each one works once.',
   'security.totp.scan': 'Scan the QR code',
