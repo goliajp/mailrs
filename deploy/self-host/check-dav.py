@@ -3,7 +3,11 @@
 
 import argparse
 from http.client import HTTPException, HTTPSConnection
+import ipaddress
+from pathlib import Path
 import re
+import socket
+import ssl
 import sys
 from urllib.parse import urljoin
 from urllib.request import parse_http_list
@@ -11,12 +15,17 @@ from urllib.request import parse_http_list
 from configure import dns_name
 
 
-def check(host):
+def check(host, *, address=None, tls=None):
+    tls = tls or ssl.create_default_context()
     origin = f"https://{host}"
+    destination = f" via {address}" if address is not None else ""
     errors = []
     for path in ("/.well-known/caldav", "/.well-known/carddav", "/dav/"):
-        connection = HTTPSConnection(host, timeout=10)
+        connection = HTTPSConnection(host, timeout=10, context=tls)
         try:
+            if address is not None:
+                with socket.create_connection((str(address), connection.port), timeout=10) as tcp:
+                    connection.sock = tls.wrap_socket(tcp, server_hostname=connection.host)
             connection.request("PROPFIND", path, headers={"Depth": "0"})
             response = connection.getresponse()
             if path == "/dav/":
@@ -28,9 +37,9 @@ def check(host):
                 location = response.getheader("Location") or ""
                 if response.status != 308 or urljoin(origin + path, location) != origin + "/dav/":
                     raise ValueError(f"expected HTTP 308 to {origin}/dav/, got HTTP {response.status} with Location {location!r}")
-            print(f"OK {origin}{path} (HTTP {response.status})")
+            print(f"OK {origin}{path} (HTTP {response.status}){destination}")
         except (HTTPException, OSError, ValueError) as error:
-            errors.append(f"{origin}{path}: {error}")
+            errors.append(f"{origin}{path}{destination}: {error}")
         finally:
             connection.close()
     if errors:
@@ -40,7 +49,19 @@ def check(host):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hostname", type=dns_name, help="public mail hostname")
+    parser.add_argument("--address", action="append", type=ipaddress.ip_address, metavar="IP",
+                        help="connect to this address before publishing DNS; repeat for multiple addresses")
+    parser.add_argument("--ca-file", type=Path, help="trusted root bundle for a private HTTPS installation")
+    args = parser.parse_args()
     try:
-        check(parser.parse_args().hostname)
-    except ValueError as error:
+        tls = ssl.create_default_context(cafile=args.ca_file)
+    except (OSError, ValueError) as error:
         sys.exit(str(error))
+    failed = False
+    for address in dict.fromkeys(args.address or [None]):
+        try:
+            check(args.hostname, address=address, tls=tls)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            failed = True
+    sys.exit(int(failed))

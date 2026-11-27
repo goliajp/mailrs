@@ -353,13 +353,26 @@ By default the kit builds recovery links from `https://` and `MAILRS_HOSTNAME`. 
 
 In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV account. Enter the public webmail hostname, your full email address and the password your account uses for mail apps. If the client asks for a server URL, use `https://mail.example.org/dav/` with your own hostname.
 
-A reverse proxy in front of Mailrs must forward the client's `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/`. The webmail Caddy configuration above forwards these requests. Check from outside the installation with your public mail hostname.
+The Caddy site shown above passes the client’s `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/` to the web service. Check from outside the installation with your public mail hostname.
 
 ```sh
 python3 check-dav.py mail.example.org
 ```
 
 Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 with a Basic authentication challenge so the client can prompt for the account. A proxy that strips the challenge can prevent sign-in even when the HTTP status looks correct. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
+
+If the two discovery paths return 405 on an older server while `/dav/` already prompts for authentication, Caddy can supply the redirects. Add these directives inside the existing webmail site, keeping its reverse proxy for `/dav/` and other requests.
+
+```caddyfile
+@dav_discovery path /.well-known/caldav /.well-known/carddav
+redir @dav_discovery /dav/ 308
+```
+
+To rehearse on a replacement proxy before changing DNS, use the hostname on the certificate and the replacement machine’s IP. Repeat `--address` for each address clients will use. For private certificates, add `--ca-file` with the trusted root certificate. After cutover, repeat the check through public DNS.
+
+```sh
+python3 check-dav.py mail.example.org --address 192.0.2.20
+```
 
 ## Help a user recover their mailbox
 

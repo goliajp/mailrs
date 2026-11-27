@@ -131,7 +131,8 @@ class PublishedSettingsTests(unittest.TestCase):
             self.assertIn(f"{urls[1]}: discovery document exceeds 64 KiB", str(failure.exception))
 
     def test_dav_identifies_broken_redirects_and_missing_authentication_challenges(self):
-        from http.client import HTTPConnection
+        import ssl
+        import tempfile
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread
 
@@ -157,21 +158,28 @@ class PublishedSettingsTests(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
-        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
+            install = prepare(Path(tmp))
+            listener = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            listener.load_cert_chain(install / "certs/fullchain.pem", install / "certs/privkey.pem")
+            server.socket = listener.wrap_socket(server.socket, server_side=True)
+            trust = ssl.create_default_context(cafile=install / "ca.pem")
             worker = Thread(target=server.serve_forever)
             worker.start()
             try:
-                with patch.dict(check.__globals__, HTTPSConnection=HTTPConnection):
-                    host = f"127.0.0.1:{server.server_port}"
-                    check(host)
-                    self.assertEqual(requests, [(path, "0", None) for path in responses])
-                    responses["/.well-known/caldav"] = (308, "Location", "https://elsewhere.example/dav/")
-                    responses["/.well-known/carddav"] = (405, "Allow", "GET")
-                    responses["/dav/"] = (401, "Content-Type", "text/plain")
-                    with self.assertRaises(ValueError) as failure:
-                        check(host)
-                    for expected in ("elsewhere.example", "HTTP 405", "Basic authentication challenge"):
-                        self.assertIn(expected, str(failure.exception))
+                host = f"mail.example.test:{server.server_port}"
+                check(host, address="127.0.0.1", tls=trust)
+                self.assertEqual(requests, [(path, "0", None) for path in responses])
+                responses["/.well-known/caldav"] = (308, "Location", "https://elsewhere.example/dav/")
+                responses["/.well-known/carddav"] = (405, "Allow", "GET")
+                responses["/dav/"] = (401, "Content-Type", "text/plain")
+                with self.assertRaises(ValueError) as failure:
+                    check(host, address="127.0.0.1", tls=trust)
+                for expected in ("elsewhere.example", "HTTP 405", "Basic authentication challenge"):
+                    self.assertIn(expected, str(failure.exception))
+                with self.assertRaisesRegex(ValueError, "certificate verify failed"):
+                    check(f"wrong.example.test:{server.server_port}", address="127.0.0.1", tls=trust)
             finally:
                 server.shutdown()
                 worker.join()

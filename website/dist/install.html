@@ -94,7 +94,7 @@ python3 check-client-settings.py \
     <section id="dav"><h2>Verify calendar and contact discovery</h2>
       <p>From outside your network, run the following command from the kit’s <code>deploy/self-host</code> directory. Replace the example with your public mail hostname.</p>
 <pre><code>python3 check-dav.py mail.example.org</code></pre>
-      <p>Look for three <code>OK</code> lines. The CalDAV and CardDAV discovery addresses should redirect to <code>/dav/</code>. That address should prompt for authentication. If a request returns 405, check that the reverse proxy forwards <code>PROPFIND</code> and that your server version handles discovery. For older kits, use the checks in the bundled installation guide.</p>
+      <p>Look for three <code>OK</code> lines. The CalDAV and CardDAV discovery addresses should redirect to <code>/dav/</code>. That address should prompt for authentication. If a request returns 405, check that the reverse proxy forwards <code>PROPFIND</code> and that your server version handles discovery. The kit’s calendar setup guide includes a Caddy redirect for older servers. To test a replacement HTTPS proxy before switching DNS, add <code>--address</code> and its IP to the check above. Keep the hostname that clients use.</p>
       <p>Follow the <a href="guide.html#dav">calendar and contacts setup steps</a> with a test mailbox to confirm that changes sync between devices.</p></section>
     <section id="cutover"><h2>Verify delivery and switch your MX</h2><ol>
       <li>Send a message from the new mailbox to an address you control at another provider. Check the received message's authentication results for SPF and DKIM.</li>
