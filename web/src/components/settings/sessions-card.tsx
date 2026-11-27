@@ -19,11 +19,10 @@ const sessionsKey = ['settings', 'sessions'] as const
  */
 export function SessionsCard() {
   const t = useT()
-  const { data } = useQuery({
+  const query = useQuery({
     queryKey: sessionsKey,
     queryFn: ({ signal }) => wireListSessions(signal),
   })
-  const sessions = data ?? []
   const refresh = () => queryClient.invalidateQueries({ queryKey: sessionsKey })
   const end = async (id: string) => {
     try {
@@ -48,12 +47,25 @@ export function SessionsCard() {
   return (
     <div className="space-y-3">
       <SectionHeader title={t('sessions.title')} />
-      <ul className={`${cardClass} divide-border divide-y p-0`}>
-        {sessions.map((s) => (
-          <SessionRow key={s.id} onEnd={() => end(s.id)} session={s} />
-        ))}
-      </ul>
-      {sessions.length > 1 && (
+      {query.isError || (!query.data && query.fetchStatus !== 'fetching') ? (
+        <div className="flex items-center gap-2 text-sm" role="alert">
+          {t('sessions.unavailable')}
+          <button className={btnSecondary} onClick={() => void query.refetch()} type="button">
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : query.data?.length ? (
+        <ul className={`${cardClass} divide-border divide-y p-0`}>
+          {query.data.map((s) => (
+            <SessionRow key={s.id} onEnd={() => end(s.id)} session={s} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-fg-muted text-sm" role="status">
+          {t(query.data ? 'sessions.empty' : 'common.loading')}
+        </p>
+      )}
+      {!query.isError && query.data && query.data.length > 1 && (
         <button className={btnSecondary} onClick={endOthers} type="button">
           {t('sessions.signOutOthers')}
         </button>

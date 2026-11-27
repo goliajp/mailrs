@@ -11492,6 +11492,13 @@ export interface operations {
                     };
                 };
             };
+            /** @description The stored two-step verification status could not be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listSignatures: {

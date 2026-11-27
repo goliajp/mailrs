@@ -538,6 +538,66 @@ for (const phone of PHONES) {
       ).toBe(false)
     })
 
+    test('two-step verification requires a confirmed status before showing controls', async ({
+      page,
+    }, info) => {
+      await stubApi(page)
+      const devices = [
+        {
+          created_at: 1770000000,
+          current: true,
+          id: 'test-session',
+          ip: '192.0.2.1',
+          last_seen: 1770000000,
+          user_agent: 'Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile',
+        },
+      ]
+      await page.route('**/api/auth/sessions', (route) => route.fulfill({ json: devices }))
+      let result: { enabled?: boolean } | null = null
+      await page.route('**/api/auth/totp/status', (route) =>
+        route.fulfill({ json: result ?? {}, status: result ? 200 : 500 })
+      )
+      await page.route('**/api/auth/app-passwords', (route) => route.fulfill({ json: [] }))
+      await page.goto('/settings?tab=security')
+      const alert = page
+        .getByRole('alert')
+        .filter({ hasText: 'Could not check two-step verification.' })
+      await expect(alert).toBeVisible()
+      await expect(page.getByText('Off', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('textbox', { name: 'Device name' })).toBeVisible()
+      await page.screenshot({ path: info.outputPath('two-step-unavailable.png') })
+      result = {}
+      const reply = page.waitForResponse(
+        (r) => r.url().endsWith('/api/auth/totp/status') && r.status() === 200
+      )
+      await alert.getByRole('button', { name: 'Retry' }).click()
+      await reply
+      await expect(alert).toBeVisible()
+      await expect(page.getByText('Off', { exact: true })).toHaveCount(0)
+      result = { enabled: true }
+      await alert.getByRole('button', { name: 'Retry' }).click()
+      await expect(page.getByText('On', { exact: true })).toBeVisible()
+      await expect(alert).toBeHidden()
+    })
+
+    test('signed-in devices distinguishes an unavailable list from an empty one', async ({
+      page,
+    }) => {
+      await stubApi(page)
+      let available = false
+      await page.route('**/api/auth/sessions', (route) =>
+        route.fulfill({ json: [], status: available ? 200 : 500 })
+      )
+      await page.goto('/settings?tab=security')
+      const deviceError = page
+        .getByRole('alert')
+        .filter({ hasText: 'Could not load signed-in devices.' })
+      await expect(deviceError).toBeVisible()
+      available = true
+      await deviceError.getByRole('button', { name: 'Retry' }).click()
+      await expect(page.getByText('No signed-in devices to show.')).toBeVisible()
+    })
+
     test('device password settings recover a failed directory and keep a one-time password visible', async ({
       page,
     }, info) => {

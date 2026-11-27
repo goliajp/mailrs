@@ -332,21 +332,18 @@ pub struct TotpCodeRequest {
 /// GET /api/auth/totp/status — returns `{ enabled: bool, address }`.
 pub async fn totp_status(
     Extension(AuthedUser(user)): Extension<AuthedUser>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, StatusCode> {
     let key = mailrs_core_sidestate::keys::credentials::totp_key(&user);
-    let key_c = key.clone();
-    let enabled = with_kevy(move |c| {
-        c.hget(key_c.as_bytes(), b"enabled")
-            .map_err(std::io::Error::from)
-    })
-    .ok()
-    .flatten()
-    .map(|v| v == b"1")
-    .unwrap_or(false);
-    Json(serde_json::json!({
+    let value = with_kevy(move |c| Ok(c.hget(key.as_bytes(), b"enabled")?))?;
+    let enabled = match value.as_deref() {
+        None | Some(b"0") => false,
+        Some(b"1") => true,
+        Some(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    Ok(Json(serde_json::json!({
         "enabled": enabled,
         "address": user,
-    }))
+    })))
 }
 
 /// POST /api/auth/totp/setup — generate a new secret + 8 recovery

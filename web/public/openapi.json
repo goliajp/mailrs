@@ -3547,6 +3547,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "The stored two-step verification status could not be read."
           }
         }
       }

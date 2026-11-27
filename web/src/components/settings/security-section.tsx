@@ -16,18 +16,47 @@ import {
   wireTotpSetup,
 } from '@/wire/endpoints/auth'
 
-import { btnDanger, btnPrimary, cardClass, Field, inputClass, SectionHeader } from './_shared'
+import {
+  btnDanger,
+  btnPrimary,
+  btnSecondary,
+  cardClass,
+  Field,
+  inputClass,
+  SectionHeader,
+} from './_shared'
 import { AppPasswordsCard } from './app-passwords-card'
 import { SessionsCard } from './sessions-card'
 
 export function SecuritySection() {
   const t = useT()
+  return (
+    <div className="space-y-6">
+      <SectionHeader title={t('security.totp.title')} />
+      <TwoStepVerification />
+      <AppPasswordsCard />
+      <SessionsCard />
+    </div>
+  )
+}
+
+function pick(busy: boolean, busyKey: Key, idleKey: Key): Key {
+  if (busy) return busyKey
+  return idleKey
+}
+
+function statusClass(enabled: boolean): string {
+  const base = 'rounded-full px-2 py-0.5 text-xs font-medium'
+  if (enabled) return `${base} bg-success/10 text-success`
+  return `${base} bg-surface text-fg-muted`
+}
+
+function TwoStepVerification() {
+  const t = useT()
   const statusQuery = useQuery({
     queryKey: settingsKeys.totpStatus(),
     queryFn: () => wireGetTotpStatus(),
   })
-  const status = statusQuery.data ?? null
-  const loading = statusQuery.isLoading
   const [setup, setSetup] = useState<null | TotpSetup>(null)
   const [code, setCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -75,7 +104,7 @@ export function SecuritySection() {
     }
   }
 
-  if (loading) {
+  if (statusQuery.isPending && statusQuery.fetchStatus === 'fetching') {
     return (
       <div className="text-fg-muted flex items-center gap-2 py-4 text-sm">
         <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -84,11 +113,19 @@ export function SecuritySection() {
     )
   }
 
-  const enabled = Boolean(status?.enabled)
+  if (statusQuery.isError || !statusQuery.data) {
+    return (
+      <div className="flex items-center gap-2 text-sm" role="alert">
+        {t('security.totp.statusUnavailable')}
+        <button className={btnSecondary} onClick={() => void statusQuery.refetch()} type="button">
+          {t('common.retry')}
+        </button>
+      </div>
+    )
+  }
+  const enabled = statusQuery.data.enabled
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('security.totp.title')} />
-
+    <>
       <div className={cardClass}>
         <Field label={t('security.totp.status')}>
           <span className={statusClass(enabled)}>
@@ -172,19 +209,6 @@ export function SecuritySection() {
           </div>
         </div>
       )}
-      <AppPasswordsCard />
-      <SessionsCard />
-    </div>
+    </>
   )
-}
-
-function pick(busy: boolean, busyKey: Key, idleKey: Key): Key {
-  if (busy) return busyKey
-  return idleKey
-}
-
-function statusClass(enabled: boolean): string {
-  const base = 'rounded-full px-2 py-0.5 text-xs font-medium'
-  if (enabled) return `${base} bg-success/10 text-success`
-  return `${base} bg-surface text-fg-muted`
 }
