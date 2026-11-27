@@ -124,6 +124,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
         aliases: [sender.example.test]
     ports: ["127.0.0.1::8025"]
   sender:
+    tmpfs: [/certs]
     environment:
       MAILRS_OUTBOUND_PAUSE_OVERRIDES: member@example.test:1:20
       SSL_CERT_FILE: /peer-ca.pem
@@ -133,6 +134,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
   core:
     ports: !override ["127.0.0.1::993"]
   web:
+    tmpfs: [/certs]
     ports: !override ["127.0.0.1::3100"]
 """)
     return install
