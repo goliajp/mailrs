@@ -13,6 +13,7 @@ async fn each_mailbox_recovers_its_own_file_and_uid() {
     mailbox.ensure_admin_indexes();
     let state = Arc::new(mailrs_fastcore::FastcoreState::new(mailbox));
     let message = b"From: sender@example.test\r\nTo: alice@example.test, bob@example.test\r\nMessage-ID: <shared@example.test>\r\nSubject: Meeting\r\nDate: Fri, 14 Aug 2026 01:00:00 +0000\r\n\r\nSee you Monday.\r\n";
+    let mut deliveries = Vec::new();
     for (name, uid) in [("alice", 17), ("bob", 42)] {
         let user = format!("{name}@example.test");
         state
@@ -32,12 +33,23 @@ async fn each_mailbox_recovers_its_own_file_and_uid() {
             .0;
         mailrs_uidlist::append(&path, uid, &filename).unwrap();
         assert!(mailrs_fastcore::self_heal_once(&state, &user).await);
+        deliveries.push((user, uid, filename, path));
+    }
+    for (user, uid, filename, path) in deliveries {
         assert!(!mailrs_fastcore::self_heal_once(&state, &user).await);
-        let row = state
+        let bytes = state
             .mailbox
-            .user_message_facts(&user, "shared@example.test")
+            .get_message_by_uid(&user, uid)
             .unwrap()
             .unwrap();
-        assert_eq!((row.uid, row.blob_ref), (uid, filename));
+        let wire: mailrs_core_api::method::message::MessageWire =
+            serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(wire.uid, uid);
+        assert_eq!(wire.blob_ref, filename);
+        let body = mailrs_maildir::Maildir::open(path)
+            .fetch(&mailrs_maildir::MessageId(wire.blob_ref))
+            .unwrap()
+            .unwrap();
+        assert_eq!(body, message);
     }
 }
