@@ -30,6 +30,23 @@ pub struct MaildirSpoolSink {
 }
 
 impl MaildirSpoolSink {
+    /// Prepare the incoming mailbox and verify that the receiver can stage mail
+    /// before binding an SMTP listener. The probe never enters the drain queue.
+    pub fn open(spool_root: &str) -> std::io::Result<Self> {
+        let sink = Self::new(spool_root);
+        let path = std::path::Path::new(&sink.incoming_path);
+        mailrs_maildir::Maildir::create(path)?;
+        // A nested directory is invisible to the drain. Exercise the same
+        // cross-directory rename as delivery, including mount and ACL checks.
+        let probe = tempfile::Builder::new()
+            .prefix(".receiver-check-")
+            .tempdir_in(path.join("new"))?;
+        let staged = tempfile::NamedTempFile::new_in(path.join("tmp"))?;
+        staged.persist(probe.path().join("probe"))?;
+        probe.close()?;
+        Ok(sink)
+    }
+
     /// `spool_root` is the spool maildir root (e.g. `{maildir_root}/.spool`);
     /// messages land in its `incoming` mailbox.
     pub fn new(spool_root: &str) -> Self {
@@ -51,5 +68,29 @@ impl SpoolSink for MaildirSpoolSink {
             .next()
             .map(|id| id.to_string())
             .ok_or_else(|| std::io::Error::other("spool deliver_batch returned no id"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_the_spool_prepares_an_empty_maildir_and_preserves_queued_mail() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("spool");
+        let open = || MaildirSpoolSink::open(root.to_str().unwrap());
+        open().unwrap();
+        for dir in ["incoming/tmp", "incoming/new", "incoming/cur"] {
+            assert_eq!(std::fs::read_dir(root.join(dir)).unwrap().count(), 0);
+        }
+        let queued = root.join("incoming/new/queued");
+        std::fs::write(&queued, b"original").unwrap();
+        open().unwrap();
+        assert_eq!(std::fs::read(queued).unwrap(), b"original");
+        let tmp = root.join("incoming/tmp");
+        std::fs::remove_dir(&tmp).unwrap();
+        std::fs::write(tmp, b"blocked").unwrap();
+        assert!(open().is_err());
     }
 }

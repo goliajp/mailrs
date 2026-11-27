@@ -5101,6 +5101,7 @@ dependencies = [
  "mailrs-fraud-lua",
  "mailrs-inbound",
  "mailrs-intelligence",
+ "mailrs-maildir",
  "mailrs-message-store",
  "mailrs-mime",
  "mailrs-ops-report",

@@ -39,6 +39,11 @@ async fn the_receiver_announcing_a_spooled_message_wakes_the_drain() {
     // opens race, and two racing opens of one mem:// name can each get a store.
     let _kevy = kevy_client::Connection::connect(KEVY).unwrap();
     let receiver = mailrs_receiver::start().await;
+    assert_eq!(
+        mailrs_intake::spool::health(&tmp.path().join("spool")).unresolved,
+        Some(0),
+        "a fresh installation reports an empty queue before its first SMTP transaction"
+    );
 
     let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(Arc::new(
         kevy_embedded::Store::open(kevy_embedded::Config::default()).unwrap(),

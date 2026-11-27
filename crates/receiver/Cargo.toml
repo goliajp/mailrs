@@ -16,8 +16,10 @@ name = "mailrs-receiver"
 path = "src/main.rs"
 
 [dependencies]
+tempfile = "3"
 mailrs-ops-report = { path = "../ops-report", features = ["push"] }
 async-trait = { workspace = true }
+mailrs-maildir = { path = "../storage-maildir", version = "2" }
 mailrs-message-store = { path = "../message-store" }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
@@ -92,5 +94,4 @@ argon2 = { workspace = true }
 testcontainers = "0.28"
 mailrs-test-docker = { path = "../test-docker" }
 rcgen = "0.14"
-tempfile = "3"
 mailrs-parse-worker = { path = "../parse-worker", features = ["testing"] }

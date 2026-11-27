@@ -57,6 +57,15 @@ pub async fn start() -> Receiver {
         "starting mailrs-receiver (split topology)"
     );
 
+    let spool_sink = Arc::new(
+        MaildirSpoolSink::open(&cfg.spool_root).unwrap_or_else(|error| {
+            panic!(
+                "cannot prepare incoming spool at {}: {error}",
+                cfg.spool_root
+            )
+        }),
+    );
+
     // shared network kevy-server: anti state + the SpoolDelivered notify.
     let kevy_client = Arc::new(KevyNetClient::new(&cfg.kevy_url));
 
@@ -107,9 +116,6 @@ pub async fn start() -> Receiver {
         );
     }
     let event_bus = event_bus(&kevy_client, &counters);
-
-    let spool_sink: Arc<dyn crate::smtp_session::SpoolSink> =
-        Arc::new(MaildirSpoolSink::new(&cfg.spool_root));
 
     if cfg.trusted_relays.is_empty() {
         tracing::warn!(

@@ -47,6 +47,14 @@ def verify_web_build(version, commit, postgres):
             or "pg" not in health or health["pg"] is not expected_pg):
         raise ValueError("web: storage health does not match the selected mailbox backend")
 
+    spool = health.get("spool")
+    count = spool.get("unresolved") if isinstance(spool, dict) else None
+    if type(count) is not int or count < 0:
+        raise ValueError("core: cannot read the unresolved spool count; check the mailbox volume and core logs")
+    if count:
+        print(f"{count} queued message(s) await recovery. See ‘Recover an incomplete local delivery’ in README.md.",
+              file=sys.stderr)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

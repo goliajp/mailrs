@@ -147,6 +147,7 @@ class ConfigureTests(unittest.TestCase):
                     request.unlink()
 
     def test_running_web_build_and_selected_storage_must_match_the_kit(self):
+        import io
         import runpy
         from unittest.mock import patch
 
@@ -154,9 +155,12 @@ class ConfigureTests(unittest.TestCase):
             verify = runpy.run_path(str(ROOT / "deploy/self-host/check-release.py"))["verify_web_build"]
         commit = "d" * 40
         for postgres in (False, True):
-            healthy = dict(version="3.0.0", commit=commit, ok=True, kevy=True, pg=True if postgres else None)
+            healthy = dict(version="3.0.0", commit=commit, ok=True, kevy=True, pg=True if postgres else None,
+                           spool={"unresolved": 0})
             for changes in ({}, {"commit": None}, {"version": "2.0.0"}, {"ok": False},
-                            {"kevy": False}, {"pg": None if postgres else True}):
+                            {"kevy": False}, {"pg": None if postgres else True}, {"spool": None},
+                            {"spool": {}}, {"spool": {"unresolved": None}}, {"spool": {"unresolved": True}},
+                            {"spool": {"unresolved": -1}}):
                 payload = json.dumps(dict(healthy, **changes))
                 with self.subTest(postgres=postgres, changes=changes), patch.dict(verify.__globals__, docker=lambda *args: payload):
                     if changes:
@@ -164,6 +168,11 @@ class ConfigureTests(unittest.TestCase):
                             verify("3.0.0", commit, postgres)
                     else:
                         verify("3.0.0", commit, postgres)
+
+            with patch.dict(verify.__globals__, docker=lambda *args: json.dumps(dict(healthy, spool={"unresolved": 2}))):
+                with patch("sys.stderr", new_callable=io.StringIO) as warning:
+                    verify("3.0.0", commit, postgres)
+                    self.assertIn("2 queued message", warning.getvalue())
 
     def test_running_release_identifies_the_service_inside_a_shared_image(self):
         import runpy
