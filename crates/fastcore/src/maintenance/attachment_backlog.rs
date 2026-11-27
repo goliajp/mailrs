@@ -37,39 +37,7 @@ const POLL: Duration = Duration::from_secs(2);
 /// Pause between messages walked, every [`PAUSE_EVERY`].
 const WALK_PAUSE: Duration = Duration::from_millis(50);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum RunState {
-    #[default]
-    Running,
-    Stopped,
-    PausedMemory,
-    PausedStorage,
-    Done,
-}
-
-/// The saved progress of the run.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Progress {
-    pub state: RunState,
-    /// The last thread whose copies are all read or skipped.
-    pub after_user: Option<String>,
-    pub after_thread: Option<String>,
-    pub max_rss_bytes: u64,
-    /// Fastcore's resident memory at the last reading; `None` when it
-    /// could not be read.
-    pub rss_bytes: Option<u64>,
-    pub messages_walked: u64,
-    pub queued: u64,
-    pub never_read: u64,
-    pub outdated_text: u64,
-    pub already_done: u64,
-    pub already_queued: u64,
-    pub no_file: u64,
-    pub batches: u64,
-    pub started_at: i64,
-    pub updated_at: i64,
-}
+pub(crate) use mailrs_intake::attachment_text::backfill::{Progress, RunState, own_rss};
 
 /// One task per process; a second start while it runs only says so.
 static ALIVE: AtomicBool = AtomicBool::new(false);
@@ -123,14 +91,6 @@ fn update_progress(
 
 fn update(state: &FastcoreState, f: impl FnOnce(&mut Progress)) -> Option<Progress> {
     worker_progress(update_progress(state, f))
-}
-
-/// This process's resident memory, in bytes, from `/proc/self/status`.
-pub(crate) fn own_rss() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
-    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb * 1024)
 }
 
 fn answer(p: Option<Progress>) -> serde_json::Value {

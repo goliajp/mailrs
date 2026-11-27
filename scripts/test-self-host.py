@@ -463,6 +463,49 @@ def seed_pg_inventory(stack, tls):
             raise RuntimeError("could not seed the flagged message in the second inventory account")
 
 
+def check_pg_backlog_restart(stack, password, tls):
+    def call(query):
+        result = stack.compose("exec", "-T", "core", "sh", "-ec",
+                               'curl -fsS -X POST -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" "$1"',
+                               "backlog", "http://127.0.0.1:3301/v1/admin/maintenance:backfill-attachment-text?" + query,
+                               capture_output=True, text=True)
+        return json.loads(result.stdout)
+
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        for n in range(32):
+            msg = EmailMessage(policy=policy.SMTP)
+            msg["From"] = msg["To"] = ADDRESS
+            msg["Message-ID"] = f"<backlog-{n}@example.test>"
+            msg["Subject"] = f"Attachment inventory {n}"
+            msg.set_content("Saved before restarting the indexing service.")
+            if imap.append("INBOX", None, None, msg.as_bytes())[0] != "OK":
+                raise RuntimeError("could not seed the restart inventory")
+    expected = call("select=text&limit=1000")
+    if not expected["done"] or expected["messages_walked"] < 32:
+        raise RuntimeError("dry run did not cover the restart inventory")
+    started = call("select=text&dry_run=false")
+    def wait_for(condition):
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            progress = call("select=status")
+            if condition(progress):
+                return progress
+            if progress["state"] != "running":
+                raise RuntimeError(f"unexpected attachment backfill state: {progress}")
+            time.sleep(0.25)
+        raise RuntimeError("attachment backfill timed out")
+    first = wait_for(lambda p: p["messages_walked"] > 0 and p["state"] == "running")
+    stack.compose("stop", "--timeout", "0", "core")
+    stack.start()
+    finished = wait_for(lambda p: p["state"] == "done")
+    if (finished["started_at"] != started["started_at"] or
+            finished["messages_walked"] != expected["messages_walked"] or
+            finished["messages_walked"] <= first["messages_walked"]):
+        raise RuntimeError("restarting the SQL core lost or repeated the attachment inventory")
+    print("The restarted SQL core resumed its attachment backfill and counted every copy once.", flush=True)
+
+
 def verify_pg_dump(stack):
     cli = ["exec", "-T", "postgres"]
     query = ("SELECT row_to_json(entry) FROM (SELECT b.user_address, b.name, b.uidvalidity, "
@@ -818,8 +861,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_spoof_report(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
-    if expected_commit and not upgrade_to and not stack.env.get("MAILRS_PG_CORE_IMAGE"):
-        check_maildir_scan_recovery(stack, password, tls, delivered)
+    if expected_commit and not upgrade_to:
+        if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+            check_pg_backlog_restart(stack, password, tls)
+        else:
+            check_maildir_scan_recovery(stack, password, tls, delivered)
     if not upgrade_to:
         check_duplicate_mailbox(stack, password, tls, delivered)
     send_reply(stack, password, tls, DELIVERY_ID)

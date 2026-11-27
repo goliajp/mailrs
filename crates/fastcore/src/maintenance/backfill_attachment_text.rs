@@ -308,7 +308,10 @@ mod tests {
     #[test]
     fn a_walk_stops_soon_after_the_caller_hangs_up() {
         use super::super::hangup::{Hangup, seed};
-        let state = crate::tests::fresh_state();
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        let state = Arc::new(state);
         seed(&state, "u@x", 5);
         let q = query(Some(Select::QrOnly), true);
         let all = walk(&state, Select::QrOnly, &q, &Hangup::never()).unwrap();

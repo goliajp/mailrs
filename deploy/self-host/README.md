@@ -361,11 +361,11 @@ docker compose exec -T core sh -ec '
     "http://localhost:3301/v1/admin/maintenance:backfill-attachment-text?select=text&limit=100"'
 ```
 
-Read `never_read`, `outdated_text` and `already_queued` alongside `files_read` and `no_file`. If `done` is false, pass both values from `next_after` as URL-encoded `after_user` and `after_thread` on the next request. Use `select=qr_only` to count messages whose text is current but whose QR codes need reading. To queue those messages, repeat the QR scan from its first page with `dry_run=false` on every request. PostgreSQL currently supports the paged scans and QR queueing. The following background text reindex runs on Kevy.
+Read `never_read`, `outdated_text` and `already_queued` alongside `files_read` and `no_file`. If `done` is false, pass both values from `next_after` as URL-encoded `after_user` and `after_thread` on the next request. Use `select=qr_only` to count messages whose text is current but whose QR codes need reading. To queue those messages, repeat the QR scan from its first page with `dry_run=false` on every request.
 
-## Update attachment search on Kevy
+## Update attachment search
 
-After upgrading a Kevy installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position after each batch. From the installation directory, start or resume it with the following command.
+After upgrading a Kevy or PostgreSQL installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position. On PostgreSQL the SQL core commits each batch of up to eight message copies and its cursor in the same database transaction. After a core restart, a running task resumes automatically. A stopped task waits for the administrator to resume it. From the installation directory, start or resume it with the following command.
 
 ```sh
 docker compose exec -T core sh -ec '

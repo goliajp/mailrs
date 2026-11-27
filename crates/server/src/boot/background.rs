@@ -136,6 +136,7 @@ pub(super) fn spawn_core_rpc_server(
         // to release, so the handle is dropped rather than awaited. `drop` and not `let _ =`: a JoinHandle
         // is a future, and `let _ =` on one reads as "ignore the result" while
         // actually detaching it (clippy::let_underscore_future).
+        core_rpc::handlers::attachment_backlog::spawn(core_rpc_state.clone());
         core_rpc::spawn_trash_purge(core_rpc_state.clone());
         // TLS-RPT reports the sender records, submitted once a day
         drop(mailrs_intake::tlsrpt_submit::spawn_submit());

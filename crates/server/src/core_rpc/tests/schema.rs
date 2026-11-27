@@ -60,3 +60,20 @@ async fn a_database_it_cannot_place_is_refused() {
     let e = ensure(&pool).await.expect_err("a newer database");
     assert!(e.contains("newer than this binary"), "{e}");
 }
+
+#[tokio::test]
+async fn a_version_70_database_gains_an_empty_attachment_backlog() {
+    let (_db, pool) = empty_db().await;
+    ensure(&pool).await.unwrap();
+    sqlx::raw_sql("DROP TABLE attachment_text_backlog; UPDATE schema_version SET version=70")
+        .execute(&pool)
+        .await
+        .unwrap();
+    ensure(&pool).await.unwrap();
+    let rows: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM attachment_text_backlog")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows.0, 0);
+    assert_eq!(version(&pool).await, SCHEMA_VERSION);
+}

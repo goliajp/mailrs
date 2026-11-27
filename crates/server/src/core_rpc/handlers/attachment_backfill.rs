@@ -16,7 +16,7 @@ use serde_json::json;
 
 use crate::{attachment_text::PgAttachmentText, core_rpc::CoreRpcState};
 
-async fn classify(
+pub(super) async fn classify(
     store: &PgAttachmentText,
     user: &str,
     mid: &str,
@@ -60,14 +60,14 @@ pub async fn handle(
         )
             .into_response();
     };
-    if select == Select::Status || (select == Select::Text && (q.stop || !q.dry_run)) {
-        return (
-            StatusCode::NOT_IMPLEMENTED,
-            "PostgreSQL text backlog control is unavailable",
-        )
-            .into_response();
-    }
-    match walk(&state, select, &q).await {
+    let result = if select == Select::Status {
+        super::attachment_backlog::status(&state.pool).await
+    } else if select == Select::Text && (q.stop || !q.dry_run) {
+        super::attachment_backlog::control(&state.pool, q.stop, q.max_rss_mb).await
+    } else {
+        walk(&state, select, &q).await
+    };
+    match result {
         Ok(out) => Json(out).into_response(),
         Err(error) => {
             tracing::error!(%error, "attachment backfill could not scan or queue mail");
@@ -152,7 +152,7 @@ async fn walk(
         ("queued".into(), json!(queued)),
     ]);
     if select == Select::Text {
-        out["backlog"] = serde_json::Value::Null;
+        out["backlog"] = super::attachment_backlog::status(&state.pool).await?;
     }
     Ok(out)
 }

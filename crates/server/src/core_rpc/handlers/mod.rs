@@ -9,6 +9,7 @@
 
 pub mod admin;
 pub mod attachment_backfill;
+pub mod attachment_backlog;
 pub mod bayes;
 pub mod conversation;
 pub mod deliver;

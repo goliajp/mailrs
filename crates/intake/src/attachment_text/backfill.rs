@@ -123,3 +123,45 @@ impl Tally {
         })
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    #[default]
+    Running,
+    Stopped,
+    PausedMemory,
+    PausedStorage,
+    Done,
+}
+
+/// The saved progress of the run.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Progress {
+    pub state: RunState,
+    /// The last thread whose copies are all read or skipped.
+    pub after_user: Option<String>,
+    pub after_thread: Option<String>,
+    pub max_rss_bytes: u64,
+    /// Fastcore's resident memory at the last reading; `None` when it
+    /// could not be read.
+    pub rss_bytes: Option<u64>,
+    pub messages_walked: u64,
+    pub queued: u64,
+    pub never_read: u64,
+    pub outdated_text: u64,
+    pub already_done: u64,
+    pub already_queued: u64,
+    pub no_file: u64,
+    pub batches: u64,
+    pub started_at: i64,
+    pub updated_at: i64,
+}
+
+/// This process's resident memory, in bytes, from `/proc/self/status`.
+pub fn own_rss() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
+    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb * 1024)
+}

@@ -350,3 +350,67 @@ async fn attachment_backfill_pages_and_queues_qr_on_both_cores() {
         assert_eq!(retry["queued"], 0);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn postgres_text_backlog_persists_stop_and_resumes_without_queueing_twice() {
+    use crate::core_rpc::handlers::attachment_backlog::step;
+    let c = harness::start_on("mem://backlog-stop-fc", "mem://backlog-stop-pg").await;
+    let mut d = Diffs::default();
+    accounts::seed(&c, &mut d).await;
+    assert!(d.0.is_empty());
+    let mid = "backlog@hotel.example";
+    Spools::new(&c)
+        .arrive(&c, &to(&[ALICE]), &letter(mid, ALICE, Some(&pdf(WORD))))
+        .await;
+    let (_, pg) = stores(&c);
+    pg.dequeue(ALICE, mid).await.unwrap();
+    let request = |q: &str| {
+        reqwest::Client::new()
+            .post(format!(
+                "{}/v1/admin/maintenance:backfill-attachment-text?{q}",
+                c.pg_core_http
+            ))
+            .send()
+    };
+    macro_rules! report {
+        ($q:expr) => {
+            request($q)
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<serde_json::Value>()
+                .await
+                .unwrap()
+        };
+    }
+    assert!(report!("select=status").is_null());
+    report!("select=text&dry_run=false&max_rss_mb=0");
+    step(&c.pg_core_state).await.unwrap();
+    assert_eq!(report!("select=status")["state"], "paused_memory");
+    report!("select=text&dry_run=false");
+    let (one, two) = tokio::join!(step(&c.pg_core_state), step(&c.pg_core_state));
+    one.unwrap();
+    two.unwrap();
+    assert!(pg.queued(ALICE, mid).await.unwrap());
+    let stopped = report!("select=text&stop=true");
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["queued"], 1);
+    step(&c.pg_core_state).await.unwrap();
+    assert_eq!(report!("select=status"), stopped);
+    report!("select=text&dry_run=false");
+    step(&c.pg_core_state).await.unwrap();
+    assert_eq!(report!("select=status")["state"], "running");
+    let round = run_once(&pg).await;
+    assert_eq!(round.extracted, 1);
+    step(&c.pg_core_state).await.unwrap();
+    let done = report!("select=status");
+    assert_eq!(done["state"], "done");
+    assert_eq!(done["messages_walked"], 1);
+    assert_eq!(done["queued"], 1);
+    report!("select=text&dry_run=false");
+    step(&c.pg_core_state).await.unwrap();
+    step(&c.pg_core_state).await.unwrap();
+    assert_eq!(report!("select=status")["queued"], 0);
+}

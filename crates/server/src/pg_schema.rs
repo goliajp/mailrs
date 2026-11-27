@@ -11,7 +11,7 @@ const SCHEMA_SQL: &str = include_str!(concat!(
 ));
 
 /// The last migration [`SCHEMA_SQL`] includes.
-pub(crate) const SCHEMA_VERSION: i32 = 70;
+pub(crate) const SCHEMA_VERSION: i32 = 71;
 
 /// Migrations newer than the oldest database this binary still brings
 /// forward (migrate-051 records version 51), in order: `(version, sql)`.
@@ -147,6 +147,13 @@ const MIGRATIONS: &[(i32, &str)] = &[
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../scripts/migrate-070-host-audit.sql"
+        )),
+    ),
+    (
+        71,
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/migrate-071-attachment-backlog.sql"
         )),
     ),
 ];
