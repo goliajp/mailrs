@@ -317,6 +317,8 @@ The `--mail-apps` check downloads the Apple Mail profile and Outlook settings te
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 
+If discovery fails, run `python3 check-client-settings.py --thunderbird-mailhost example.org mail.example.org`. This requests settings for the same email domain directly from the mail host. If it passes, check DNS and HTTPS routing for the public discovery URLs. If it fails, check the mail host’s certificate and XML using the error printed by the command.
+
 The Thunderbird check requests settings for a synthetic address, `client-setup-check@<your-domain>`. Both server usernames must resolve to that full address. The address does not need a mailbox.
 
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)

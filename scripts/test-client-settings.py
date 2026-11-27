@@ -171,6 +171,14 @@ class PublishedSettingsTests(unittest.TestCase):
             self.assertIn(f"{urls[0]}: no DNS", str(failure.exception))
             self.assertIn(f"{urls[1]}: discovery document exceeds 64 KiB", str(failure.exception))
 
+    def test_mailhost_probe_keeps_the_original_mailbox_domain(self):
+        main = checker["main"]
+        check = Mock(return_value="https://mail.example.net/.well-known/autoconfig/mail/config-v1.1.xml")
+        with patch.object(sys, "argv", ["checker", "--thunderbird-mailhost", "example.org", "mail.example.net"]), \
+                patch.dict(main.__globals__, check_public=check), patch("builtins.print"):
+            main()
+        check.assert_called_once_with([check.return_value], "example.org", "mail.example.net", opener=None)
+
     def test_personalized_thunderbird_login_matches_both_servers(self):
         address = "client-setup-check@example.org"
         document = DOCUMENT.replace("%EMAILADDRESS%", address)

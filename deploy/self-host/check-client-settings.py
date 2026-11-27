@@ -116,8 +116,10 @@ def verify(document, domain, mailhost, address=None):
             actual = server.findtext(field, "").strip()
             if field == "hostname":
                 actual = actual.lower().rstrip(".")
-            if field == "username" and actual == address:
-                continue
+            if field == "username" and address:
+                if actual in (wanted, address):
+                    continue
+                raise ValueError(f"{protocol.upper()} username must be {wanted} or {address}")
             if actual != wanted:
                 raise ValueError(f"{protocol.upper()} {field} must be {wanted}")
 
@@ -256,6 +258,8 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--stdin", action="store_true", help="verify an XML document supplied on standard input")
     source.add_argument("--subdomain", action="store_true", help="check the autoconfig subdomain instead")
+    source.add_argument("--thunderbird-mailhost", action="store_true",
+                        help="check Thunderbird settings directly on the mail host for the given email domain")
     source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
     source.add_argument("--jmap", action="store_true", help="check the mail host's JMAP sign-in challenge without credentials")
     source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
@@ -270,7 +274,8 @@ def main():
     mappings = dict(args.resolve)
     if len(mappings) != len(args.resolve):
         parser.error("use one candidate IP per hostname per run")
-    primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
+    origin = args.mailhost if args.thunderbird_mailhost else args.domain
+    primary = f"https://{origin}/.well-known/autoconfig/mail/config-v1.1.xml"
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
         opener = None

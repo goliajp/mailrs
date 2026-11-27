@@ -11,6 +11,11 @@ for domain in golia.ai golia.jp; do
     fi
     if ! python3 deploy/self-host/check-client-settings.py --discover "$domain" mail.golia.ai; then
         discovery_failed=1
+        if python3 deploy/self-host/check-client-settings.py --thunderbird-mailhost "$domain" mail.golia.ai; then
+            echo "Thunderbird settings for ${domain} passed on mail.golia.ai. Check the email domain’s DNS and HTTPS routing." >&2
+        else
+            echo "Thunderbird settings for ${domain} also failed on mail.golia.ai. Check the mail host first." >&2
+        fi
     fi
     if ! python3 deploy/self-host/check-client-settings.py --outlook-discovery "$domain" mail.golia.ai; then
         discovery_failed=1
