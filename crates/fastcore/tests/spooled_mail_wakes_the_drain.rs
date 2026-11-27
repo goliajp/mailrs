@@ -17,6 +17,10 @@ const BOB: &str = "bob@golia.example.test";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_receiver_announcing_a_spooled_message_wakes_the_drain() {
+    tracing_subscriber::fmt()
+        .with_test_writer()
+        .with_ansi(false)
+        .init();
     let tmp = tempfile::tempdir().unwrap();
     let maildir = tmp.path().join("maildir");
     for leaf in ["cur", "new", "tmp"] {
@@ -67,7 +71,8 @@ async fn the_receiver_announcing_a_spooled_message_wakes_the_drain() {
             "Message-ID: <wake-1@example.org>\r\nSubject: hello\r\n\r\nhi",
         )
         .await;
-    assert!(r.starts_with("250"), "{r}");
+    assert!(r.starts_with("250 2.0.0 OK: queued as "), "{r}");
+    tracing::info!(reply = %r.trim(), "SMTP peer received final reply");
 
     let sent = Instant::now();
     while sent.elapsed() < Duration::from_secs(10) {

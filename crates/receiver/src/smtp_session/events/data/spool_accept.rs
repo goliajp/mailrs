@@ -5,7 +5,9 @@
 //! here so the receiver never spools open-relay mail; fine-grained
 //! forward/SRS stays in the core.
 
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures_util::SinkExt;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::codec::Framed;
 
@@ -77,12 +79,19 @@ where
 
     let resp = match ctx.spool_sink.write(&blob).await {
         Ok(spool_id) => {
+            // The Maildir filename includes the receiver host and process ID.
+            let digest = Sha256::digest(spool_id.as_bytes());
+            let queue_id = URL_SAFE_NO_PAD.encode(&digest[..16]);
+            tracing::info!(%queue_id, file = %spool_id, "SMTP message queued");
             ctx.event_bus.emit(SmtpEvent::SpoolDelivered {
                 spool_id,
                 recipient_count: forward_paths.len(),
             });
             ctx.metrics.on_message_delivered();
-            Response::data_ok()
+            let mut reply = Response::data_ok();
+            reply.message.push_str(" as ");
+            reply.message.push_str(&queue_id);
+            reply
         }
         Err(e) => {
             tracing::error!(

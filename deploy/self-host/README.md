@@ -246,6 +246,15 @@ Use an address on the configured email domain. If the command reports that the d
 
 Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
+If the test message does not arrive, ask the sending administrator for the final SMTP reply after the message body and its timestamp. Mailrs replies with `250 2.0.0 OK: queued as <id>` after writing the message to its incoming queue. To trace that acceptance in the installation directory, replace `QUEUE_ID` below with the ID from the reply. Take the `file` value from the matching receiver entry and use it in the second command.
+
+```sh
+docker compose logs --no-color --since 24h receiver | grep -F -- 'QUEUE_ID'
+docker compose logs --no-color --since 24h core | grep -F -- 'SPOOL_FILENAME'
+```
+
+The core logs the completed delivery or the recipients still awaiting retry. Use the [local delivery recovery procedure](#recover-an-incomplete-local-delivery) if the message was set aside. A temporary `451` reply leaves the sending server responsible for retrying.
+
 ## Set up the first administrator
 
 Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the exact address of that mailbox:
