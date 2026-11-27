@@ -51,6 +51,8 @@ let _ = format_ok("a001", "CAPABILITY completed");
 
 更长的示例见 [`examples/parse_and_format.rs`](examples/parse_and_format.rs)。
 
+在第 3 版中，`ImapCommand::Select` 和 `ImapCommand::Examine` 分别保存解码后的邮箱文件夹名和重同步参数。`qresync: Option<(u32, u64)>` 中的两个值依次是 UIDVALIDITY 和修改序列号。原有代码若只读取名称，可将匹配模式改成 `ImapCommand::Select { mailbox, .. }`。构造普通选择命令时使用 `qresync: None`。
+
 ## 这个 crate 不做什么
 
 - 不做 I/O。不带 TCP、不带 TLS、不带异步运行时、不管连接管理。

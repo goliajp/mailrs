@@ -50,6 +50,8 @@ let _ = format_ok("a001", "CAPABILITY completed");
 
 See [`examples/parse_and_format.rs`](examples/parse_and_format.rs) for a longer walk-through.
 
+In version 3, `ImapCommand::Select` and `ImapCommand::Examine` carry the decoded mailbox name and a separate `qresync: Option<(u32, u64)>` containing UIDVALIDITY and the modification sequence. When updating a pattern that only needs the name, use `ImapCommand::Select { mailbox, .. }`. When constructing a command without resynchronization parameters, set `qresync: None`.
+
 ## What this crate does NOT do
 
 - No I/O. No TCP, no TLS, no async runtime, no connection management.

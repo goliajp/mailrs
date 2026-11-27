@@ -51,6 +51,8 @@ let _ = format_ok("a001", "CAPABILITY completed");
 
 詳しい例は [`examples/parse_and_format.rs`](examples/parse_and_format.rs) を参照。
 
+バージョン 3 の `ImapCommand::Select` と `ImapCommand::Examine` は、デコード済みのメールボックス名と再同期パラメーターを別々のフィールドに格納します。`qresync: Option<(u32, u64)>` の値は順に UIDVALIDITY と変更シーケンス番号です。名前だけを使う既存のパターンは `ImapCommand::Select { mailbox, .. }` に変更してください。再同期を指定せずにコマンドを構築する場合は `qresync: None` を指定します。
+
 ## この crate が「やらない」こと
 
 - I/O は一切しない。TCP も TLS も非同期ランタイムも含まない。接続管理もしない。
