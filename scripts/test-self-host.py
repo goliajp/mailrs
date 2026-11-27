@@ -370,6 +370,32 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
+def change_trash_subscription(stack, password, tls, *, subscribe):
+    """Check the previous subscription before changing it in a fresh IMAPS session."""
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+
+        def visible(command):
+            status, rows = command('""', "Trash")
+            if status != "OK":
+                raise RuntimeError("cannot list the Trash folder")
+            if rows == [None]:
+                return False
+            if len(rows) != 1 or rows[0].rsplit(b" ", 1)[-1] not in (b"Trash", b'"Trash"'):
+                raise RuntimeError(f"unexpected Trash folder listing: {rows!r}")
+            return True
+
+        if not visible(imap.list):
+            raise RuntimeError("the Trash folder is missing")
+        if visible(imap.lsub) == subscribe:
+            raise RuntimeError("unexpected saved Trash subscription")
+        command = imap.subscribe if subscribe else imap.unsubscribe
+        if command("Trash")[0] != "OK" or visible(imap.lsub) != subscribe:
+            raise RuntimeError("changing the Trash subscription did not update the subscribed folder list")
+        if imap.select("Trash", readonly=True)[0] != "OK":
+            raise RuntimeError("Trash cannot be opened after changing its subscription")
+
+
 def check_imap_ranges(stack, password, tls):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
@@ -904,7 +930,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -972,6 +998,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid))
     if check_ranges and not upgrade_to:
         check_imap_ranges(stack, password, tls)
+    if check_subscriptions:
+        change_trash_subscription(stack, password, tls, subscribe=False)
     if check_ios:
         check_ios_mailbox(stack, password)
     if check_android:
@@ -1051,6 +1079,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             check_renewal(stack, tls, ADDRESS, password)
         if check_ranges:
             check_imap_ranges(stack, password, tls)
+        if check_subscriptions:
+            change_trash_subscription(stack, password, tls, subscribe=True)
         if initial_schema is not None and pg_schema_version(stack) < initial_schema:
             raise RuntimeError("upgraded core opened an older database schema")
         after_upgrade_id = "<after-upgrade@sender.example.test>"
@@ -1132,6 +1162,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
+    if check_subscriptions:
+        change_trash_subscription(restored, password, tls, subscribe=True)
+        print("Restored the saved Trash subscription and made the folder visible again.", flush=True)
     mailbox_verified = time.monotonic()
     verify_reply(restored, queued_reply)
     print("Delivered the outbound reply that was pending at backup time.", flush=True)
@@ -1203,6 +1236,7 @@ def main():
                         help="verify pre-upgrade events and contacts, edit them after upgrade, and check the originals after rollback")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
+    parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--expect-release-commit", help="verify that the running web service and mailbox core both report this commit and the release version")
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
@@ -1275,7 +1309,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
