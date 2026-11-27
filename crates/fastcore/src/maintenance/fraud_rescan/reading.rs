@@ -42,20 +42,20 @@ pub(in crate::maintenance) fn newest_raw(
     user: &str,
     tid: &str,
 ) -> Option<(String, Vec<u8>)> {
+    try_newest_raw(state, user, tid).ok().flatten()
+}
+
+pub(super) fn try_newest_raw(
+    state: &FastcoreState,
+    user: &str,
+    tid: &str,
+) -> std::io::Result<Option<(String, Vec<u8>)>> {
     let mut newest: Option<(i64, String, String)> = None;
-    for mid in state
-        .mailbox
-        .user_thread_message_ids(user, tid)
-        .unwrap_or_default()
-    {
-        let Ok(Some(bytes)) = state.mailbox.user_message_view(user, &mid) else {
+    for mid in state.mailbox.user_thread_message_ids(user, tid)? {
+        let Some(bytes) = state.mailbox.user_message_view(user, &mid)? else {
             continue;
         };
-        let Ok(wire) =
-            serde_json::from_slice::<mailrs_core_api::method::message::MessageWire>(&bytes)
-        else {
-            continue;
-        };
+        let wire: mailrs_core_api::method::message::MessageWire = serde_json::from_slice(&bytes)?;
         if wire.blob_ref.is_empty() {
             continue;
         }
@@ -75,9 +75,11 @@ pub(in crate::maintenance) fn newest_raw(
     // carries, and got null for a conversation it was showing as
     // held. Two ids for one message, the verdict under the one nobody
     // reads.
-    let (_, blob_ref, message_id) = newest?;
-    let raw = read_maildir_file(user, &blob_ref)?;
-    Some((message_id, raw))
+    let Some((_, blob_ref, message_id)) = newest else {
+        return Ok(None);
+    };
+    let raw = crate::maildir_scan::try_read_maildir_file_in(&state.maildir_root, user, &blob_ref)?;
+    Ok(raw.map(|bytes| (message_id, bytes)))
 }
 
 /// Whether `user` marked this message's sender not junk.

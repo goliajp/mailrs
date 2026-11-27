@@ -36,11 +36,10 @@ use reading::*;
 /// Threads between pauses.
 const PAUSE_EVERY: u64 = 25;
 
-pub(crate) use decision::*;
+pub(crate) use mailrs_core_routes::fraud_rescan::{Action, RescanQuery};
+use mailrs_intake::fraud_judge::{Disposition, disposition, junks_on_its_own};
 
-mod candidate;
 pub(crate) mod config;
-mod decision;
 pub(crate) mod holding;
 mod sweep;
 pub(crate) use sweep::walk;
@@ -98,7 +97,7 @@ pub(crate) async fn fraud_rescan_route(
     State(state): State<Arc<FastcoreState>>,
     Query(mut q): Query<RescanQuery>,
 ) -> axum::response::Response {
-    let source = match candidate::prepare(&mut q) {
+    let source = match mailrs_core_routes::fraud_rescan::prepare(&mut q) {
         Ok(source) => source,
         Err(e) => return (axum::http::StatusCode::BAD_REQUEST, e).into_response(),
     };

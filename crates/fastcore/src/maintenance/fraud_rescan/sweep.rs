@@ -138,8 +138,20 @@ pub(crate) fn walk(
 
 impl Sweep<'_> {
     fn thread(&mut self, user: &str, tid: &str) {
-        let before = self.position(user, tid);
-        let Some((message_id, raw)) = newest_raw(self.state, user, tid) else {
+        if let Err(error) = self.try_thread(user, tid) {
+            tracing::error!(%error, %user, %tid, "fraud rescan could not read conversation");
+            self.t.verdict_failed += 1;
+        }
+    }
+
+    fn try_thread(&mut self, user: &str, tid: &str) -> std::io::Result<()> {
+        use mailrs_core_routes::screening_replay::ReplayMailbox;
+        let Some((held, junk)) = self.state.sample(user, tid)? else {
+            self.t.no_file += 1;
+            return Ok(());
+        };
+        let before = Position { held, junk };
+        let Some((message_id, raw)) = try_newest_raw(self.state, user, tid)? else {
             self.t.no_file += 1;
             // A conversation with no file cannot be re-judged, so
             // it can never be released either — it stays hidden
@@ -150,20 +162,24 @@ impl Sweep<'_> {
             if before.held {
                 self.t.held_but_unreadable += 1;
             }
-            return;
+            return Ok(());
         };
-        // What extraction stored from this message's attachments.
-        let attachment_texts = self
-            .state
-            .mailbox
-            .attachment_texts(&message_id)
-            .unwrap_or_default();
-        let qr_urls = self
-            .state
-            .mailbox
-            .attachment_qr_urls(&message_id)
-            .unwrap_or_default();
-        let msg = Reading::of(&raw, self.our_stamp, &attachment_texts).with_qr_urls(&qr_urls);
+        let evidence = self.state.evidence(&message_id)?;
+        let msg =
+            Reading::of(&raw, self.our_stamp, &evidence.texts).with_qr_urls(&evidence.qr_urls);
+        self.judge(user, tid, before, message_id, raw, msg);
+        Ok(())
+    }
+
+    fn judge(
+        &mut self,
+        user: &str,
+        tid: &str,
+        before: Position,
+        message_id: String,
+        raw: Vec<u8>,
+        msg: Reading,
+    ) {
         // The count as it stands, **not** minus this message.
         //
         // It was minus one, reasoning that the sweep re-plays the

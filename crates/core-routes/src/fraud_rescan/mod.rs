@@ -1,15 +1,11 @@
-//! What the sweep may do, and which of those it should.
-//!
-//! Split from the walk by theme: this is the decision, that is the
-//! machinery around it. The release direction lives here because it
-//! is the one that changes production data on the strength of a rule
-//! having been edited, and it needs to be testable without a
-//! `FastcoreState` the loop cannot do without.
+//! Request and rule-pack validation for historical fraud rescans.
+mod candidate;
+pub use candidate::prepare;
 
 /// What to do with a thread the checks flag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Action {
+pub enum Action {
     /// Move it to Junk. Reversible, and the default.
     #[default]
     Junk,
@@ -28,27 +24,25 @@ pub(crate) enum Action {
     Hold,
 }
 
-pub(crate) use mailrs_intake::fraud_judge::{Disposition, disposition, junks_on_its_own};
-
 #[derive(serde::Deserialize)]
-pub(crate) struct RescanQuery {
+pub struct RescanQuery {
     /// Report without moving anything. **Default true.**
     #[serde(default = "yes")]
-    pub(crate) dry_run: bool,
+    pub dry_run: bool,
     #[serde(default)]
-    pub(crate) skip: u64,
+    pub skip: u64,
     #[serde(default = "default_limit")]
-    pub(crate) limit: u64,
+    pub limit: u64,
     #[serde(default = "default_pause_ms")]
-    pub(crate) pause_ms: u64,
-    /// `junk` (default) or `delete`.
+    pub pause_ms: u64,
+    /// Apply a Junk move, hold, or deletion.
     #[serde(default)]
-    pub(crate) action: Action,
+    pub action: Action,
     /// The sha256 of a candidate pack, `candidate-<sha256>.lua` beside the
     /// active rules file: judge with it instead, dry, as the re-judge after
     /// activating it would (`action=hold`).
     #[serde(default)]
-    pub(crate) candidate: Option<String>,
+    pub candidate: Option<String>,
 }
 
 fn yes() -> bool {

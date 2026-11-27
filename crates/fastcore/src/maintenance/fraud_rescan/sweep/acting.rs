@@ -4,23 +4,6 @@
 use super::*;
 
 impl Sweep<'_> {
-    /// The conversation as stored: held, and whether its bucket is Junk.
-    pub(super) fn position(&self, user: &str, tid: &str) -> Position {
-        let row = self
-            .state
-            .mailbox
-            .get_thread_for_user(user, tid)
-            .ok()
-            .flatten();
-        Position {
-            held: row.as_ref().is_some_and(|t| t.quarantined),
-            junk: row.is_some_and(|t| {
-                mailrs_mailbox_kevy::keys::bucket_of(&t.category)
-                    == mailrs_mailbox_kevy::keys::Bucket::Junk
-            }),
-        }
-    }
-
     /// The candidate's verdict when there is one, else the active pack's.
     pub(super) fn scan(
         &mut self,

@@ -14,7 +14,7 @@ use super::{Action, RescanQuery};
 /// The candidate's source, with `q` set to judge it the way the re-judge
 /// after activation does; `None` when no candidate was asked for. Refuses
 /// anything but a dry run.
-pub(super) fn prepare(q: &mut RescanQuery) -> Result<Option<String>, String> {
+pub fn prepare(q: &mut RescanQuery) -> Result<Option<String>, String> {
     let Some(hash) = q.candidate.clone() else {
         return Ok(None);
     };

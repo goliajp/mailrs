@@ -265,4 +265,27 @@ async fn a_conversation_an_older_binary_left_unheld_counts_as_a_new_hold() {
         assert_eq!(rescan(&state, &q).await.0, StatusCode::BAD_REQUEST, "{q}");
     }
     assert!(!held(&state, OLD_INBOX), "a refused call acted");
+
+    // FLIPPED is the first target in the sorted batch. A broken evidence
+    // row must leave its hold and ledger intact, even on an applied sweep.
+    let mid = format!("m-{FLIPPED}");
+    for key in [
+        mailrs_mailbox_kevy::keys::attachment_text_state(&mid),
+        mailrs_mailbox_kevy::keys::attachment_qr(&mid),
+    ] {
+        let db = state.mailbox.store_ref();
+        db.rpush(key.as_bytes(), &[b"wrong row type"])
+            .expect("seed invalid row");
+        let (status, body) = rescan(&state, "action=hold&dry_run=false&limit=1&pause_ms=0").await;
+        assert_eq!(status, StatusCode::OK);
+        let out: serde_json::Value = serde_json::from_slice(&body).expect("json");
+        assert_eq!(out["verdict_failed"], 1, "{out}");
+        assert_eq!(out["released"], 0, "{out}");
+        assert!(held(&state, FLIPPED));
+        assert!(state.mailbox.ledger_verdict(USER, &mid).unwrap().is_none());
+        db.del(&[key.as_bytes()]).expect("repair row");
+    }
+    let (_, body) = rescan(&state, &format!("candidate={hash}&limit=1&pause_ms=0")).await;
+    let out: serde_json::Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(out["from_stored"]["would_release"], 1, "{out}");
 }
