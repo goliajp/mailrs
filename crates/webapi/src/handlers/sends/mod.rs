@@ -85,11 +85,7 @@ impl From<send_read::SendListItem> for SendResponse {
             send_id: i.send_id,
             thread_id: i.thread_id,
             subject: i.subject,
-            to: i
-                .to_csv
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
+            to: mailrs_rfc5322::split_list(&i.to_csv)
                 .map(String::from)
                 .collect(),
             created_at: i.created_at,

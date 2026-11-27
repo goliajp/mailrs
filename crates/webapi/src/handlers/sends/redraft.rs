@@ -152,11 +152,7 @@ fn addr_key(raw: &str) -> String {
 
 /// Split a stored `to_csv` / `cc_csv` back into addresses.
 fn split_csv(raw: &str) -> Vec<String> {
-    raw.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .collect()
+    mailrs_rfc5322::split_list(raw).map(String::from).collect()
 }
 
 #[cfg(test)]
@@ -251,5 +247,10 @@ mod redraft_tests {
             ]
         );
         assert!(split_csv("").is_empty());
+        let named = r#""Patel, Mira" <mira@example.test>"#;
+        assert_eq!(
+            split_csv(&format!("{named}, lee@example.test")),
+            [named, "lee@example.test"]
+        );
     }
 }
