@@ -637,3 +637,109 @@ async fn recreated_folder_outgrows_legacy_uidvalidity_after_upgrade() {
         4_000_000_002
     );
 }
+
+#[cfg(not(feature = "spg"))]
+#[tokio::test]
+async fn folder_cleanup_retries_without_reindexing_or_removing_a_surviving_body() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool.clone());
+    for folder in ["INBOX", "Filed", "Copies"] {
+        store.create_mailbox(USER, folder).await.unwrap();
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_str().unwrap();
+    let home = tmp.path().join("example.com/alice");
+    let md = mailrs_maildir::Maildir::create(&home).unwrap();
+    let shared = md.deliver(b"Subject: shared\r\n\r\nreceipt").unwrap().0;
+    let last = md.deliver(b"Subject: discarded\r\n\r\nold").unwrap().0;
+    for (folder, file, mid) in [
+        ("Filed", shared.clone(), "one"),
+        ("Filed", last.clone(), "two"),
+        ("Copies", format!("cur/{shared}:2,S"), "one"),
+    ] {
+        store
+            .index_message(USER, folder, &file, USER, USER, mid, 50, 123, mid, "", mid)
+            .await
+            .unwrap();
+    }
+    assert!(store.delete_mailbox(USER, "Filed").await.unwrap());
+    // A restarted process sees the committed cleanup even if the old process
+    // stopped immediately after dropping the mailbox row.
+    let restarted = PgMailboxStore::new(pool);
+    assert!(
+        restarted
+            .finish_folder_cleanup(USER, |_| Err(std::io::Error::other("disk offline")))
+            .await
+            .is_err()
+    );
+    assert_eq!(restarted.pending_folder_cleanup().await.unwrap(), [USER]);
+    let scan = restarted.reconcile_maildir(root, false).await.unwrap();
+    assert_eq!((scan.repaired, scan.missing), (0, 0));
+    let mut gone = Vec::new();
+    restarted
+        .finish_folder_cleanup(USER, |file| {
+            std::fs::remove_file(mailrs_maildir::find(&home, file)?.unwrap())?;
+            gone.push(file.to_owned());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(gone, [last]);
+    assert!(restarted.pending_folder_cleanup().await.unwrap().is_empty());
+    assert_eq!(
+        std::fs::read(mailrs_maildir::find(&home, &shared).unwrap().unwrap()).unwrap(),
+        b"Subject: shared\r\n\r\nreceipt"
+    );
+    assert_eq!(
+        restarted
+            .reconcile_maildir(root, false)
+            .await
+            .unwrap()
+            .repaired,
+        0
+    );
+}
+
+#[cfg(not(feature = "spg"))]
+#[tokio::test]
+async fn a_failed_source_delete_rolls_back_the_destination_copy_and_uid_reservation() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool.clone());
+    let src = store.create_mailbox(USER, "Source").await.unwrap();
+    let dst = store.create_mailbox(USER, "Target").await.unwrap();
+    let uid = store
+        .index_message(
+            USER, "Source", "file", USER, USER, "subject", 12, 123, "m", "", "m",
+        )
+        .await
+        .unwrap();
+    let msg = store.get_message(src.id, uid).await.unwrap().unwrap();
+    sqlx::raw_sql("CREATE TABLE keep_source (msg BIGINT REFERENCES messages(id))")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO keep_source VALUES ($1)")
+        .bind(msg.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        store
+            .move_message(USER, src.id, uid, "Target", None)
+            .await
+            .is_err()
+    );
+    assert!(store.get_message(src.id, uid).await.unwrap().is_some());
+    assert!(store.list_messages(dst.id, 0, 10).await.unwrap().is_empty());
+    assert_eq!(
+        store
+            .get_mailbox(USER, "Target")
+            .await
+            .unwrap()
+            .unwrap()
+            .uidnext,
+        dst.uidnext
+    );
+}

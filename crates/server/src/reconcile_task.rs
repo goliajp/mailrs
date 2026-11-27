@@ -26,9 +26,27 @@ const RECONCILE_INTERVAL: Duration = Duration::from_secs(3600);
 pub(crate) fn spawn_periodic_reconcile(store: Arc<PgMailboxStore>, maildir_root: String) {
     tokio::spawn(async move {
         // interval's first tick fires immediately → a sweep at startup.
+        let net = std::env::var("MAILRS_KEVY_URL").ok();
         let mut ticker = tokio::time::interval(RECONCILE_INTERVAL);
         loop {
             ticker.tick().await;
+            match store.pending_folder_cleanup().await {
+                Ok(users) => {
+                    for user in users {
+                        if let Err(error) = crate::body::finish_folder_cleanup(
+                            &store,
+                            &maildir_root,
+                            &user,
+                            net.as_deref(),
+                        )
+                        .await
+                        {
+                            tracing::warn!(%user, %error, "folder body cleanup will retry");
+                        }
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "could not list pending folder body cleanup"),
+            }
             match store.reconcile_maildir(&maildir_root, false).await {
                 Ok(report) if report.repaired > 0 => {
                     tracing::info!(

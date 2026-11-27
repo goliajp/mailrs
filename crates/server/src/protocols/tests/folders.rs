@@ -292,3 +292,46 @@ pub(super) async fn read_renamed_tree<D: mailrs_mail_protocols::backend::Directo
         }
     }
 }
+
+pub(super) async fn delete_tree_member<D: mailrs_mail_protocols::backend::Directory>(
+    dir: std::sync::Arc<D>,
+) {
+    use super::checks::{Client, code};
+    let mut c = Client::imap(dir.clone()).await;
+    for name in ["Invoices", "Invoices/May"] {
+        assert!(c.cmd("a", &format!("CREATE {name}")).await.contains("a OK"));
+    }
+    let body = super::script::message("paid invoice", "preserve this copy");
+    let appended = c.append("b", "Invoices", "(\\Flagged)", &body).await;
+    let src = code(&appended, "[APPENDUID ").unwrap();
+    c.cmd("s", "SELECT Invoices").await;
+    let copied = c
+        .cmd("c", &format!("UID COPY {} Invoices/May", src[1]))
+        .await;
+    let target = code(&copied, "[COPYUID ").unwrap();
+    assert!(c.cmd("x", "UNSELECT").await.contains("x OK"));
+    assert!(c.cmd("d", "DELETE invoices").await.contains("d OK"));
+    c.cmd("q", "LOGOUT").await;
+    let mut c = Client::imap(dir).await;
+    let parent = c.cmd("l", "LIST \"\" Invoices").await;
+    assert!(
+        parent.contains("\\Noselect") && parent.contains("\\HasChildren"),
+        "{parent}"
+    );
+    assert!(c.cmd("s", "SELECT Invoices").await.contains("s NO"));
+    let selected = c.cmd("s", "SELECT Invoices/May").await;
+    assert!(selected.contains("* 1 EXISTS"), "{selected}");
+    let fetched = c
+        .cmd("f", &format!("UID FETCH {} (FLAGS BODY.PEEK[])", target[2]))
+        .await;
+    assert!(
+        fetched.contains(&body) && fetched.contains("\\Flagged"),
+        "{fetched}"
+    );
+    assert!(c.cmd("r", "CREATE Invoices").await.contains("r OK"));
+    let empty = c.cmd("s", "SELECT Invoices").await;
+    assert!(
+        empty.contains("* 0 EXISTS") && !empty.contains(&format!("[UIDVALIDITY {}]", src[0])),
+        "{empty}"
+    );
+}

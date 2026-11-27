@@ -1027,4 +1027,11 @@ CREATE TABLE IF NOT EXISTS mailbox_generations (
     last_value BIGINT NOT NULL CHECK (last_value BETWEEN 1 AND 4294967295)
 );
 
-INSERT INTO schema_version (version) VALUES (74);
+-- Committed with the folder deletion. Restarting the core retries disk cleanup.
+CREATE TABLE IF NOT EXISTS folder_body_removals (
+    user_address TEXT NOT NULL REFERENCES accounts(address) ON DELETE CASCADE,
+    maildir_id TEXT NOT NULL,
+    PRIMARY KEY (user_address, maildir_id)
+);
+
+INSERT INTO schema_version (version) VALUES (75);

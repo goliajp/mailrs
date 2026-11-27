@@ -77,3 +77,20 @@ async fn a_version_70_database_gains_an_empty_attachment_backlog() {
     assert_eq!(rows.0, 0);
     assert_eq!(version(&pool).await, SCHEMA_VERSION);
 }
+
+#[tokio::test]
+async fn version_74_adds_the_pending_body_queue() {
+    let (_db, pool) = empty_db().await;
+    ensure(&pool).await.unwrap();
+    sqlx::raw_sql("DROP TABLE folder_body_removals; UPDATE schema_version SET version=74")
+        .execute(&pool)
+        .await
+        .unwrap();
+    ensure(&pool).await.unwrap();
+    let (pending,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM folder_body_removals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    assert_eq!(version(&pool).await, SCHEMA_VERSION);
+}

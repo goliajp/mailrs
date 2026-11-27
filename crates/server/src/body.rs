@@ -18,13 +18,8 @@ use crate::message_store::MessageStore;
 
 /// The user's maildir under `maildir_root`.
 pub(crate) fn user_root(maildir_root: &str, user: &str) -> io::Result<PathBuf> {
-    let (local, domain) = user.split_once('@').ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{user} is not an address"),
-        )
-    })?;
-    Ok(PathBuf::from(maildir_root).join(domain).join(local))
+    mailrs_intake::maildir::mailbox_dir(maildir_root, user)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid mailbox address"))
 }
 
 /// The folder `mailbox`'s bodies are in, relative to the user's maildir;
@@ -113,6 +108,26 @@ pub(crate) fn remove(
 ) -> io::Result<Option<u64>> {
     let mut net = net_url.and_then(|u| kevy_client::Connection::connect(u).ok());
     mailrs_intake::mail_files::remove_blob(net.as_mut(), maildir_root, user, maildir_id)
+}
+
+/// A missing file is already clean. A failed removal remains in the SQL
+/// queue for the next pass; quota changes only when a file is unlinked.
+pub(crate) async fn finish_folder_cleanup(
+    mailbox: &mailrs_mailbox::PgMailboxStore,
+    root: &str,
+    user: &str,
+    net_url: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    let mut net = net_url.and_then(|url| kevy_client::Connection::connect(url).ok());
+    mailbox
+        .finish_folder_cleanup(user, |file| {
+            if mailrs_intake::mail_files::remove_blob(net.as_mut(), root, user, file)?.is_none() {
+                let (dir, _) = locate(root, user, file)?;
+                dir.check_delivery_directories()?;
+            }
+            Ok(())
+        })
+        .await
 }
 
 #[cfg(test)]

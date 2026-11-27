@@ -36,6 +36,33 @@ fn invalid_name(name: &str) -> bool {
         || name.chars().any(char::is_control)
 }
 
+fn fixed_name(name: &str) -> bool {
+    [
+        "INBOX", "Sent", "Drafts", "Trash", "Spam", "Junk", "Archive", "All Mail", "Review",
+    ]
+    .iter()
+    .any(|fixed| name.eq_ignore_ascii_case(fixed))
+}
+
+pub(super) async fn delete<A: Account>(session: &State<A>, tag: &str, name: &str) -> Vec<String> {
+    let Some(account) = session.account() else {
+        return vec![format_no(tag, "not authenticated")];
+    };
+    if fixed_name(name) {
+        return fixed(session, tag);
+    }
+    let result = match account.mailbox(name).await {
+        Ok(Some(folder)) => account.delete_folder(&folder).await,
+        Ok(None) => Ok(false),
+        Err(e) => Err(e),
+    };
+    vec![match result {
+        Ok(true) => format_ok(tag, "DELETE completed"),
+        Ok(false) => format_no(tag, "[NONEXISTENT] no such mailbox"),
+        Err(e) => no(tag, "DELETE", &e),
+    }]
+}
+
 /// System and virtual folders are managed by the account. Physical folders
 /// may be renamed by stores that can preserve the identities of their children.
 pub(super) async fn rename<A: Account>(
@@ -46,13 +73,6 @@ pub(super) async fn rename<A: Account>(
 ) -> Vec<String> {
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
-    };
-    let fixed_name = |name: &str| {
-        [
-            "INBOX", "Sent", "Drafts", "Trash", "Spam", "Junk", "Archive", "All Mail", "Review",
-        ]
-        .iter()
-        .any(|fixed| name.eq_ignore_ascii_case(fixed))
     };
     if fixed_name(from) || fixed_name(to) {
         return fixed(session, tag);

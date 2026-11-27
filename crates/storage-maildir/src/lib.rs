@@ -104,24 +104,28 @@ pub struct MessageId(pub String);
 /// assert_eq!(id, MessageId("cur/1234.M5".into()));
 /// ```
 pub fn locate(user_root: impl AsRef<Path>, blob_ref: &str) -> Option<(Maildir, MessageId)> {
-    let r = blob_ref.trim();
-    if r.is_empty() {
-        return None;
-    }
-    match r.split_once('/') {
-        Some((sub, name))
-            if sub.starts_with('.') && filename_component(sub) && message_base(name).is_some() =>
-        {
-            Some((
-                Maildir::open(user_root.as_ref().join(sub)),
-                MessageId(name.to_string()),
-            ))
-        }
-        _ if message_base(r).is_some() => {
-            Some((Maildir::open(user_root), MessageId(r.to_string())))
-        }
-        _ => None,
-    }
+    let (folder, id) = split_ref(blob_ref)?;
+    Some((
+        Maildir::open(user_root.as_ref().join(folder)),
+        MessageId(id.to_owned()),
+    ))
+}
+
+/// Folder and flag-free filename of a stored body. Historical references may
+/// also include the delivery subdirectory or flags from before a file moved.
+pub fn body_key(blob_ref: &str) -> Option<(&str, &str)> {
+    let (folder, id) = split_ref(blob_ref)?;
+    Some((folder, message_base(id)?))
+}
+
+fn split_ref(blob_ref: &str) -> Option<(&str, &str)> {
+    let raw = blob_ref.trim();
+    let (folder, id) = match raw.split_once('/') {
+        Some((sub, id)) if sub.starts_with('.') && filename_component(sub) => (sub, id),
+        _ => ("", raw),
+    };
+    message_base(id)?;
+    Some((folder, id))
 }
 
 fn filename_component(value: &str) -> bool {

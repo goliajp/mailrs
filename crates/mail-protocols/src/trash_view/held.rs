@@ -167,6 +167,15 @@ impl<A: Account> Account for HeldView<A> {
         self.inner.rename_folder(from, to).await
     }
 
+    async fn delete_folder(&self, folder: &Self::Mailbox) -> Result<bool> {
+        match folder {
+            HeldMailbox::Filed(m) => self.inner.delete_folder(m).await,
+            _ => Err(crate::backend::Error::Refused(
+                "[CANNOT] protected mailbox".into(),
+            )),
+        }
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         self.inner.unsubscribed().await
     }

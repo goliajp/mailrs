@@ -156,13 +156,14 @@ impl PgMailboxStore {
         dst_mailbox_name: &str,
         body: Option<&str>,
     ) -> Result<Option<u32>, sqlx::Error> {
-        copy_message_inner(
+        file_message(
             &self.pool,
             user,
             src_mailbox_id,
             uid,
             dst_mailbox_name,
             body,
+            false,
         )
         .await
     }
@@ -176,23 +177,16 @@ impl PgMailboxStore {
         dst_mailbox_name: &str,
         body: Option<&str>,
     ) -> Result<Option<u32>, sqlx::Error> {
-        let new_uid = copy_message_inner(
+        file_message(
             &self.pool,
             user,
             src_mailbox_id,
             uid,
             dst_mailbox_name,
             body,
+            true,
         )
-        .await?;
-        if new_uid.is_some() {
-            sqlx::query("DELETE FROM messages WHERE mailbox_id = $1 AND uid = $2")
-                .bind(src_mailbox_id)
-                .bind(uid as i32)
-                .execute(&self.pool)
-                .await?;
-        }
-        Ok(new_uid)
+        .await
     }
 
     /// update message content fields after deep cleaning
@@ -239,31 +233,42 @@ impl PgMailboxStore {
     }
 }
 
-/// copy message logic extracted as a free function so both copy_message and move_message can call it
-async fn copy_message_inner(
+/// Pin the source folder and its message until the destination row and, for
+/// MOVE, removal of the source have committed together.
+async fn file_message(
     pool: &BackendPool,
     user: &str,
     src_mailbox_id: i64,
     uid: u32,
     dst_mailbox_name: &str,
     body: Option<&str>,
+    remove_source: bool,
 ) -> Result<Option<u32>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let folder: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM mailboxes WHERE id = $1 AND user_address = $2 FOR KEY SHARE",
+    )
+    .bind(src_mailbox_id)
+    .bind(user)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if folder.is_none() {
+        return Ok(None);
+    }
     // read source message (including flags to preserve on copy)
     let src = sqlx::query_as::<_, (String, String, String, String, i32, i64, i64, i32, String, String, String)>(
         "SELECT maildir_id, sender, recipients, subject, size, date_epoch, internal_date, flags, message_id, in_reply_to, thread_id
-         FROM messages WHERE mailbox_id = $1 AND uid = $2",
+         FROM messages WHERE mailbox_id = $1 AND uid = $2 FOR UPDATE",
     )
     .bind(src_mailbox_id)
     .bind(uid as i32)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
 
     let src = match src {
         Some(s) => s,
         None => return Ok(None),
     };
-
-    let mut tx = pool.begin().await?;
 
     let r = super::uids::reserve(&mut tx, user, dst_mailbox_name, 1).await?;
     let (dst_id, new_uid, new_modseq) = (r.mailbox_id, r.first_uid, r.base_modseq + 1);
@@ -289,6 +294,13 @@ async fn copy_message_inner(
     .execute(&mut *tx)
     .await?;
 
+    if remove_source {
+        sqlx::query("DELETE FROM messages WHERE mailbox_id = $1 AND uid = $2")
+            .bind(src_mailbox_id)
+            .bind(uid as i32)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
 
     Ok(Some(new_uid as u32))

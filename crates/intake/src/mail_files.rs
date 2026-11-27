@@ -45,10 +45,8 @@ pub fn remove_blob(
     user: &str,
     blob_ref: &str,
 ) -> io::Result<Option<u64>> {
-    let Some((local, domain)) = user.split_once('@') else {
-        return Ok(None);
-    };
-    let root = Path::new(maildir_root).join(domain).join(local);
+    let root = crate::maildir::mailbox_dir(maildir_root, user)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid mailbox address"))?;
     match mailrs_maildir::find(&root, blob_ref)? {
         Some(path) => remove_file(net, user, &path),
         None => Ok(None),

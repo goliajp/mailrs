@@ -200,6 +200,15 @@ pub trait Account: Send + Sync + 'static {
         async { Err(Error::Refused("[CANNOT] folder rename unavailable".into())) }
     }
 
+    /// Remove a personal mailbox, preserving descendants and copies filed elsewhere.
+    fn delete_folder(&self, _folder: &Self::Mailbox) -> impl Future<Output = Result<bool>> + Send {
+        async {
+            Err(Error::Refused(
+                "[CANNOT] folder deletion unavailable".into(),
+            ))
+        }
+    }
+
     /// Canonical folder names explicitly hidden from LSUB by this account.
     fn unsubscribed(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 

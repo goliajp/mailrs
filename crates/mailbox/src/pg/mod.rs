@@ -15,6 +15,7 @@ mod analysis_ops;
 mod attachment_ops;
 mod attachment_text;
 mod flag_ops;
+mod folder_cleanup;
 pub(crate) mod helpers;
 mod ledger;
 mod mailbox_ops;

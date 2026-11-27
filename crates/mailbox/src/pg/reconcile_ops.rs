@@ -107,24 +107,33 @@ impl PgMailboxStore {
                 return;
             }
         };
+        // A folder deletion and its cleanup request commit together. Never
+        // repair a pending removal into INBOX. Imported rows can still use
+        // a previous new/cur location or flag suffix for the same file.
+        let refs: Vec<String> = match sqlx::query_scalar(
+            "SELECT m.maildir_id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id
+             WHERE b.user_address = $1 UNION ALL
+             SELECT maildir_id FROM folder_body_removals WHERE user_address = $1",
+        )
+        .bind(user)
+        .fetch_all(self.pool())
+        .await
+        {
+            Ok(refs) => refs,
+            Err(e) => {
+                report.errors.push(format!("{user}: lookup: {e}"));
+                return;
+            }
+        };
+        let known: std::collections::HashSet<&str> = refs
+            .iter()
+            .filter_map(|s| mailrs_maildir::body_key(s))
+            .filter_map(|(folder, id)| folder.is_empty().then_some(id))
+            .collect();
         for entry in entries {
             report.scanned += 1;
             let maildir_id = entry.id.to_string();
-            let known: Option<(i64,)> =
-                match sqlx::query_as("SELECT id FROM messages WHERE maildir_id = $1 LIMIT 1")
-                    .bind(&maildir_id)
-                    .fetch_optional(self.pool())
-                    .await
-                {
-                    Ok(row) => row,
-                    Err(e) => {
-                        report
-                            .errors
-                            .push(format!("{user}/{maildir_id}: lookup: {e}"));
-                        continue;
-                    }
-                };
-            if known.is_some() {
+            if known.contains(maildir_id.as_str()) {
                 continue;
             }
             report.missing += 1;

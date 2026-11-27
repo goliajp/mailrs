@@ -148,14 +148,30 @@ impl PgMailboxStore {
     /// Delete a mailbox and every message inside it. Returns `true` when a
     /// mailbox row was removed.
     pub async fn delete_mailbox(&self, user: &str, name: &str) -> Result<bool, sqlx::Error> {
+        self.delete_folder_row(user, name, None).await
+    }
+
+    /// Delete the mailbox a protocol session resolved, only while it still
+    /// owns this name. A concurrently recreated mailbox has a different ID.
+    pub async fn delete_folder_row(
+        &self,
+        user: &str,
+        name: &str,
+        expected_id: Option<i64>,
+    ) -> Result<bool, sqlx::Error> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT address FROM accounts WHERE address = $1 FOR NO KEY UPDATE")
+            .bind(user)
+            .fetch_optional(&mut *tx)
+            .await?;
         // Pin this folder's identity through the cascade. A concurrent rename
         // or delivery must finish first or observe the deletion.
         let folder: Option<(i64,)> = sqlx::query_as(
-            "SELECT id FROM mailboxes WHERE user_address = $1 AND name = $2 FOR UPDATE",
+            "SELECT id FROM mailboxes WHERE user_address = $1 AND name = $2 AND ($3::bigint IS NULL OR id = $3) FOR UPDATE",
         )
         .bind(user)
         .bind(name)
+        .bind(expected_id)
         .fetch_optional(&mut *tx)
         .await?;
         let Some((id,)) = folder else {
@@ -166,6 +182,15 @@ impl PgMailboxStore {
                 .bind(id)
                 .fetch_all(&mut *tx)
                 .await?;
+        sqlx::query(
+            "INSERT INTO folder_body_removals (user_address, maildir_id)
+             SELECT $1, maildir_id FROM messages WHERE mailbox_id = $2
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(user)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM mailboxes WHERE id = $1")
             .bind(id)
             .execute(&mut *tx)

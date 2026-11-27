@@ -117,6 +117,30 @@ def rename_parent(stack, address, password, tls, sample):
     return replace(sample, folder='"Filed mail/Receipts"')
 
 
+def check_deleted_parent(imap):
+    parent = '"Filed mail"'
+    status, rows = imap.list('""', parent)
+    if status != "OK" or not any(isinstance(row, bytes) and row.endswith(parent.encode())
+                                 and br"\noselect" in row.lower() for row in rows):
+        raise RuntimeError("expected an unselectable parent for the surviving subfolder")
+    if imap.select(parent, readonly=True)[0] != "NO":
+        raise RuntimeError("deleted parent is still selectable")
+
+
+def delete_parent(stack, address, password, tls, child):
+    parent = '"Filed mail"'
+    seed(stack, address, password, tls, 1, folder=parent)
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
+        imap.login(address, password)
+        inventory(imap, child.folder)
+        if imap.uid("COPY", child.uids[0], parent)[0] != "OK" or len(inventory(imap, parent)[1]) != 2:
+            raise RuntimeError("could not prepare the parent with a unique message and a copied message")
+        imap.close()
+        if imap.delete(parent)[0] != "OK":
+            raise RuntimeError("could not delete the personal parent folder")
+        check_deleted_parent(imap)
+
+
 def verify(stack, address, password, tls, sample):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
         imap.login(address, password)

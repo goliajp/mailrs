@@ -980,7 +980,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1081,6 +1081,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                                 folder=old_folder)
             if reused_sample.uid_validity == sample.uid_validity:
                 raise RuntimeError("reusing the renamed folder name retained its old UIDVALIDITY")
+        if check_delete:
+            recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         seed_pg_inventory(stack, tls)
     image_directory = backup.parent / "recovery-images"
@@ -1291,6 +1293,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
     if dotted_sample:
         recovery_sample.verify(restored, sample_address, sample_password, tls, dotted_sample)
+        if check_delete:
+            with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=30) as imap:
+                imap.login(sample_address, sample_password)
+                recovery_sample.check_deleted_parent(imap)
         samples = [sample, dotted_sample]
         if reused_sample:
             recovery_sample.verify(restored, sample_address, sample_password, tls, reused_sample)
@@ -1333,6 +1339,7 @@ def main():
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
+    parser.add_argument("--check-imap-delete", action="store_true", help="delete a populated parent before backup and verify its child and mail export after restore")
     parser.add_argument("--check-imap-rename", action="store_true", help="rename the nested sample before backup, reuse the old name and verify all three folders after recovery")
     parser.add_argument("--check-imap-hierarchy", action="store_true", help="restore matching dotted and nested folders and verify their independent message inventories")
     parser.add_argument("--check-imap-folder", action="store_true", help="create a top-level IMAP folder and verify its messages after cold recovery (four by default)")
@@ -1420,7 +1427,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename, check_rename=args.check_imap_rename)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete)
         except Exception:
             stack.report_failure()
             restored.report_failure()

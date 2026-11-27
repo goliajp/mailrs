@@ -111,6 +111,25 @@ impl Account for PgAccount {
             .map_err(store)
     }
 
+    async fn delete_folder(&self, folder: &Mailbox) -> Result<bool> {
+        let removed = self
+            .mailbox
+            .delete_folder_row(&self.user, &folder.name, Some(folder.id))
+            .await
+            .map_err(store)?;
+        if let Err(error) = crate::body::finish_folder_cleanup(
+            &self.mailbox,
+            &self.maildir_root,
+            &self.user,
+            self.net_url.as_deref(),
+        )
+        .await
+        {
+            tracing::warn!(%error, user = %self.user, "folder removed; body cleanup pending");
+        }
+        Ok(removed)
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         sqlx::query_scalar("SELECT folder FROM imap_unsubscribed WHERE account_address = $1")
             .bind(&self.user)
