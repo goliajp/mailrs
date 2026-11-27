@@ -271,6 +271,10 @@ Check that setup reported success, then sign in as that mailbox and open the adm
 
 To create another mailbox, open **Admin → Accounts → Add account**. Enter the username (the part before `@`), your mail domain and a password. You can also enter a display name. Select **Save** and confirm your administrator password when prompted. The new user can sign in with the full email address and password.
 
+### Watch a live SMTP session
+
+Sign in as a super administrator and open `/protocol` on your webmail host before starting the SMTP connection you want to observe. Wait for **connected**, then submit a test message from your mail client. Select the connection to see its commands and the receiver’s replies. On a phone, use **Sessions** to select a connection and **Event stream** to follow activity across connections. A closed connection disappears from Sessions. For an earlier delivery, check `docker compose logs receiver core`.
+
 ## Connect mail clients
 
 On the first IMAP connection, the client can discover Sent, Drafts, Junk and Trash by their folder roles. If your client asks you to choose a drafts or sent folder, select the matching server folder so you can open the same messages from your other devices.
