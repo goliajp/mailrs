@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use mailrs_maildir::{Entry, Flag, Maildir};
+use mailrs_maildir::{Flag, Maildir};
 
 use crate::FastcoreState;
 
@@ -170,31 +170,6 @@ fn discover_mailboxes(
     Ok(out)
 }
 
-/// Look up a mailbox under `root` by IMAP name (`INBOX`, `Sent`,
-/// `Work.Client`). Case-insensitive on `INBOX` per RFC 3501; the rest
-/// match verbatim.
-pub fn get_mailbox_in(root: &std::path::Path, user: &str, name: &str) -> Option<MailboxInfo> {
-    let all = list_mailboxes_in(root, user);
-    if name.eq_ignore_ascii_case("INBOX") {
-        return all.into_iter().next();
-    }
-    all.into_iter().find(|m| m.name.eq_ignore_ascii_case(name))
-}
-
-/// Scan a mailbox and return every message ordered by ascending
-/// persistent UID. seqno is the 1-based position in that order.
-pub fn list_messages(state: &Arc<FastcoreState>, user: &str, mb: &MailboxInfo) -> Vec<ImapMessage> {
-    let dir = Maildir::open(&mb.path);
-    let mut entries: Vec<Entry> = Vec::new();
-    if let Ok(new_entries) = dir.scan_new() {
-        entries.extend(new_entries);
-    }
-    if let Ok(cur_entries) = dir.scan_cur() {
-        entries.extend(cur_entries);
-    }
-    messages_from_entries(state, user, entries)
-}
-
 /// A client syncing a mailbox must see both Maildir directories or a failure.
 pub(crate) fn try_list_messages(
     state: &Arc<FastcoreState>,
@@ -204,14 +179,6 @@ pub(crate) fn try_list_messages(
     let dir = Maildir::open(&mb.path);
     let mut entries = dir.scan_new()?;
     entries.extend(dir.scan_cur()?);
-    Ok(messages_from_entries(state, user, entries))
-}
-
-fn messages_from_entries(
-    state: &Arc<FastcoreState>,
-    user: &str,
-    mut entries: Vec<Entry>,
-) -> Vec<ImapMessage> {
     entries.sort_by(|a, b| a.id.0.cmp(&b.id.0));
 
     let mck = modseq_cache_key(user);
@@ -283,7 +250,7 @@ fn messages_from_entries(
     for (idx, m) in out.iter_mut().enumerate() {
         m.seqno = (idx + 1) as u32;
     }
-    out
+    Ok(out)
 }
 
 /// Read the raw bytes of a message. Returns `None` when the file is

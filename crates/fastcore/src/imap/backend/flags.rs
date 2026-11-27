@@ -252,19 +252,19 @@ mod tests {
         let m = mb(tmp.path());
         write_msg(tmp.path(), "1700000001.M1P1.h", "a@test");
         write_msg(tmp.path(), "1700000002.M2P1.h", "b@test");
-        let first = list_messages(&st, "u@x.y", &m);
+        let first = try_list_messages(&st, "u@x.y", &m).unwrap();
         assert_eq!(first.len(), 2);
         assert!(first[0].uid < first[1].uid, "ascending uids");
         assert_eq!(first[0].seqno, 1);
         // rescan — uids must be identical (cache hit)
-        let second = list_messages(&st, "u@x.y", &m);
+        let second = try_list_messages(&st, "u@x.y", &m).unwrap();
         assert_eq!(
             first.iter().map(|m| m.uid).collect::<Vec<_>>(),
             second.iter().map(|m| m.uid).collect::<Vec<_>>()
         );
         // new arrival gets a strictly higher uid
         write_msg(tmp.path(), "1700000003.M3P1.h", "c@test");
-        let third = list_messages(&st, "u@x.y", &m);
+        let third = try_list_messages(&st, "u@x.y", &m).unwrap();
         assert_eq!(third.len(), 3);
         assert!(third[2].uid > second[1].uid);
     }
@@ -331,7 +331,7 @@ mod tests {
 
         copy_to(&st, "u@x.y", &msg, &trash).unwrap();
 
-        let copies = list_messages(&st, "u@x.y", &trash);
+        let copies = try_list_messages(&st, "u@x.y", &trash).unwrap();
         assert_eq!(copies.len(), 1);
         let kept = flags.iter().all(|f| copies[0].flags.contains(f));
         assert!(
@@ -349,7 +349,7 @@ mod tests {
         let wire_uid = st.mailbox.allocate_uid("u@x.y", "a@test").unwrap();
         let m = mb(tmp.path());
         write_msg(tmp.path(), "1700000001.M1P1.h", "a@test");
-        let msgs = list_messages(&st, "u@x.y", &m);
+        let msgs = try_list_messages(&st, "u@x.y", &m).unwrap();
         assert_eq!(msgs[0].uid, wire_uid, "IMAP and web API agree on the uid");
     }
 
@@ -360,7 +360,7 @@ mod tests {
         let m = mb(tmp.path());
         write_msg(tmp.path(), "1700000001.M1P1.h", "same@test");
         write_msg(tmp.path(), "1700000002.M2P1.h", "same@test");
-        let msgs = list_messages(&st, "u@x.y", &m);
+        let msgs = try_list_messages(&st, "u@x.y", &m).unwrap();
         assert_eq!(msgs.len(), 2);
         assert_ne!(msgs[0].uid, msgs[1].uid, "RFC 3501 uid uniqueness");
     }
