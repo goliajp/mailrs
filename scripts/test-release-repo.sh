@@ -26,6 +26,12 @@ for tree in git alt; do
     bash scripts/release-tag.sh v1.0.0 --dry-run
     bash scripts/release-tag.sh v1.0.0-rc.1 --dry-run
     if bash scripts/release-tag.sh v1.0.0-rc.01 --dry-run; then exit 1; fi
+    "$RELEASE_VCS" config user.name 'Release Test'
+    "$RELEASE_VCS" config user.email release@example.test
+    "$RELEASE_VCS" tag -a -m 'Release candidate' v1.0.0-rc.1 "$commit"
+    bash scripts/release-tag.sh v1.0.0-rc.1 --dry-run
+    "$RELEASE_VCS" tag v1.0.0-rc.2 "$commit"
+    if bash scripts/release-tag.sh v1.0.0-rc.2 --dry-run; then exit 1; fi
     echo staged > document
     "$RELEASE_VCS" add document
     echo unstaged > document

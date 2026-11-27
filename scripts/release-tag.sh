@@ -52,12 +52,17 @@ if [[ $branch != develop ]]; then
 fi
 release_require_clean
 
-if "$RELEASE_VCS" rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
-    echo "!! tag $TAG already exists locally"
-    exit 1
+release_commit=$(release_head)
+existing_tag=0
+if tag_object=$("$RELEASE_VCS" rev-parse "refs/tags/$TAG" 2>/dev/null); then
+    if (( ! candidate )) || [[ $("$RELEASE_VCS" cat-file -t "$tag_object") != tag ]] ||
+        [[ $("$RELEASE_VCS" cat-file -p "$tag_object" | sed -n '1p') != "object $release_commit" ]]; then
+        echo "!! tag $TAG already exists locally"
+        exit 1
+    fi
+    existing_tag=1
 fi
 
-release_commit=$(release_head)
 echo "==> $TAG from develop @ ${release_commit:0:12} — starts $WORKFLOW"
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -97,7 +102,9 @@ case "$reply" in
 esac
 
 if (( candidate )); then
-    "$RELEASE_VCS" tag -a -m "Release candidate $TAG" "$TAG" "$release_commit"
+    if (( ! existing_tag )); then
+        "$RELEASE_VCS" tag -a -m "Release candidate $TAG" "$TAG" "$release_commit"
+    fi
     "$RELEASE_VCS" push origin "refs/tags/$TAG"
     echo "Pushed $TAG for installation tests and prerelease publication."
     exit 0
