@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise spam-corpus seeding in a disposable self-host PostgreSQL installation."""
+"""Verify spam-corpus seeding and rebuilding in a disposable PostgreSQL installation."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -11,11 +11,11 @@ import tempfile
 kit = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))
 
 
-def request(stack):
+def request(stack, operation="bayes-bootstrap"):
     result = stack.compose(
         "exec", "-T", "core", "sh", "-ec",
         'curl -sS -w "\\n%{http_code}" -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" '
-        '-X POST http://localhost:3301/v1/admin/maintenance:bayes-bootstrap',
+        '-X POST "$1"', "sh", f"http://localhost:3301/v1/admin/maintenance:{operation}",
         capture_output=True, text=True,
     )
     body, status = result.stdout.rsplit("\n", 1)
@@ -79,13 +79,36 @@ def verify(stack):
     assert results == [(200, {"accounts": 2, "ham_trained": 2, "spam_trained": 2}),
                        (409, {"error": "corpus already populated"})], results
     assert request(stack) == (409, {"error": "corpus already populated"})
-    for label, expected in (("spam", {"held", "second-held"}), ("ham", {"recent", "second-ham"})):
+    verify_corpus(stack, spam={"held", "second-held"}, ham={"recent", "second-ham"})
+
+
+def verify_corpus(stack, *, spam, ham):
+    for label, expected in (("spam", spam), ("ham", ham)):
         result = stack.compose("exec", "-T", "kevy", "kevy-cli", "--raw", "SMEMBERS",
                                "bayes:v2:corpus:" + label, capture_output=True, text=True)
         assert set(result.stdout.splitlines()) == expected, result.stdout
         total = stack.compose("exec", "-T", "kevy", "kevy-cli", "--raw", "HGET",
                               "bayes:v2:meta", label + "_msgs", capture_output=True, text=True)
         assert int(total.stdout) == len(expected), total.stdout
+
+
+def verify_rebuild(stack):
+    # Bootstrap already seeded both generations. Add one ham sample and one
+    # automated Junk filing to the legacy roster before rebuilding v2.
+    for label, tid in (("ham", "old"), ("spam", "automatic")):
+        stack.compose("exec", "-T", "kevy", "kevy-cli", "SADD", "bayes:corpus:" + label, tid)
+    route = "bayes-rebuild-v2"
+    status, preview = request(stack, route)
+    assert status == 200 and preview["dry_run"] and preview["done"], (status, preview)
+    expected = {"held_ids": 3, "spam": 2, "no_raw": 1, "ham": 3, "spam_dropped": 1}
+    assert all(preview[key] == count for key, count in expected.items()), preview
+    verify_corpus(stack, spam={"held", "second-held"}, ham={"recent", "second-ham"})
+    status, first = request(stack, route + "?dry_run=false&reset=true&limit=2")
+    assert status == 200 and first["next_skip"] == 2 and not first["done"], (status, first)
+    for _ in range(2):
+        status, last = request(stack, route + "?dry_run=false&skip=2")
+        assert status == 200 and last["done"] and last["reset_cleared"] is None, (status, last)
+    verify_corpus(stack, spam={"held", "second-held"}, ham={"recent", "second-ham", "old"})
 
 
 if __name__ == "__main__":
@@ -98,6 +121,7 @@ if __name__ == "__main__":
         stack = kit["Stack"](install, dict(os.environ, MAILRS_PG_CORE_IMAGE=args.pg_core_image))
         try:
             verify(stack)
-            print("PostgreSQL spam corpus initialization passed.")
+            verify_rebuild(stack)
+            print("PostgreSQL spam corpus initialization, rebuild and replay passed.")
         finally:
             stack.compose("down", "-v", "--remove-orphans")
