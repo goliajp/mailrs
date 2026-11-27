@@ -375,23 +375,23 @@ python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-d
 
 Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
 
-On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The image archive directory must be writable so the tool can generate the override for this host.
+On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The command writes the Compose override in the restored installation directory. The image archive can stay on read-only media.
 
 ```sh
 images=/mnt/backups/mailrs-recovery-images
-python3 volume-backup.py load-images "$images"
+python3 volume-backup.py load-images "$images" --override-dir .
 ```
 
 After the checksum check and load succeed, select the override for the recovered backend. For Kevy:
 
 ```sh
-export COMPOSE_FILE="compose.yml:$images/compose.images.json"
+export COMPOSE_FILE="compose.yml:compose.images.json"
 ```
 
 For PostgreSQL:
 
 ```sh
-export COMPOSE_FILE="compose.yml:compose.pg.yml:$images/compose.images.json"
+export COMPOSE_FILE="compose.yml:compose.pg.yml:compose.images.json"
 ```
 
 Keep any site-specific Compose overrides ahead of `compose.images.json`. Use this final override only while recovering the archived release. When upgrading, select the new release’s images.

@@ -161,10 +161,12 @@ class Stack:
         return user["token"]
 
 
-def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None, allow_rotation=False):
+def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None, allow_rotation=False, override_dir=None):
     command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
     if allow_rotation:
         command.append("--allow-dkim-rotation")
+    if override_dir is not None:
+        command.extend(["--override-dir", override_dir])
     if image_directory is not None:
         command.extend(["--images", image_directory])
     if expected_domain is not None:
@@ -874,8 +876,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         volume_backup(restored, "load-images", image_directory, expected_error="checksum mismatch")
     finally:
         mapping.write_bytes(original_mapping)
-    volume_backup(restored, "load-images", image_directory)
-    restored.env["COMPOSE_FILE"] += os.pathsep + str(image_directory / "compose.images.json")
+    volume_backup(restored, "load-images", image_directory, override_dir=restored.install)
+    if (image_directory / "compose.images.json").exists():
+        raise RuntimeError("loading images changed the recovery archive")
+    restored.env["COMPOSE_FILE"] += os.pathsep + str(restored.install / "compose.images.json")
     volume_backup(restored, "preflight", backup, expected_domain="example.test")
     restored.compose("create", "--pull", "never")
     check_restored_signing_key(restored, backup, password, tls)

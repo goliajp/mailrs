@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+import tempfile
 from urllib.parse import urlsplit
 
 
@@ -183,7 +184,10 @@ def check_identities(identities, images):
             raise ValueError(f"invalid recovery image identity for {name}")
 
 
-def load_images(directory):
+def load_images(directory, override_dir=None):
+    destination = override_dir if override_dir is not None else directory
+    if not destination.is_dir():
+        raise ValueError(f"Compose override directory does not exist: {destination}")
     mapping = directory / "image-identities.json"
     checksums = (directory / "SHA256SUMS").read_text().splitlines()
     mapping_sum = f"{digest(mapping)}  {mapping.name}"
@@ -206,8 +210,17 @@ def load_images(directory):
                 break
         else:
             raise ValueError(f"no local image matches the saved {name} image")
-    override = directory / "compose.images.json"
-    override.write_text(json.dumps({"services": services}, indent=2) + "\n")
+    override = destination / "compose.images.json"
+    stream = tempfile.NamedTemporaryFile(mode="w", dir=destination, delete=False)
+    pending = Path(stream.name)
+    try:
+        with stream:
+            json.dump({"services": services}, stream, indent=2)
+            stream.write("\n")
+        pending.replace(override)
+    finally:
+        pending.unlink(missing_ok=True)
+    print(f"Recovery Compose override: {override.resolve()}")
 
 
 def signing_key_digest(service, env):
@@ -399,12 +412,15 @@ def main():
     parser.add_argument("operation", choices=("backup", "verify", "preflight", "restore", "save-images", "load-images"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
+    parser.add_argument("--override-dir", type=Path, help="write compose.images.json here when loading recovery images")
     parser.add_argument("--images", type=Path, help="include identities from a matching save-images directory in a data backup")
     parser.add_argument("--allow-dkim-rotation", action="store_true",
                         help="use a replacement signing key during preflight or restore")
     args = parser.parse_args()
     if args.allow_dkim_rotation and args.operation not in ("preflight", "restore"):
         parser.error("--allow-dkim-rotation is for preflight or restore")
+    if args.override_dir is not None and args.operation != "load-images":
+        parser.error("--override-dir is for load-images")
     if args.images and args.operation != "backup":
         parser.error("--images is for backup")
     if args.expect_domain is not None and (args.operation in ("backup", "save-images", "load-images") or not args.expect_domain.strip()):
@@ -413,7 +429,7 @@ def main():
     if args.operation == "save-images":
         save_images(args.directory)
     elif args.operation == "load-images":
-        load_images(args.directory)
+        load_images(args.directory, args.override_dir)
     elif args.operation == "verify":
         verify(args.directory, args.expect_domain)
     elif args.operation == "preflight":

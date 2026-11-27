@@ -1,10 +1,12 @@
 """Exercise platform selection across Docker image stores."""
 
+import json
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 tool = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/volume-backup.py"))
@@ -28,6 +30,33 @@ class RecoveryImageTests(unittest.TestCase):
         for selected in (None, "unknown"):
             with self.subTest(selected=selected), self.assertRaisesRegex(ValueError, "one archived platform"):
                 self.select("index", selected)
+
+    def test_load_from_read_only_archive_and_keep_default_location(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive = root / "archive"
+            archive.mkdir()
+            source = "sha256:" + "a" * 64
+            platform = "linux/amd64"
+            image = archive / tool["image_filename"](source)
+            image.write_bytes(b"saved image")
+            mapping = archive / "image-identities.json"
+            mapping.write_text(json.dumps({"core": {"source": source, "ids": [source], "platform": platform}}))
+            checksums = archive / "SHA256SUMS"
+            checksums.write_text("".join(f"{tool['digest'](p)}  {p.name}\n" for p in [image, mapping]))
+            original = {p.name: p.read_bytes() for p in archive.iterdir()}
+            expected = {"services": {"core": {"image": source}}}
+            inspected = subprocess.CompletedProcess([], 0, stdout=f"{source} {platform}\n")
+            with patch.object(subprocess, "run", return_value=inspected):
+                archive.chmod(0o555)
+                try:
+                    tool["load_images"](archive, root)
+                    self.assertEqual(json.loads((root / "compose.images.json").read_text()), expected)
+                    self.assertEqual({p.name: p.read_bytes() for p in archive.iterdir()}, original)
+                finally:
+                    archive.chmod(0o755)
+                tool["load_images"](archive)
+                self.assertEqual(json.loads((archive / "compose.images.json").read_text()), expected)
 
 
 class RecoverySigningTests(unittest.TestCase):
