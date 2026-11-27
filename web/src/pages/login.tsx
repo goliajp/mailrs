@@ -222,8 +222,8 @@ export function Login() {
         )}
 
         <AuthField
-          autoComplete="email"
-          autoFocus
+          autoComplete="section-account email"
+          autoFocus={!forgotAddress}
           id="forgot-email"
           label={t('login.accountEmail')}
           onChange={setForgotAddress}
@@ -234,7 +234,8 @@ export function Login() {
         />
 
         <AuthField
-          autoComplete="email"
+          autoComplete="section-recovery email"
+          autoFocus={!!forgotAddress}
           helperText={t('login.recoveryHelp')}
           id="forgot-recovery"
           label={t('login.recoveryEmail')}
@@ -363,6 +364,8 @@ export function Login() {
           <button
             className="text-accent text-sm hover:underline"
             onClick={() => {
+              setForgotAddress(address)
+              setForgotRecoveryEmail('')
               setForgotMode(true)
               setError('')
               setRecoveryResult(null)
