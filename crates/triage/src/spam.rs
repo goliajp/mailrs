@@ -179,7 +179,8 @@ pub fn train_in(
     }
 }
 
-fn learn(
+/// Train one corpus, propagating storage errors to maintenance callers.
+pub fn learn(
     conn: &mut Connection,
     corpus: Corpus,
     thread_id: &str,

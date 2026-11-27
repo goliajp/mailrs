@@ -122,3 +122,41 @@ async fn train(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
+
+// The shared rebuild calls these methods on its blocking worker. SQL
+// futures run on the core runtime while the worker waits for each result.
+impl mailrs_core_routes::bayes_rebuild::RebuildMailbox for CoreRpcState {
+    fn users(&self) -> std::io::Result<Vec<String>> {
+        let rows = tokio::runtime::Handle::current()
+            .block_on(self.domain.list_accounts())
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        Ok(rows.into_iter().map(|a| a.address).collect())
+    }
+
+    fn held(&self, user: &str) -> std::io::Result<std::collections::BTreeSet<String>> {
+        let query = ThreadQuery {
+            held: Held::Only,
+            archived: None,
+            ..ThreadQuery::all(user)
+        };
+        let rows = tokio::runtime::Handle::current()
+            .block_on(self.mailbox.thread_rows(&query))
+            .map_err(std::io::Error::other)?;
+        Ok(rows.into_iter().map(|r| r.thread_id).collect())
+    }
+
+    fn owners(&self, tid: &str) -> std::io::Result<Vec<String>> {
+        tokio::runtime::Handle::current()
+            .block_on(self.mailbox.thread_readers(tid))
+            .map_err(std::io::Error::other)
+    }
+
+    fn raw(&self, user: &str, tid: &str) -> std::io::Result<Vec<Vec<u8>>> {
+        tokio::runtime::Handle::current()
+            .block_on(
+                self.mailbox
+                    .thread_raw_messages(user, tid, &self.maildir_root),
+            )
+            .map_err(std::io::Error::other)
+    }
+}

@@ -47,6 +47,7 @@ mod placement;
 mod purge_fixture;
 mod quota;
 mod quota_limits;
+mod rebuild;
 mod rejudge;
 mod rejudge_batches;
 mod rejudge_rounds;

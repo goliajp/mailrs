@@ -5,6 +5,7 @@
 //! what an act tells the ranker, what the answer looks like — exist once.
 
 pub mod account;
+pub mod bayes_rebuild;
 pub mod hold;
 pub mod intake;
 pub mod label;

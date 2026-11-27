@@ -44,6 +44,8 @@ async fn database() -> (Box<dyn std::any::Any + Send>, crate::pg::BackendPool) {
 pub(super) type Hits = Arc<Mutex<BTreeSet<String>>>;
 
 pub(super) struct Cores {
+    pub fastcore_http: String,
+    pub pg_core_http: String,
     pub fastcore: Client,
     pub pg_core: Client,
     pub fastcore_hits: Hits,
@@ -140,8 +142,10 @@ pub(super) async fn start_on(fastcore_url: &str, pg_core_url: &str) -> Cores {
     .await;
 
     Cores {
-        fastcore: Client::new(fastcore, ""),
-        pg_core: Client::new(pg_core, ""),
+        fastcore: Client::new(fastcore.clone(), ""),
+        fastcore_http: fastcore,
+        pg_core: Client::new(pg_core.clone(), ""),
+        pg_core_http: pg_core,
         fastcore_hits,
         pg_core_hits,
         fastcore_state,

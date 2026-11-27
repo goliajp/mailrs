@@ -4,6 +4,15 @@ use crate::pg::{Held, PgMailboxStore, ThreadQuery};
 use crate::scope::Bucket;
 
 impl PgMailboxStore {
+    /// Every mailbox account with a stored message in this conversation.
+    pub async fn thread_readers(&self, tid: &str) -> Result<Vec<String>, sqlx::Error> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT DISTINCT mb.user_address FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+             WHERE m.thread_id = $1 ORDER BY mb.user_address",
+        ).bind(tid).fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|(address,)| address).collect())
+    }
+
     /// File `thread_id` into `bucket` for `user`. Filing is a decision about
     /// where the conversation lives now, so an archived one comes back out,
     /// as it does in the kevy store. Returns how many messages were filed.

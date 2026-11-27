@@ -46,6 +46,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             "/v1/admin/maintenance:bayes-bootstrap",
             post(handlers::bayes::bootstrap),
         )
+        .route(
+            "/v1/admin/maintenance:bayes-rebuild-v2",
+            post(mailrs_core_routes::bayes_rebuild::rebuild::<CoreRpcState>),
+        )
         // read-only: what the re-judge has done and would have done
         .route(
             "/v1/admin/maintenance:rejudge-status",

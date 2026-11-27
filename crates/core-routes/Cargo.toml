@@ -10,6 +10,8 @@ publish = false
 workspace = true
 
 [dependencies]
+mailrs-inbound = { path = "../inbound", version = "2" }
+mailrs-triage = { path = "../triage" }
 mailrs-core-api = { path = "../core-api", features = ["server"] }
 mailrs-core-sidestate = { path = "../core-sidestate" }
 mailrs-mailbox = { path = "../mailbox", default-features = false }

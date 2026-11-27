@@ -244,7 +244,7 @@ pub(super) fn maintenance_routes(r: Router<Arc<FastcoreState>>) -> Router<Arc<Fa
         // by default.
         .route(
             "/v1/admin/maintenance:bayes-rebuild-v2",
-            post(crate::maintenance::bayes_rebuild_v2_route),
+            post(mailrs_core_routes::bayes_rebuild::rebuild::<FastcoreState>),
         )
         // One-off: authenticated newsletters the old score put in Junk go
         // to the bucket triage gives them. Dry by default.
