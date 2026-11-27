@@ -390,11 +390,18 @@ From the installation directory, choose a new backup directory on a filesystem w
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
-docker compose stop && python3 volume-backup.py backup "$backup" --images /mnt/backups/mailrs-recovery-images
-docker compose up -d --wait
+docker compose stop &&
+  python3 volume-backup.py backup "$backup" --images /mnt/backups/mailrs-recovery-images
 ```
 
-Confirm the command printed `backup complete` before transferring the directory. If the signing key was unreadable, the data volumes are still backed up. Recover the key from your protected installation files and verify its published DNS record. If it fails, bring the source services back up, resolve the error and retry with a new directory.
+Check the result before proceeding. A successful run prints `backup complete` and writes `manifest.json` last. If the backup fails, keep the partial directory out of your recovery set. For a routine backup, bring the source back online with the commands below even if the copy failed. Resolve the error and retry in a new backup directory. If the tool reported an unreadable signing key, recover that key from your protected installation files and verify its published DNS record.
+
+```sh
+docker compose up -d --wait &&
+  curl --fail http://127.0.0.1:3100/api/readiness
+```
+
+During an upgrade window, leave the source stopped after a successful backup and continue with “Upgrade and roll back”.
 
 After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
 
@@ -425,7 +432,7 @@ export COMPOSE_FILE="compose.yml:compose.pg.yml:compose.images.json"
 
 Keep any site-specific Compose overrides ahead of `compose.images.json`. Use this final override only while recovering the archived release. When upgrading, select the new release’s images.
 
-For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, checks the Kevy configuration file, checks that each mail service’s TLS certificate is valid for the configured mail hostname and current time, matches it to its private key, and compares the installed DKIM public key with its SHA-256 fingerprint in the backup. Older backups and backups made while the sender key was unreadable have no fingerprint. It can run while the source is serving mail and before you create any destination containers or volumes. If an archived TLS certificate has expired, install a renewed certificate and its matching private key in the recovery configuration, then repeat the preflight. Check the recovery host clock if the certificate is not yet valid. For a hostname mismatch, compare the public name in `MAILRS_HOSTNAME` with the names on the installed certificate. After startup, run `python3 check-mail-ports.py mail.example.org` from the installation directory with your public hostname to verify the certificate chain actually served to clients. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
+For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, checks the Kevy configuration file, checks that each mail service’s TLS certificate is valid for the configured mail hostname and current time, matches it to its private key, and compares the installed DKIM public key with its SHA-256 fingerprint in the backup. Older backups and backups made while the sender key was unreadable have no fingerprint. It can run while the source is serving mail and before you create any destination containers or volumes. If an archived TLS certificate has expired, install a renewed certificate and its matching private key in the recovery configuration, then repeat the preflight. Check the recovery host clock if the certificate is not yet valid. For a hostname mismatch, compare the public name in `MAILRS_HOSTNAME` with the names on the installed certificate. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
 
 ```sh
 python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
@@ -440,6 +447,12 @@ export COMPOSE_PROJECT_NAME=mailrs-recovery
 docker compose create --pull never &&
   python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org &&
   docker compose up -d --pull never --wait
+```
+
+With public DNS still pointing to the source, test the recovered mail ports from a machine that can reach the isolated host. Replace the hostname with the public name on your certificate and the IP with the recovery host’s address. The checker connects to that IP and verifies the hostname clients will use, the certificate chain and the leaf certificate on ports 25, 465, 587 and 993. Repeat `--address` for each recovery address.
+
+```sh
+python3 check-mail-ports.py mail.example.org --address 192.0.2.20 --expect-cert certs/fullchain.pem
 ```
 
 New backups record the image ID for every service, including the receiver, sender, web client service and image fetcher. For older backups that recorded only storage service images, check the remaining images against your saved deployment configuration. The restore verifies every archive checksum and checks each recorded image against its source ID or an equivalent identifier for the same archived platform image before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.

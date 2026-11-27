@@ -656,12 +656,13 @@ def check_android_mailbox(stack, password):
 def verify_public_ports(stack, tls):
     probe = runpy.run_path(str(ROOT / "deploy/self-host/check-mail-ports.py"))
     expected = probe["certificate_fingerprint"](stack.install / "certs/fullchain.pem")
+    hostname = stack.env["MAILRS_HOSTNAME"]
     for port in probe["PORTS"]:
         mapped = stack.port("core" if port == 993 else "receiver", port)
         check = probe["check"]
-        check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped, expected=expected)
+        check(hostname, "127.0.0.1", port, tls, connect_port=mapped, expected=expected)
         try:
-            check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped, expected="0" * 64)
+            check(hostname, "127.0.0.1", port, tls, connect_port=mapped, expected="0" * 64)
         except probe["CertificateMismatch"]:
             pass
         else:
@@ -992,6 +993,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         recovery_sample.verify(restored, sample_address, sample_password, tls, sample)
         sample_result = {"sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
+    verify_public_ports(restored, tls)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
     restored.compose("create", "--force-recreate", "--pull", "never")
