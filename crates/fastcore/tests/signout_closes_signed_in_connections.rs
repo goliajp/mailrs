@@ -121,6 +121,8 @@ fn sign_out(address: &str, listeners: usize) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
     let tmp = tempfile::tempdir().unwrap();
+    let maildir = tmp.path().join("maildir");
+    std::fs::create_dir(&maildir).unwrap();
     let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(Arc::new(
         kevy_embedded::Store::open(kevy_embedded::Config::default()).unwrap(),
     ));
@@ -148,7 +150,7 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
         std::env::set_var("MAILRS_CORE_RPC_BASE", &core);
         std::env::set_var("MAILRS_CORE_API_SECRET", SECRET);
         std::env::set_var("MAILRS_SPOOL_ROOT", tmp.path().join("spool"));
-        std::env::set_var("MAILRS_MAILDIR", tmp.path().join("maildir"));
+        std::env::set_var("MAILRS_MAILDIR", &maildir);
         std::env::set_var("MAILRS_LOCAL_DOMAINS", "golia.example");
         std::env::set_var("MAILRS_ANTISPAM_ENABLED", "false");
         std::env::set_var("MAILRS_PORT", "0");
@@ -160,7 +162,7 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
 
     // fastcore's protocols, wired as `protocols::spawn` wires them, the
     // listener left for later
-    let dir = mailrs_fastcore::FastcoreDirectory::new(state, tmp.path().join("maildir"));
+    let dir = mailrs_fastcore::FastcoreDirectory::new(state, maildir);
     let guard = mailrs_auth_guard::kevy::guard_for(Some(KEVY));
     let guarded = Arc::new(Guarded::new(Arc::new(dir), guard));
     let receiver = mailrs_receiver::start().await;
@@ -210,7 +212,8 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
         .await
         .unwrap();
     assert_eq!(pop.line().await, "+OK send PASS");
-    assert!(pop.line().await.starts_with("+OK"), "pop3 sign-in");
+    let reply = pop.line().await;
+    assert!(reply.starts_with("+OK"), "pop3 sign-in: {reply}");
 
     let (mut smtp_r, _smtp_w) = smtp_signed_in(receiver.submission.port(), ALICE).await;
 
