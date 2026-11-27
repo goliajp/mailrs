@@ -45,11 +45,12 @@ fn trained(url: &str, tid: &str) -> Option<bool> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn filing_out_of_junk_is_a_correction_on_both_cores() {
-    let (fc_kevy, pg_kevy) = (
-        "mem://junk-corrections-fastcore",
-        "mem://junk-corrections-pg-core",
+    // The corpus increments its token counts through a network pipeline.
+    let ((_fc_store, fc_kevy), (_pg_store, pg_kevy)) = tokio::join!(
+        mailrs_test_docker::kevy::kevy_server(),
+        mailrs_test_docker::kevy::kevy_server()
     );
-    let cores = harness::start_on(fc_kevy, pg_kevy).await;
+    let cores = harness::start_on(&fc_kevy, &pg_kevy).await;
     let mut d = Diffs::default();
     accounts::seed(&cores, &mut d).await;
     let spools = Spools::new(&cores);
@@ -84,7 +85,7 @@ async fn filing_out_of_junk_is_a_correction_on_both_cores() {
     );
 
     let reason = format!("took conversation {tid} out of Junk");
-    for url in [fc_kevy, pg_kevy] {
+    for url in [fc_kevy.as_str(), pg_kevy.as_str()] {
         let (vouches, retracts) = corrections(url);
         assert_eq!(
             vouches,
@@ -102,7 +103,7 @@ async fn filing_out_of_junk_is_a_correction_on_both_cores() {
         cores.pg_core.move_to_inbox(ALICE, tid).await,
         MINTED,
     );
-    for url in [fc_kevy, pg_kevy] {
+    for url in [fc_kevy.as_str(), pg_kevy.as_str()] {
         assert_eq!(corrections(url).0.len(), 1, "{url}");
     }
     assert!(d.0.is_empty(), "{:?}", d.0);
