@@ -498,8 +498,8 @@ def verify_backend_health(stack):
     print("Verified mailbox backend health, dependency failure and recovery.", flush=True)
 
 
-def verify_release_build(stack, expected_commit, ops_token):
-    version = stack.env["MAILRS_VERSION"].split("@", 1)[0]
+def verify_release_build(stack, expected_commit, ops_token, release_version=None):
+    version = release_version or stack.env["MAILRS_VERSION"].split("@", 1)[0]
     response = stack.compose("exec", "-T", "core", "curl", "-fsS", "--config", "-",
                              "http://127.0.0.1:3301/v1/ops/status",
                              input=f'header = "Authorization: Bearer {ops_token}"\n',
@@ -705,7 +705,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -727,7 +727,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_public_ports(stack, tls)
     verify_image(stack)
     if expected_commit and not upgrade_to:
-        verify_release_build(stack, expected_commit, ops_token)
+        verify_release_build(stack, expected_commit, ops_token, release_version)
         check_app_password(stack, tls)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
     pg_core_was_root = upgrade_pg_core and stack.compose(
@@ -816,7 +816,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         verify_mailbox(stack, password, token, tls, message, delivered)
         check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
-            verify_release_build(stack, expected_commit, ops_token)
+            verify_release_build(stack, expected_commit, ops_token, release_version)
             check_app_password(stack, tls)
         if check_reports:
             check_spoof_report(stack, password, tls)
@@ -959,12 +959,15 @@ def main():
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--expect-release-commit", help="verify the running target core reports this commit and both services report the release version")
+    parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.expect_release_version and not args.expect_release_commit:
+        parser.error("--expect-release-version requires --expect-release-commit")
     if args.kit_backend:
         if args.version or args.pg_core_image:
             parser.error("--kit-backend reads the version and image references from the release kit")
@@ -1021,7 +1024,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
