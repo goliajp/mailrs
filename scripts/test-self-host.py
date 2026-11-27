@@ -1032,7 +1032,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     shutil.copy2(stack.install.parent / "kevy.toml", recovery_host / "kevy.toml")
     restored.install = shutil.copytree(stack.install, recovery_host / "self-host")
     # A backup can be checked on a storage host with no Docker or Compose.
-    checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
+    checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup,
+               "--images", image_directory]
     run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
     manifest_path = backup / "manifest.json"
     manifest_text = manifest_path.read_text()

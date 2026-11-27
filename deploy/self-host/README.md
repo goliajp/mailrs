@@ -455,10 +455,11 @@ During an upgrade window, leave the source stopped after a successful backup and
 After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
 
 ```sh
-python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
+python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org \
+  --images /mnt/backups/mailrs-recovery-images
 ```
 
-Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
+The `--images` check reads the transferred image archives and compares the service image IDs with the data backup. If the backup recorded platform image identities, it checks those as well. Omit this option for a data-only check. Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
 
 On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The command writes the Compose override in the restored installation directory. The image archive can stay on read-only media.
 

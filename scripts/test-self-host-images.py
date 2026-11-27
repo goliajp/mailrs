@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -69,6 +70,48 @@ class RecoveryImageTests(unittest.TestCase):
                 backup(*args)
             self.assertEqual(Path(missing.exception.filename), image)
             self.assertFalse(destination.exists())
+
+    def test_off_host_verify_pairs_the_data_with_the_transferred_platform_images(self):
+        with tempfile.TemporaryDirectory() as name:
+            data = Path(name)
+            images = data / "images"
+            images.mkdir()
+            source = "sha256:" + "a" * 64
+            identity = {"source": source, "ids": [source, "sha256:" + "b" * 64], "platform": "linux/amd64"}
+            roles = ("core", "kevy", *tool["APPLICATION_SERVICES"])
+            identities = {role: identity.copy() for role in roles}
+            source_archive = images / tool["image_filename"](source)
+            source_archive.write_bytes(b"fixture image")
+            for volume in ("mailbox", "shared"):
+                (data / f"{volume}.tar").write_bytes(b"fixture volume")
+            manifest = {"format": 3, "backend": "kevy", "images": dict.fromkeys(roles, source),
+                        "offline_images": identities,
+                        "sha256": {n: tool["digest"](data / f"{n}.tar") for n in ("mailbox", "shared")}}
+            (data / "manifest.json").write_text(json.dumps(manifest))
+
+            def save_mapping():
+                mapping = images / "image-identities.json"
+                mapping.write_text(json.dumps(identities))
+                (images / "SHA256SUMS").write_text("".join(
+                    f"{tool['digest'](p)}  {p.name}\n" for p in (source_archive, mapping)))
+
+            command = [sys.executable, tool["__file__"], "verify", str(data), "--images", str(images)]
+            save_mapping()
+            result = subprocess.run(command, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("service identities verified", result.stdout)
+            for change in ({"platform": "linux/arm64"}, {"ids": [source, "sha256:" + "c" * 64]}):
+                identities["web"] = {**identity, **change}
+                save_mapping()
+                result = subprocess.run(command, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("web archived platform image differs", result.stderr)
+            identities["web"] = identity
+            save_mapping()
+            source_archive.write_bytes(b"incomplete transfer")
+            result = subprocess.run(command, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("checksum mismatch", result.stderr)
 
     def test_load_from_read_only_archive_and_keep_default_location(self):
         with tempfile.TemporaryDirectory() as name:

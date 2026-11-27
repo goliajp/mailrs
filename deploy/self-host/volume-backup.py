@@ -200,6 +200,9 @@ def verify_image_archive(directory):
     if mapping_sum not in checksums:
         raise ValueError("recovery image identity file checksum mismatch")
     identities = json.loads(mapping.read_text())
+    if not isinstance(identities, dict) or not identities or not all(isinstance(entry, dict) for entry in identities.values()):
+        raise ValueError("invalid recovery image identities")
+    check_identities(identities, {name: entry.get("source") for name, entry in identities.items()})
     archives = sorted({directory / image_filename(entry["source"]) for entry in identities.values()})
     recorded = set(checksums)
     for archive in archives:
@@ -306,7 +309,7 @@ def backup(directory, volumes, images, source, sender, image_directory=None):
     }, indent=2) + "\n")
 
 
-def verify(directory, expected_domain=None):
+def verify(directory, expected_domain=None, image_directory=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3, 4):
         raise ValueError("unsupported backup manifest format")
@@ -347,6 +350,20 @@ def verify(directory, expected_domain=None):
               f"started {manifest.get('started_at')!r}")
     if expected_domain and (not source or expected_domain.strip().lower() not in source["domains"]):
         raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
+    if image_directory is not None:
+        identities, _ = verify_image_archive(image_directory)
+        if version < 3:
+            if ("postgres" in identities) != ("postgres" in images):
+                raise ValueError("recovery images use a different storage backend")
+            identities = {name: entry for name, entry in identities.items() if name in images}
+        check_identities(identities, images)
+        for service, saved in manifest.get("offline_images", {}).items():
+            supplied = identities[service]
+            if saved["platform"] != supplied["platform"] or saved["ids"][-1] != supplied["ids"][-1]:
+                raise ValueError(f"{service} archived platform image differs from the backup")
+        if version < 3:
+            print("Legacy backup records only storage image IDs. Check application versions separately.")
+        print("Recovery image checksums and recorded service identities verified.")
     return manifest
 
 
@@ -472,7 +489,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
     parser.add_argument("--override-dir", type=Path, help="write compose.images.json here when loading recovery images")
-    parser.add_argument("--images", type=Path, help="include identities from a matching save-images directory in a data backup")
+    parser.add_argument("--images", type=Path, help="match a save-images directory to the data backup during backup or verify")
     parser.add_argument("--allow-dkim-rotation", action="store_true",
                         help="use a replacement signing key during preflight or restore")
     args = parser.parse_args()
@@ -480,8 +497,8 @@ def main():
         parser.error("--allow-dkim-rotation is for preflight or restore")
     if args.override_dir is not None and args.operation != "load-images":
         parser.error("--override-dir is for load-images")
-    if args.images and args.operation != "backup":
-        parser.error("--images is for backup")
+    if args.images and args.operation not in ("backup", "verify"):
+        parser.error("--images is for backup or verify")
     if args.expect_domain is not None and (args.operation in ("backup", "save-images", "load-images") or not args.expect_domain.strip()):
         parser.error("--expect-domain requires verify, preflight or restore and a nonempty domain")
     os.umask(0o077)
@@ -490,7 +507,7 @@ def main():
     elif args.operation == "load-images":
         load_images(args.directory, args.override_dir)
     elif args.operation == "verify":
-        verify(args.directory, args.expect_domain)
+        verify(args.directory, args.expect_domain, args.images)
     elif args.operation == "preflight":
         preflight(args.directory, args.expect_domain, args.allow_dkim_rotation)
     else:
