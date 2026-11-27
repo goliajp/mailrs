@@ -95,7 +95,7 @@ run() {
     args+=(-w "$format" "http://$BASE$path")
     if [ "$BASE" = "localhost:3103" ]; then
         local command
-        printf -v command '%q ' curl "${args[@]}"
+        printf -v command '%q ' /usr/bin/curl "${args[@]}"
         ssh -n "$PROD" "$command"
     else
         curl "${args[@]}"
@@ -134,7 +134,7 @@ expected_count=$((expected_count + ${#discovery_paths[@]}))
 for path in "${discovery_paths[@]}"; do
     checked=$((checked + 1))
     if [ "$BASE" = "localhost:3103" ]; then
-        fetch=(ssh -n "$PROD" "curl -fsS -m10 'http://localhost:3103$path'")
+        fetch=(ssh -n "$PROD" "/usr/bin/curl -fsS -m10 'http://localhost:3103$path'")
     else
         fetch=(curl -fsS -m10 "http://$BASE$path")
     fi
