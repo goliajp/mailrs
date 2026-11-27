@@ -29,7 +29,7 @@ def check_app_password(stack, tls):
             return json.loads(reply.read() or b"null")
 
     api("POST", "/api/auth/confirm", {"password": password})
-    setup_key = authenticator.enroll(api, origin, address, password)
+    setup_key = authenticator.enroll(stack, api, origin, address, password)
     collection = "/api/auth/app-passwords"
     created = api("POST", collection, {"name": "Release test device"})
     device = created["password"]

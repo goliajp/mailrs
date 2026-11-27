@@ -20,7 +20,7 @@ def code(key):
     return f"{number % 1_000_000:06}"
 
 
-def enroll(api, origin, address, password):
+def enroll(stack, api, origin, address, password):
     setup = api("POST", "/api/auth/totp/setup", {})
     uri = urlsplit(setup["otpauth_url"])
     params = parse_qs(uri.query)
@@ -37,6 +37,18 @@ def enroll(api, origin, address, password):
         request = Request(origin + "/api/auth/login", body, {"Content-Type": "application/json"})
         with urlopen(request, timeout=10) as reply:
             return json.load(reply)
+
+    stack.compose("stop", "kevy")
+    try:
+        try:
+            login({})
+        except HTTPError as error:
+            if error.code not in (500, 503) or error.headers.get_all("Set-Cookie"):
+                raise RuntimeError(f"unexpected sign-in response during storage outage: HTTP {error.code}") from None
+        else:
+            raise RuntimeError("sign-in succeeded while authenticator storage was offline")
+    finally:
+        stack.start()
 
     challenge = login({})
     if challenge.get("requires_totp") is not True or challenge.get("token"):
@@ -55,4 +67,5 @@ def enroll(api, origin, address, password):
             raise
     else:
         raise RuntimeError("the recovery code could be used twice")
+    print("Authenticator storage outage refused sign-in; the first request after restart required the enrolled factor.", flush=True)
     return key
