@@ -108,7 +108,7 @@ curl -fsS http://127.0.0.1:3100/api/readiness |
 
 For an installation using the kit’s bundled image digests, run `python3 check-release.py --running` from this directory to confirm the running images and service health.
 
-The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. For diagnostics, `/api/health` reports the shared Kevy connection and, on PostgreSQL installations, the database probe. Its `ok` field summarizes backend health.
+The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. Run `curl -fsS http://127.0.0.1:3100/api/health` on the mail host to check the storage services. A healthy installation reports `ok: true` and `kevy: true`. With the default Kevy mailbox, `pg` is null. With PostgreSQL 18, `pg` is true. If PostgreSQL was selected but `pg` is null, check whether `docker compose config --services` lists `postgres`. Run the command from the installation directory using the Compose files selected by setup. If `pg` is false, inspect `docker compose logs postgres`. If readiness returns HTTP 503, inspect `docker compose logs core`.
 
 If an IMAP client can sign in but cannot list or open a mailbox on a Kevy installation, inspect `docker compose logs core` and check the mailbox volume. The core must be able to read its configured Maildir root and both the `new` and `cur` directories of a populated mailbox. Reconnect the original volume or correct its permissions, then reopen the mailbox in the client. Creating empty replacement directories over a missing volume can hide the original mail.
 

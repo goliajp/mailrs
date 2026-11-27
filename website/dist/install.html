@@ -64,7 +64,9 @@
 docker compose up -d --wait
 docker compose ps
 curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
-      <p>Look for <code>"status":"ready"</code> in the JSON response. If the server returns HTTP 503, inspect the mailbox core with <code>docker compose logs core</code>.</p>
+      <p>Look for <code>"status":"ready"</code> in the JSON response. To check the storage services, run the health check on the mail host.</p>
+<pre><code>curl -fsS http://127.0.0.1:3100/api/health</code></pre>
+      <p>Both installations should report <code>"ok":true</code> and <code>"kevy":true</code>. With the default Kevy mailbox, expect <code>"pg":null</code>. With PostgreSQL 18, expect <code>"pg":true</code>. If PostgreSQL was selected but <code>pg</code> is null, run <code>docker compose config --services</code> in the installation directory and check that it lists <code>postgres</code>. If <code>pg</code> is false, inspect <code>docker compose logs postgres</code>. If readiness returns HTTP 503, inspect <code>docker compose logs core</code>.</p>
       <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
 <pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
       <p>The public response should also show <code>"status":"ready"</code>. If it opens a website or a login page, check the proxy route for <code>/api/readiness</code>.</p>
