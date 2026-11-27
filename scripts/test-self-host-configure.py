@@ -31,6 +31,34 @@ class ConfigureTests(unittest.TestCase):
         return subprocess.run([sys.executable, self.script, "--domain", "example.org",
                                "--hostname", "mail.example.org", *extra], capture_output=True)
 
+    def test_mailbox_creation_checks_address_and_domain_before_posting(self):
+        script = self.install / "create-mailbox.py"
+        shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", script)
+        docker = self.install / "docker"
+        docker.write_text('#!/bin/sh\nshift 4\nexec "$@"\n')
+        curl = self.install / "curl"
+        curl.write_text('#!/bin/sh\ncat > request.json\nprintf "%s" "$RESPONSE"\n')
+        for tool in (docker, curl):
+            tool.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"],
+                   MAILRS_LOCAL_DOMAINS="example.org, EXAMPLE.NET", RESPONSE="204")
+        request = self.install / "request.json"
+        for address, passwords, response, expected, posted in (
+                ("missing-at", "", "204", "enter a mailbox address", False),
+                ("reader@example.org", "a\nb\n", "204", "same nonempty password", False),
+                ("reader@wrongexample.org", "a\na\n", "204", "not served", False),
+                ("reader@Example.NET", "a\na\n", "204", "Created mailbox reader@example.net", True),
+                ("reader@example.org", "a\na\n", "409", "already in use", True)):
+            with self.subTest(address=address, response=response):
+                result = subprocess.run([sys.executable, script, address], input=passwords, capture_output=True,
+                                        text=True, env=dict(env, RESPONSE=response), start_new_session=True)
+                self.assertIn(expected, result.stdout + result.stderr)
+                self.assertEqual(result.returncode == 0, expected.startswith("Created"))
+                self.assertEqual(request.exists(), posted)
+                if posted:
+                    self.assertEqual(json.loads(request.read_text())["address"], address.lower())
+                    request.unlink()
+
     def test_release_check_requires_storage_for_the_selected_core(self):
         checker = self.install / "check-release.py"
         shutil.copyfile(ROOT / "deploy/self-host/check-release.py", checker)

@@ -206,7 +206,7 @@ Use Python 3 on the Docker host. The command prompts for the password and create
 python3 create-mailbox.py reader@example.org --name Reader
 ```
 
-An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
+Use an address on the configured email domain. If the command reports that the domain is not served, compare the address with `MAILRS_DOMAIN` in your installation. An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
 
 Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
