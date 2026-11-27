@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 from urllib.parse import urlsplit
 
 
@@ -28,20 +29,29 @@ def service_container(service):
     return container
 
 
+def domain_list(value):
+    return [name.strip().lower() for name in value.split(",") if name.strip()]
+
+
+def uses_bundled_postgres(env, entrypoint):
+    pg_url = env.get("MAILRS_PG_URL", "")
+    if not (pg_url or (entrypoint and Path(entrypoint[0]).name == "mailrs-pg-core")):
+        return False
+    if urlsplit(pg_url).hostname != "postgres":
+        raise ValueError("the volume tool supports the bundled PostgreSQL service; back up an external database separately")
+    return True
+
+
 def stores(restoring):
     core = service_container("core")
     config = core["Config"]
     env = dict(entry.split("=", 1) for entry in config["Env"] if "=" in entry)
     domains = env.get("MAILRS_LOCAL_DOMAINS", "")
     source = {"project": config["Labels"]["com.docker.compose.project"],
-              "domains": [d.strip().lower() for d in domains.split(",") if d.strip()]}
+              "domains": domain_list(domains)}
     services = [("mailbox", "core", "/data", core),
                 ("shared", "kevy", "/data", service_container("kevy"))]
-    entrypoint = config.get("Entrypoint") or []
-    pg_url = env.get("MAILRS_PG_URL", "")
-    if pg_url or (entrypoint and Path(entrypoint[0]).name == "mailrs-pg-core"):
-        if urlsplit(pg_url).hostname != "postgres":
-            raise ValueError("the volume tool supports the bundled PostgreSQL service; back up an external database separately")
+    if uses_bundled_postgres(env, config.get("Entrypoint")):
         services.append(("postgres", "postgres", "/var/lib/postgresql", service_container("postgres")))
 
     images = {}
@@ -84,7 +94,130 @@ def digest(path):
     return sha.hexdigest()
 
 
-def backup(directory, volumes, images, source):
+def save_images(directory):
+    """Archive the images the installed containers actually use, even if tags moved."""
+    core = service_container("core")
+    config = core["Config"]
+    env = dict(entry.split("=", 1) for entry in config["Env"] if "=" in entry)
+    containers = {"core": core}
+    names = ["kevy", *APPLICATION_SERVICES]
+    if uses_bundled_postgres(env, config.get("Entrypoint")):
+        names.append("postgres")
+    containers.update((name, service_container(name)) for name in names)
+    directory.mkdir(mode=0o700)
+    paths_by_image = {}
+    checksums = []
+    for source in sorted({container["Image"] for container in containers.values()}):
+        archive = directory / image_filename(source)
+        # With several unnamed IDs, classic Docker can emit an OCI index
+        # referencing only one of them. Keep each export independently loadable.
+        subprocess.run(["docker", "image", "save", "-o", archive, source], check=True)
+        with tarfile.open(archive, "r:") as saved:
+            paths_by_image[source] = list(image_paths(saved))
+        checksums.append(f"{digest(archive)}  {archive.name}\n")
+    identities = {name: archived_identity(name, container, paths_by_image[container["Image"]])
+                  for name, container in containers.items()}
+    mapping = directory / "image-identities.json"
+    mapping.write_text(json.dumps(identities, indent=2) + "\n")
+    checksums.append(f"{digest(mapping)}  {mapping.name}\n")
+    (directory / "SHA256SUMS").write_text("".join(checksums))
+
+
+def image_filename(source):
+    if not isinstance(source, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", source):
+        raise ValueError("invalid recovery image ID")
+    return source[7:] + ".tar"
+
+
+def archived_identity(name, container, paths):
+    source = container["Image"]
+    selected = (container.get("ImageManifestDescriptor") or {}).get("digest")
+    # Classic Docker can re-encode the manifest on export. Its container
+    # image ID already identifies a single platform configuration exactly.
+    matches = [(path, platform) for path, platform in paths
+               if source in path and (source == path[-1] or not selected or selected in path)]
+    if len(matches) != 1:
+        raise ValueError(f"cannot identify one archived platform image for {name}")
+    path, platform = matches[0]
+    return {"source": source, "ids": path, "platform": platform}
+
+
+def image_paths(saved):
+    # A classic store addresses an image by configuration digest. A containerd
+    # store can address the same image by its platform manifest or OCI index.
+    def walk(descriptor, parents):
+        image = descriptor["digest"]
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image) or image in parents:
+            raise ValueError("invalid OCI descriptor in the image archive")
+        try:
+            member = saved.getmember("blobs/sha256/" + image[7:])
+        except KeyError:
+            return  # Multi-platform indices can reference platforms not saved locally.
+        data = saved.extractfile(member).read()
+        if hashlib.sha256(data).hexdigest() != image[7:]:
+            raise ValueError("image descriptor checksum mismatch")
+        node = json.loads(data)
+        path = [*parents, image]
+        if "manifests" in node:
+            for child in node["manifests"]:
+                yield from walk(child, path)
+        elif "rootfs" in node:
+            yield path, f"{node['os']}/{node['architecture']}"
+        elif "config" in node:
+            yield from walk(node["config"], path)
+
+    for descriptor in json.load(saved.extractfile("index.json"))["manifests"]:
+        yield from walk(descriptor, [])
+
+
+def check_identities(identities, images):
+    if not isinstance(identities, dict) or set(identities) != set(images):
+        raise ValueError("recovery image identities do not match the installed services")
+    for name, source in images.items():
+        entry = identities[name]
+        if not isinstance(entry, dict) or entry.get("source") != source:
+            raise ValueError(f"{name} image ID differs from the saved recovery image")
+        ids = entry.get("ids")
+        if (not isinstance(ids, list) or source not in ids or not isinstance(entry.get("platform"), str)
+                or not all(isinstance(i, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", i) for i in ids)):
+            raise ValueError(f"invalid recovery image identity for {name}")
+
+
+def load_images(directory):
+    mapping = directory / "image-identities.json"
+    checksums = (directory / "SHA256SUMS").read_text().splitlines()
+    mapping_sum = f"{digest(mapping)}  {mapping.name}"
+    if mapping_sum not in checksums:
+        raise ValueError("recovery image identity file checksum mismatch")
+    identities = json.loads(mapping.read_text())
+    archives = sorted({directory / image_filename(entry["source"]) for entry in identities.values()})
+    expected = [f"{digest(path)}  {path.name}" for path in archives] + [mapping_sum]
+    if checksums != expected:
+        raise ValueError("recovery image archive checksum mismatch")
+    for archive in archives:
+        subprocess.run(["docker", "image", "load", "-i", archive], check=True)
+    services = {}
+    for name, identity in identities.items():
+        for image in identity["ids"]:
+            result = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", image],
+                                    capture_output=True, text=True)
+            if result.returncode == 0 and result.stdout.strip() == f"{image} {identity['platform']}":
+                services[name] = {"image": image}
+                break
+        else:
+            raise ValueError(f"no local image matches the saved {name} image")
+    override = directory / "compose.images.json"
+    override.write_text(json.dumps({"services": services}, indent=2) + "\n")
+
+
+def backup(directory, volumes, images, source, image_directory=None):
+    identities = None
+    if image_directory:
+        mapping = image_directory / "image-identities.json"
+        if f"{digest(mapping)}  {mapping.name}" not in (image_directory / "SHA256SUMS").read_text().splitlines():
+            raise ValueError("recovery image identity file checksum mismatch")
+        identities = json.loads(mapping.read_text())
+        check_identities(identities, images)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     directory.mkdir(mode=0o700)
     checksums = {}
@@ -98,6 +231,7 @@ def backup(directory, volumes, images, source):
         "format": 3, "backend": "postgres" if "postgres" in volumes else "kevy",
         "images": images, "sha256": checksums,
         "source": source, "started_at": started,
+        **({"offline_images": identities} if identities else {}),
     }, indent=2) + "\n")
 
 
@@ -121,6 +255,8 @@ def verify(directory, expected_domain=None):
     for image in images.values():
         if not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
             raise ValueError("invalid image ID in backup manifest")
+    if "offline_images" in manifest:
+        check_identities(manifest["offline_images"], images)
     checksums = manifest.get("sha256")
     if not isinstance(checksums, dict) or set(checksums) != archive_names:
         raise ValueError("backup manifest does not identify every required archive")
@@ -137,19 +273,68 @@ def verify(directory, expected_domain=None):
               f"started {manifest.get('started_at')!r}")
     if expected_domain and (not source or expected_domain.strip().lower() not in source["domains"]):
         raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
-    return images
+    return manifest
 
 
-def restore(directory, volumes, images, expected_domain=None):
-    recorded = verify(directory, expected_domain)
+def check_target(manifest, images, domains):
+    recorded = manifest["images"]
+    if manifest.get("source") is not None:
+        original = {d.strip().lower() for d in manifest["source"]["domains"]}
+        if original != set(domains):
+            raise ValueError(f"destination mail domains {sorted(domains)} differ from the backup {sorted(original)}")
     if ("postgres" in recorded) != ("postgres" in images):
         raise ValueError("backup store layout differs from the selected containers")
     for service, image in recorded.items():
-        if images.get(service) != image:
+        identity = manifest.get("offline_images", {}).get(service, {})
+        same_platform_image = (identity.get("source") == image and image in identity.get("ids", [])
+                               and images.get(service) in identity["ids"])
+        if images.get(service) != image and not same_platform_image:
             raise ValueError(f"{service} image ID differs from the backup")
     if "sender" not in recorded:
         print("Legacy backup records only the storage service images. "
               "Check the application versions against your saved deployment configuration.", file=sys.stderr)
+
+
+def bound_file(service, container_path):
+    path = Path(container_path)
+    for mount in sorted(service.get("volumes", []), key=lambda m: len(m["target"]), reverse=True):
+        target = Path(mount["target"])
+        if target == path or target in path.parents:
+            if mount["type"] == "bind":
+                local = Path(mount["source"]) / path.relative_to(target)
+                if local.is_file():
+                    return local
+            break
+    raise ValueError(f"missing installation file mounted at {container_path}")
+
+
+def preflight(directory, expected_domain):
+    manifest = verify(directory, expected_domain)
+    services = json.loads(output("docker", "compose", "config", "--format", "json"))["services"]
+    core = services["core"]
+    env = core["environment"]
+    names = ["core", "kevy", *APPLICATION_SERVICES]
+    if uses_bundled_postgres(env, core.get("entrypoint")):
+        names.append("postgres")
+    images = {name: output("docker", "image", "inspect", "--format", "{{.Id}}", services[name]["image"])
+              for name in names}
+    check_target(manifest, images, domain_list(env.get("MAILRS_LOCAL_DOMAINS", "")))
+    bound_file(services["kevy"], "/etc/kevy/kevy.toml")
+    for name in ("core", "receiver"):
+        service = services[name]
+        cert = bound_file(service, service["environment"]["MAILRS_TLS_CERT"])
+        key = bound_file(service, service["environment"]["MAILRS_TLS_KEY"])
+        public = output("openssl", "x509", "-in", cert, "-noout", "-pubkey")
+        if public != output("openssl", "pkey", "-in", key, "-passin", "pass:", "-pubout"):
+            raise ValueError(f"{name} TLS private key does not match the certificate")
+    sender = services["sender"]
+    dkim = bound_file(sender, sender["environment"]["MAILRS_DKIM_PRIVATE_KEY"])
+    output("openssl", "pkey", "-in", dkim, "-passin", "pass:", "-pubout")
+
+
+def restore(directory, volumes, images, domains, expected_domain=None):
+    manifest = verify(directory, expected_domain)
+    check_target(manifest, images, domains)
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",
@@ -163,22 +348,31 @@ def restore(directory, volumes, images, expected_domain=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("backup", "verify", "restore"))
+    parser.add_argument("operation", choices=("backup", "verify", "preflight", "restore", "save-images", "load-images"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
+    parser.add_argument("--images", type=Path, help="include identities from a matching save-images directory in a data backup")
     args = parser.parse_args()
-    if args.expect_domain is not None and (args.operation == "backup" or not args.expect_domain.strip()):
-        parser.error("--expect-domain requires verify or restore and a nonempty domain")
+    if args.images and args.operation != "backup":
+        parser.error("--images is for backup")
+    if args.expect_domain is not None and (args.operation in ("backup", "save-images", "load-images") or not args.expect_domain.strip()):
+        parser.error("--expect-domain requires verify, preflight or restore and a nonempty domain")
     os.umask(0o077)
-    if args.operation == "verify":
+    if args.operation == "save-images":
+        save_images(args.directory)
+    elif args.operation == "load-images":
+        load_images(args.directory)
+    elif args.operation == "verify":
         verify(args.directory, args.expect_domain)
+    elif args.operation == "preflight":
+        preflight(args.directory, args.expect_domain)
     else:
         restoring = args.operation == "restore"
         volumes, images, source = stores(restoring)
         if restoring:
-            restore(args.directory, volumes, images, args.expect_domain)
+            restore(args.directory, volumes, images, source["domains"], args.expect_domain)
         else:
-            backup(args.directory, volumes, images, source)
+            backup(args.directory, volumes, images, source, args.images)
     print(f"{args.operation} complete: {args.directory}")
 
 

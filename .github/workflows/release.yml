@@ -98,7 +98,9 @@ jobs:
         run: bun run test:perf
 
       - name: check self-host configuration
-        run: python3 scripts/test-self-host-configure.py
+        run: |
+          python3 scripts/test-self-host-configure.py
+          python3 scripts/test-self-host-images.py
 
       - name: package the self-host installation
         run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets

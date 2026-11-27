@@ -148,8 +148,10 @@ class Stack:
         return user["token"]
 
 
-def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None):
+def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None):
     command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
+    if image_directory is not None:
+        command.extend(["--images", image_directory])
     if expected_domain is not None:
         command.extend(["--expect-domain", expected_domain])
     if expected_error is None:
@@ -648,11 +650,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_ios_mailbox(stack, password)
     if check_android:
         check_android_mailbox(stack, password)
+    image_directory = backup.parent / "recovery-images"
+    volume_backup(stack, "save-images", image_directory)
     # Keep an accepted message pending while the source volumes are captured.
     stack.compose("stop", "sender")
     queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
     stack.compose("stop")
-    volume_backup(stack, "backup", backup)
+    volume_backup(stack, "backup", backup, image_directory=image_directory)
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
     run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
@@ -662,7 +666,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     legacy["format"] = 2 if legacy.pop("backend") == "postgres" else 1
     for service in ("receiver", "sender", "web", "fetch"):
         del legacy["images"][service]
-    del legacy["source"], legacy["started_at"]
+    del legacy["source"], legacy["started_at"], legacy["offline_images"]
     manifest_path.write_text(json.dumps(legacy))
     try:
         run(checker, cwd=backup, env=dict(os.environ, PATH=""))
@@ -690,6 +694,45 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         send_reply(stack, password, tls, after_upgrade_id)
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
+    volume_backup(restored, "preflight", backup, expected_domain="example.test")
+    dkim = restored.install / "dkim/mail.key"
+    saved_key = dkim.with_suffix(".saved")
+    dkim.rename(saved_key)
+    try:
+        volume_backup(restored, "preflight", backup, expected_error="missing installation file mounted at /dkim/mail.key")
+    finally:
+        saved_key.rename(dkim)
+    tls_key = restored.install / "certs/privkey.pem"
+    saved_tls = tls_key.with_suffix(".saved")
+    tls_key.rename(saved_tls)
+    try:
+        shutil.copy(dkim, tls_key)
+        volume_backup(restored, "preflight", backup, expected_error="TLS private key does not match")
+    finally:
+        saved_tls.replace(tls_key)
+    installed_version = restored.env["MAILRS_VERSION"]
+    restored.env["MAILRS_VERSION"] = "preflight-missing-" + secrets.token_hex(8)
+    try:
+        volume_backup(restored, "preflight", backup, expected_error=restored.env["MAILRS_VERSION"])
+    finally:
+        restored.env["MAILRS_VERSION"] = installed_version
+    restored.env["MAILRS_DOMAIN"] = "other.test"
+    try:
+        volume_backup(restored, "preflight", backup, expected_error="destination mail domains")
+        restored.compose("create", "--pull", "never")
+        volume_backup(restored, "restore", backup, expected_error="destination mail domains", expected_domain="example.test")
+    finally:
+        restored.env["MAILRS_DOMAIN"] = stack.env["MAILRS_DOMAIN"]
+    mapping = image_directory / "image-identities.json"
+    original_mapping = mapping.read_bytes()
+    try:
+        mapping.write_bytes(original_mapping + b" ")
+        volume_backup(restored, "load-images", image_directory, expected_error="checksum mismatch")
+    finally:
+        mapping.write_bytes(original_mapping)
+    volume_backup(restored, "load-images", image_directory)
+    restored.env["COMPOSE_FILE"] += os.pathsep + str(image_directory / "compose.images.json")
+    volume_backup(restored, "preflight", backup, expected_domain="example.test")
     restored.compose("create", "--pull", "never")
     # No volume can be populated until every archive has passed verification.
     archive_name = "postgres.tar" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "shared.tar"

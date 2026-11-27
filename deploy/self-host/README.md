@@ -260,14 +260,16 @@ Both actions appear in the administrator audit log under `outbound.resume`. The 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and all Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.
 
 ```sh
-docker compose config --images | sort -u | xargs docker image save -o mailrs-images.tar
+python3 volume-backup.py save-images /mnt/backups/mailrs-recovery-images
 ```
+
+Run `save-images` while the installation is running or stopped. Choose a new output directory each time. The tool saves the images used by the installed containers and records the identifiers of each archived platform image alongside the checksums. Copy the entire directory, including every image tar file, the identity file and the checksums. Refresh this archive when any installed image changes.
 
 From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
-docker compose stop && python3 volume-backup.py backup "$backup"
+docker compose stop && python3 volume-backup.py backup "$backup" --images /mnt/backups/mailrs-recovery-images
 docker compose up -d --wait
 ```
 
@@ -281,16 +283,43 @@ python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-d
 
 Replace `example.org` with the email domain you intend to recover. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
 
-On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images with `docker image load -i mailrs-images.tar`. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, choose a fresh Compose project name and run:
+On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. Use a host that supports their CPU architecture. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The image archive directory must be writable so the tool can generate the override for this host.
+
+```sh
+images=/mnt/backups/mailrs-recovery-images
+python3 volume-backup.py load-images "$images"
+```
+
+After the checksum check and load succeed, select the override for the recovered backend. For Kevy:
+
+```sh
+export COMPOSE_FILE="compose.yml:$images/compose.images.json"
+```
+
+For PostgreSQL:
+
+```sh
+export COMPOSE_FILE="compose.yml:compose.pg.yml:$images/compose.images.json"
+```
+
+Keep any site-specific Compose overrides ahead of `compose.images.json`. Use this final override only while recovering the archived release. When upgrading, select the new release’s images.
+
+For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, checks the Kevy configuration file, matches each mail service’s TLS private key to its certificate, and reads the public part of the DKIM key. It can run while the source is serving mail and before you create any destination containers or volumes. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
+
+```sh
+python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
+```
+
+After `preflight complete`, choose a fresh Compose project name and run:
 
 ```sh
 export COMPOSE_PROJECT_NAME=mailrs-recovery
 docker compose create --pull never &&
   python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org &&
-  docker compose up -d --wait
+  docker compose up -d --pull never --wait
 ```
 
-New backups record the image ID for every service, including the receiver, sender, web client service and image fetcher. For older backups that recorded only storage service images, check the remaining images against your saved deployment configuration. The restore verifies every checksum and recorded image ID before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
+New backups record the image ID for every service, including the receiver, sender, web client service and image fetcher. For older backups that recorded only storage service images, check the remaining images against your saved deployment configuration. The restore verifies every archive checksum and checks each recorded image against its source ID or an equivalent identifier for the same archived platform image before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
 
 The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, then run from the root of the installation kit or source checkout:
 
