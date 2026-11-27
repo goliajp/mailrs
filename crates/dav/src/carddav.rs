@@ -12,8 +12,12 @@ use crate::store::{AddressBookStore, into_dav_error};
 use crate::types::{Contact, PutResult};
 use crate::xml::{DavResponse, ctag_of, etag_of, multistatus, xml_escape};
 
+pub(crate) fn home_href(user: &str) -> String {
+    format!("/dav/addressbooks/{}/", encode_segment(user))
+}
+
 fn book_href(user: &str, book: &str) -> String {
-    format!("/dav/addressbooks/{user}/{}/", encode_segment(book))
+    format!("{}{}/", home_href(user), encode_segment(book))
 }
 
 fn contact_href(user: &str, book: &str, uid: &str) -> String {
@@ -35,9 +39,10 @@ pub async fn addressbook_home_propfind(
         .await
         .map_err(into_dav_error)?;
 
+    let home = home_href(user);
     let mut responses = format!(
         "<D:response>\n\
-         <D:href>/dav/addressbooks/{user}/</D:href>\n\
+         <D:href>{home}</D:href>\n\
          <D:propstat>\n<D:prop>\n\
          <D:resourcetype><D:collection/></D:resourcetype>\n\
          <D:displayname>Address Books</D:displayname>\n\

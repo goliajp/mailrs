@@ -201,6 +201,12 @@ If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`
 
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 
+### Connect calendars and address books
+
+In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV account. Enter the public webmail hostname, your full email address and the password your account uses for mail apps. If the client asks for a server URL, use `https://mail.example.org/dav/` with your own hostname.
+
+A reverse proxy in front of Mailrs must forward the client's `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/`. The webmail Caddy configuration above forwards these requests. To verify the setup with two devices, save an event and a contact on one and open them on the other.
+
 ## Set up the first administrator
 
 Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to Kevy and PostgreSQL releases that include `mailrs-bootstrap-admin` in the selected core image. The original 2.264.0 application image predates this command. Check that the executable is present before stopping any services:
@@ -328,6 +334,8 @@ docker compose create --pull never &&
 ```
 
 New backups record the image ID for every service, including the receiver, sender, web client service and image fetcher. For older backups that recorded only storage service images, check the remaining images against your saved deployment configuration. The restore verifies every archive checksum and checks each recorded image against its source ID or an equivalent identifier for the same archived platform image before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
+
+For releases with DAV discovery support, add `--check-dav` to the exercise below to discover both collections, save an event and a contact, and verify their contents after cold recovery.
 
 The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, then run from the root of the installation kit or source checkout:
 

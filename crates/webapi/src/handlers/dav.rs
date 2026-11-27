@@ -44,6 +44,18 @@ pub async fn well_known_carddav() -> impl IntoResponse {
     )
 }
 
+/// RFC 6764 clients start discovery with PROPFIND and repeat it at the DAV root.
+pub async fn discover_method(method: Method) -> Response {
+    if method.as_str() == "PROPFIND" {
+        return axum::response::Redirect::permanent("/dav/").into_response();
+    }
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(axum::http::header::ALLOW, "GET, HEAD, PROPFIND")],
+    )
+        .into_response()
+}
+
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }

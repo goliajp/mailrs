@@ -48,6 +48,8 @@ PROBES=$(cat <<'TABLE'
 GET  /api/health                                200
 GET  /.well-known/autoconfig/mail/config-v1.1.xml 200
 GET  /mail/config-v1.1.xml                      200
+PROPFIND /.well-known/caldav                      308
+PROPFIND /.well-known/carddav                     308
 GET  /api/conversations                         401
 GET  /api/conversations/categories              401
 GET  /api/conversations/unseen-count            401

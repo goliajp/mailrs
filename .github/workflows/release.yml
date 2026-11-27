@@ -277,7 +277,7 @@ jobs:
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             options+=(--pg-core-image "$REGISTRY/$IMAGE_NAME-pg-core@$pg")
           fi
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@$app" --pull --check-reports --check-imap-ranges --check-tls-renewal --expect-release-commit "$GITHUB_SHA" "${options[@]}"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" "$version@$app" --pull --check-reports --check-imap-ranges --check-dav --check-tls-renewal --expect-release-commit "$GITHUB_SHA" "${options[@]}"
 
   manifest:
     name: merge multi-arch manifest

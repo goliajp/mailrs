@@ -62,8 +62,6 @@ fn principal_user_with_xml_metacharacters_is_escaped_in_body() {
     let body = body_as_str(resp.body);
 
     assert!(body.contains("a&lt;b&gt;c&amp;d"));
-    // The escaped form leaks into the home set hrefs verbatim (the handler
-    // does not URL-encode the user segment) — that's the documented behaviour
-    // and downstream wrappers handle URL encoding before serving.
-    assert!(body.contains("/dav/calendars/a<b>c&d/"));
+    assert!(body.contains("<D:href>/dav/calendars/a%3Cb%3Ec%26d/</D:href>"));
+    assert!(body.contains("<D:href>/dav/addressbooks/a%3Cb%3Ec%26d/</D:href>"));
 }

@@ -16,8 +16,12 @@ use crate::store::{CalendarStore, into_dav_error};
 use crate::types::{Event, PutResult};
 use crate::xml::{DavResponse, ctag_of, etag_of, multistatus, xml_escape};
 
+pub(crate) fn home_href(user: &str) -> String {
+    format!("/dav/calendars/{}/", encode_segment(user))
+}
+
 fn calendar_href(user: &str, calendar: &str) -> String {
-    format!("/dav/calendars/{user}/{}/", encode_segment(calendar))
+    format!("{}{}/", home_href(user), encode_segment(calendar))
 }
 
 /// The href of the event resource `name` in `user`'s `calendar`, as the
@@ -50,9 +54,10 @@ pub async fn calendar_home_propfind(
         .await
         .map_err(into_dav_error)?;
 
+    let home = home_href(user);
     let mut responses = format!(
         "<D:response>\n\
-         <D:href>/dav/calendars/{user}/</D:href>\n\
+         <D:href>{home}</D:href>\n\
          <D:propstat>\n<D:prop>\n\
          <D:resourcetype><D:collection/></D:resourcetype>\n\
          <D:displayname>Calendars</D:displayname>\n\

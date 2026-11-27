@@ -17,8 +17,8 @@ use crate::xml::{DavResponse, multistatus, xml_escape};
 /// `<D:prop>` list versus those that send an empty body to mean "give me
 /// everything you've got".
 pub fn principal_propfind(user: &str, request_body: &str) -> Result<DavResponse, DavError> {
-    let cal_home = format!("/dav/calendars/{user}/");
-    let card_home = format!("/dav/addressbooks/{user}/");
+    let cal_home = crate::caldav::home_href(user);
+    let card_home = crate::carddav::home_href(user);
 
     let wants_current_user_principal = request_body.contains("current-user-principal");
     let wants_resourcetype = request_body.contains("resourcetype");
@@ -102,8 +102,10 @@ mod tests {
 
     #[test]
     fn principal_xml_escapes_user_in_displayname() {
-        let resp = principal_propfind("a<b>c", "").unwrap();
+        let resp = principal_propfind("a&b#c@example.org", "").unwrap();
         let body = String::from_utf8(resp.body).unwrap();
-        assert!(body.contains("a&lt;b&gt;c"));
+        assert!(body.contains("<D:displayname>a&amp;b#c@example.org</D:displayname>"));
+        assert!(body.contains("/dav/calendars/a%26b%23c@example.org/"));
+        assert!(body.contains("/dav/addressbooks/a%26b%23c@example.org/"));
     }
 }

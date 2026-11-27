@@ -7,7 +7,7 @@ mod live;
 use reqwest::StatusCode;
 
 const KEVY: &str = "mem://webapi-dav-basic-login";
-const ALICE: &str = "alice@example.test";
+const ALICE: &str = "alice+home@example.test";
 
 async fn propfind(live: &live::Live, auth: Option<(&str, &str)>) -> reqwest::Response {
     let mut req = live
@@ -29,6 +29,45 @@ async fn calendar_clients_log_in_with_basic() {
     unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
     let live = live::start(KEVY).await;
     live.add_account(ALICE, "pw").await;
+
+    // Follow the same redirect as a DAV client, retaining its method and body.
+    for (service, collection) in [("caldav", "calendars"), ("carddav", "addressbooks")] {
+        let response = live
+            .http
+            .request(
+                reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
+                format!("{}/.well-known/{service}", live.base),
+            )
+            .basic_auth(ALICE, Some("pw"))
+            .header("depth", "0")
+            .body("<D:propfind xmlns:D='DAV:'><D:prop><D:current-user-principal/></D:prop></D:propfind>")
+            .send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::MULTI_STATUS);
+        assert_eq!(response.url().path(), "/dav/");
+        let principal = response.text().await.unwrap();
+        assert!(principal.contains("<D:current-user-principal><D:href>/dav/</D:href>"));
+        let home = format!("/dav/{collection}/alice%2Bhome@example.test/");
+        assert!(principal.contains(&format!("<D:href>{home}</D:href>")));
+        let listing = live
+            .http
+            .request(
+                reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
+                format!("{}{home}", live.base),
+            )
+            .basic_auth(ALICE, Some("pw"))
+            .header("depth", "1")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(listing.status(), StatusCode::MULTI_STATUS);
+        assert!(
+            listing
+                .text()
+                .await
+                .unwrap()
+                .contains(&format!("<D:href>{home}</D:href>"))
+        );
+    }
 
     let r = propfind(&live, None).await;
     assert_eq!(r.status(), StatusCode::UNAUTHORIZED);

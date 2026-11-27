@@ -345,9 +345,12 @@ pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::external_login::callback),
         )
         // DAV well-known redirects (unauth — DAV spec allows anonymous discovery).
-        .route("/.well-known/caldav", get(handlers::dav::well_known_caldav))
+        .route(
+            "/.well-known/caldav",
+            get(handlers::dav::well_known_caldav).fallback(handlers::dav::discover_method),
+        )
         .route(
             "/.well-known/carddav",
-            get(handlers::dav::well_known_carddav),
+            get(handlers::dav::well_known_carddav).fallback(handlers::dav::discover_method),
         )
 }
