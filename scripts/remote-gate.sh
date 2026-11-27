@@ -2,19 +2,17 @@
 # remote-gate.sh — the debug half of the deploy gate, on a Linux runner.
 #
 # Usage: ./scripts/remote-gate.sh <commit>
-#   GATE_HOST (default lx64)                  registered remote-sync device
+#   GATE_HOST (default: runner pick)          override the selected Docker runner
 #   GATE_JOBS (default unset: all cores)      compile jobs and test threads
 #   GATE_NICE (default 0)                     nice level on the runner
-#   GATE_DIR  (default /root/work/mailrs-gate) checkout on that host; its
+#   GATE_DIR  (default ~/work/mailrs-gate)     checkout on that host; its
 #                                             target/ stays there between runs
 #   GATE_TARGET_CEILING_GB (default 150)      target/debug is removed before
 #                                             a run once it grows past this
 #   GATE_WRAP                                 optional wrapper inside bench-lock
 #   REMOTE_SYNC                               path to the remote-sync tool
 #
-# The runner may be Linux or macOS (mini, through OrbStack's docker): the
-# script uses only flags both accept, and puts /usr/local/bin on PATH, which
-# a non-login ssh session on macOS does not have and docker lives in.
+# The default gate needs Linux x86_64 with Docker for its container tests.
 #
 # clippy, the spg axis of the SQL core and the whole test suite. It runs on
 # Linux because two of its costs exist only on a Mac: every freshly linked
@@ -29,12 +27,12 @@
 set -euo pipefail
 
 SHA="${1:?usage: remote-gate.sh <commit>}"
-HOST="${GATE_HOST:-lx64}"
-DIR="${GATE_DIR:-/root/work/mailrs-gate}"
 cd "$(dirname "$0")/.."
+HOST=${GATE_HOST:-$(devops runner pick --kind test --platform linux-x86_64 --repo mailrs)}
+DIR=${GATE_DIR:-}
 
 source scripts/release-repo.sh
-echo "    remote gate on $HOST:$DIR at $SHA"
+echo "    remote gate on ${HOST}:${DIR:-'~/work/mailrs-gate'} at $SHA"
 SYNC=${REMOTE_SYNC:-"$HOME/workspace/goliajp/golia-claude-configs/bin/remote-sync"}
 scratch=$(mktemp -d)
 snapshot="$scratch/source"
@@ -70,7 +68,7 @@ printf -v remote_command ' %q' "${remote_args[@]}"
 # shellcheck disable=SC2029
 ssh "$remote_user@$remote_address" "$remote_command" <<'EOF'
 set -euo pipefail
-build_dir=$1
+build_dir=${1:-"$HOME/work/mailrs-gate"}
 stage=$2
 jobs=$3
 ceiling=$4
