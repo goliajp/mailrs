@@ -10,6 +10,8 @@ import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import self_host_authenticator as authenticator
+
 
 def check_app_password(stack, tls):
     address = "device-check@" + stack.env["MAILRS_DOMAIN"]
@@ -27,6 +29,7 @@ def check_app_password(stack, tls):
             return json.loads(reply.read() or b"null")
 
     api("POST", "/api/auth/confirm", {"password": password})
+    setup_key = authenticator.enroll(api, origin, address, password)
     collection = "/api/auth/app-passwords"
     created = api("POST", collection, {"name": "Release test device"})
     device = created["password"]
@@ -68,4 +71,9 @@ def check_app_password(stack, tls):
     clients(True)
     api("DELETE", collection + "/" + created["id"])
     clients(False)
+    api("POST", "/api/auth/totp/disable", {"code": authenticator.code(setup_key)})
+    if api("GET", "/api/auth/totp/status").get("enabled") is not False:
+        raise RuntimeError("authenticator remained enabled after removal")
+    stack.login(password, address)
+    print("Authenticator enrollment, fresh sign-in challenge and removal verified.", flush=True)
     print("Device password accepted by IMAP, SMTP and DAV; new logins refused after revocation.", flush=True)
