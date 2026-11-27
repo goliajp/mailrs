@@ -44,13 +44,14 @@ pub(super) async fn list_response<A: Account>(
 }
 
 fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) -> Vec<String> {
-    use std::collections::{BTreeSet, HashSet};
+    use std::collections::{BTreeMap, HashSet};
 
-    let mut parents = BTreeSet::new();
+    let mut parents = BTreeMap::new();
     for name in names {
         for (index, _) in name.match_indices('/') {
             if index > 0 {
-                parents.insert(&name[..index]);
+                let parent = &name[..index];
+                parents.entry(parent.to_ascii_lowercase()).or_insert(parent);
             }
         }
     }
@@ -62,7 +63,7 @@ fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) ->
     };
     let mut out = Vec::new();
     for name in names.iter().filter(|name| matches(name)) {
-        let children = if parents.contains(name.as_str()) {
+        let children = if parents.contains_key(&name.to_ascii_lowercase()) {
             "\\HasChildren"
         } else {
             "\\HasNoChildren"
@@ -76,10 +77,12 @@ fn list_entries(names: &[String], reference: &str, pattern: &str, word: &str) ->
         let flags = format!("{children}{role}");
         out.push(format_list(&flags, "/", name).replacen("LIST", word, 1));
     }
-    if pattern.ends_with('%') {
-        let selectable: HashSet<_> = names.iter().map(String::as_str).collect();
-        for parent in parents {
-            if !selectable.contains(parent) && matches(parent) {
+    // LIST includes matching hierarchy nodes even when the parent itself cannot
+    // be selected. LSUB synthesizes unsubscribed parents only for a % listing.
+    if word == "LIST" || pattern.ends_with('%') {
+        let selectable: HashSet<_> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
+        for (key, parent) in parents {
+            if !selectable.contains(&key) && matches(parent) {
                 out.push(
                     format_list("\\Noselect \\HasChildren", "/", parent).replacen("LIST", word, 1),
                 );
@@ -328,6 +331,22 @@ mod listing_tests {
             list_entries(&names, "", "%", "LIST")
                 .iter()
                 .any(|row| row.contains("(\\HasChildren)") && row.ends_with(" Work\r\n"))
+        );
+        for pattern in ["*", "Old", "O*d"] {
+            let rows = list_entries(&names, "Work/", pattern, "LIST");
+            assert_eq!(
+                rows.iter()
+                    .filter(|row| row.ends_with(" Work/Old\r\n"))
+                    .count(),
+                1,
+                "{pattern}: {rows:?}"
+            );
+        }
+        assert!(list_entries(&names, "Work/", "Old", "LSUB").is_empty());
+        let mixed_case = ["Projects", "projects/Travel", "PROJECTS/Orders"].map(String::from);
+        assert_eq!(
+            list_entries(&mixed_case, "", "%", "LIST"),
+            ["* LIST (\\HasChildren) \"/\" Projects\r\n"]
         );
         let subscribed = ["Work/Old/2025".to_owned()];
         assert_eq!(
