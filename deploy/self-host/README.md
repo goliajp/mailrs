@@ -182,14 +182,22 @@ Open a few messages from the old mailbox and compare the body, attachments and r
 For an address such as `reader@example.org`, Thunderbird looks for settings under the email domain `example.org`. Mailrs serves the settings on the webmail host. If the two hosts differ, publish the settings on the email domain as well. For example, add this route inside the existing Caddy site for `example.org` when it runs on the Docker host.
 
 ```caddyfile
-reverse_proxy /.well-known/autoconfig/mail/config-v1.1.xml 127.0.0.1:3100
+handle /.well-known/autoconfig/mail/config-v1.1.xml {
+    reverse_proxy 127.0.0.1:3100
+}
+
+handle {
+    # Keep the domain website’s existing routes and fallback here.
+}
 ```
 
 If the domain website runs elsewhere, copy the XML from the mail host and publish it as a static file at the same path on the domain website. Refresh the copy when the mail hostname or connection settings change. Check the public URL from another machine.
 
 ```sh
-curl -fsS https://example.org/.well-known/autoconfig/mail/config-v1.1.xml
+python3 check-client-settings.py example.org mail.example.org
 ```
+
+If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 

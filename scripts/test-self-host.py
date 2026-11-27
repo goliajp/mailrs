@@ -26,7 +26,6 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from xml.etree import ElementTree
 
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -305,15 +304,10 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
 def verify_client_settings(stack, address, password, tls):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}"
     expected_host = stack.env["MAILRS_HOSTNAME"]
+    verify = runpy.run_path(str(ROOT / "deploy/self-host/check-client-settings.py"))["verify"]
     for path in ("/.well-known/autoconfig/mail/config-v1.1.xml", "/mail/config-v1.1.xml"):
         with urlopen(base + path, timeout=10) as response:
-            provider = ElementTree.parse(response).getroot().find("emailProvider")
-        for tag, protocol, port in (("incomingServer", "imap", 993), ("outgoingServer", "smtp", 465)):
-            server = provider.find(f"{tag}[@type='{protocol}']") if provider is not None else None
-            expected = {"hostname": expected_host, "port": str(port), "socketType": "SSL",
-                        "username": "%EMAILADDRESS%", "authentication": "password-cleartext"}
-            if server is None or any(server.findtext(k) != v for k, v in expected.items()):
-                raise RuntimeError(f"{path} returned unexpected {protocol} settings")
+            verify(response.read(), stack.env["MAILRS_DOMAIN"], expected_host)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(address, password)
         if imap.select("INBOX", readonly=True)[0] != "OK":

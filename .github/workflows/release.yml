@@ -101,6 +101,7 @@ jobs:
         run: |
           python3 scripts/test-self-host-configure.py
           python3 scripts/test-self-host-images.py
+          python3 scripts/test-client-settings.py
 
       - name: package the self-host installation
         run: python3 scripts/package-self-host.py "${GITHUB_REF_NAME#v}" release-assets

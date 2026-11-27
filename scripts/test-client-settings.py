@@ -1,0 +1,41 @@
+"""Check the discovery failures that otherwise look like successful HTTP requests."""
+
+from pathlib import Path
+import runpy
+import unittest
+
+
+checker = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/check-client-settings.py"))
+DOCUMENT = """<clientConfig version="1.1"><emailProvider id="mail.example.org">
+<domain>example.org</domain>
+<incomingServer type="imap"><hostname>mail.example.org</hostname><port>993</port>
+<socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>password-cleartext</authentication></incomingServer>
+<outgoingServer type="smtp"><hostname>mail.example.org</hostname><port>465</port>
+<socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>password-cleartext</authentication></outgoingServer>
+</emailProvider></clientConfig>"""
+
+
+class PublishedSettingsTests(unittest.TestCase):
+    def verify(self, xml):
+        checker["verify"](xml, "example.org", "mail.example.org")
+
+    def test_domain_and_shared_template(self):
+        self.verify(DOCUMENT)
+        self.verify(DOCUMENT.replace("<domain>example.org", "<domain>%EMAILDOMAIN%"))
+
+    def test_website_and_stale_configurations(self):
+        for document in ("<html/>", DOCUMENT.replace("<domain>example.org", "<domain>old.example"),
+                         DOCUMENT.replace("993", "143"), DOCUMENT.replace("465", "25"),
+                         DOCUMENT.replace("<hostname>mail.", "<hostname>old."),
+                         DOCUMENT.replace("SSL", "plain"), DOCUMENT.replace("password-cleartext", "none"),
+                         DOCUMENT.replace("%EMAILADDRESS%", "%EMAILLOCALPART%")):
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                self.verify(document)
+
+    def test_https_redirect_cannot_downgrade_to_http(self):
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            checker["HTTPSRedirects"]().redirect_request(None, None, 302, "", {}, "http://example.org/config.xml")
+
+
+if __name__ == "__main__":
+    unittest.main()
