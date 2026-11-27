@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { AccountDraftProvider } from '@/components/admin-accounts/account-draft-provider'
+
 import { AdminAccounts } from '../admin-accounts'
 
 const QA = {
@@ -20,7 +22,9 @@ function renderPage() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <AdminAccounts />
+        <AccountDraftProvider>
+          <AdminAccounts />
+        </AccountDraftProvider>
       </MemoryRouter>
     </QueryClientProvider>
   )

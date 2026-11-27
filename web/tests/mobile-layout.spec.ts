@@ -455,7 +455,9 @@ for (const phone of PHONES) {
       })
       await expect(username).toHaveValue('reader')
       await expect(domain).toHaveValue('example.test')
-      await page.getByLabel('Password', { exact: true }).fill(crypto.randomUUID())
+      const password = crypto.randomUUID()
+      await page.getByLabel('Password', { exact: true }).fill(password)
+      await page.getByLabel('Display name', { exact: true }).fill('Reader')
       await page.route('**/api/admin/accounts', (route) => route.fulfill({ status: 409 }), {
         times: 1,
       })
@@ -468,10 +470,72 @@ for (const phone of PHONES) {
       await expect(username).toHaveAccessibleDescription(await alert.innerText())
       await expect(domain).toHaveAccessibleDescription(await alert.innerText())
       await page.screenshot({ path: testInfo.outputPath('reserved-address.png') })
+      await page.setViewportSize({ height: 900, width: 1440 })
+      await expect(page.getByRole('table').first()).toBeVisible()
+      await expect(username).toHaveValue('reader')
+      await expect(domain).toHaveValue('example.test')
+      await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Reader')
+      await expect(page.getByLabel('Password', { exact: true })).toHaveValue(password)
+      await expect(username).toHaveAccessibleDescription(await alert.innerText())
+      await page.screenshot({ path: testInfo.outputPath('reserved-address-desktop.png') })
       await username.fill('another')
       await expect(alert).toHaveCount(0)
+      const submitted = page.waitForRequest(
+        (req) => req.url().endsWith('/api/admin/accounts') && req.method() === 'POST'
+      )
+      const reply = Promise.withResolvers<void>()
+      await page.route('**/api/admin/accounts', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        await reply.promise
+        await route.fulfill({ status: 204 })
+      })
       await save.click()
-      await expect(save).toBeHidden()
+      await submitted
+      try {
+        await page.setViewportSize({ height: phone.height, width: phone.width })
+        await expect(page.getByRole('button', { exact: true, name: 'Saving...' })).toBeDisabled()
+      } finally {
+        reply.resolve()
+      }
+      await expect(username).toBeHidden()
+
+      await page.getByRole('button', { name: 'Add account' }).click()
+      await username.fill('unfinished')
+      await page.getByLabel('Password', { exact: true }).fill(password)
+      await page.getByRole('link', { exact: true, name: 'Domains' }).click()
+      await expect(page.getByRole('heading', { exact: true, name: 'Domains' })).toBeVisible()
+      await page.goBack()
+      await page.getByRole('button', { name: 'Add account' }).click()
+      await expect(username).toHaveValue('')
+      await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+    })
+
+    test('offline mailbox creation keeps the password out of browser storage', async ({ page }) => {
+      await stubApi(page, true)
+      await page.goto('/admin/accounts')
+      await page.getByRole('button', { name: 'Add account' }).click()
+      await page.getByLabel('Username', { exact: true }).fill('offline-reader')
+      await page.getByLabel('Domain', { exact: true }).fill('example.test')
+      const password = crypto.randomUUID()
+      await page.getByLabel('Password', { exact: true }).fill(password)
+      await page.route('**/api/admin/accounts', (route) => route.abort('internetdisconnected'))
+      await page.context().setOffline(true)
+      const failed = page.waitForEvent(
+        'requestfailed',
+        (req) => req.url().endsWith('/api/admin/accounts') && req.method() === 'POST'
+      )
+      await page.getByRole('button', { exact: true, name: 'Save' }).click()
+      await failed
+      await expect(page.getByRole('button', { exact: true, name: 'Save' })).toBeEnabled()
+      expect(
+        await page.evaluate(
+          (value) =>
+            [localStorage, sessionStorage].some((storage) =>
+              Object.keys(storage).some((key) => storage.getItem(key)?.includes(value))
+            ),
+          password
+        )
+      ).toBe(false)
     })
 
     for (const path of ['/settings', '/admin']) {

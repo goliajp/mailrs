@@ -1,52 +1,14 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 
-import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
-import { adminKeys } from '@/lib/query-keys'
-import { adminPost } from '@/wire/endpoints/admin'
-import { isWireError } from '@/wire/errors'
 
-const EMPTY_FORM = { address: '', displayName: '', domain: '', password: '' }
+import { useAccountDraft } from './account-draft'
 
-export function AddAccountForm({ onDone }: { onDone: () => void }) {
+export function AddAccountForm() {
   const t = useT()
   const addressErrorId = useId()
-  const [form, setForm] = useState(EMPTY_FORM)
-
-  const addAccount = useAdminMutation({
-    handlesErrorInline: addressReserved,
-    invalidateKey: adminKeys.accounts(),
-    // no `domain`: fastcore derives it from the address
-    mutationFn: (vars: { address: string; displayName: string; password: string }) =>
-      adminPost('/admin/accounts', {
-        address: vars.address,
-        display_name: vars.displayName,
-        password: vars.password,
-      }),
-    successMsg: (vars) => t('admin.accounts.added', { address: vars.address }),
-  })
-
-  const address = `${form.address.trim()}@${form.domain.trim()}`
-  const conflict = addressReserved(addAccount.error) && addAccount.variables?.address === address
-  const incomplete = !form.address.trim() || !form.domain.trim() || !form.password
-
-  const handleAdd = () => {
-    if (addAccount.isPending || incomplete) return
-    addAccount.mutate(
-      {
-        address,
-        displayName: form.displayName.trim(),
-        password: form.password,
-      },
-      {
-        onSuccess: () => {
-          setForm(EMPTY_FORM)
-          onDone()
-        },
-      }
-    )
-  }
-
+  const { address, close, conflict, form, handleAdd, incomplete, pending, setForm } =
+    useAccountDraft()
   return (
     <form
       className="border-border mb-4 space-y-3 rounded-lg border p-4"
@@ -122,17 +84,14 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
       <div className="flex gap-2">
         <button
           className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
-          disabled={incomplete || addAccount.isPending}
+          disabled={incomplete || pending}
           type="submit"
         >
-          {t(saveLabel(addAccount.isPending))}
+          {t(saveLabel(pending))}
         </button>
         <button
           className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
-          onClick={() => {
-            setForm(EMPTY_FORM)
-            onDone()
-          }}
+          onClick={close}
           type="button"
         >
           {t('common.cancel')}
@@ -140,10 +99,6 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
       </div>
     </form>
   )
-}
-
-function addressReserved(error: unknown): boolean {
-  return isWireError(error) && error.detail.kind === 'server' && error.detail.status === 409
 }
 
 function saveLabel(pending: boolean): Key {

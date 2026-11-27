@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router'
 
 import { GroupsPanel, SievePanel } from '@/components/admin-accounts'
 import { accountColumns } from '@/components/admin-accounts/account-columns'
+import { useAccountDraft } from '@/components/admin-accounts/account-draft'
 import { AddAccountForm } from '@/components/admin-accounts/add-account-form'
 import { MobileAccountList } from '@/components/admin-accounts/mobile-account-list'
 import {
@@ -58,7 +59,7 @@ export function AdminAccounts() {
   })
   const accounts = useMemo(() => data ?? [], [data])
 
-  const [adding, setAdding] = useState(false)
+  const { adding, setAdding } = useAccountDraft()
   const [open, setOpen] = useState<OpenPanel>(null)
 
   const deleteAccount = useAdminMutation({
@@ -197,7 +198,7 @@ export function AdminAccounts() {
       }
       title={t('admin.accounts.title')}
     >
-      {adding && <AddAccountForm onDone={() => setAdding(false)} />}
+      {adding && <AddAccountForm />}
 
       {renderList()}
 

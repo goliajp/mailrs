@@ -9,8 +9,16 @@ import {
 import { useAtomValue, useSetAtom } from 'jotai'
 import { getDefaultStore } from 'jotai'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { createBrowserRouter, Outlet, RouterProvider, useLocation, useNavigate } from 'react-router'
+import {
+  createBrowserRouter,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useMatch,
+  useNavigate,
+} from 'react-router'
 
+import { AccountDraftProvider } from '@/components/admin-accounts/account-draft-provider'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandPalette } from '@/components/command-palette'
 import { FloatingComposers } from '@/components/composer/floating-composers'
@@ -136,38 +144,19 @@ export function App() {
  * from `<Outlet />`.
  */
 function AuthShellLayout() {
-  // One shell, not both hidden behind CSS. `hidden md:contents` mounted
-  // the desktop tree on phones and the mobile tree on desktops: 83% of a
-  // phone's DOM was the copy nobody could see, and opening a thread sent
-  // two `mark read` writes because both trees ran the effect. Measured
-  // in a production build, so not a StrictMode artifact.
-  const isMobile = useIsMobile()
-  if (isMobile) {
-    return (
-      <RequireAuth>
-        <MailboxControls />
-        <LiveAnnouncer />
-        <MobileShell>
-          <Outlet />
-        </MobileShell>
-      </RequireAuth>
-    )
-  }
+  const accounts = useMatch('/admin/accounts')
+  const auth = useAtomValue(authAtom)
   return (
     <RequireAuth>
       <MailboxControls />
       <LiveAnnouncer />
-      {/* the rail sits on a darker band than the panes (#f4f4f5 / #0a0a0a
-          against the surface), and the panes run edge to edge beside it */}
-      <AppShell
-        className="bg-bg-secondary"
-        sidebar={<AppSidebar />}
-        sidebarWidth={56}
-        statusBar={<StatusBar />}
-      >
-        <Outlet />
-      </AppShell>
-      <FloatingComposers />
+      {accounts ? (
+        <AccountDraftProvider key={auth?.address}>
+          <ResponsiveShell />
+        </AccountDraftProvider>
+      ) : (
+        <ResponsiveShell />
+      )}
     </RequireAuth>
   )
 }
@@ -197,10 +186,6 @@ function initMailrsTheme() {
   })
 }
 
-// Each `PageX` is `PagePane` + `Suspense` + the lazy-loaded page —
-// hoisted out of the JSX-in-a-Route form so the router config stays
-// declarative.
-
 /**
  * The realtime connection, held for every signed-in page. It lived in the
  * mail page alone, so the status bar showed "connecting" forever on admin,
@@ -227,6 +212,10 @@ function MailboxControls() {
     </>
   )
 }
+
+// Each `PageX` is `PagePane` + `Suspense` + the lazy-loaded page —
+// hoisted out of the JSX-in-a-Route form so the router config stays
+// declarative.
 
 function PageAdmin() {
   return (
@@ -293,6 +282,37 @@ function PageSettings() {
         <Settings />
       </Suspense>
     </PagePane>
+  )
+}
+
+function ResponsiveShell() {
+  // One shell, not both hidden behind CSS. `hidden md:contents` mounted
+  // the desktop tree on phones and the mobile tree on desktops: 83% of a
+  // phone's DOM was the copy nobody could see, and opening a thread sent
+  // two `mark read` writes because both trees ran the effect. Measured
+  // in a production build, so not a StrictMode artifact.
+  const isMobile = useIsMobile()
+  if (isMobile) {
+    return (
+      <MobileShell>
+        <Outlet />
+      </MobileShell>
+    )
+  }
+  return (
+    <>
+      {/* the rail sits on a darker band than the panes (#f4f4f5 / #0a0a0a
+          against the surface), and the panes run edge to edge beside it */}
+      <AppShell
+        className="bg-bg-secondary"
+        sidebar={<AppSidebar />}
+        sidebarWidth={56}
+        statusBar={<StatusBar />}
+      >
+        <Outlet />
+      </AppShell>
+      <FloatingComposers />
+    </>
   )
 }
 
