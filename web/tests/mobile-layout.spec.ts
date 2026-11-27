@@ -588,6 +588,9 @@ for (const phone of PHONES) {
       await page.route('**/api/auth/totp/status', (route) => route.fulfill({ json: { enabled } }))
       await page.route('**/api/auth/sessions', (route) => route.fulfill({ json: [] }))
       await page.route('**/api/auth/app-passwords', (route) => route.fulfill({ json: [] }))
+      await page.route('**/api/auth/me', (route) =>
+        route.fulfill({ json: { address: 'reader@example.test' } })
+      )
       const setupKey = 'JBSWY3DPEHPK3PXP'
       const release = Promise.withResolvers<void>()
       await page.route('**/api/auth/totp/setup', async (route) => {
@@ -601,6 +604,7 @@ for (const phone of PHONES) {
         })
       })
       await page.route('**/api/auth/totp/enable', async (route) => {
+        if (route.request().postDataJSON().code === '000000') return route.fulfill({ status: 401 })
         expect(route.request().postDataJSON()).toEqual({ code: '123456' })
         enabled = true
         await route.fulfill({ status: 200, json: { success: true } })
@@ -617,6 +621,10 @@ for (const phone of PHONES) {
       await expect(page.getByText(setupKey)).toBeHidden()
       await page.screenshot({ path: info.outputPath('authenticator-enrollment.png') })
       await page.getByText('Enter a setup key instead').click()
+      await expect(page.getByText(setupKey)).toBeVisible()
+      await page.getByLabel('Two-step verification code', { exact: true }).fill('000000')
+      await page.getByRole('button', { name: 'Verify and turn on' }).click()
+      await expect(page.getByText('The code is not right')).toBeVisible()
       await expect(page.getByText(setupKey)).toBeVisible()
       await page.getByLabel('Two-step verification code', { exact: true }).fill('123456')
       await page.getByRole('button', { name: 'Verify and turn on' }).click()

@@ -3416,18 +3416,32 @@
                     "secret": {
                       "type": "string"
                     },
-                    "uri": {
+                    "otpauth_url": {
                       "type": "string",
                       "description": "otpauth:// URI for QR code"
+                    },
+                    "recovery_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "One-time recovery codes shown during setup."
                     }
                   },
                   "required": [
                     "secret",
-                    "uri"
+                    "otpauth_url",
+                    "recovery_codes"
                   ]
                 }
               }
             }
+          },
+          "403": {
+            "description": "Recent password confirmation required"
+          },
+          "409": {
+            "description": "Two-step verification is already enabled"
           }
         }
       }
@@ -3446,16 +3460,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "secret": {
-                    "type": "string"
-                  },
                   "code": {
                     "type": "string",
                     "description": "6-digit TOTP code"
                   }
                 },
                 "required": [
-                  "secret",
                   "code"
                 ]
               }
@@ -3474,7 +3484,10 @@
             }
           },
           "400": {
-            "description": "Invalid code"
+            "description": "Account has no pending setup"
+          },
+          "401": {
+            "description": "Invalid authenticator code or expired session"
           }
         }
       }
@@ -3517,7 +3530,13 @@
             }
           },
           "400": {
-            "description": "Invalid code"
+            "description": "Account has no active authenticator"
+          },
+          "401": {
+            "description": "Invalid authenticator code or expired session"
+          },
+          "403": {
+            "description": "Recent password confirmation required"
           }
         }
       }

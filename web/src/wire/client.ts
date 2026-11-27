@@ -37,6 +37,7 @@ export type WireRequest = {
   readonly bodyRaw?: BodyInit
   readonly extraHeaders?: Record<string, string>
   readonly method?: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
+  readonly onUnauthorized?: () => Promise<never>
   readonly path: string
   readonly signal?: AbortSignal
 }
@@ -76,6 +77,7 @@ export async function wireFetch<T>(schema: z.ZodType<T>, req: WireRequest): Prom
     throw new WireErrorException({ kind: 'network' })
   }
 
+  if (res.status === 401 && req.onUnauthorized) return req.onUnauthorized()
   return handleResponse(schema, res, Boolean(req.allowEmpty))
 }
 

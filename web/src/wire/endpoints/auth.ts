@@ -7,6 +7,7 @@
  * shape rather than the HTTP status.
  */
 
+import { tNow } from '@/i18n'
 import { http } from '@/lib/http'
 import { z } from '@/lib/zod'
 
@@ -215,6 +216,12 @@ export async function wireResetPasswordWithCode(
   })
 }
 
+// Both an expired session and an incorrect authenticator code return 401.
+async function checkTotpSession(): Promise<never> {
+  await wireFetch(authMeSchema, { path: '/auth/me' })
+  throw new Error(tNow('security.totp.invalidCode'))
+}
+
 const totpChangeResponse = z.object({ success: z.literal(true) })
 
 export async function wireTotpDisable(code: string): Promise<void> {
@@ -222,6 +229,7 @@ export async function wireTotpDisable(code: string): Promise<void> {
     allowEmpty: true,
     body: { code },
     method: 'POST',
+    onUnauthorized: checkTotpSession,
     path: '/auth/totp/disable',
   })
 }
@@ -231,6 +239,7 @@ export async function wireTotpEnable(code: string): Promise<void> {
     allowEmpty: true,
     body: { code },
     method: 'POST',
+    onUnauthorized: checkTotpSession,
     path: '/auth/totp/enable',
   })
 }

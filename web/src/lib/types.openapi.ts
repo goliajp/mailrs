@@ -11397,9 +11397,25 @@ export interface operations {
                     "application/json": {
                         secret: string;
                         /** @description otpauth:// URI for QR code */
-                        uri: string;
+                        otpauth_url: string;
+                        /** @description One-time recovery codes shown during setup. */
+                        recovery_codes: string[];
                     };
                 };
+            };
+            /** @description Recent password confirmation required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Two-step verification is already enabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11413,7 +11429,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    secret: string;
                     /** @description 6-digit TOTP code */
                     code: string;
                 };
@@ -11429,8 +11444,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResult"];
                 };
             };
-            /** @description Invalid code */
+            /** @description Account has no pending setup */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid authenticator code or expired session */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11463,8 +11485,22 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResult"];
                 };
             };
-            /** @description Invalid code */
+            /** @description Account has no active authenticator */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid authenticator code or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recent password confirmation required */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -5,6 +5,7 @@ import { chosenLangAtom } from '@/i18n'
 import { z } from '@/lib/zod'
 
 import { wireFetch } from '../client'
+import { wireTotpDisable } from '../endpoints/auth'
 import { isWireError, WireErrorException } from '../errors'
 
 const SCHEMA = z.object({ ok: z.boolean() })
@@ -70,6 +71,19 @@ describe('wireFetch', () => {
     expect(loc.href).toContain('/login')
     // The page the user was on comes back after logging in.
     expect(loc.href).toContain('return_to=%2Fchat')
+  })
+
+  it('returns to login when the authenticator change and the session check both return 401', async () => {
+    const mock = respond({}, { status: 401 })
+    vi.stubGlobal('fetch', mock)
+    const loc = { hash: '', href: '', pathname: '/settings', search: '?tab=security' }
+    vi.stubGlobal('location', loc as unknown as Location)
+    await expect(wireTotpDisable('123456')).rejects.toMatchObject({ detail: { kind: 'auth' } })
+    expect(vi.mocked(mock).mock.calls.map(([url]) => url)).toEqual([
+      '/api/auth/totp/disable',
+      '/api/auth/me',
+    ])
+    expect(loc.href).toBe('/login?return_to=%2Fsettings%3Ftab%3Dsecurity')
   })
 
   // a sign-in to an account whose password was cleared: the login page asks
