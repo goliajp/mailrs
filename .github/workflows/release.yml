@@ -459,7 +459,14 @@ jobs:
           "$kit/web/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-web-mail --check-pop3 --check-imap-subscriptions --check-imap-folder --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
+          folder_check=--check-imap-rename
+          if [[ "${{ matrix.backend }}" == postgres ]]; then
+            folder_check=--check-imap-delete
+          fi
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" \
+            --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-web-mail \
+            --check-pop3 --check-imap-subscriptions "$folder_check" --recovery-messages 4 \
+            --expect-release-commit "$GITHUB_SHA"
 
   deploy:
     name: deploy to prod
