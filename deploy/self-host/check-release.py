@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +33,19 @@ def running_problems(name, expected, executable=None):
         elif health != "healthy":
             problems.append(f"{name}: container {container[:12]} health check status is {health}")
     return problems
+
+
+def verify_web_build(version, commit, postgres):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("invalid release commit in the installation kit")
+    health = json.loads(docker("compose", "exec", "-T", "web", "curl", "-fsS", "--max-time", "10",
+                               "http://localhost:3100/api/health"))
+    if not isinstance(health, dict) or (health.get("version"), health.get("commit")) != (version, commit):
+        raise ValueError(f"web: the running service did not report release {version} at {commit}")
+    expected_pg = True if postgres else None
+    if (health.get("ok") is not True or health.get("kevy") is not True
+            or "pg" not in health or health["pg"] is not expected_pg):
+        raise ValueError("web: storage health does not match the selected mailbox backend")
 
 
 def main():
@@ -93,6 +107,11 @@ def main():
             problems.extend(running_problems(name, services[name]["image"]))
     if problems:
         raise ValueError("\n".join(problems))
+    commit_file = kit / "COMMIT"
+    if args.running and commit_file.exists():
+        commit = commit_file.read_text(encoding="ascii").strip()
+        verify_web_build(version, commit, postgres)
+        print(f"Running web service reports {version} at {commit} with healthy {selected} storage.")
     print(f"Mailrs {version}: all five Mailrs service images match the release configuration.")
     if args.running:
         print(f"Verified {5 + len(storage)} healthy Compose services against their configured images.")

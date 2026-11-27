@@ -146,6 +146,25 @@ class ConfigureTests(unittest.TestCase):
                     self.assertEqual(json.loads(request.read_text())["address"], address.lower())
                     request.unlink()
 
+    def test_running_web_build_and_selected_storage_must_match_the_kit(self):
+        import runpy
+        from unittest.mock import patch
+
+        with patch.object(sys, "path", [str(ROOT / "deploy/self-host"), *sys.path]):
+            verify = runpy.run_path(str(ROOT / "deploy/self-host/check-release.py"))["verify_web_build"]
+        commit = "d" * 40
+        for postgres in (False, True):
+            healthy = dict(version="3.0.0", commit=commit, ok=True, kevy=True, pg=True if postgres else None)
+            for changes in ({}, {"commit": None}, {"version": "2.0.0"}, {"ok": False},
+                            {"kevy": False}, {"pg": None if postgres else True}):
+                payload = json.dumps(dict(healthy, **changes))
+                with self.subTest(postgres=postgres, changes=changes), patch.dict(verify.__globals__, docker=lambda *args: payload):
+                    if changes:
+                        with self.assertRaises(ValueError):
+                            verify("3.0.0", commit, postgres)
+                    else:
+                        verify("3.0.0", commit, postgres)
+
     def test_running_release_identifies_the_service_inside_a_shared_image(self):
         import runpy
         from unittest.mock import Mock, patch

@@ -92,7 +92,7 @@ services:
       MAILRS_DKIM_SELECTOR: mail
     ports: ["127.0.0.1:3100:3100"]
     healthcheck:
-      test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:3100/api/health"]
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:3100/api/readiness"]
       interval: 5s
       timeout: 3s
       retries: 12

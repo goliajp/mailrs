@@ -106,7 +106,7 @@ curl -fsS http://127.0.0.1:3100/api/readiness |
   python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ready" else "Mailbox core is not ready")'
 ```
 
-For an installation using the kit’s bundled image digests, run `python3 check-release.py --running` from this directory to confirm each Mailrs container starts the expected service from the release image and all required containers are healthy.
+For an installation using the kit’s bundled image digests, run `python3 check-release.py --running` from this directory to confirm each Mailrs container starts the expected service from the release image and all required containers are healthy. For kits containing `COMMIT`, the check also reads the version, revision and storage health from the running web service.
 
 The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. Run `curl -fsS http://127.0.0.1:3100/api/health` on the mail host to check the storage services. A healthy installation reports `ok: true` and `kevy: true`. With the default Kevy mailbox, `pg` is null. With PostgreSQL 18, `pg` is true. If PostgreSQL was selected but `pg` is null, check whether `docker compose config --services` lists `postgres`. Run the command from the installation directory using the Compose files selected by setup. If `pg` is false, inspect `docker compose logs postgres`. If readiness returns HTTP 503, inspect `docker compose logs core`.
 
