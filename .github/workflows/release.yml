@@ -596,6 +596,9 @@ jobs:
             docker compose logs --tail 30 receiver >&2 || true
             exit 1
 
+      - name: verify public mail client and DAV discovery before announcing the release
+        run: bash scripts/check-hosted-discovery.sh
+
   publish:
     name: announce release
     needs: [verify-kit, install-kit, deploy]

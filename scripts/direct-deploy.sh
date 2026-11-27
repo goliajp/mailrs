@@ -566,25 +566,7 @@ else
     ./scripts/prune-target.sh
 fi
 
-# The webmail origin can serve valid XML while the email domain serves its
-# website at that same path. Check both hosted domains from outside t02.
-discovery_failed=0
-for domain in golia.ai golia.jp; do
-    if ! python3 deploy/self-host/check-client-settings.py --discover "$domain" mail.golia.ai; then
-        discovery_failed=1
-    fi
-    if ! python3 deploy/self-host/check-client-settings.py --outlook-discovery "$domain" mail.golia.ai; then
-        discovery_failed=1
-    fi
-done
-# Check DAV through the public HTTPS proxy as well as the origin probe.
-if ! python3 deploy/self-host/check-dav.py mail.golia.ai; then
-    discovery_failed=1
-fi
-if [ "$discovery_failed" = 1 ]; then
-    echo "Deployment applied. Public client discovery failed; see the failing URLs or DAV paths above." >&2
-    exit 1
-fi
+bash scripts/check-hosted-discovery.sh
 
 if [ "${WEB_ONLY:-0}" = 1 ]; then
     echo "done: prod web now serving direct-$VERSION; binary untouched"
