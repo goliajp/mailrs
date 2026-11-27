@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::labels::{Label, LabelError, label_color, label_name, name_taken};
+use crate::labels::{Label, LabelError, label_color, label_name};
 use crate::pg::PgMailboxStore;
 
 /// A label operation refused, or the database failing.
@@ -97,32 +97,47 @@ impl PgMailboxStore {
         name: Option<&str>,
         color: Option<&str>,
     ) -> Result<Label, LabelDbError> {
-        let labels = self.labels(user).await?;
-        let mut l = labels
-            .iter()
-            .find(|l| l.id == id)
-            .cloned()
-            .ok_or(LabelError::NotFound)?;
-        if let Some(n) = name {
-            let n = label_name(n)?;
-            if name_taken(&labels, &n, Some(id)) {
-                return Err(LabelError::Taken(n).into());
+        let id = label_id(id)?;
+        let name = name.map(label_name).transpose()?;
+        let color = color.map(label_color).transpose()?;
+        let mut tx = self.pool.begin().await?;
+        if let Some(candidate) = &name {
+            // Serialize name checks with both creates and renames for this owner.
+            sqlx::query(
+                "SELECT last_id FROM label_id_counters WHERE account_address = $1 FOR UPDATE",
+            )
+            .bind(user)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let labels: Vec<(i64, String)> =
+                sqlx::query_as("SELECT id, name FROM labels WHERE account_address = $1")
+                    .bind(user)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            if !labels.iter().any(|(other, _)| *other == id) {
+                return Err(LabelError::NotFound.into());
             }
-            l.name = n;
+            let folded = candidate.to_lowercase();
+            if labels
+                .iter()
+                .any(|(other, name)| *other != id && name.to_lowercase() == folded)
+            {
+                return Err(LabelError::Taken(candidate.clone()).into());
+            }
         }
-        if let Some(c) = color {
-            l.color = label_color(c)?;
-        }
-        sqlx::query(
-            "UPDATE labels SET name = $3, color = $4 WHERE account_address = $1 AND id = $2",
+        let row: Row = sqlx::query_as(
+            "UPDATE labels SET name = COALESCE($3, name), color = COALESCE($4, color)
+             WHERE account_address = $1 AND id = $2 RETURNING id, name, color, created_at",
         )
         .bind(user)
-        .bind(label_id(id)?)
-        .bind(&l.name)
-        .bind(&l.color)
-        .execute(&self.pool)
-        .await?;
-        Ok(l)
+        .bind(id)
+        .bind(name)
+        .bind(color)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(LabelError::NotFound)?;
+        tx.commit().await?;
+        Ok(label(row))
     }
 
     /// The label and its applications; the mail stays. `false` when there

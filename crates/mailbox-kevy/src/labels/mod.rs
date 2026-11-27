@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::io;
 
+use kevy_embedded::{AtomicCtx, KevyResult};
 use mailrs_mailbox::labels::{Label, LabelError, label_color, label_name, name_taken};
 
 use crate::KevyMailboxStore;
@@ -20,14 +21,23 @@ pub enum LabelOpError {
     Io(#[from] io::Error),
 }
 
+fn definitions(raw: Vec<(Vec<u8>, Vec<u8>)>) -> Vec<Label> {
+    raw.into_iter()
+        .filter_map(|(_, v)| serde_json::from_slice(&v).ok())
+        .collect()
+}
+
+fn put_label(ctx: &mut AtomicCtx<'_>, key: &[u8], label: &Label) -> KevyResult<()> {
+    let json = serde_json::to_vec(label).map_err(io::Error::other)?;
+    ctx.hset(key, &[(label.id.as_bytes(), &json)])?;
+    Ok(())
+}
+
 impl KevyMailboxStore {
     /// `user`'s labels, by name.
     pub fn labels(&self, user: &str) -> io::Result<Vec<Label>> {
         let raw = self.store().hgetall(keys::user_labels(user).as_bytes())?;
-        let mut out: Vec<Label> = raw
-            .iter()
-            .filter_map(|(_, v)| serde_json::from_slice(v).ok())
-            .collect();
+        let mut out = definitions(raw);
         out.sort_by_key(|l| l.name.to_lowercase());
         Ok(out)
     }
@@ -37,15 +47,6 @@ impl KevyMailboxStore {
             .store()
             .hget(keys::user_labels(user).as_bytes(), id.as_bytes())?;
         Ok(raw.and_then(|v| serde_json::from_slice(&v).ok()))
-    }
-
-    fn put_label(&self, user: &str, label: &Label) -> io::Result<()> {
-        let json = serde_json::to_vec(label).map_err(io::Error::other)?;
-        self.store().hset(
-            keys::user_labels(user).as_bytes(),
-            &[(label.id.as_bytes(), json.as_slice())],
-        )?;
-        Ok(())
     }
 
     /// A new label. Ids count up per user from 1.
@@ -58,21 +59,24 @@ impl KevyMailboxStore {
     ) -> Result<Label, LabelOpError> {
         let name = label_name(name)?;
         let color = label_color(color)?;
-        if name_taken(&self.labels(user)?, &name, None) {
-            return Err(LabelError::Taken(name).into());
-        }
-        let id = self
-            .store()
-            .incr(keys::user_label_next(user).as_bytes())
-            .map_err(io::Error::from)?;
-        let label = Label {
-            id: id.to_string(),
-            name,
-            color,
-            created_at: now,
-        };
-        self.put_label(user, &label)?;
-        Ok(label)
+        let key = keys::user_labels(user);
+        self.store()
+            .atomic(|ctx| {
+                if name_taken(&definitions(ctx.hgetall(key.as_bytes())?), &name, None) {
+                    return Ok(Err(LabelError::Taken(name)));
+                }
+                let id = ctx.incr(keys::user_label_next(user).as_bytes())?;
+                let label = Label {
+                    id: id.to_string(),
+                    name,
+                    color,
+                    created_at: now,
+                };
+                put_label(ctx, key.as_bytes(), &label)?;
+                Ok(Ok(label))
+            })
+            .map_err(io::Error::from)?
+            .map_err(LabelOpError::from)
     }
 
     /// Rename or recolour; the id and what it is on stay.
@@ -83,19 +87,29 @@ impl KevyMailboxStore {
         name: Option<&str>,
         color: Option<&str>,
     ) -> Result<Label, LabelOpError> {
-        let mut label = self.label(user, id)?.ok_or(LabelError::NotFound)?;
-        if let Some(n) = name {
-            let n = label_name(n)?;
-            if name_taken(&self.labels(user)?, &n, Some(id)) {
-                return Err(LabelError::Taken(n).into());
-            }
-            label.name = n;
-        }
-        if let Some(c) = color {
-            label.color = label_color(c)?;
-        }
-        self.put_label(user, &label)?;
-        Ok(label)
+        let name = name.map(label_name).transpose()?;
+        let color = color.map(label_color).transpose()?;
+        let key = keys::user_labels(user);
+        self.store()
+            .atomic(|ctx| {
+                let Some(raw) = ctx.hget(key.as_bytes(), id.as_bytes())? else {
+                    return Ok(Err(LabelError::NotFound));
+                };
+                let mut label: Label = serde_json::from_slice(&raw).map_err(io::Error::other)?;
+                if let Some(name) = name {
+                    if name_taken(&definitions(ctx.hgetall(key.as_bytes())?), &name, Some(id)) {
+                        return Ok(Err(LabelError::Taken(name)));
+                    }
+                    label.name = name;
+                }
+                if let Some(color) = color {
+                    label.color = color;
+                }
+                put_label(ctx, key.as_bytes(), &label)?;
+                Ok(Ok(label))
+            })
+            .map_err(io::Error::from)?
+            .map_err(LabelOpError::from)
     }
 
     /// The label and its applications; the mail stays. `false` when there

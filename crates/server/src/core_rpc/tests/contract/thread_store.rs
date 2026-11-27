@@ -62,6 +62,31 @@ async fn both_stores_read_a_users_messages_as_the_trait_says() {
         .await;
     mailrs_core_routes::store::check_label_store(&*c.fastcore_state, ALICE, own, stranger).await;
     mailrs_core_routes::store::check_label_store(&*c.pg_core_state, ALICE, own, stranger).await;
+    {
+        use mailrs_core_routes::store::LabelStore;
+        let pg = &*c.pg_core_state;
+        let label = pg
+            .create_label(ALICE, "concurrent edits", "blue", 1)
+            .await
+            .unwrap();
+        let (renamed, recolored) = tokio::join!(
+            pg.update_label(ALICE, &label.id, Some("new name"), None),
+            pg.update_label(ALICE, &label.id, None, Some("green"))
+        );
+        renamed.unwrap();
+        recolored.unwrap();
+        let saved = pg
+            .labels(ALICE)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|l| l.id == label.id)
+            .unwrap();
+        assert_eq!(
+            (saved.name.as_str(), saved.color.as_str()),
+            ("new name", "green")
+        );
+    }
     mailrs_core_routes::store::check_account_store(&*c.fastcore_state, "check-account@example.org")
         .await;
     mailrs_core_routes::store::check_account_store(&*c.pg_core_state, "check-account@example.org")

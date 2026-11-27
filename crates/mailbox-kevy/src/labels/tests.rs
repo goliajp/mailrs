@@ -114,3 +114,54 @@ fn a_merged_conversation_keeps_both_halves_labels() {
     s.merge_thread_into(U, "t-from", "t-into").unwrap();
     assert_eq!(s.threads_with_label(U, &l.id).unwrap(), ["t-into"]);
 }
+
+#[test]
+fn simultaneous_label_edits_keep_both_fields_and_one_owner_per_name() {
+    use std::sync::Barrier;
+    let s = store();
+    let gate = Barrier::new(3);
+    for i in 0..24 {
+        let label = s.create_label(U, "before", "blue", i).unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                gate.wait();
+                s.update_label(U, &label.id, Some("after"), None).unwrap();
+            });
+            scope.spawn(|| {
+                gate.wait();
+                s.update_label(U, &label.id, None, Some("red")).unwrap();
+            });
+            gate.wait();
+        });
+        let saved = s.labels(U).unwrap().pop().unwrap();
+        assert_eq!(
+            (saved.name.as_str(), saved.color.as_str()),
+            ("after", "red")
+        );
+        assert!(s.delete_label(U, &label.id).unwrap());
+        assert_eq!(
+            refused(s.update_label(U, &label.id, None, Some("blue"))),
+            LabelError::NotFound
+        );
+    }
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            gate.wait();
+            s.create_label(U, "Shared", "blue", 0)
+        });
+        let second = scope.spawn(|| {
+            gate.wait();
+            s.create_label(U, "SHARED", "red", 0)
+        });
+        gate.wait();
+        let outcomes = [first.join().unwrap(), second.join().unwrap()];
+        assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 1);
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|r| matches!(r, Err(LabelOpError::Label(LabelError::Taken(_)))))
+                .count(),
+            1
+        );
+    });
+}
