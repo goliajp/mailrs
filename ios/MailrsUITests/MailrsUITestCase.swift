@@ -123,13 +123,17 @@ class MailrsUITestCase: XCTestCase {
 
     /// Make the stub sit on the conversation list, so "first page in
     /// flight" lasts long enough for assertions to look at it.
-    func setStubListDelay(_ ms: Int) {
+    func setStubListDelay(_ ms: Int, holdList: Bool = false) {
         guard let url = URL(string: "http://localhost:6039/debug/set-delay") else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["ms": ms])
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["ms": ms, "holdList": holdList])
         let done = expectation(description: "debug/set-delay")
-        URLSession.shared.dataTask(with: request) { _, _, _ in done.fulfill() }.resume()
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            XCTAssertNil(error)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            done.fulfill()
+        }.resume()
         wait(for: [done], timeout: 10)
     }
 

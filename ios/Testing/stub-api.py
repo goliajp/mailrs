@@ -21,6 +21,7 @@ import re
 import base64
 import sys
 import time
+from threading import Event
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
@@ -325,6 +326,8 @@ LIST_FETCHES = [0]
 # empty-state test needs the first page to be observably in flight —
 # without a delay the stub answers faster than XCUITest can look.
 LIST_DELAY_MS = [0]
+LIST_RESPONSE_ALLOWED = Event()
+LIST_RESPONSE_ALLOWED.set()
 
 ATTACHMENTS = [
     {"filename": "請求書_2026年8月分.pdf", "content_type": "application/pdf", "size": 1234},
@@ -921,6 +924,9 @@ class H(BaseHTTPRequestHandler):
             self._send(MESSAGES)
         elif self.path.startswith("/api/conversations"):
             LIST_FETCHES[0] += 1
+            if not LIST_RESPONSE_ALLOWED.wait(timeout=30):
+                self._send({"error": "list was held past the test deadline"}, 503)
+                return
             if LIST_DELAY_MS[0]:
                 time.sleep(LIST_DELAY_MS[0] / 1000)
             query = parse_qs(urlparse(self.path).query)
@@ -1249,6 +1255,10 @@ class H(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length)) if length else {}
             LIST_DELAY_MS[0] = int(body.get("ms", 0))
+            if body.get("holdList"):
+                LIST_RESPONSE_ALLOWED.clear()
+            else:
+                LIST_RESPONSE_ALLOWED.set()
             self._send({"ok": True})
             return
         if self.path.split("?")[0] == "/debug/reset":
@@ -1269,6 +1279,7 @@ class H(BaseHTTPRequestHandler):
             UNSEEN_FETCHES[0] = 0
             LIST_FETCHES[0] = 0
             LIST_DELAY_MS[0] = 0
+            LIST_RESPONSE_ALLOWED.set()
             PHISH_HITS[0] = 0
             AGENT_KEYS[:] = [
                 {"id": 1, "name": "Scheduler", "scopes": ["mail.send"],

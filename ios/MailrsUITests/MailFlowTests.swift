@@ -241,16 +241,16 @@ final class MailFlowTests: MailrsUITestCase {
         XCTAssertTrue(app.staticTexts["Starred thread"].waitForExistence(timeout: 10),
                       "starred never listed")
 
-        setStubListDelay(2500)
+        setStubListDelay(0, holdList: true)
         tapInListsMenu(app, "Inbox")
-        XCTAssertTrue(app.descendants(matching: .any)["list.loading"].waitForExistence(timeout: 2),
+        XCTAssertTrue(app.descendants(matching: .any)["list.loading"].waitForExistence(timeout: 10),
                       "no placeholder rows while the inbox was loading")
         XCTAssertFalse(app.staticTexts["Quarterly report and the follow-up notes"].exists,
                        "the inbox's saved rows were drawn before it answered")
+        setStubListDelay(0)
         XCTAssertTrue(app.staticTexts["Quarterly report and the follow-up notes"]
             .waitForExistence(timeout: 15), "the inbox never came back")
         // the Select button stayed on the bar through the load
         XCTAssertTrue(app.buttons["list.select"].isEnabled)
-        setStubListDelay(0)
     }
 }
