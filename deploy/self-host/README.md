@@ -22,7 +22,16 @@ python3 configure.py --domain example.org --hostname mail.example.org
 
 Release kits containing `release-images.txt` automatically select the exact published Mailrs images. Add `--postgres` to the setup command for PostgreSQL. The installer checks that both image references belong to the kit’s version before creating keys or configuration. For an older kit with a separate image list, download the matching image list beside the archive and add `--release-images "../../../mailrs-images-VERSION.txt"` (replace `VERSION` with the release number) if the installer supports that option. An explicit `--version` selects your own image tag. With the default backend it pins the Mailrs application image; with PostgreSQL it also pins the SQL core. The Compose files specify the versions of shared Kevy and PostgreSQL separately.
 
-Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in `dkim/mail.key`. It reuses a key already present at that path. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
+Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in PKCS#8 PEM format at `dkim/mail.key`. It reuses a key already present at that path. When migrating an existing key, verify a signed message at a separate mailbox before switching your MX. Older sender images require PKCS#8 PEM and can reject a traditional PKCS#1 key that produces the correct DNS record. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
+
+If an older sender rejects a traditional PKCS#1 key, keep the original and create a PKCS#8 copy in a private directory. For example, run the following in a new directory, substituting the path to your existing key. Both encodings use the same public DNS record.
+
+```sh
+umask 077
+openssl pkcs8 -topk8 -nocrypt -in /path/to/existing/mail.key -out mail.pkcs8.pem
+```
+
+Install the converted copy at `dkim/mail.key` with the key permissions below. Check the public record and restart the sender if it is already running.
 
 Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. To display the record again after setup or recovery, run `python3 check-dkim.py example.org --print-record` in the installation directory. It derives the public record from the installed key. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
 
@@ -308,7 +317,7 @@ python3 volume-backup.py save-images /mnt/backups/mailrs-recovery-images
 
 Run `save-images` while the installation is running or stopped. Choose a new output directory each time. The tool saves the images used by the installed containers and records the identifiers of each archived platform image alongside the checksums. Copy the entire directory, including every image tar file, the identity file and the checksums. Refresh this archive when any installed image changes.
 
-From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time.
+From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time. Run the tool on the Docker host with access to the mounted signing key so it can also record the DKIM public-key fingerprint. Keep the installation kit with the backup for recovery.
 
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -316,7 +325,7 @@ docker compose stop && python3 volume-backup.py backup "$backup" --images /mnt/b
 docker compose up -d --wait
 ```
 
-Confirm the command printed `backup complete` before transferring the directory. If it fails, bring the source services back up, resolve the error and retry with a new directory.
+Confirm the command printed `backup complete` before transferring the directory. If the signing key was unreadable, the data volumes are still backed up. Recover the key from your protected installation files and verify its published DNS record. If it fails, bring the source services back up, resolve the error and retry with a new directory.
 
 After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
 
@@ -347,11 +356,13 @@ export COMPOSE_FILE="compose.yml:compose.pg.yml:$images/compose.images.json"
 
 Keep any site-specific Compose overrides ahead of `compose.images.json`. Use this final override only while recovering the archived release. When upgrading, select the new release’s images.
 
-For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, checks the Kevy configuration file, matches each mail service’s TLS private key to its certificate, and reads the public part of the DKIM key. It can run while the source is serving mail and before you create any destination containers or volumes. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
+For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, checks the Kevy configuration file, matches each mail service’s TLS private key to its certificate, and compares the installed DKIM public key with its SHA-256 fingerprint in the backup. Older backups and backups made while the sender key was unreadable have no fingerprint. It can run while the source is serving mail and before you create any destination containers or volumes. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
 
 ```sh
 python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
 ```
+
+If the signing key differs, recover the original `dkim/mail.key` from your protected installation files. For an intentional rotation, install the replacement key before creating the destination containers. Publish its TXT record and verify it with `check-dkim.py`. Add `--allow-dkim-rotation` to both `preflight` and `restore` for that recovery. Keep outbound delivery stopped until the replacement record is available to recipients.
 
 After `preflight complete`, choose a fresh Compose project name and run:
 
@@ -366,7 +377,7 @@ New backups record the image ID for every service, including the receiver, sende
 
 For releases with DAV discovery support, add `--check-dav` to the exercise below to discover both collections, save an event and a contact, and verify their contents after cold recovery.
 
-The release exercise creates two temporary installations and an independent SMTP peer. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, set `version` to the Mailrs image tag being tested, and run from the root of the installation kit or source checkout:
+The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the Python test environment described above, set `version` to the Mailrs image tag being tested, and run from the root of the installation kit or source checkout:
 
 ```sh
 python3 scripts/test-self-host.py "$version" --pull

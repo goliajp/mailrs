@@ -69,12 +69,12 @@ def stores(restoring):
         images[service] = container["Image"]
     if len(set(volumes.values())) != len(volumes):
         raise ValueError("each store must use a separate volume")
-    for service in APPLICATION_SERVICES:
-        container = service_container(service)
+    applications = {name: service_container(name) for name in APPLICATION_SERVICES}
+    for service, container in applications.items():
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
         images[service] = container["Image"]
-    return volumes, images, source
+    return volumes, images, source, applications["sender"]
 
 
 def run_in_volume(image, volume, writable, command, *args, **io):
@@ -210,7 +210,34 @@ def load_images(directory):
     override.write_text(json.dumps({"services": services}, indent=2) + "\n")
 
 
-def backup(directory, volumes, images, source, image_directory=None):
+def public_key_digest(key):
+    result = subprocess.run(["openssl", "rsa", "-in", key, "-passin", "pass:", "-pubout", "-outform", "DER"],
+                            capture_output=True)
+    if result.returncode:
+        raise ValueError("could not read the installed DKIM key as an RSA private key")
+    return hashlib.sha256(result.stdout).hexdigest()
+
+
+def sender_key_digest(sender):
+    env = dict(entry.split("=", 1) for entry in sender["Config"]["Env"] if "=" in entry)
+    # Use the selected sender's actual bind source, independent of the current
+    # Compose file. Operators run this tool on the host holding the deployment.
+    mounts = [{"source": m["Source"], "target": m["Destination"], "type": m["Type"]} for m in sender["Mounts"]]
+    return public_key_digest(bound_file({"volumes": mounts}, env["MAILRS_DKIM_PRIVATE_KEY"]))
+
+
+def check_signing_key(manifest, fingerprint, allow_rotation):
+    original = manifest.get("dkim_public_sha256")
+    if original is None:
+        print("This backup has no DKIM fingerprint. Verify the destination key against public DNS.", file=sys.stderr)
+    elif original != fingerprint:
+        if not allow_rotation:
+            raise ValueError("destination DKIM signing key differs from the backup; restore the original dkim/mail.key "
+                             "or confirm an intentional key change with --allow-dkim-rotation")
+        print("Using a replacement DKIM key. Verify its DNS record before resuming outbound mail.", file=sys.stderr)
+
+
+def backup(directory, volumes, images, source, sender, image_directory=None):
     identities = None
     if image_directory:
         mapping = image_directory / "image-identities.json"
@@ -218,6 +245,12 @@ def backup(directory, volumes, images, source, image_directory=None):
             raise ValueError("recovery image identity file checksum mismatch")
         identities = json.loads(mapping.read_text())
         check_identities(identities, images)
+    try:
+        fingerprint = sender_key_digest(sender)
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError):
+        print("Could not read the sender's DKIM public key. Saving the data backup without a DKIM fingerprint.",
+              file=sys.stderr)
+        fingerprint = None
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     directory.mkdir(mode=0o700)
     checksums = {}
@@ -228,7 +261,8 @@ def backup(directory, volumes, images, source, image_directory=None):
         checksums[name] = digest(archive)
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
-        "format": 3, "backend": "postgres" if "postgres" in volumes else "kevy",
+        **({"format": 4, "dkim_public_sha256": fingerprint} if fingerprint else {"format": 3}),
+        "backend": "postgres" if "postgres" in volumes else "kevy",
         "images": images, "sha256": checksums,
         "source": source, "started_at": started,
         **({"offline_images": identities} if identities else {}),
@@ -237,16 +271,19 @@ def backup(directory, volumes, images, source, image_directory=None):
 
 def verify(directory, expected_domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
-    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3):
+    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3, 4):
         raise ValueError("unsupported backup manifest format")
     image_names = {"core", "kevy"}
     archive_names = {"mailbox", "shared"}
     version = manifest["format"]
-    if version == 3:
+    fingerprint = manifest.get("dkim_public_sha256")
+    if version == 4 and (not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
+        raise ValueError("backup manifest does not identify the DKIM public key")
+    if version >= 3:
         if manifest.get("backend") not in ("kevy", "postgres"):
             raise ValueError("backup manifest does not identify the storage backend")
         image_names.update(APPLICATION_SERVICES)
-    if version == 2 or (version == 3 and manifest["backend"] == "postgres"):
+    if version == 2 or (version >= 3 and manifest["backend"] == "postgres"):
         image_names.add("postgres")
         archive_names.add("postgres")
     images = manifest.get("images")
@@ -308,7 +345,7 @@ def bound_file(service, container_path):
     raise ValueError(f"missing installation file mounted at {container_path}")
 
 
-def preflight(directory, expected_domain):
+def preflight(directory, expected_domain, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     services = json.loads(output("docker", "compose", "config", "--format", "json"))["services"]
     core = services["core"]
@@ -329,12 +366,14 @@ def preflight(directory, expected_domain):
             raise ValueError(f"{name} TLS private key does not match the certificate")
     sender = services["sender"]
     dkim = bound_file(sender, sender["environment"]["MAILRS_DKIM_PRIVATE_KEY"])
-    output("openssl", "pkey", "-in", dkim, "-passin", "pass:", "-pubout")
+    check_signing_key(manifest, public_key_digest(dkim), allow_rotation)
 
 
-def restore(directory, volumes, images, domains, expected_domain=None):
+def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     check_target(manifest, images, domains)
+    if "dkim_public_sha256" in manifest:
+        check_signing_key(manifest, sender_key_digest(sender), allow_rotation)
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
         result = run_in_volume(images["core"], volume, False, "find", "/volume", "!", "-type", "d",
@@ -352,7 +391,11 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
     parser.add_argument("--images", type=Path, help="include identities from a matching save-images directory in a data backup")
+    parser.add_argument("--allow-dkim-rotation", action="store_true",
+                        help="use a replacement signing key during preflight or restore")
     args = parser.parse_args()
+    if args.allow_dkim_rotation and args.operation not in ("preflight", "restore"):
+        parser.error("--allow-dkim-rotation is for preflight or restore")
     if args.images and args.operation != "backup":
         parser.error("--images is for backup")
     if args.expect_domain is not None and (args.operation in ("backup", "save-images", "load-images") or not args.expect_domain.strip()):
@@ -365,14 +408,14 @@ def main():
     elif args.operation == "verify":
         verify(args.directory, args.expect_domain)
     elif args.operation == "preflight":
-        preflight(args.directory, args.expect_domain)
+        preflight(args.directory, args.expect_domain, args.allow_dkim_rotation)
     else:
         restoring = args.operation == "restore"
-        volumes, images, source = stores(restoring)
+        volumes, images, source, sender = stores(restoring)
         if restoring:
-            restore(args.directory, volumes, images, source["domains"], args.expect_domain)
+            restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain, args.allow_dkim_rotation)
         else:
-            backup(args.directory, volumes, images, source, args.images)
+            backup(args.directory, volumes, images, source, sender, args.images)
     print(f"{args.operation} complete: {args.directory}")
 
 

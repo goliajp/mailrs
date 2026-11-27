@@ -63,6 +63,7 @@ def prepare(directory, version="local-check", pg_core_image=None):
     shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
+    shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", install / "check-dkim.py")
     configure = [sys.executable, install / "configure.py", "--version", version,
                  "--domain", "example.test", "--hostname", "mail.example.test"]
     if pg_core_image:
@@ -149,8 +150,10 @@ class Stack:
         return user["token"]
 
 
-def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None):
+def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None, allow_rotation=False):
     command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
+    if allow_rotation:
+        command.append("--allow-dkim-rotation")
     if image_directory is not None:
         command.extend(["--images", image_directory])
     if expected_domain is not None:
@@ -653,6 +656,39 @@ def check_duplicate_mailbox(stack, password, tls, delivered):
             raise RuntimeError("the saved message changed after a duplicate mailbox request")
 
 
+def check_restored_signing_key(restored, backup, password, tls):
+    # Rehearse a second operator's recovery using their own deployment files,
+    # Compose project and fresh volumes. Keep the original-key recovery intact.
+    destination = backup.parent / "rotation"
+    destination.mkdir()
+    shutil.copy2(restored.install.parent / "kevy.toml", destination / "kevy.toml")
+    install = shutil.copytree(restored.install, destination / "self-host")
+    stack = Stack(install, restored.env)
+    stack.env["COMPOSE_FILE"] = restored.env["COMPOSE_FILE"]
+    key = install / "dkim/mail.key"
+    mode = key.stat().st_mode
+    key.unlink()
+    run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", key],
+        stderr=subprocess.PIPE)
+    key.chmod(mode)
+    record = install / "published-dkim.txt"
+    published = subprocess.check_output([sys.executable, install / "check-dkim.py", "example.test", "--print-record"])
+    if published.strip() == record.read_bytes().strip():
+        raise RuntimeError("replacement DKIM key produced the original DNS record")
+    record.write_bytes(published)
+    try:
+        stack.compose("create", "--pull", "never")
+        for operation in ("preflight", "restore"):
+            volume_backup(stack, operation, backup, expected_error="DKIM signing key differs")
+        for operation in ("preflight", "restore"):
+            volume_backup(stack, operation, backup, allow_rotation=True, expected_domain="example.test")
+        stack.start()
+        send_reply(stack, password, tls, DELIVERY_ID)
+        print("Peer verified a new message against the replacement signing key after recovery.", flush=True)
+    finally:
+        stack.compose("down", "-v", "--remove-orphans")
+
+
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
@@ -710,12 +746,25 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     copy_started = time.monotonic()
     volume_backup(stack, "backup", backup, image_directory=image_directory)
     copy_seconds = time.monotonic() - copy_started
+    # Rebuild the deployment from its own copy of the installation files.
+    # Key rotation and preflight on the destination must leave the source intact.
+    recovery_host = backup.parent / "destination"
+    recovery_host.mkdir()
+    shutil.copy2(stack.install.parent / "kevy.toml", recovery_host / "kevy.toml")
+    restored.install = shutil.copytree(stack.install, recovery_host / "self-host")
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
     run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
     manifest_path = backup / "manifest.json"
     manifest_text = manifest_path.read_text()
     legacy = json.loads(manifest_text)
+    del legacy["dkim_public_sha256"]
+    legacy["format"] = 3
+    manifest_path.write_text(json.dumps(legacy))
+    try:
+        run(checker, cwd=backup, env=dict(os.environ, PATH=""))
+    finally:
+        manifest_path.write_text(manifest_text)
     legacy["format"] = 2 if legacy.pop("backend") == "postgres" else 1
     for service in ("receiver", "sender", "web", "fetch"):
         del legacy["images"][service]
@@ -798,6 +847,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     restored.env["COMPOSE_FILE"] += os.pathsep + str(image_directory / "compose.images.json")
     volume_backup(restored, "preflight", backup, expected_domain="example.test")
     restored.compose("create", "--pull", "never")
+    check_restored_signing_key(restored, backup, password, tls)
     # No volume can be populated until every archive has passed verification.
     archive_name = "postgres.tar" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "shared.tar"
     archive = backup / archive_name
