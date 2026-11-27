@@ -450,8 +450,10 @@ def pg_schema_version(stack):
 
 def verify_pg_dump(stack):
     cli = ["exec", "-T", "postgres"]
-    query = ("SELECT b.name, m.uid, m.subject FROM mailboxes b JOIN messages m ON b.id=m.mailbox_id "
-             "WHERE b.user_address='reader@example.test' ORDER BY b.name, m.uid, m.id")
+    query = ("SELECT json_build_array(b.user_address, b.name, b.uidvalidity, b.uidnext, b.highest_modseq, "
+             "m.uid, m.maildir_id, m.flags, m.modseq, m.message_id, m.subject) "
+             "FROM mailboxes b LEFT JOIN messages m ON b.id=m.mailbox_id "
+             "ORDER BY b.user_address, b.name, m.uid, m.id")
     def inventory(database):
         return stack.compose(*cli, "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "mailrs",
                              "-d", database, "-c", query, capture_output=True, text=True).stdout
@@ -460,15 +462,15 @@ def verify_pg_dump(stack):
         raise RuntimeError("live PostgreSQL inventory lacks the SMTP or attachment fixture")
     with tempfile.TemporaryFile() as dump:
         stack.compose(*cli, "pg_dump", "-U", "mailrs", "-Fc", "mailrs", stdout=dump)
-        stack.compose(*cli, "createdb", "-U", "mailrs", "recovery_check")
+        stack.compose(*cli, "createdb", "-U", "mailrs", "--template=template0", "recovery_check")
         dump.seek(0)
         try:
-            stack.compose(*cli, "pg_restore", "--exit-on-error", "-U", "mailrs", "-d", "recovery_check", stdin=dump)
+            stack.compose(*cli, "pg_restore", "--single-transaction", "-U", "mailrs", "-d", "recovery_check", stdin=dump)
             if inventory("recovery_check") != original:
                 raise RuntimeError("pg_restore changed the mailbox message inventory")
         finally:
             stack.compose(*cli, "dropdb", "-U", "mailrs", "recovery_check")
-    print("Logical PostgreSQL restore preserved the mailbox names, message UIDs and subjects.", flush=True)
+    print("Logical PostgreSQL restore preserved the mailbox and message inventory across all accounts, including UID validity, flags and Maildir references.", flush=True)
 
 
 def verify_release_storage(stack):

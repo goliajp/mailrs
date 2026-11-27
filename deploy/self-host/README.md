@@ -535,6 +535,19 @@ For a separate logical copy of the database, run the following with PostgreSQL r
 (umask 077 && set -C && docker compose exec -T postgres pg_dump -U mailrs -Fc mailrs > mailrs.pgcustom)
 ```
 
+To check the logical copy, use an isolated recovery installation with the same PostgreSQL version, extensions and database role. From its installation directory, choose a new database name. The commands below create it from an empty template and restore in one transaction. If the name is already in use, creation fails and the restore does not run.
+
+```sh
+check_db="mailrs_check_$(date -u +%Y%m%dT%H%M%SZ)"
+docker compose exec -T postgres createdb -U mailrs --template=template0 "$check_db" &&
+  docker compose exec -T postgres pg_restore --single-transaction -U mailrs -d "$check_db" < mailrs.pgcustom &&
+  docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U mailrs -d "$check_db" \
+    -c 'SELECT count(*) AS mailboxes FROM mailboxes' \
+    -c 'SELECT count(*) AS messages FROM messages'
+```
+
+Compare the counts with your records for the dump. The application continues to use its configured database. To recover a working mail service, restore the matching Maildir and shared Kevy state as described under “Backup and recovery”. The volume tool covers the PostgreSQL service in the kit. If your database is hosted separately, coordinate its own backup and restore with the same mail and queue cutoff.
+
 From the kit root, exercise the bundled PostgreSQL installation using a disposable database and volumes. This also checks a logical restore into a second database and verifies the recovered mailbox contents.
 
 ```sh
