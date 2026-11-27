@@ -1,34 +1,17 @@
-import { useEffect } from 'react'
-
+import { MobileModal } from '@/components/mobile-modal'
 import { useT } from '@/i18n'
 
 type PreviewDialogProps = {
   html: string
   onClose: () => void
   onSend: () => void
-  sending?: boolean
+  sendDisabled: boolean
 }
 
-const IFRAME_BASE =
-  '<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.5;color:#222;background:#fff;padding:16px;margin:0}*{max-width:100%}</style></head><body>'
-
-export function PreviewDialog({ html, onClose, onSend, sending }: PreviewDialogProps) {
+export function PreviewDialog({ html, onClose, onSend, sendDisabled }: PreviewDialogProps) {
   const t = useT()
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [onClose])
-
   return (
-    <div
-      aria-modal="true"
-      className="bg-fg/40 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
-      onClick={onClose}
-      role="dialog"
-    >
+    <MobileModal ariaLabel={t('compose.previewHeading')} className="p-4" onClose={onClose} open>
       <div
         className="border-border bg-bg flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border shadow-xl"
         onClick={(e) => e.stopPropagation()}
@@ -39,12 +22,18 @@ export function PreviewDialog({ html, onClose, onSend, sending }: PreviewDialogP
             {t('common.close')}
           </button>
         </div>
-        <iframe
-          className="bg-bg-secondary min-h-[60vh] flex-1 rounded-b-lg"
-          sandbox=""
-          srcDoc={`${IFRAME_BASE}${html}</body></html>`}
-          title={t('compose.previewFrame')}
-        />
+        {html ? (
+          <iframe
+            className="min-h-[60vh] w-full flex-1 border-0 bg-white"
+            sandbox=""
+            srcDoc={html}
+            title={t('compose.previewFrame')}
+          />
+        ) : (
+          <p className="text-fg-muted flex min-h-[240px] items-center justify-center text-sm">
+            {t('composer.nothingToPreview')}
+          </p>
+        )}
         <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-2">
           <button
             className="border-border text-fg hover:bg-bg-tertiary rounded-md border px-3 py-1.5 text-xs"
@@ -55,7 +44,7 @@ export function PreviewDialog({ html, onClose, onSend, sending }: PreviewDialogP
           </button>
           <button
             className="bg-accent hover:bg-accent-hover text-accent-fg rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-            disabled={sending}
+            disabled={sendDisabled}
             onClick={onSend}
             type="button"
           >
@@ -63,6 +52,6 @@ export function PreviewDialog({ html, onClose, onSend, sending }: PreviewDialogP
           </button>
         </div>
       </div>
-    </div>
+    </MobileModal>
   )
 }

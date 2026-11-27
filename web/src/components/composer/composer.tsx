@@ -1,7 +1,7 @@
 import type { Composer as ComposerState } from './use-composer'
 import type { ComposerAi } from './use-composer-ai'
 
-import { lazy, type ReactNode, Suspense, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useState } from 'react'
 
 import { AttachmentsNotIncluded } from '@/components/attachments-not-included'
 import { AutosaveWarning } from '@/components/autosave-warning'
@@ -49,6 +49,7 @@ export function ComposerView({
 }) {
   const t = useT()
   const [previewHtml, setPreviewHtml] = useState<null | string>(null)
+  const closePreview = useCallback(() => setPreviewHtml(null), [])
   const quote = quoteOf(c.start, t)
   const leftOut = attachmentsNotIncluded(c.start)
   return (
@@ -108,17 +109,17 @@ export function ComposerView({
         c={c}
         compact={compact}
         onCancel={onCancel}
-        onPreview={() => setPreviewHtml(c.editorRef.current?.getContent().fullHtml ?? '')}
+        onPreview={() => setPreviewHtml(c.editorRef.current?.getPreviewHtml() ?? '')}
       />
       {previewHtml !== null && (
         <PreviewDialog
           html={previewHtml}
-          onClose={() => setPreviewHtml(null)}
+          onClose={closePreview}
           onSend={() => {
             setPreviewHtml(null)
             void c.send()
           }}
-          sending={c.sending}
+          sendDisabled={c.sending || c.offline}
         />
       )}
     </>

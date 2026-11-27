@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useVisualViewport } from '@/hooks/use-visual-viewport'
 
 type MobileModalProps = {
+  ariaLabel?: string
   children: React.ReactNode
   className?: string
   onClose: () => void
@@ -13,7 +14,7 @@ type MobileModalProps = {
 // keyboard-aware modal overlay with focus trap
 // on mobile: adjusts height when virtual keyboard appears
 // on desktop: standard fixed inset-0 overlay
-export function MobileModal({ children, className, onClose, open }: MobileModalProps) {
+export function MobileModal({ ariaLabel, children, className, onClose, open }: MobileModalProps) {
   const { isKeyboardOpen, keyboardHeight } = useVisualViewport()
   const overlayRef = useRef<HTMLDivElement>(null)
   const previousFocus = useRef<HTMLElement | null>(null)
@@ -79,6 +80,7 @@ export function MobileModal({ children, className, onClose, open }: MobileModalP
   // dropdown shell) happens to contain the trigger.
   return createPortal(
     <div
+      aria-label={ariaLabel}
       aria-modal="true"
       className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm ${className ?? ''}`}
       onClick={handleOverlayClick}
