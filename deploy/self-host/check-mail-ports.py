@@ -22,6 +22,13 @@ def mail_ports(include_pop3=False):
     return ports
 
 
+def dial(address, port, timeout):
+    try:
+        return socket.create_connection((address, port), timeout)
+    except OSError as error:
+        raise OSError(f"TCP connection to {address} on port {port} failed: {error}") from error
+
+
 class AddressSMTP(smtplib.SMTP):
     """Dial one resolved address while checking TLS against the public hostname."""
 
@@ -32,7 +39,7 @@ class AddressSMTP(smtplib.SMTP):
         super().__init__(host, port, local_hostname="probe.invalid", timeout=8)
 
     def _get_socket(self, host, port, timeout):
-        sock = socket.create_connection((self.address, port), timeout)
+        sock = dial(self.address, port, timeout)
         if self.implicit_tls:
             return self.context.wrap_socket(sock, server_hostname=host)
         return sock
@@ -109,7 +116,7 @@ def check_pop3(tls, stream):
 def check(host, address, service, context, *, connect_port=None, expected=None, min_valid_days=0):
     port = service if connect_port is None else connect_port
     if service in (993, 995):
-        with socket.create_connection((address, port), timeout=8) as tcp:
+        with dial(address, port, 8) as tcp:
             with context.wrap_socket(tcp, server_hostname=host) as tls:
                 with tls.makefile("rb") as stream:
                     if service == 993:

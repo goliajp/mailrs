@@ -143,6 +143,14 @@ class MailPortTests(unittest.TestCase):
         self.assertEqual(out.getvalue().count("OK    "), 7)
         self.assertIn("::1  587", errors.getvalue())
 
+    def test_connect_timeout_identifies_the_tcp_stage_for_each_protocol(self):
+        with patch.object(socket, "create_connection", side_effect=socket.timeout("timed out")):
+            for port in probe["mail_ports"](True):
+                with self.subTest(port=port), self.assertRaisesRegex(
+                    OSError, f"TCP connection to 127.0.0.1 on port {port} failed: timed out"
+                ):
+                    probe["check"]("mail.example.test", "127.0.0.1", port, Mock())
+
     def test_minimum_certificate_validity_includes_the_exact_deadline(self):
         tls = Mock()
         tls.server_hostname = "mail.example.test"
