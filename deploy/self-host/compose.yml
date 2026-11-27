@@ -2,6 +2,7 @@ name: mailrs-selfhost
 x-image: &image ghcr.io/goliajp/mailrs:${MAILRS_VERSION:?set the mailrs image version}
 x-mail: &mail
   MAILRS_HOSTNAME: ${MAILRS_HOSTNAME:?set the public mail hostname}
+  MAILRS_PUBLIC_BASE_URL: ${MAILRS_PUBLIC_BASE_URL:-https://${MAILRS_HOSTNAME}}
   MAILRS_LOCAL_DOMAINS: ${MAILRS_DOMAIN:?set the email domain}
   MAILRS_KEVY_URL: kevy://kevy:6379
   MAILRS_RESET_CONTACT_NAME: ${MAILRS_RESET_CONTACT_NAME:-}
@@ -84,7 +85,6 @@ services:
       MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
       MAILRS_RESET_CODE_KEY:
       MAILRS_WEB_BIND: 0.0.0.0:3100
-      MAILRS_PUBLIC_BASE_URL: ${MAILRS_PUBLIC_BASE_URL:-https://${MAILRS_HOSTNAME}}
       MAILRS_WEB_STATIC_DIR: /opt/mailrs/web
       MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads
       MAILRS_DKIM_DOMAIN: ${MAILRS_DOMAIN}

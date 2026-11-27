@@ -32,6 +32,10 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", KEVY);
         std::env::set_var("MAILRS_HOSTNAME", "mail.example.test");
+        std::env::set_var(
+            "MAILRS_PUBLIC_BASE_URL",
+            "https://web.example.test:8443/team/",
+        );
     }
     let live = live::start(KEVY).await;
     for who in [ADMIN, BOB] {
@@ -123,7 +127,7 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
             .text()
             .await
             .unwrap()
-            .contains("https://mail.example.test/settings?tab=security")
+            .contains("https://web.example.test:8443/team/settings?tab=security")
     );
     assert_eq!(
         propfind(&live, BOB, &password).await.status(),

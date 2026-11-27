@@ -38,13 +38,37 @@ pub fn hash(secret: &str) -> Result<String, password_hash::Error> {
 
 /// What a mail-app sign-in with the account password is told on an
 /// account that takes app passwords only: where to make one. The web
-/// client is served on the host the server names itself
-/// (`MAILRS_HOSTNAME`). ASCII, as protocol responses must be.
+/// client may be served at a different public address from the mail host.
 pub fn app_only_notice() -> String {
-    let settings = std::env::var("MAILRS_HOSTNAME")
-        .map(|h| format!("https://{}/settings?tab=security", h.trim()))
-        .unwrap_or_else(|_| "Settings > Security".into());
+    let base = std::env::var("MAILRS_PUBLIC_BASE_URL").unwrap_or_default();
+    let host = std::env::var("MAILRS_HOSTNAME").unwrap_or_default();
+    let settings = app_password_settings(&base, &host)
+        .map_or_else(|| "Settings > Security".into(), |url| url.to_string());
     format!("This account signs in to mail apps with an app password only; make one at {settings}")
+}
+
+fn app_password_settings(base: &str, host: &str) -> Option<url::Url> {
+    let base = base.trim();
+    let mut url = if base.is_empty() {
+        url::Url::parse(&format!("https://{}", host.trim())).ok()?
+    } else {
+        url::Url::parse(base).ok()?
+    };
+    if url.scheme() != "https"
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    url.path_segments_mut()
+        .ok()?
+        .pop_if_empty()
+        .push("settings");
+    url.set_query(Some("tab=security"));
+    Some(url)
 }
 
 /// What a sign-in to an account whose password an administrator cleared is
@@ -161,6 +185,33 @@ pub fn check_new(password: &str) -> Result<(), Weak> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_password_settings_uses_the_public_web_address() {
+        let host = "smtp.example.test";
+        for base in [
+            "https://web.example.test:8443/team",
+            "https://web.example.test:8443/team/",
+        ] {
+            assert_eq!(
+                app_password_settings(base, host).unwrap().as_str(),
+                "https://web.example.test:8443/team/settings?tab=security"
+            );
+        }
+        assert_eq!(
+            app_password_settings("", host).unwrap().as_str(),
+            "https://smtp.example.test/settings?tab=security"
+        );
+        for base in [
+            "http://web.example.test",
+            "https://user@web.example.test",
+            "https://web.example.test/?q=1",
+            "https://web.example.test/#section",
+        ] {
+            assert!(app_password_settings(base, host).is_none());
+        }
+        assert!(app_password_settings("", "").is_none());
+    }
 
     fn hashed(password: &str) -> String {
         use password_hash::PasswordHasher;

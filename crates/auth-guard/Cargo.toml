@@ -16,6 +16,7 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
+url = "2"
 dashmap = "6"
 tracing = "0.1"
 mailrs-backoff = { path = "../backoff", version = "1" }
