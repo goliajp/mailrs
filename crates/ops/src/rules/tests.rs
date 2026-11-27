@@ -62,7 +62,7 @@ fn fastcore(s: &mut Snapshot, f: impl Fn(&mut mailrs_core_api::types::HealthResp
 }
 
 #[test]
-fn there_are_seventeen_phase_one_rules_and_the_fraud_counter_watch_and_each_has_text() {
+fn all_symptom_rules_are_registered_and_have_localized_text() {
     let symptoms: Vec<_> = all()
         .into_iter()
         .filter(|r| {
@@ -71,7 +71,7 @@ fn there_are_seventeen_phase_one_rules_and_the_fraud_counter_watch_and_each_has_
                 && r.name != NO_REPORTS
         })
         .collect();
-    assert_eq!(symptoms.len(), 18, "{symptoms:?}");
+    assert_eq!(symptoms.len(), 19, "{symptoms:?}");
     for r in all() {
         assert!(
             [r.text.title_en, r.text.title_zh, r.text.title_ja]
@@ -134,10 +134,24 @@ fn quarantine() {
     fastcore(&mut s, |h| {
         h.spool = Some(SpoolHealthWire {
             quarantined: 1,
+            unresolved: Some(0),
             oldest_incoming_age_seconds: 0,
         })
     });
     holds("spool_quarantined", &s, "spool");
+}
+
+#[test]
+fn unresolved_mail_requires_recovery_until_the_directory_is_empty() {
+    let mut s = healthy(NOW);
+    clear("spool_unresolved", &s, "spool");
+    fastcore(&mut s, |h| h.spool.as_mut().unwrap().unresolved = Some(2));
+    holds("spool_unresolved", &s, "spool");
+    fastcore(&mut s, |h| h.spool.as_mut().unwrap().unresolved = None);
+    assert!(matches!(
+        eval_of("spool_unresolved", &s, "spool"),
+        Eval::Unreadable { .. }
+    ));
 }
 
 #[test]
@@ -275,6 +289,7 @@ fn spool_stalled_needs_old_mail_and_no_delivery() {
     fastcore(&mut s, |h| {
         h.spool = Some(SpoolHealthWire {
             quarantined: 0,
+            unresolved: Some(0),
             oldest_incoming_age_seconds: 400,
         })
     });

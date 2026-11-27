@@ -272,8 +272,8 @@ async fn core_health(state: &WebState) -> Option<mailrs_core_api::types::HealthR
 
 /// The spool the core drains and what its loops gave up on:
 ///
-/// - `spool`: `{quarantined, oldest_incoming_age_seconds}` — spool files
-///   set aside because the core died on each three times, and the age of
+/// - `spool`: `{quarantined, unresolved, oldest_incoming_age_seconds}` — spool files
+///   set aside after repeated crashes, deliveries unresolved after a week, and the age of
 ///   the oldest file waiting to be delivered (0 when none is);
 /// - `set_aside`: `{attachment_text, fraud_backfill, sender}` — attachment
 ///   queue items and fraud-backfill conversations the core gave up on, and
@@ -290,6 +290,7 @@ fn loop_health(
         .map_or(serde_json::Value::Null, |s| {
             serde_json::json!({
                 "quarantined": s.quarantined,
+                "unresolved": s.unresolved,
                 "oldest_incoming_age_seconds": s.oldest_incoming_age_seconds,
             })
         });

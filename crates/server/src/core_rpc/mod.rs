@@ -171,6 +171,7 @@ impl CoreRpcState {
         let h = mailrs_intake::spool::health(std::path::Path::new(&root));
         mailrs_core_api::types::SpoolHealthWire {
             quarantined: h.quarantined,
+            unresolved: h.unresolved,
             oldest_incoming_age_seconds: h.oldest_incoming_age_seconds,
         }
     }

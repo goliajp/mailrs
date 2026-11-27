@@ -73,7 +73,10 @@ pub struct SpoolHealthWire {
     /// Files set aside in `<spool>/quarantine/` after the drain died on
     /// each of them three times.
     pub quarantined: u64,
-    /// Age of the oldest file waiting in `<spool>/incoming/new/`, in
+    /// Incomplete deliveries set aside for an operator. Older cores omit this count.
+    #[serde(default)]
+    pub unresolved: Option<u64>,
+    /// Age of the oldest file waiting in either incoming spool directory, in
     /// seconds; 0 when none is waiting.
     pub oldest_incoming_age_seconds: u64,
 }

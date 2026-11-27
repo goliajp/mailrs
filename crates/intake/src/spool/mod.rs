@@ -47,18 +47,41 @@ impl SpoolDirs {
 pub struct SpoolHealth {
     /// Files set aside in `quarantine/` (see [`quarantine`]).
     pub quarantined: u64,
-    /// Age in seconds of the oldest file in `incoming/new/`; 0 when it is
+    /// Files retained after a week of incomplete delivery, if the spool can be read.
+    pub unresolved: Option<u64>,
+    /// Age in seconds of the oldest file in either incoming directory; 0 when it is
     /// empty. A file that sits there for minutes is one the drain is not
     /// getting through.
     pub oldest_incoming_age_seconds: u64,
 }
 
-/// The spool under `root`, as [`SpoolHealth`] reports it: two directory
-/// reads.
+fn unresolved_count(root: &Path) -> std::io::Result<u64> {
+    let entries = match std::fs::read_dir(root.join("unresolved")) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // This directory is created on first use. A missing storage root
+            // cannot establish that there are zero outstanding messages.
+            std::fs::read_dir(root)?;
+            return Ok(0);
+        }
+        Err(e) => return Err(e),
+    };
+    let mut count = 0;
+    for entry in entries {
+        if entry?.file_type()?.is_file() {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// The spool under `root`, as [`SpoolHealth`] reports it.
 pub fn health(root: &Path) -> SpoolHealth {
     let now = std::time::SystemTime::now();
-    let oldest = std::fs::read_dir(SpoolDirs::under(root).new)
+    let dirs = SpoolDirs::under(root);
+    let oldest = [dirs.new, dirs.cur]
         .into_iter()
+        .flat_map(std::fs::read_dir)
         .flatten()
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
@@ -69,6 +92,7 @@ pub fn health(root: &Path) -> SpoolHealth {
         .unwrap_or(0);
     SpoolHealth {
         quarantined: quarantine::count(root),
+        unresolved: unresolved_count(root).ok(),
         oldest_incoming_age_seconds: oldest,
     }
 }

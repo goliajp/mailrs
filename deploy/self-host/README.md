@@ -549,6 +549,8 @@ Both actions appear in the administrator audit log under `outbound.resume`. The 
 
 If the core logs `spool delivery incomplete`, find the spool filename and the unresolved address in the same entry. Check that the mailbox exists and that the core can read and write its Maildir. Mailrs keeps the message and retries the outstanding deliveries. For a distribution list, a retry uses the recipients recorded when the list was first expanded.
 
+On the Docker host, run `curl -fsS http://127.0.0.1:3100/api/health`. In versions that include it, `spool.unresolved` counts messages awaiting operator recovery. If the count is positive, inspect the unresolved directory on the mail host. A null count means the measurement is unavailable. Installations running the operations daemon also raise the `spool_unresolved` warning.
+
 After a week, the core moves a still-undelivered message to `/data/.spool/unresolved/` in the mailbox volume. After repairing the underlying issue, move that message back to `/data/.spool/incoming/new/` under its original filename. Keep the matching record in `/data/.spool/attempts/` so recipients already served are skipped. Verify the missing recipient can open the message.
 
 ## Backup and recovery

@@ -3,6 +3,7 @@ import type { WireOpsAlert } from '@/wire/schemas/ops'
 import { useAtomValue } from 'jotai'
 
 import { AdminEmptyState, AdminSection, AdminTable, type Column } from '@/components/admin-page'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { langAtom, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 
@@ -12,6 +13,7 @@ import { phaseKey, severityKey, stepOf, titleOf } from './texts'
 export function AlertsTable({ alerts }: { alerts: readonly WireOpsAlert[] }) {
   const t = useT()
   const lang = useAtomValue(langAtom)
+  const mobile = useIsMobile()
   const active = alerts.filter((a) => a.phase !== 'ok')
   const columns: Column<WireOpsAlert>[] = [
     {
@@ -61,7 +63,27 @@ export function AlertsTable({ alerts }: { alerts: readonly WireOpsAlert[] }) {
           />
         </div>
       )}
-      {active.length > 0 && (
+      {active.length > 0 && mobile && (
+        <ul className="divide-border divide-y">
+          {active.map((alert) => (
+            <li className="space-y-2 px-4 py-3 text-sm" key={`${alert.rule}/${alert.object}`}>
+              <h4 className="font-medium">{titleOf(lang, alert)}</h4>
+              <p className="text-fg-secondary wrap-anywhere">{stepOf(lang, alert)}</p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                {columns
+                  .filter((c) => c.key !== 'alert' && c.key !== 'step')
+                  .map((c) => (
+                    <div className="contents" key={c.key}>
+                      <dt className="text-fg-muted">{c.header}</dt>
+                      <dd className="wrap-anywhere">{c.cell(alert)}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      {active.length > 0 && !mobile && (
         <AdminTable
           columns={columns}
           label={t('admin.monitor.alerts')}

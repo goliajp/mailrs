@@ -17791,9 +17791,13 @@
                 "type": "integer",
                 "description": "Spool files set aside in quarantine/ because the core stopped while delivering each of them three times"
               },
+              "unresolved": {
+                "type": ["integer", "null"],
+                "description": "Messages set aside after a week of incomplete delivery. Null when the count is unavailable."
+              },
               "oldest_incoming_age_seconds": {
                 "type": "integer",
-                "description": "Age in seconds of the oldest file waiting in incoming/new/; 0 when none is waiting"
+                "description": "Age in seconds of the oldest file waiting in incoming/new/ or incoming/cur/; 0 when none is waiting"
               }
             }
           },

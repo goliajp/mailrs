@@ -27,6 +27,17 @@ pub const QUARANTINED: Text = Text {
     step_ja: "隔離記録（エンベロープ情報のみ）を確認します。クラッシュの原因となったビルドが修正済みであることを確かめてから、人の手でファイルを incoming/new/ に戻します。修正前のビルドで再投入しないでください",
 };
 
+pub const UNRESOLVED: Text = Text {
+    title_en: "Mail is awaiting delivery recovery",
+    title_zh: "有邮件等待恢复投递",
+    title_ja: "再配信が必要なメールがあります",
+    meaning_en: "Mailrs retained mail that still had outstanding recipients after a week.",
+    meaning_zh: "部分邮件经过一周仍有收件人未能收到，原信已保留。",
+    step_en: "Check the core log for the unresolved recipient. Repair delivery, then move the file from unresolved/ to incoming/new/ with its original name and keep its attempts/ record.",
+    step_zh: "在核心日志中查找未收到邮件的地址。修复投递问题后，将 unresolved/ 中的原信按原文件名移回 incoming/new/，保留 attempts/ 中的投递记录。",
+    step_ja: "コアのログで未配信の宛先を確認します。原因を解消したら、attempts/ の配信記録を残したまま、unresolved/ のファイルを元の名前で incoming/new/ に戻してください。",
+};
+
 pub const CORE_MEMORY: Text = Text {
     title_en: "Core memory is high",
     title_zh: "核心内存高",

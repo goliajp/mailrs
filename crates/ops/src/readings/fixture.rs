@@ -35,6 +35,7 @@ pub fn health() -> HealthResponse {
         }),
         spool: Some(SpoolHealthWire {
             quarantined: 0,
+            unresolved: Some(0),
             oldest_incoming_age_seconds: 0,
         }),
         set_aside: Some(SetAsideWire {

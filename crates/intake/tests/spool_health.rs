@@ -13,6 +13,7 @@ fn health_counts_quarantined_files_and_the_oldest_wait() {
         health(root),
         SpoolHealth {
             quarantined: 0,
+            unresolved: Some(0),
             oldest_incoming_age_seconds: 0,
         },
         "an empty or missing spool"
@@ -26,7 +27,9 @@ fn health_counts_quarantined_files_and_the_oldest_wait() {
 
     let new = root.join("incoming/new");
     std::fs::create_dir_all(&new).unwrap();
-    let old = std::fs::File::create(new.join("waiting")).unwrap();
+    let cur = root.join("incoming/cur");
+    std::fs::create_dir_all(&cur).unwrap();
+    let old = std::fs::File::create(cur.join("waiting")).unwrap();
     old.set_modified(SystemTime::now() - Duration::from_secs(600))
         .unwrap();
     std::fs::write(new.join("fresh"), b"x").unwrap();
@@ -38,4 +41,22 @@ fn health_counts_quarantined_files_and_the_oldest_wait() {
         "{}",
         h.oldest_incoming_age_seconds
     );
+}
+
+#[test]
+fn unresolved_counts_messages_and_reports_unavailable_storage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    assert_eq!(health(&root.join("missing")).unresolved, None);
+    let delayed = root.join("unresolved");
+    std::fs::write(&delayed, b"unreadable as a directory").unwrap();
+    assert_eq!(health(root).unresolved, None);
+    std::fs::remove_file(&delayed).unwrap();
+    std::fs::create_dir_all(delayed.join("subdir")).unwrap();
+    for file in ["first", "second"] {
+        std::fs::write(delayed.join(file), b"mail").unwrap();
+    }
+    assert_eq!(health(root).unresolved, Some(2));
+    std::fs::remove_file(delayed.join("first")).unwrap();
+    assert_eq!(health(root).unresolved, Some(1));
 }

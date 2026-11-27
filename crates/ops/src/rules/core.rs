@@ -9,6 +9,7 @@ const MIN: i64 = 60;
 
 pub(super) static RULES: &[&Rule] = &[
     &QUARANTINED,
+    &UNRESOLVED,
     &CORE_MEMORY,
     &SPOOL_STALLED,
     &SET_ASIDE,
@@ -43,6 +44,28 @@ pub static QUARANTINED: Rule = Rule {
             Ok(None) => Eval::field("fastcore reports no spool"),
             Ok(Some(sp)) if sp.quarantined > 0 => Eval::holds(sp.quarantined, "> 0"),
             Ok(Some(sp)) => Eval::clear(sp.quarantined),
+        };
+        one("spool", e)
+    },
+};
+
+pub static UNRESOLVED: Rule = Rule {
+    name: "spool_unresolved",
+    source: Source::Fastcore,
+    severity: Severity::Warning,
+    for_secs: 0,
+    clear_secs: 0,
+    repeat_secs: DEFAULT_REPEAT,
+    depends: None,
+    during_maintenance: false,
+    object_kind: "spool",
+    text: &text::UNRESOLVED,
+    eval: |s| {
+        let e = match health(s).map(|h| h.spool.and_then(|sp| sp.unresolved)) {
+            Err(e) => e,
+            Ok(None) => Eval::field("unresolved spool count unavailable"),
+            Ok(Some(0)) => Eval::clear(0),
+            Ok(Some(n)) => Eval::holds(n, "> 0"),
         };
         one("spool", e)
     },

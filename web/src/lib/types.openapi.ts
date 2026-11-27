@@ -7852,7 +7852,9 @@ export interface components {
             spool?: {
                 /** @description Spool files set aside in quarantine/ because the core stopped while delivering each of them three times */
                 quarantined?: number;
-                /** @description Age in seconds of the oldest file waiting in incoming/new/; 0 when none is waiting */
+                /** @description Messages set aside after a week of incomplete delivery. Null when the count is unavailable. */
+                unresolved?: number | null;
+                /** @description Age in seconds of the oldest file waiting in incoming/new/ or incoming/cur/; 0 when none is waiting */
                 oldest_incoming_age_seconds?: number;
             } | null;
             /** @description Work items given up on because the process stopped on them each time it tried. */

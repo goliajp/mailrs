@@ -45,8 +45,18 @@ pub(super) async fn run(cores: &Cores, d: &mut Diffs) {
         &cores.fastcore_state.maildir_root,
         &cores.pg_core_state.maildir_root,
     ] {
+        let unresolved =
+            std::path::PathBuf::from(mailrs_core::spool::spool_root(root)).join("unresolved");
+        std::fs::create_dir_all(&unresolved).unwrap();
+        std::fs::write(unresolved.join("awaiting-recipient"), b"saved").unwrap();
         quarantine(root, "1700000000.M1P1.a", 1_700_000_000);
         quarantine(root, "1700000100.M1P1.b", 1_700_000_100);
+    }
+    for client in [&cores.fastcore, &cores.pg_core] {
+        assert_eq!(
+            client.healthz().await.unwrap().spool.unwrap().unresolved,
+            Some(1)
+        );
     }
     let answers = d.both(
         "ops_status",
