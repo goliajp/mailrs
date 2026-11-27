@@ -160,3 +160,16 @@ test('mail for the open tab appears in it, for N & P too', async ({ page }) => {
   server.announce(note)
   await expect(rows(page).filter({ hasText: note.subject })).toHaveCount(1)
 })
+
+test('the inbox can be reloaded after its page download is interrupted', async ({ page }) => {
+  await stub(page)
+  const chunk = '**/assets/chat-*.js'
+  await page.route(chunk, (route) => route.abort('internetdisconnected'))
+  await page.goto('/mail')
+  await expect(page.getByText('Check your connection, then reload this page.')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('/assets/')
+  await page.unroute(chunk)
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page).toHaveURL(/\/mail$/)
+  await expect(rows(page).filter({ hasText: 'older inbox mail' })).toHaveCount(1)
+})

@@ -9,7 +9,7 @@ import { Button } from '@goliapkg/gds'
  */
 import { useNavigate, useRouteError } from 'react-router'
 
-import { useT } from '@/i18n'
+import { type Translate, useT } from '@/i18n'
 import { WireErrorException } from '@/wire/errors'
 
 export function RouteErrorFallback() {
@@ -17,7 +17,7 @@ export function RouteErrorFallback() {
   const err = useRouteError()
   const navigate = useNavigate()
 
-  const message = describe(err)
+  const message = describe(err, t)
   const isAuth = err instanceof WireErrorException && err.detail.kind === 'auth'
 
   return (
@@ -44,31 +44,32 @@ export function RouteErrorFallback() {
   )
 }
 
-function describe(err: unknown): string {
+function describe(err: unknown, t: Translate): string {
   if (err instanceof WireErrorException) {
     switch (err.detail.kind) {
       case 'aborted':
-        return 'Request was cancelled.'
+        return t('error.aborted')
       case 'auth':
-        return 'Your session expired. Please sign in again.'
+        return t('error.auth')
       case 'disabled':
         return err.detail.message
       case 'forbidden':
-        return "You don't have permission to see this."
+        return t('error.forbidden')
       case 'network':
-        return "Couldn't reach the server. Check your connection."
+        return t('error.network')
       case 'not-found':
-        return "We couldn't find what you were looking for."
-      case 'server':
-        return err.detail.message ?? 'The server hit an error.'
+        return t('error.missing')
       case 'unconfirmed':
-        return 'This page needs your password confirmed. Reload it to be asked again.'
-      case 'validation':
-        return 'The server response was in an unexpected shape.'
+        return t('error.unconfirmed')
       default:
-        return 'An unexpected error occurred.'
+        return t('error.retry')
     }
   }
-  if (err instanceof Error) return err.message || 'An unexpected error occurred.'
-  return 'An unexpected error occurred.'
+  if (
+    err instanceof Error &&
+    /dynamically imported module|module script|loading chunk/i.test(err.message)
+  ) {
+    return t('error.network')
+  }
+  return t('error.retry')
 }
