@@ -91,19 +91,34 @@ schemes:
         - name: start stub API
           script: |
             cd "$PROJECT_DIR"
-            # Kill then start, rather than reusing whatever holds the
-            # port: a stub left over from an earlier run is an older
-            # build of the stub, and the tests then measure that.
-            pkill -f "Testing/stub-api.py" 2>/dev/null || true
-            sleep 0.3
-            nohup python3 Testing/stub-api.py 6039 >/tmp/mailrs-ios-stub.log 2>&1 &
+            if curl -fsS -o /dev/null --max-time 1 http://127.0.0.1:6039/debug/fetched; then
+              exit 0
+            fi
+            mkdir -p "$TARGET_TEMP_DIR"
+            pidfile="$TARGET_TEMP_DIR/mailrs-scheme-stub.pid"
+            nohup python3 Testing/stub-api.py 6039 "$pidfile" >/tmp/mailrs-ios-scheme-stub.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 30); do
+              kill -0 "$pid" 2>/dev/null || exit 1
+              if curl -fsS -o /dev/null --max-time 1 http://127.0.0.1:6039/debug/fetched; then
+                echo "$pid" > "$pidfile"
+                exit 0
+              fi
+              sleep 0.1
+            done
+            kill "$pid" 2>/dev/null || true
+            exit 1
           settingsTarget: Mailrs
       postActions:
         - name: stop stub API
           script: |
-            # The pre-action's nohup outlives the test run; without this
-            # every ⌘U leaves one python process holding :6039 forever.
-            pkill -f "Testing/stub-api.py" 2>/dev/null || true
+            pidfile="$TARGET_TEMP_DIR/mailrs-scheme-stub.pid"
+            [ -f "$pidfile" ] || exit 0
+            pid=$(cat "$pidfile")
+            case "$(ps -p "$pid" -o command=)" in
+              *"Testing/stub-api.py 6039 $pidfile") kill "$pid" 2>/dev/null || true ;;
+            esac
+            rm -f "$pidfile"
           settingsTarget: Mailrs
 
 targets:
