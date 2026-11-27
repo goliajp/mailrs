@@ -96,6 +96,10 @@ jobs:
         working-directory: web
         run: bunx playwright install --with-deps chromium
 
+      - name: check public website navigation and installation downloads
+        working-directory: web
+        run: bun run test:website
+
       - name: run browser tests against the web build
         working-directory: web
         run: bun run test:perf

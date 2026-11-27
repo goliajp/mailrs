@@ -14,6 +14,7 @@
     "fix": "eslint --fix src/ && prettier --write src/",
     "preview": "vite preview",
     "gen-types": "openapi-typescript public/openapi.json -o src/lib/types.openapi.ts",
+    "test:website": "node --test tests/website-*.mjs",
     "test:perf": "vite build && playwright test"
   },
   "dependencies": {
