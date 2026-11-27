@@ -636,6 +636,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
+    pg_core_was_root = upgrade_pg_core and stack.compose(
+        "exec", "-T", "core", "id", "-u", capture_output=True, text=True,
+    ).stdout.strip() == "0"
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
     run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
@@ -691,6 +694,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         stack.env["MAILRS_VERSION"] = upgrade_to
         if upgrade_pg_core:
             stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
+            if pg_core_was_root:
+                target_uid = stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "id",
+                                           "core", "-u", capture_output=True, text=True).stdout.strip()
+                if target_uid == "10001":
+                    stack.compose("run", "--rm", "--no-deps", "-T", "--user", "0:0",
+                                  "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
+                                  "-exec", "chown", "-h", "10001:10001", "{}", "+")
         stack.start()
         verify_mailbox(stack, password, token, tls, message, delivered)
         check_duplicate_mailbox(stack, password, tls, delivered)

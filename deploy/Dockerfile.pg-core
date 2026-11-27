@@ -85,4 +85,8 @@ COPY --from=ocr-models /usr/share/mailrs/ocr /usr/share/mailrs/ocr
 # mailrs-core-sync rides along on purpose: the switch this image exists for is
 # "bring the other core up, sync, flip MAILRS_CORE_RPC_BASE", and the sync has
 # to be runnable from beside the core it is syncing.
+# All processes sharing the mailbox volume use the same service identity.
+RUN groupadd -r -g 10001 mailrs && useradd -r -u 10001 -g mailrs -d /data -s /sbin/nologin mailrs \
+    && install -d -o mailrs -g mailrs /data /data/maildir
+USER mailrs
 ENTRYPOINT ["mailrs-pg-core"]

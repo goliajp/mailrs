@@ -371,7 +371,18 @@ python3 scripts/test-self-host.py "$version" --pull
 
    Pull the target application image by its full reference in `$target/release-images.txt`. For PostgreSQL, also pull the SQL core reference from that file. Pull any changed dependencies listed in the target Compose files before stopping the existing services.
 2. At the start of the window, restrict public mail and client traffic. Let pending outbound deliveries finish. Stop the stack and take a fresh cold backup of all volumes as described above. A bundled PostgreSQL backup must include the database archive. Leave the stack stopped after `backup complete`.
-3. Update the matching image lines in the existing `.env` with the complete target values, including the new digests. For older kits, obtain the application tag and PostgreSQL core reference, if used, from that release. Keep the database password and PostgreSQL major version in place. Apply the release configuration changes, keeping the existing Compose project name and volume mappings. For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check the image actually running in each Mailrs container:
+3. Update the matching image lines in the existing `.env` with the complete target values, including the new digests. For older kits, obtain the application tag and PostgreSQL core reference, if used, from that release. Keep the database password and PostgreSQL major version in place. Apply the release configuration changes, keeping the existing Compose project name and volume mappings.
+
+   When upgrading PostgreSQL from a core image that ran as root to one that runs as Mailrs (UID and GID 10001), transfer root-owned files on the mailbox volume to the service account. After the cold backup, with all services still stopped and the target images selected, run:
+
+   ```sh
+   docker compose run --rm --no-deps -T --user 0:0 --entrypoint find core \
+     /data -xdev -uid 0 -exec chown -h 10001:10001 '{}' +
+   ```
+
+   This updates the shared mailbox volume, including the spool and Maildir. The PostgreSQL database uses its own volume and service account.
+
+   For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check the image actually running in each Mailrs container:
 
    ```sh
    python3 "$target/check-release.py" &&

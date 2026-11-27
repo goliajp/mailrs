@@ -62,6 +62,11 @@ def populate(stack):
 
 def verify(stack):
     stack.compose("up", "-d", "--pull", "never", "--wait", "core")
+    stack.compose("exec", "-T", "core", "sh", "-ec", 'test "$(id -u):$(id -g)" = 10001:10001')
+    # This fresh volume was populated by the SQL image first. The sender
+    # must be able to create its own spool and liveness directories in it.
+    stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "sender",
+                  "-ec", 'test -w /data && test -w /data/maildir')
     assert request(stack) == (200, {"accounts": 0, "ham_trained": 0, "spam_trained": 0})
     for invalid in ("unreadable", "-1"):
         stack.compose("exec", "-T", "kevy", "kevy-cli", "HSET", "bayes:v2:meta",
