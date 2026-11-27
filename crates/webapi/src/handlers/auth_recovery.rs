@@ -25,6 +25,25 @@ pub struct ForgotPasswordRequest {
     pub recovery_email: String,
 }
 
+fn reset_link(base: &str, token: &str) -> Option<url::Url> {
+    let mut url = url::Url::parse(base).ok()?;
+    if url.scheme() != "https"
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    url.path_segments_mut()
+        .ok()?
+        .pop_if_empty()
+        .push("reset-password");
+    url.query_pairs_mut().append_pair("token", token);
+    Some(url)
+}
+
 /// POST /api/auth/forgot-password — verify the claimed recovery address,
 /// issue a reset token with a 1-hour TTL, and mail the link to that
 /// address.
@@ -86,8 +105,12 @@ pub async fn forgot_password(
     let recovery_email = req.recovery_email.trim().to_string();
 
     let token = random_hex(24);
-    // The kevy closure takes ownership of `token`; the link needs it after.
-    let token_for_link = token.clone();
+    let Some(reset_link) = reset_link(&crate::public_base_url(), &token) else {
+        tracing::error!(
+            "forgot-password: configure the public HTTPS webmail URL before sending recovery mail"
+        );
+        return Ok(StatusCode::NO_CONTENT);
+    };
     let key = mailrs_core_sidestate::keys::credentials::pwreset_key(&token);
     let addr = req.address;
     let addr_c = addr.clone();
@@ -119,10 +142,6 @@ pub async fn forgot_password(
         Ok(())
     })?;
 
-    // The link has to point at this deployment. `MAILRS_HOSTNAME` is what
-    // prod sets and what the monolith hardcoded to the same value.
-    let hostname = std::env::var("MAILRS_HOSTNAME").unwrap_or_default();
-    let reset_link = format!("https://{hostname}/reset-password?token={token_for_link}");
     let addr = addr_for_mail;
     let text_body = format!(
         "You requested a password reset for {addr}.\n\n\
@@ -131,9 +150,11 @@ pub async fn forgot_password(
          The link expires in 1 hour.\n\n\
          If you did not request this, you can ignore this email."
     );
+    let html_address = quick_xml::escape::escape(&addr);
+    let html_link = quick_xml::escape::escape(reset_link.as_str());
     let html_body = format!(
-        "<p>You requested a password reset for <strong>{addr}</strong>.</p>\
-         <p><a href=\"{reset_link}\">Choose a new password</a></p>\
+        "<p>You requested a password reset for <strong>{html_address}</strong>.</p>\
+         <p><a href=\"{html_link}\">Choose a new password</a></p>\
          <p>The link expires in 1 hour.</p>\
          <p>If you did not request this, you can ignore this email.</p>"
     );
@@ -486,4 +507,42 @@ pub async fn keys_status(
         "configured": count > 0,
         "key_count": count,
     })))
+}
+
+#[cfg(test)]
+mod recovery_link_tests {
+    use super::reset_link;
+
+    #[test]
+    fn keeps_the_public_webmail_host_port_and_path() {
+        for base in [
+            "https://mail.example.org:8443/team",
+            "https://mail.example.org:8443/team/",
+        ] {
+            let link = reset_link(base, "fixture").unwrap();
+            assert_eq!(
+                link.as_str(),
+                "https://mail.example.org:8443/team/reset-password?token=fixture"
+            );
+        }
+        assert_eq!(
+            reset_link("https://mail.example.org", "fixture")
+                .unwrap()
+                .path(),
+            "/reset-password"
+        );
+    }
+
+    #[test]
+    fn refuses_invalid_recovery_destinations() {
+        for base in [
+            "https://",
+            "http://mail.example.org",
+            "https://user@mail.example.org/",
+            "https://mail.example.org/?a=b",
+            "https://mail.example.org/#mail",
+        ] {
+            assert!(reset_link(base, "fixture").is_none());
+        }
+    }
 }

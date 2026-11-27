@@ -322,6 +322,12 @@ curl --fail --show-error --get 'https://mail.example.org/.well-known/apple-mobil
 
 Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Profiles that show the mailbox address in their display name identify each mailbox and server separately. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
 
+### Check email recovery
+
+Ask a test mailbox owner to add a recovery email under **Settings → Account**, then sign out and choose **Forgot password?**. Verify that the message reaches the registered recovery inbox and that its link opens the public webmail address. Set a new password and sign in to the original mailbox.
+
+By default the kit builds recovery links from `https://` and `MAILRS_HOSTNAME`. If the public web address differs from the mail hostname, set `MAILRS_PUBLIC_BASE_URL` in the installation’s `.env` (for example, `https://webmail.example.org:8443`). Use the HTTPS address users actually open, including any path prefix served by your proxy. Apply the setting with `docker compose up -d --wait web`. This setting also determines the URLs advertised to JMAP clients.
+
 ### Connect calendars and address books
 
 In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV account. Enter the public webmail hostname, your full email address and the password your account uses for mail apps. If the client asks for a server URL, use `https://mail.example.org/dav/` with your own hostname.

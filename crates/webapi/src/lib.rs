@@ -72,6 +72,20 @@ pub struct WebState {
     pub metrics_token: Option<String>,
 }
 
+/// Where clients reach this server, without a trailing slash.
+pub(crate) fn public_base_url() -> String {
+    let configured = std::env::var("MAILRS_PUBLIC_BASE_URL")
+        .ok()
+        .filter(|u| !u.trim().is_empty());
+    match configured {
+        Some(u) => u.trim().trim_end_matches('/').to_string(),
+        None => {
+            let host = std::env::var("MAILRS_HOSTNAME").unwrap_or_default();
+            format!("https://{}", host.trim())
+        }
+    }
+}
+
 impl WebState {
     /// Build state from env. Panics if `MAILRS_CORE_API_SECRET` is missing.
     pub fn from_env() -> Self {

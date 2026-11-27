@@ -1,6 +1,7 @@
 """Verify both password recovery paths on a provisioned mailbox."""
 from email import policy
 from email.parser import BytesParser
+from html.parser import HTMLParser
 import json
 import secrets
 from urllib.error import HTTPError
@@ -11,6 +12,16 @@ from self_host_peer import peer_message, verify_dkim
 
 ADMIN_ADDRESS = "admin@example.test"
 MEMBER_ADDRESS = "member@example.test"
+
+
+class MailLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.targets.append(dict(attrs).get("href"))
 
 
 def check_code_recovery(stack, base, headers, password):
@@ -68,7 +79,18 @@ def check_email_recovery(stack, base, password, check_browser):
     verify_dkim(raw, stack.install)
     text = received.get_body(preferencelist=("plain",)).get_content()
     link, = [urlsplit(line.strip()) for line in text.splitlines() if line.strip().startswith("https://")]
-    if (link.scheme, link.netloc, link.path) != ("https", stack.env["MAILRS_HOSTNAME"], "/reset-password"):
+    html = received.get_body(preferencelist=("html",))
+    links = MailLinks()
+    if html is not None:
+        links.feed(html.get_content())
+        links.close()
+    if links.targets != [link.geturl()]:
+        raise RuntimeError("HTML and plain-text recovery mail must link to the same reset form")
+    configured = json.loads(stack.compose("config", "--format", "json", capture_output=True, text=True).stdout)
+    web_env = configured["services"]["web"]["environment"]
+    origin = web_env.get("MAILRS_PUBLIC_BASE_URL") or "https://" + stack.env["MAILRS_HOSTNAME"]
+    expected = urlsplit(origin.rstrip("/") + "/reset-password")
+    if (link.scheme, link.netloc, link.path) != ("https", expected.netloc, expected.path):
         raise RuntimeError("password reset mail points to the wrong installation")
     reset_token, = parse_qs(link.query)["token"]
     new_password = secrets.token_urlsafe(32) + "aA1!"

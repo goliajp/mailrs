@@ -16,24 +16,11 @@ use super::submission::MAX_DELAYED_SEND;
 use super::vacation::VACATION_CAP;
 use super::ws::WEBSOCKET_CAP;
 use crate::handlers::conversations::AuthedUser;
-
-/// Where clients reach this server, without a trailing slash.
-pub fn base_url() -> String {
-    let configured = std::env::var("MAILRS_PUBLIC_BASE_URL")
-        .ok()
-        .filter(|u| !u.trim().is_empty());
-    match configured {
-        Some(u) => u.trim().trim_end_matches('/').to_string(),
-        None => {
-            let host = std::env::var("MAILRS_HOSTNAME").unwrap_or_default();
-            format!("https://{}", host.trim())
-        }
-    }
-}
+use crate::public_base_url;
 
 fn capabilities() -> Value {
     json!({
-        WEBSOCKET_CAP: { "url": super::ws::url(&base_url()), "supportsPush": true },
+        WEBSOCKET_CAP: { "url": super::ws::url(&public_base_url()), "supportsPush": true },
         JMAP_CORE_CAP: {
             "maxSizeUpload": limits::MAX_SIZE_UPLOAD,
             "maxConcurrentUpload": limits::MAX_CONCURRENT_UPLOAD,
@@ -71,7 +58,7 @@ fn account_capabilities() -> Value {
 }
 
 fn document(user: &str) -> Value {
-    let base = base_url();
+    let base = public_base_url();
     json!({
         "capabilities": capabilities(),
         "accounts": {
