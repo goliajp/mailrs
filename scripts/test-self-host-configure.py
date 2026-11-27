@@ -146,6 +146,23 @@ class ConfigureTests(unittest.TestCase):
                     self.assertEqual(json.loads(request.read_text())["address"], address.lower())
                     request.unlink()
 
+    def test_running_release_identifies_the_service_inside_a_shared_image(self):
+        import runpy
+        from unittest.mock import Mock, patch
+
+        with patch.object(sys, "path", [str(ROOT / "deploy/self-host"), *sys.path]):
+            check = runpy.run_path(str(ROOT / "deploy/self-host/check-release.py"))["running_problems"]
+        for command, valid in [("mailrs-webapi", True), ("/usr/local/bin/mailrs-webapi", True),
+                               ("mailrs-fastcore-sender", False)]:
+            with self.subTest(command=command), patch.dict(check.__globals__) as values:
+                values["docker"] = Mock(side_effect=["container-id", "sha256:fixture",
+                                                     f"running sha256:fixture healthy {command}"])
+                problems = check("web", "release-image", "mailrs-webapi")
+                if valid:
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertIn("expected mailrs-webapi", problems[0])
+
     def test_release_check_requires_storage_for_the_selected_core(self):
         checker = self.install / "check-release.py"
         shutil.copyfile(ROOT / "deploy/self-host/check-release.py", checker)

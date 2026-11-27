@@ -14,19 +14,21 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def running_problems(name, expected):
+def running_problems(name, expected, executable=None):
     containers = docker("compose", "ps", "--all", "--quiet", name).splitlines()
     if not containers:
         return [f"{name}: no container exists in this Compose project"]
     image = docker("image", "inspect", "--format", "{{.Id}}", expected)
-    fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+    fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.Path}}"
     problems = []
     for container in containers:
-        state, current, health = docker("inspect", "--format", fields, container).split()
+        state, current, health, command = docker("inspect", "--format", fields, container).split(maxsplit=3)
         if state != "running":
             problems.append(f"{name}: container {container[:12]} has status {state}")
         elif current != image:
             problems.append(f"{name}: container {container[:12]} is running a different image")
+        elif executable and Path(command).name != executable:
+            problems.append(f"{name}: container {container[:12]} starts {command}, expected {executable}")
         elif health != "healthy":
             problems.append(f"{name}: container {container[:12]} health check status is {health}")
     return problems
@@ -72,12 +74,14 @@ def main():
 
     app_ref = f"ghcr.io/goliajp/mailrs:{app}"
     problems = []
-    for name in ("core", "receiver", "sender", "web", "fetch"):
+    roles = {"core": backend, "receiver": "mailrs-receiver", "sender": "mailrs-fastcore-sender",
+             "web": "mailrs-webapi", "fetch": "mailrs-fetch"}
+    for name, executable in roles.items():
         expected = pg if name == "core" and postgres else app_ref
         if services.get(name, {}).get("image") != expected:
             problems.append(f"{name}: Compose configuration must select {expected}")
         elif args.running:
-            problems.extend(running_problems(name, expected))
+            problems.extend(running_problems(name, expected, executable))
     if args.running:
         for name in storage:
             problems.extend(running_problems(name, services[name]["image"]))
