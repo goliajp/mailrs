@@ -11,6 +11,13 @@
     a.href = href;
     return a;
   };
+  function showAvailability(message, releaseLink) {
+    const status = document.createElement('span');
+    status.textContent = message;
+    status.className = 'kit-status';
+    slot.className = 'kit-links';
+    slot.replaceChildren(status, releaseLink, link('Sign in to webmail', 'https://mail.golia.ai/'));
+  }
   const request = url => fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
 
   async function latestServer() {
@@ -35,7 +42,7 @@
   try {
     const release = await latestServer();
     if (!release) {
-      slot.replaceChildren('No stable server release is available. ', link('Browse releases', releases), '.');
+      showAvailability('No stable server release is available.', link('Browse releases', releases));
       return;
     }
     const version = serverVersion(release);
@@ -45,8 +52,8 @@
       asset.name === name && asset.state === 'uploaded' && asset.size > 0 &&
       asset.browser_download_url === base + name);
     if (!available(archive) || !available(archive + '.sha256')) {
-      slot.replaceChildren(`Mailrs ${version} has no self-host installation kit. `,
-        link('Browse all releases', releases), '.');
+      showAvailability(`Mailrs ${version} has no self-host installation kit.`,
+        link('View the server release', releases + '/tag/v' + version));
       return;
     }
     document.getElementById('release-unpack').textContent =

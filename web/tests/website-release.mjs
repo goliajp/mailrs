@@ -144,11 +144,16 @@ for (const [label, latest, pages, expected] of [
       }
       assert.equal(pending.length, 0)
       const links = await slot.locator('a').evaluateAll((as) => as.map((a) => a.href))
-      assert.deepEqual(
-        links,
-        expected === download ? [...stable.assets.map((a) => a.browser_download_url),
-          'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md'] : [releases]
-      )
+      if (expected === download) {
+        assert.deepEqual(links, [...stable.assets.map(asset => asset.browser_download_url),
+          'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md'])
+      } else if (expected.source === 'has no self-host') {
+        assert.deepEqual(links, [releases + '/tag/v2.30.0', 'https://mail.golia.ai/'])
+      } else if (expected.source === 'No stable server') {
+        assert.deepEqual(links, [releases, 'https://mail.golia.ai/'])
+      } else {
+        assert.deepEqual(links, [releases])
+      }
     } finally {
       await page.close()
     }

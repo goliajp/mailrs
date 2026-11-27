@@ -86,6 +86,7 @@ footer .wordmark { font-size: 1.12rem }
 .guide #release-download { margin-bottom: .75rem }
 #release-download.kit-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem }
 #release-download.kit-links a { display: inline-flex; align-items: center; min-height: 44px }
+#release-download .kit-status { flex-basis: 100% }
 #release-download.kit-links .button { color: white }
 .host-requirements { padding-inline-start: 1.3rem; color: var(--muted) }
 .host-requirements li + li { margin-top: .65rem }
