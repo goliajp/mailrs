@@ -139,20 +139,25 @@ openssl x509 -in fullchain.pem -noout -pubkey | openssl pkey -pubin -outform DER
 openssl pkey -in privkey.pem -pubout -outform DER | openssl dgst -sha256
 ```
 
-Keep a protected copy of the current pair for rollback. Install both renewed files in `certs/` with the same ownership and permissions as the working files. Check that UID/GID 10001 can read them. Schedule a short interruption for active mail connections, then restart the two mail services from the installation directory.
+Keep a protected copy of the current pair for rollback. Stage the renewed files in `certs/` with the ownership and permissions of the working pair. Check that UID/GID 10001 can read both, then rename each staged file over its configured name. Replace the files inside the mounted directory so the containers see the change.
+
+The receiver and mailbox core in this release check their files once a minute. They keep the last usable pair while a replacement is incomplete. Existing connections continue on their established TLS sessions. Allow both services to complete a check before verifying new connections.
+
+Copy the renewed public full chain to the external probe machine. Run the following check to compare the leaf certificate served on every IPv4 and IPv6 address on ports 25, 465, 587 and 993. A listener still serving the previous, unexpired certificate reports a fingerprint mismatch.
 
 ```sh
-docker compose restart core receiver
-docker compose up -d --wait
+python3 check-mail-ports.py "$host" --expect-cert fullchain.pem
 ```
 
-Repeat the mail port check above from another machine. Compare the SHA-256 fingerprint and expiry date served on port 993 with the renewed certificate. If you use the Caddy configuration above, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation), then repeat the fingerprint check on port 443. If verification fails, restore the saved pair, repeat the restart and proxy reload, and check again.
+For a Caddy HTTPS proxy using the same certificate, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation). Compare the renewed certificate with the fingerprint and expiry served on port 443.
 
 ```sh
 openssl x509 -in certs/fullchain.pem -noout -enddate -fingerprint -sha256
-openssl s_client -connect "$host:993" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null |
+openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null |
   openssl x509 -noout -enddate -fingerprint -sha256
 ```
+
+If a mail port still presents the old certificate after two minutes, check the file paths and permissions and inspect `docker compose logs core receiver`. For an older installation without automatic renewal, schedule a brief mail interruption and run `docker compose restart core receiver` followed by `docker compose up -d --wait`. To roll back, reinstall the saved pair, allow the mail listeners to reload (or restart the older services), reload the HTTPS proxy and verify against the saved public certificate.
 
 ## Create and check a mailbox
 

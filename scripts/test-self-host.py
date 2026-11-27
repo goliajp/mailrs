@@ -28,6 +28,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
 from self_host_peer import peer_message, verify_dkim, verify_mobile_submission
 from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
@@ -587,10 +588,17 @@ def check_android_mailbox(stack, password):
 
 def verify_public_ports(stack, tls):
     probe = runpy.run_path(str(ROOT / "deploy/self-host/check-mail-ports.py"))
+    expected = probe["certificate_fingerprint"](stack.install / "certs/fullchain.pem")
     for port in probe["PORTS"]:
         mapped = stack.port("core" if port == 993 else "receiver", port)
         check = probe["check"]
-        check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped)
+        check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped, expected=expected)
+        try:
+            check("mail.example.test", "127.0.0.1", port, tls, connect_port=mapped, expected="0" * 64)
+        except probe["CertificateMismatch"]:
+            pass
+        else:
+            raise RuntimeError(f"port {port} accepted the wrong certificate fingerprint")
         try:
             check("different.example.test", "127.0.0.1", port, tls, connect_port=mapped)
         except ssl.SSLCertVerificationError:
@@ -599,7 +607,7 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -621,6 +629,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
     token = stack.login(password)
     verify_client_settings(stack, ADDRESS, password, tls)
+    if check_tls_renewal and not upgrade_to:
+        check_renewal(stack, tls, ADDRESS, password)
     if check_admin:
         admin_token, member_password, member_message = check_admin_setup(stack, token, tls, check_browser)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
@@ -669,6 +679,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_release_build(stack, expected_commit, ops_token)
         if check_reports:
             check_spoof_report(stack, password, tls)
+        if check_tls_renewal:
+            check_renewal(stack, tls, ADDRESS, password)
         if check_ranges:
             check_imap_ranges(stack, password, tls)
         if initial_schema is not None and pg_schema_version(stack) < initial_schema:
@@ -737,6 +749,7 @@ def main():
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--expect-release-commit", help="verify the running target core reports this commit and both services report the release version")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
@@ -788,7 +801,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

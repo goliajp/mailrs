@@ -2,6 +2,8 @@
 """Check the mail protocols and certificates on each address of a Mailrs hostname."""
 
 import argparse
+import hashlib
+from pathlib import Path
 import smtplib
 import socket
 import ssl
@@ -27,7 +29,28 @@ class AddressSMTP(smtplib.SMTP):
         return sock
 
 
-def check(host, address, service, context, *, connect_port=None):
+def certificate_fingerprint(path):
+    # A full chain starts with the leaf. The other certificates can change
+    # independently, and the peer supplies its leaf in DER form.
+    pem, end, _ = path.read_text(encoding="ascii").partition("-----END CERTIFICATE-----")
+    if not end:
+        raise ValueError(f"no PEM certificate found in {path}")
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem + end)).hexdigest()
+
+
+class CertificateMismatch(ValueError):
+    """The trusted peer served a different leaf from the expected certificate."""
+
+
+def checked_version(tls, expected):
+    if expected is not None:
+        actual = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
+        if actual != expected:
+            raise CertificateMismatch(f"leaf certificate SHA-256 {actual}; expected {expected}")
+    return tls.version()
+
+
+def check(host, address, service, context, *, connect_port=None, expected=None):
     port = service if connect_port is None else connect_port
     if service == 993:
         with socket.create_connection((address, port), timeout=8) as tcp:
@@ -35,7 +58,7 @@ def check(host, address, service, context, *, connect_port=None):
                 with tls.makefile("rb") as stream:
                     if not stream.readline(8192).upper().startswith(b"* OK "):
                         raise ValueError("missing IMAP greeting")
-                return tls.version()
+                return checked_version(tls, expected)
 
     smtp = AddressSMTP(host, address, port, context, implicit_tls=service == 465)
     try:
@@ -49,7 +72,7 @@ def check(host, address, service, context, *, connect_port=None):
             mechanisms = smtp.esmtp_features.get("auth", "").upper().split()
             if not {"PLAIN", "LOGIN"}.intersection(mechanisms):
                 raise ValueError("submission does not advertise password authentication over TLS")
-        return smtp.sock.version()
+        return checked_version(smtp.sock, expected)
     finally:
         smtp.close()
 
@@ -57,7 +80,13 @@ def check(host, address, service, context, *, connect_port=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hostname", help="public mail hostname, for example mail.example.org")
+    parser.add_argument("--expect-cert", type=Path, metavar="FULLCHAIN.PEM",
+                        help="require every port and address to serve this leaf certificate")
     args = parser.parse_args()
+    try:
+        expected = certificate_fingerprint(args.expect_cert) if args.expect_cert else None
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     try:
         records = socket.getaddrinfo(args.hostname, None, type=socket.SOCK_STREAM)
         context = ssl.create_default_context()
@@ -69,7 +98,7 @@ def main():
         for port, protocol in PORTS.items():
             label = f"{args.hostname}  {address}  {port} {protocol}"
             try:
-                version = check(args.hostname, address, port, context)
+                version = check(args.hostname, address, port, context, expected=expected)
                 print(f"OK    {label}  {version}", flush=True)
             except (OSError, ValueError, smtplib.SMTPException) as error:
                 print(f"FAIL  {label}  {error}", file=sys.stderr, flush=True)

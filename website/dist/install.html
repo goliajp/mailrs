@@ -43,6 +43,10 @@ curl --fail http://127.0.0.1:3100/api/health</code></pre>
       <li>While the old MX is active, have a test SMTP peer deliver directly to your new hostname. Confirm the message appears in the new inbox.</li>
       <li>Once both checks pass, point your email domain's MX at the new hostname. Reply from the external account after its provider sees the DNS change and check the new inbox. Monitor the old server for mail during DNS propagation.</li>
     </ol></section>
+    <section id="renewal"><h2>Renew the mail certificate</h2><p>Follow “Renew the mail certificate” in the kit’s README to check and install the renewed key pair. The mail services in this kit check the files once a minute. Reload your HTTPS proxy separately. Keep the previous certificate and key until verification succeeds.</p>
+      <p>On another machine, place the renewed public chain beside the port checker from the kit. Replace the hostname with yours.</p>
+<pre><code>python3 check-mail-ports.py mail.example.org --expect-cert fullchain.pem</code></pre>
+      <p>Each address should report <code>OK</code> for ports 25, 465, 587 and 993. A fingerprint mismatch identifies the address and port still serving a different certificate. Verify the HTTPS proxy on port 443 separately.</p></section>
     <section id="recovery"><h2>Back up and restore the installation</h2><p>Stop the services for a cold backup. Save the mailbox and shared Kevy volumes, plus the database volume if you use PostgreSQL. Keep the deployment configuration, keys, certificates and exact container images with the backup.</p>
       <p>Follow “Backup and recovery” in your kit to verify the copy and restore it on an isolated host. The current kit checks each service’s image before writing to any volume. Check application versions yourself when restoring an older backup that lists only storage services.</p>
       <p>Confirm you can sign in, open a saved message and its attachment, and exchange mail with a test peer before routing public traffic to the restored server.</p></section>
