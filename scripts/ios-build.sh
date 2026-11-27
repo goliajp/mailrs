@@ -113,12 +113,28 @@ echo "==> $SIM_NAME = $UDID"
 echo "==> [1/3] xcodegen"
 xcodegen generate --spec project.yml
 
+simulator_started=0
+boot_simulator() {
+    if xcrun simctl boot "$UDID" 2>/dev/null; then
+        simulator_started=1
+    fi
+    xcrun simctl bootstatus "$UDID"
+}
+stop_owned_simulator() {
+    if [ "$simulator_started" = 1 ]; then
+        xcrun simctl shutdown "$UDID" || echo "!! could not shut down $SIM_NAME ($UDID)" >&2
+    fi
+}
+trap stop_owned_simulator EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # This lane talks to a disposable installation through its HTTPS proxy.
 if [ "${1:-}" = "self-host" ]; then
     : "${MAILRS_INSTALL_CA:?missing installation CA}"
     : "${TEST_RUNNER_MAILRS_INSTALL_ORIGIN:?missing installation URL}"
     : "${TEST_RUNNER_MAILRS_INSTALL_PASSWORD:?missing installation test password}"
-    xcrun simctl bootstatus "$UDID" -b
+    boot_simulator
     xcrun simctl keychain "$UDID" add-root-cert "$MAILRS_INSTALL_CA"
     xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" \
         -parallel-testing-enabled NO -only-testing:MailrsUITests/SelfHostedMailTests test
@@ -197,7 +213,7 @@ stop_recorded "$STUB_PIDFILE"
 python3 Testing/stub-api.py "$STUB_PORT" >/tmp/mailrs-ios-stub.log 2>&1 &
 STUB_PID=$!
 echo "$STUB_PID" > "$STUB_PIDFILE"
-trap 'stop_recorded "$STUB_PIDFILE"; release_stub_lock' EXIT
+trap 'stop_recorded "$STUB_PIDFILE"; stop_owned_simulator; release_stub_lock' EXIT
 for _ in $(seq 1 20); do
     curl -fsS -o /dev/null "http://127.0.0.1:$STUB_PORT/api/conversations" && break
     sleep 0.25
@@ -230,8 +246,7 @@ Testing/make-test-ca.sh "$CERT_DIR" >/dev/null
 # Booted first: the keychain belongs to a running device, and on a
 # shut-down one `add-root-cert` fails with "Unable to lookup in current
 # state" — which reads like a certificate problem and is not one.
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+boot_simulator
 xcrun simctl keychain "$UDID" add-root-cert "$CERT_DIR/ca.pem"
 stop_recorded "$MAIL_STUB_PIDFILE"
 python3 Testing/tls-mail-stub.py "$CERT_DIR" \
@@ -240,7 +255,7 @@ python3 Testing/tls-mail-stub.py "$CERT_DIR" \
     >/tmp/mailrs-tls-stub.log 2>&1 &
 MAIL_STUB_PID=$!
 echo "$MAIL_STUB_PID" > "$MAIL_STUB_PIDFILE"
-trap 'stop_recorded "$STUB_PIDFILE"; stop_recorded "$MAIL_STUB_PIDFILE"; release_stub_lock' EXIT
+trap 'stop_recorded "$STUB_PIDFILE"; stop_recorded "$MAIL_STUB_PIDFILE"; stop_owned_simulator; release_stub_lock' EXIT
 for _ in $(seq 1 20); do
     nc -z 127.0.0.1 "$MAIL_STUB_IMAPS" 2>/dev/null && break
     sleep 0.25
@@ -313,9 +328,9 @@ if [ "${1:-}" = "run" ]; then
       -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2; exit}')
     APP_NAME=$(xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" \
       -showBuildSettings 2>/dev/null | awk -F' = ' '/ FULL_PRODUCT_NAME /{print $2; exit}')
-    xcrun simctl boot "$UDID" 2>/dev/null || true
     xcrun simctl install "$UDID" "$APP_DIR/$APP_NAME"
     xcrun simctl launch "$UDID" "$BUNDLE_ID"
     open -a Simulator
+    simulator_started=0  # Leave the launched app available for interactive use.
     echo "==> launched $BUNDLE_ID on $SIM_NAME"
 fi
