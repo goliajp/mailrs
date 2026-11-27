@@ -145,10 +145,16 @@ fn is_plain_email(s: &str) -> bool {
     s.len() <= 254 && local_ok && domain_ok
 }
 
-fn render_mobileconfig(email: &str, hostname: &str, imap_port: u16, uuid: &str) -> String {
+fn render_mobileconfig(email: &str, hostname: &str, imap_port: u16) -> String {
+    let account = format!(
+        "jp.golia.mailrs/{}/{}",
+        hostname.to_ascii_lowercase(),
+        email.to_ascii_lowercase()
+    );
+    let profile_id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, account.as_bytes());
+    let mail_id = uuid::Uuid::new_v5(&profile_id, b"com.apple.mail.managed");
     let email = quick_xml::escape::escape(email);
     let hostname = quick_xml::escape::escape(hostname);
-    let uuid = quick_xml::escape::escape(uuid);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -170,16 +176,16 @@ fn render_mobileconfig(email: &str, hostname: &str, imap_port: u16, uuid: &str) 
       <key>OutgoingMailServerPortNumber</key><integer>465</integer>
       <key>OutgoingMailServerUseSSL</key><true/>
       <key>OutgoingMailServerUsername</key><string>{email}</string>
-      <key>PayloadIdentifier</key><string>jp.golia.mailrs.{uuid}</string>
+      <key>PayloadIdentifier</key><string>jp.golia.mailrs.{profile_id}.mail</string>
       <key>PayloadType</key><string>com.apple.mail.managed</string>
-      <key>PayloadUUID</key><string>{uuid}</string>
+      <key>PayloadUUID</key><string>{mail_id}</string>
       <key>PayloadVersion</key><integer>1</integer>
     </dict>
   </array>
-  <key>PayloadDisplayName</key><string>mailrs</string>
-  <key>PayloadIdentifier</key><string>jp.golia.mailrs</string>
+  <key>PayloadDisplayName</key><string>Mailrs · {email}</string>
+  <key>PayloadIdentifier</key><string>jp.golia.mailrs.{profile_id}</string>
   <key>PayloadType</key><string>Configuration</string>
-  <key>PayloadUUID</key><string>{uuid}</string>
+  <key>PayloadUUID</key><string>{profile_id}</string>
   <key>PayloadVersion</key><integer>1</integer>
 </dict>
 </plist>"#
@@ -205,8 +211,7 @@ pub async fn apple_mobileconfig(Query(q): Query<MobileConfigQuery>) -> impl Into
         }
         None => "%EMAILADDRESS%".into(),
     };
-    let uuid = uuid::Uuid::new_v4().to_string();
-    let xml = render_mobileconfig(&email, &hostname(), imap.port, &uuid);
+    let xml = render_mobileconfig(&email, &hostname(), imap.port);
     (
         StatusCode::OK,
         [(
@@ -310,13 +315,36 @@ mod tests {
     }
 
     #[test]
+    fn profiles_are_stable_and_distinct_per_mailbox_and_server() {
+        fn ids(email: &str, host: &str) -> Vec<String> {
+            render_mobileconfig(email, host, 993)
+                .lines()
+                .filter(|line| {
+                    line.contains("<key>PayloadUUID") || line.contains("<key>PayloadIdentifier")
+                })
+                .map(|line| line.trim().to_owned())
+                .collect()
+        }
+        let first = ids("user@example.org", "mail.example.org");
+        assert_eq!(first.len(), 4);
+        assert_ne!(first[1], first[3]);
+        assert_eq!(first, ids("USER@example.org", "MAIL.example.org"));
+        for other in [
+            ids("two@example.org", "mail.example.org"),
+            ids("user@example.org", "other.example.org"),
+        ] {
+            assert!(other.iter().all(|value| !first.contains(value)));
+        }
+    }
+
+    #[test]
     fn every_interpolated_value_is_escaped() {
         // `&` and `'` are legal in a local part, so they pass validation
         // and must be escaped; the hostname comes from the environment
         let email = "o'neil&co@golia.jp";
         assert!(is_plain_email(email));
         let hostname = "mail.golia.jp\"</string><key>x</key><string>";
-        let xml = render_mobileconfig(email, hostname, 993, "u<1>");
+        let xml = render_mobileconfig(email, hostname, 993);
         // an unescaped hostname would add a 24th <key>
         assert_eq!(key_count(&xml), 23);
         assert_eq!(
@@ -327,6 +355,5 @@ mod tests {
         assert!(xml.contains(
             "<string>mail.golia.jp&quot;&lt;/string&gt;&lt;key&gt;x&lt;/key&gt;&lt;string&gt;</string>"
         ));
-        assert!(xml.contains("<string>jp.golia.mailrs.u&lt;1&gt;</string>"));
     }
 }

@@ -290,6 +290,15 @@ python3 check-client-settings.py example.org mail.example.org
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 
+For Apple Mail, an administrator can download a mailbox-specific configuration profile from the webmail host. Use the mailbox address as the only query parameter. The generated profile contains the incoming and outgoing settings. The user enters their app password on the device.
+
+```sh
+curl --fail --show-error --get 'https://mail.example.org/.well-known/apple-mobileconfig' \
+  --data-urlencode 'emailaddress=reader@example.org' --output mailrs.mobileconfig
+```
+
+Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Profiles that show the mailbox address in their display name identify each mailbox and server separately. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
+
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 
 ### Connect calendars and address books
