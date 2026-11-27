@@ -92,11 +92,13 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
             }
         }
         b"STATUS" => {
-            let (mb, items) = args
-                .split_once(' ')
-                .ok_or(ParseError::MissingArgument("status items".into()))?;
+            let args = args.trim_start();
+            let (mailbox, end) = parse_token(args.as_bytes(), 0)?;
+            let items = args[end..]
+                .strip_prefix(' ')
+                .ok_or_else(|| ParseError::MissingArgument("status items".into()))?;
             ImapCommand::Status {
-                mailbox: unquote(mb.trim()),
+                mailbox,
                 items: items.trim().to_string(),
             }
         }
@@ -193,37 +195,39 @@ fn parse_login_args(args: &str) -> Result<(String, String), ParseError> {
         i += 1;
     }
 
-    let (username, j) = parse_login_token(bytes, i)?;
+    let (username, j) = parse_token(bytes, i)?;
     i = j;
 
     while i < n && bytes[i] == b' ' {
         i += 1;
     }
 
-    let (password, _j) = parse_login_token(bytes, i)?;
+    let (password, _j) = parse_token(bytes, i)?;
 
     Ok((username, password))
 }
 
-fn parse_login_token(bytes: &[u8], start: usize) -> Result<(String, usize), ParseError> {
+fn parse_token(bytes: &[u8], start: usize) -> Result<(String, usize), ParseError> {
     if start >= bytes.len() {
         return Err(ParseError::MissingArgument("username and password".into()));
     }
 
     if bytes[start] == b'"' {
         // RFC 3501 quoted-string: read until next unescaped `"`.
-        let mut out = String::with_capacity(16);
+        let mut out = Vec::with_capacity(16);
         let mut i = start + 1;
         while i < bytes.len() {
             let b = bytes[i];
             if b == b'"' {
-                return Ok((out, i + 1));
+                return String::from_utf8(out)
+                    .map(|word| (word, i + 1))
+                    .map_err(|_| ParseError::MissingArgument("invalid quoted token".into()));
             }
             if b == b'\\' && i + 1 < bytes.len() {
-                out.push(bytes[i + 1] as char);
+                out.push(bytes[i + 1]);
                 i += 2;
             } else {
-                out.push(b as char);
+                out.push(b);
                 i += 1;
             }
         }
@@ -837,12 +841,13 @@ mod tests {
 
     #[test]
     fn parse_status_quoted_mailbox() {
-        // status uses split_once(' ') so quoted mailbox without spaces works
-        let cmd = parse_command("a001 STATUS \"Drafts\" (MESSAGES RECENT UNSEEN)").unwrap();
+        let cmd =
+            parse_command(r#"a001 STATUS "Labels/共享 \"All Mail\"" (MESSAGES RECENT UNSEEN)"#)
+                .unwrap();
         assert_eq!(
             cmd.command,
             ImapCommand::Status {
-                mailbox: "Drafts".into(),
+                mailbox: r#"Labels/共享 "All Mail""#.into(),
                 items: "(MESSAGES RECENT UNSEEN)".into(),
             }
         );
