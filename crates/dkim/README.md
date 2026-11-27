@@ -90,11 +90,20 @@ The following measurements used mailrs-dkim 1.1.3 and mail-auth 0.9 on the same 
 | Minimal header | 147 ns | 167 ns |
 | Folded header | 405 ns | 423 ns |
 
-To measure the versions in the current checkout, run
-`cargo bench --locked -p mailrs-dkim --bench compare_mail_auth`.
-Each parser receives the same header value and produces its native signature
-structure. DNS lookup, signature verification and mail delivery are measured
-separately from header parsing.
+On 2026-11-27, a separate Apple M6 run measured mailrs-dkim 3.2.0 and
+mail-auth 0.13.3 with Rust 1.97.1. Criterion point estimates from 100 samples
+per case were:
+
+| Input | mailrs-dkim 3.2.0 | mail-auth 0.13.3 |
+|---|---:|---:|
+| Minimal header | 80.06 ns | 86.83 ns |
+| Folded header | 237.19 ns | 225.02 ns |
+
+Run `cargo bench --locked -p mailrs-dkim --bench compare_mail_auth` to
+measure the native parse APIs. Both receive the same header value.
+Mailrs retains the signature and body hash as Base64 strings for its verifier
+to decode. Mail-auth decodes those fields during parsing. End-to-end DKIM
+verification also requires a selector key lookup and cryptographic checks.
 
 Production `verify` is dominated by:
 - DNS lookup for the selector key (5-50 ms)
