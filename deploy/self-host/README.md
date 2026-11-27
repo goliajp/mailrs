@@ -24,14 +24,13 @@ Release kits containing `release-images.txt` automatically select the exact publ
 
 Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in `dkim/mail.key`. It reuses a key already present at that path. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
 
-Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. To check the published record and display the local public key again, run:
+Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
 
 ```sh
-dig +short TXT mail._domainkey.example.org
-openssl pkey -in dkim/mail.key -pubout -outform DER | openssl base64 -A
+python3 check-dkim.py example.org
 ```
 
-Replace `example.org` with your mail domain. Compare the complete `p=` value with the OpenSSL output.
+Replace `example.org` with your mail domain. An `OK` confirms that the TXT record seen by the host’s resolver matches the local signing key. If the value differs, check the record name and the published key before switching mail traffic.
 
 ### Set up sender authentication
 

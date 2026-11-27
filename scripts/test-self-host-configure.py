@@ -1,6 +1,7 @@
 """Exercise first-install configuration without Docker or live DNS."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import shutil
@@ -47,6 +48,37 @@ class ConfigureTests(unittest.TestCase):
         self.env.unlink()
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(self.key.read_bytes(), material)
+
+    def test_published_dkim_key_matches_the_installation(self):
+        checker = self.install / "check-dkim.py"
+        shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", checker)
+        configured = self.configure()
+        self.assertEqual(configured.returncode, 0)
+        txt = configured.stdout.decode().split(" IN TXT ")[1].strip()
+        private = self.key.read_bytes()
+        # Exercise the shipped CLI, including reading the actual RSA key.
+        dig = self.install / "dig"
+        dig.write_text('#!/bin/sh\nfor arg do last=$arg; done\n'
+                       'test "$last" = mail._domainkey.example.org. || exit 1\n'
+                       'printf "%s\\n" "$ANSWER"\n')
+        dig.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        for answer, expected in [
+            (txt, "matches this installation"),
+            ("alias.example.org.\n" + txt, "matches this installation"),
+            ("", "no TXT record"), (txt + "\n" + txt, "multiple TXT records"),
+            ('"v=DKIM1; p="', "empty public key"), ('"p=YWJj"', "differs"),
+            ('"p=;p=YWJj"', "invalid DKIM tag list"), ('"p=%%%"', "invalid base64"),
+        ]:
+            with self.subTest(expected=expected):
+                header = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1\n"
+                records = [("alias.example.org. 60 IN CNAME " if not line.startswith('"') else
+                            "mail._domainkey.example.org. 60 IN TXT ") + line for line in answer.splitlines()]
+                result = subprocess.run([sys.executable, checker, "example.org"], capture_output=True,
+                                        env=dict(env, ANSWER=header + "\n".join(records)))
+                self.assertEqual(result.returncode == 0, expected.startswith("matches"))
+                self.assertIn(expected.encode(), result.stdout + result.stderr)
+                self.assertNotIn(private, result.stdout + result.stderr)
 
     def test_postgres_selection_keeps_its_password_private(self):
         image = "registry.example.test/mailrs-pg-core:stable"

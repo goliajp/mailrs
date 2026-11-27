@@ -34,6 +34,11 @@ def write_new(path, data):
         os.link(pending.name, path)
 
 
+def rsa_public_key(key):
+    return subprocess.check_output(["openssl", "rsa", "-in", str(key), "-passin", "pass:",
+                                    "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
+
+
 def release_images(contents, version):
     """Read both immutable references emitted by the release workflow."""
     expected = (f"ghcr.io/goliajp/mailrs:{version}", f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg")
@@ -101,8 +106,7 @@ def main():
             write_new(key, private)
         except FileExistsError:
             pass
-    public = subprocess.check_output(["openssl", "rsa", "-in", str(key), "-passin", "pass:",
-                                      "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
+    public = rsa_public_key(key)
     (install / "certs").mkdir(mode=0o700, exist_ok=True)
     contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
                 f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")

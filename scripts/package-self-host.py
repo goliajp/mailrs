@@ -20,6 +20,7 @@ FILES = (
     "deploy/self-host/compose.pg.yml",
     "deploy/self-host/create-mailbox.py",
     "deploy/self-host/configure.py",
+    "deploy/self-host/check-dkim.py",
     "deploy/self-host/check-mail-ports.py",
     "deploy/self-host/check-client-settings.py",
     "deploy/self-host/check-release.py",
