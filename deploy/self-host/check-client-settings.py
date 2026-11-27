@@ -28,7 +28,7 @@ class HTTPSRedirects(HTTPRedirectHandler):
             return Request(newurl, data=req.data, method="POST",
                            headers={"Content-Type": req.get_header("Content-type")},
                            origin_req_host=req.origin_req_host, unverifiable=True)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return super().redirect_request(req, fp, 307 if code == 308 else code, msg, headers, newurl)
 
 
 def hostname(value):
@@ -52,14 +52,34 @@ def host_mapping(value):
     raise argparse.ArgumentTypeError("use HOST=IP, for example mail.example.org=192.0.2.10")
 
 
+class DiscoveryConnection(HTTPSConnection):
+    def connect(self):
+        super().connect()
+        if not ssl.HAS_NEVER_CHECK_COMMON_NAME:
+            # On older LibreSSL the handshake always checks Common Name as a fallback.
+            try:
+                names = self.sock.getpeercert().get("subjectAltName", ())
+                if not names:
+                    raise ssl.CertificateError("certificate has no Subject Alternative Name")
+                ssl.match_hostname({"subjectAltName": names}, self.sock.server_hostname)
+            except ValueError:
+                self.close()
+                raise
+
+
 class CandidateHTTPS(HTTPSHandler):
-    def __init__(self, addresses, tls):
+    def __init__(self, addresses, tls=None):
+        if tls is None:
+            tls = ssl.create_default_context()
+            tls.set_alpn_protocols(["http/1.1"])
+        if ssl.HAS_NEVER_CHECK_COMMON_NAME:
+            tls.hostname_checks_common_name = False
         super().__init__(context=tls)
         self.addresses = addresses
 
     def https_open(self, req):
         def connect(host, **options):
-            connection = HTTPSConnection(host, **options)
+            connection = DiscoveryConnection(host, **options)
             address = self.addresses.get(connection.host.lower())
             if self.addresses and not address:
                 raise ValueError(f"no candidate IP supplied for {connection.host}; add --resolve {connection.host}=IP")
@@ -123,7 +143,7 @@ def check_outlook_discovery(domain, mailhost, *, base=None, opener=None):
            f'<EMailAddress>{address}</EMailAddress>'
            f'<AcceptableResponseSchema>{schema}responseschema/2006a</AcceptableResponseSchema>'
            '</Request></Autodiscover>').encode()
-    opener = opener or build_opener(HTTPSRedirects())
+    opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
     origins = (base,) if base else (f"https://{domain}", f"https://autodiscover.{domain}")
     for origin in origins:
@@ -167,7 +187,7 @@ def verify_apple(document, mailhost, address):
 def check_mail_apps(base, mailhost, domain, *, opener=None):
     address = f"client-setup-check@{domain}"
     query = urlencode({"emailaddress": address})
-    opener = opener or build_opener(HTTPSRedirects())
+    opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
     for path, checker, args in (("/autodiscover/autodiscover.xml", verify_outlook, (mailhost,)),
                                 (f"/.well-known/apple-mobileconfig?{query}", verify_apple, (mailhost, address))):
@@ -191,7 +211,7 @@ def check_mail_apps(base, mailhost, domain, *, opener=None):
 
 
 def check_public(urls, domain, mailhost, *, opener=None):
-    opener = opener or build_opener(HTTPSRedirects())
+    opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
     for url in urls:
         try:

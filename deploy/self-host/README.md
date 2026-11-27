@@ -353,7 +353,7 @@ python3 check-client-settings.py --outlook-discovery --resolve example.org=192.0
 python3 check-client-settings.py --mail-apps --resolve mail.example.org=192.0.2.20 example.org mail.example.org
 ```
 
-Each request uses the selected IP and verifies the certificate for the URL hostname, including after a redirect. Supply a mapping for each discovery subdomain you intend to test. Unmapped hosts are reported as unavailable during this rehearsal. For a private test CA, add `--ca-file ca.pem`. After the DNS change, repeat the checks without `--resolve`.
+Each request uses the selected IP and verifies the certificate for the URL hostname, including after a redirect. Each HTTPS endpoint needs a certificate whose Subject Alternative Name covers the hostname at that step. A redirect from the domain website to the mail host requires valid TLS on both hosts. Supply a mapping for each discovery subdomain you intend to test. Unmapped hosts are reported as unavailable during this rehearsal. For a private test CA, add `--ca-file ca.pem`. After the DNS change, repeat the checks without `--resolve`.
 
 ### Connect Apple Mail
 

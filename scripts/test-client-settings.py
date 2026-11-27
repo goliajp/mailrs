@@ -188,6 +188,49 @@ class PublishedSettingsTests(unittest.TestCase):
                 server.shutdown()
                 worker.join()
 
+    def test_discovery_requires_a_hostname_in_the_certificate_san(self):
+        import os
+        import ssl
+        import subprocess
+        import tempfile
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+        from urllib.request import build_opener, ProxyHandler
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(DOCUMENT.encode())
+
+            def log_message(self, *args):
+                pass
+
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
+            install = prepare(Path(tmp))
+            extensions = (install / "leaf.ext").read_text().splitlines()
+            (install / "legacy.ext").write_text("\n".join(line for line in extensions
+                                                        if not line.startswith("subjectAltName=")) + "\n")
+            subprocess.run(["openssl", "x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+                            "-days", "1", "-extfile", "legacy.ext", "-out", "legacy.pem"],
+                           cwd=install, check=True, capture_output=True)
+            listener = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            listener.load_cert_chain(install / "legacy.pem", install / "certs/privkey.pem")
+            server.socket = listener.wrap_socket(server.socket, server_side=True)
+            url = f"https://localhost:{server.server_port}/xml"
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with patch.dict(os.environ, SSL_CERT_FILE=str(install / "ca.pem"), no_proxy="localhost"):
+                    mapped = checker["CandidateHTTPS"]({"localhost": "127.0.0.1"}, ssl.create_default_context())
+                    for opener in (None, build_opener(ProxyHandler({}), mapped)):
+                        with self.subTest(mapped=opener is not None), self.assertRaisesRegex(ValueError, "certificate"):
+                            checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)
+            finally:
+                server.shutdown()
+                worker.join()
+
     def test_candidate_proxy_keeps_hostname_and_follows_only_mapped_redirects(self):
         import ssl
         import tempfile
