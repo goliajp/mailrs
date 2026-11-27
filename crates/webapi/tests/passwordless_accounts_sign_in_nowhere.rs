@@ -71,6 +71,29 @@ async fn no_password_signs_into_an_account_without_a_usable_one() {
     live.grant(SERVICE, "internal.rpc").await;
     let service = live.login(SERVICE, "a-real-password-1").await;
 
+    // Provisioning counts Unicode characters. An authorized mail service
+    // must be able to verify every password within the same upper bound.
+    let unicode_address = "international@example.test";
+    let unicode_password = "界".repeat(mailrs_auth_guard::password::MAX_LEN);
+    live.add_account(unicode_address, &unicode_password).await;
+    for (password, expected) in [
+        (unicode_password.clone(), 200),
+        (format!("{unicode_password}界"), 400),
+    ] {
+        let (status, body) = live
+            .call(
+                Method::POST,
+                "/api/auth/verify",
+                &service,
+                Some(serde_json::json!({ "address": unicode_address, "password": password })),
+            )
+            .await;
+        assert_eq!(status, expected);
+        if expected == 200 {
+            assert_eq!(body["valid"], true);
+        }
+    }
+
     // every refusal that did not happen, so one run names each way in
     let mut let_in = Vec::new();
     let tries = |kind: &str| {

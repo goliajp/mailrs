@@ -71,7 +71,13 @@ pub async fn verify_credentials(
         )
             .into_response();
     }
-    if req.address.len() > 256 || req.password.len() > 1024 {
+    if req.address.len() > 256
+        || req
+            .password
+            .chars()
+            .nth(mailrs_auth_guard::password::MAX_LEN)
+            .is_some()
+    {
         return (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": "invalid input length"})),
