@@ -25,6 +25,7 @@
         <a href="#first-mailbox">First mailbox</a>
         <a href="#administrator">First administrator</a>
         <a href="#desktop">Desktop clients</a>
+        <a href="#dav">Calendar and contacts</a>
         <a href="#cutover">Delivery and MX</a>
         <a href="#renewal">Certificate renewal</a>
         <a href="#recovery">Backup and restore</a>
@@ -71,6 +72,11 @@ curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
     <section id="administrator"><h2>Set up the first administrator</h2><p>Choose an existing mailbox controlled by the person who will manage the server. From the Docker host, follow the maintenance steps in your release kit’s README. Allow time to stop the web, receiver and core services. Keep shared Kevy and, if selected, PostgreSQL running.</p>
       <p>Sign in with the chosen address. Open the administration area and check that you can see the account directory. In the audit log, look for <code>account.permissions_set</code> with actor <code>host</code> and your mailbox address.</p></section>
     <section id="desktop"><h2>Connect desktop mail clients</h2><p>Give users the public mail hostname and the <a href="guide.html#mail-app">IMAP and SMTP settings</a>. For Thunderbird to discover the settings for an address such as reader@example.org, serve the configuration file at <code>/.well-known/autoconfig/mail/config-v1.1.xml</code> on the email domain’s HTTPS website. Mailrs serves the file at that path on the mail hostname. The installation guide includes a Caddy route and a static-file option. From another machine, run the kit’s <code>check-client-settings.py</code> with the email domain and mail hostname to verify what clients will receive.</p></section>
+    <section id="dav"><h2>Verify calendar and contact discovery</h2>
+      <p>From outside your network, run the following command from the kit’s <code>deploy/self-host</code> directory. Replace the example with your public mail hostname.</p>
+<pre><code>python3 check-dav.py mail.example.org</code></pre>
+      <p>Look for three <code>OK</code> lines. The CalDAV and CardDAV discovery addresses should redirect to <code>/dav/</code>. That address should prompt for authentication. If a request returns 405, check that the reverse proxy forwards <code>PROPFIND</code> and that your server version handles discovery. For older kits, use the checks in the bundled installation guide.</p>
+      <p>Follow the <a href="guide.html#dav">calendar and contacts setup steps</a> with a test mailbox to confirm that changes sync between devices.</p></section>
     <section id="cutover"><h2>Verify delivery and switch your MX</h2><ol>
       <li>Send a message from the new mailbox to an address you control at another provider. Check the received message's authentication results for SPF and DKIM.</li>
       <li>While the old MX is active, have a test SMTP peer deliver directly to your new hostname. Confirm the message appears in the new inbox.</li>
