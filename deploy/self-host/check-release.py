@@ -57,6 +57,13 @@ def main():
         if installed != backend:
             raise ValueError(f"installed core is {installed}, but Compose selects {backend}; check COMPOSE_FILE and restore the original backend selection")
     postgres = backend == "mailrs-pg-core"
+    storage = ["kevy"]
+    if postgres or "postgres" in services:
+        storage.append("postgres")
+    for name in storage:
+        if not services.get(name, {}).get("image"):
+            raise ValueError(f"{name}: missing storage service or image in the Compose installation; check COMPOSE_FILE")
+
     if args.show_settings:
         print(f"MAILRS_VERSION={app}")
         if postgres:
@@ -71,7 +78,6 @@ def main():
             problems.append(f"{name}: Compose configuration must select {expected}")
         elif args.running:
             problems.extend(running_problems(name, expected))
-    storage = [name for name in ("kevy", "postgres") if name in services]
     if args.running:
         for name in storage:
             problems.extend(running_problems(name, services[name]["image"]))

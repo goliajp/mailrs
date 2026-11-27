@@ -1,6 +1,7 @@
 """Exercise first-install configuration without Docker or live DNS."""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,37 @@ class ConfigureTests(unittest.TestCase):
     def configure(self, *extra):
         return subprocess.run([sys.executable, self.script, "--domain", "example.org",
                                "--hostname", "mail.example.org", *extra], capture_output=True)
+
+    def test_release_check_requires_storage_for_the_selected_core(self):
+        checker = self.install / "check-release.py"
+        shutil.copyfile(ROOT / "deploy/self-host/check-release.py", checker)
+        app = "ghcr.io/goliajp/mailrs:2.264.0@sha256:" + "a" * 64
+        pg = "ghcr.io/goliajp/mailrs-pg-core:2.264.0-pg@sha256:" + "b" * 64
+        (self.install / "release-images.txt").write_text(f"{app}\n{pg}\n")
+        docker = self.install / "docker"
+        docker.write_text('#!/bin/sh\ntest "$*" = "compose config --format json" || exit 2\ncat services.json\n')
+        docker.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        for core, storage, missing in (("mailrs-fastcore", {}, "kevy"),
+                                       ("mailrs-fastcore", {"kevy": "shared"}, ""),
+                                       ("mailrs-pg-core", {"kevy": "shared"}, "postgres"),
+                                       ("mailrs-pg-core", {"postgres": "sql"}, "kevy"),
+                                       ("mailrs-pg-core", {"postgres": "sql", "kevy": "shared"}, "")):
+            services = {name: {"image": app} for name in ("web", "fetch", "sender", "receiver")}
+            services["core"] = {"entrypoint": [core], "image": pg if core == "mailrs-pg-core" else app}
+            services.update({name: {"image": image} for name, image in storage.items()})
+            (self.install / "services.json").write_text(json.dumps({"services": services}))
+            modes = [[], ["--show-settings"]]
+            if missing:
+                modes.append(["--running"])
+            for flags in modes:
+                with self.subTest(core=core, storage=storage, flags=flags):
+                    result = subprocess.run([sys.executable, checker, *flags], cwd=self.install, env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, int(bool(missing)), result.stderr)
+                    if missing:
+                        self.assertIn(f"{missing}: missing storage service", result.stderr)
+                        self.assertEqual(result.stdout, "")
 
     def test_two_installers_preserve_one_configuration_and_key(self):
         with ThreadPoolExecutor(max_workers=2) as workers:
