@@ -305,11 +305,32 @@ handle @outlook {
 }
 ```
 
+If the domain website runs on a different machine, it can forward both Thunderbird and Outlook discovery requests to the public HTTPS mail host. Add these handlers to the email domain’s existing Caddy site. Replace each occurrence of `mail.example.org` and keep the site’s existing fallback.
+
+```caddyfile
+@mail_discovery path /.well-known/autoconfig/mail/config-v1.1.xml
+handle @mail_discovery {
+    reverse_proxy https://mail.example.org {
+        header_up Host mail.example.org
+    }
+}
+
+@outlook_discovery path_regexp (?i)^/autodiscover/autodiscover[.]xml$
+handle @outlook_discovery {
+    rewrite * /autodiscover/autodiscover.xml
+    reverse_proxy https://mail.example.org {
+        header_up Host mail.example.org
+    }
+}
+```
+
 From another machine, check the public route with a synthetic address. This sends a discovery request without a password. A successful check prints the URL that supplied the mailbox settings.
 
 ```sh
 python3 check-client-settings.py --outlook-discovery example.org mail.example.org
 ```
+
+If the POST check reports a login-name mismatch, send the same POST directly to the mail host. A response containing the literal `%EMAILADDRESS%` means that endpoint returned the generic profile. Check the installed Mailrs version and whether an upstream proxy preserved the POST method and XML body. The generic profile is expected for GET.
 
 ### Connect Apple Mail
 
