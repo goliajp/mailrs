@@ -507,9 +507,26 @@ def restore(directory, volumes, images, domains, sender, expected_domain=None, a
                                "-print", "-quit", platform=platform, stdout=subprocess.PIPE)
         if result.stdout:
             raise ValueError(f"restore requires a fresh {name} volume")
+    completed = []
     for name, volume in volumes.items():
-        with (directory / f"{name}.tar").open("rb") as stream:
-            run_in_volume(images["core"], volume, True, "tar", "-xpf", "-", "-C", "/volume", platform=platform, stdin=stream)
+        print(f"Restoring {name}.tar to {volume}", flush=True)
+        try:
+            with (directory / f"{name}.tar").open("rb") as stream:
+                run_in_volume(images["core"], volume, True, "tar", "-xpf", "-", "-C", "/volume",
+                              platform=platform, stdin=stream)
+        except (OSError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
+            if isinstance(error, subprocess.CalledProcessError):
+                cause = f"the Docker extraction command exited with status {error.returncode}"
+            elif isinstance(error, KeyboardInterrupt):
+                cause = "interrupted"
+            else:
+                cause = str(error)
+            raise ValueError(
+                f"Restore stopped at {name}.tar: {cause}. Completed stores: {', '.join(completed) or 'none'}. "
+                f"The destination volume {volume} may be incomplete. Keep this project stopped, "
+                "fix the error and restore all stores into fresh volumes."
+            ) from error
+        completed.append(name)
 
 
 def main():
