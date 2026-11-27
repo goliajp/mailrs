@@ -85,7 +85,8 @@ sudo chmod 640 certs/fullchain.pem certs/privkey.pem dkim/mail.key
 docker compose config --quiet
 docker compose up -d --wait
 docker compose ps
-curl --fail http://127.0.0.1:3100/api/readiness
+curl -fsS http://127.0.0.1:3100/api/readiness |
+  python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ready" else "Mailbox core is not ready")'
 ```
 
 For an installation using the kit’s bundled image digests, run `python3 check-release.py --running` from this directory to confirm the running images and service health.
@@ -122,7 +123,14 @@ mail.example.org {
 }
 ```
 
-Validate and reload the proxy configuration, then run `curl --fail https://mail.example.org/api/readiness` using your public hostname. Use that same HTTPS address for the web client. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
+Validate and reload the proxy configuration. From another machine, run the same readiness check through your public HTTPS hostname.
+
+```sh
+curl -fsS https://mail.example.org/api/readiness |
+  python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ready" else "Mailbox core is not ready")'
+```
+
+If the local check succeeds and the public one returns HTML or redirects to a login page, check which proxy route handles `/api/readiness`. Once the public check succeeds, open the same HTTPS hostname in your browser. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
 
 Open `/docs.html` on your mail hostname for the interactive REST reference. Its requests go to that installation. The same host serves the OpenAPI document at `/openapi.json` and a text reference at `/llm-full.txt`. Use an API key issued by that installation for authenticated calls.
 
