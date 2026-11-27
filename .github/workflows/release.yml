@@ -549,7 +549,10 @@ jobs:
             # 5. roll the stack. --remove-orphans reaps services dropped
             #    from the compose file (e.g. the old monolith `mailrs`
             #    service after the fastcore cutover).
-            docker compose up -d --remove-orphans
+            if ! docker compose up -d --remove-orphans --wait --wait-timeout 180; then
+              docker compose ps --all >&2
+              exit 1
+            fi
 
             for role in receiver fastcore webapi-fc fastcore-sender backup fetch ops; do
               container=$(docker compose ps --all -q "$role")
@@ -560,10 +563,7 @@ jobs:
               fi
             done
 
-            # 6. health gate — all four fastcore roles must come up:
-            #    receiver SMTP banner (:25), fastcore core-api healthz
-            #    (:3201, backend must be kevy), webapi (:3103). Sender has
-            #    no listener; `docker ps` state is its only cheap signal.
+            # Check the mail and HTTP listeners after Compose confirms service health.
             for i in $(seq 1 90); do
               ok=1
               if ! timeout 3 bash -c 'exec 3<>/dev/tcp/127.0.0.1/25; head -c 3 <&3' 2>/dev/null | grep -q '^220'; then
@@ -574,9 +574,6 @@ jobs:
               fi
               if [ "$ok" = 1 ] && ! curl -sf --max-time 5 http://127.0.0.1:3103/_health >/dev/null; then
                 echo "==> waiting: webapi-fc /_health"; ok=0
-              fi
-              if [ "$ok" = 1 ] && ! docker ps --format '{{.Names}} {{.Status}}' | grep '^mailrs-fastcore-sender' | grep -q ' Up '; then
-                echo "==> waiting: fastcore-sender container Up"; ok=0
               fi
               if [ "$ok" = 1 ]; then
                 echo "==> all fastcore roles healthy — deploy ok"
@@ -590,6 +587,16 @@ jobs:
             docker compose logs --tail 30 webapi-fc >&2 || true
             docker compose logs --tail 30 receiver >&2 || true
             exit 1
+
+      - name: verify the released web service and mailbox through public HTTPS
+        shell: bash
+        run: |
+          curl -fsS --max-time 10 -H 'Cache-Control: no-cache' https://mail.golia.ai/api/health |
+            jq -e --arg version "${GITHUB_REF_NAME#v}" --arg commit "$GITHUB_SHA" '
+              .version == $version and .commit == $commit and .ok == true and
+              .kevy == true and has("pg") and .pg == null' > /dev/null
+          curl -fsS --max-time 10 -H 'Cache-Control: no-cache' https://mail.golia.ai/api/readiness |
+            jq -e '.status == "ready"' > /dev/null
 
       - name: verify public mail client and DAV discovery before announcing the release
         run: bash scripts/check-hosted-discovery.sh
