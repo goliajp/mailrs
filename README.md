@@ -71,7 +71,7 @@ targets in their `fuzz/` directories.
 
 ### Install on your own domain
 
-Start with the [Docker Compose installation guide](deploy/self-host/README.md#prepare-the-host). It covers host requirements, DNS and TLS, creating a mailbox and checking delivery. Use the default Kevy configuration for the first-administrator setup. If you plan to store mailbox metadata in PostgreSQL, choose the [PostgreSQL 18 configuration](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage) when creating the installation.
+Start with the [Docker Compose installation guide](deploy/self-host/README.md#prepare-the-host). It covers host requirements, DNS and TLS, creating a mailbox and checking delivery. Kevy is the default. To use PostgreSQL, choose the [PostgreSQL 18 configuration](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage) during setup. Once your mailbox is working, follow the [first-administrator procedure](deploy/self-host/README.md#set-up-the-first-administrator) for either backend.
 
 For ongoing operations, follow the [backup and recovery procedure](deploy/self-host/README.md#backup-and-recovery) and [rehearse an upgrade and rollback](deploy/self-host/README.md#upgrade-and-roll-back) before changing the running version.
 

@@ -366,14 +366,15 @@ jobs:
     needs: manifest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: self-host-kit
-          path: release-assets
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: release-images
           path: release-assets
+      - name: package the installation kit with its published image references
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          python3 scripts/package-self-host.py "$version" release-assets --release-images "release-assets/mailrs-images-$version.txt"
       - name: verify the kit selects the published Mailrs image digests
         working-directory: release-assets
         run: |
@@ -390,7 +391,8 @@ jobs:
               cd "$dest/$kit/deploy/self-host"
               options=()
               if [[ $backend == postgres ]]; then options+=(--postgres); fi
-              python3 configure.py --domain example.test --hostname mail.example.test --release-images "$images" "${options[@]}"
+              cmp "$images" release-images.txt
+              python3 configure.py --domain example.test --hostname mail.example.test "${options[@]}"
               docker compose config --format json | jq -e --arg app "$app" --arg pg "$pg" --arg backend "$backend" '
                 .services as $s | ([$s.web.image, $s.receiver.image, $s.sender.image, $s.fetch.image] | all(. == $app)) and
                 (if $backend == "postgres" then ($s.core.image == $pg and $s.postgres != null)
@@ -398,6 +400,12 @@ jobs:
             )
             rm -rf -- "$dest"
           done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-self-host-release
+          path: release-assets/
+          if-no-files-found: error
 
   deploy:
     name: deploy to prod
@@ -538,12 +546,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: self-host-kit
-          path: release-assets
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-images
+          name: verified-self-host-release
           path: release-assets
 
       - name: create github release

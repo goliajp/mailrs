@@ -87,6 +87,27 @@ class ConfigureTests(unittest.TestCase):
                 self.assertEqual(settings.get("MAILRS_PG_CORE_IMAGE"), pg if options else None)
                 self.env.unlink()
 
+    def test_bundled_images_and_explicit_overrides(self):
+        image_list = self.install / "release-images.txt"
+        app = "2.264.0@sha256:" + "a" * 64
+        pg = "ghcr.io/goliajp/mailrs-pg-core:2.264.0-pg@sha256:" + "b" * 64
+        image_list.write_text(f"ghcr.io/goliajp/mailrs:{app}\n{pg}\n")
+        custom = "registry.example.org/core:custom"
+        for args, expected_app, expected_core in (([], app, None), (["--postgres"], app, pg),
+                 (["--pg-core-image", custom], app, custom), (["--version", "local"], "local", None)):
+            with self.subTest(args=args):
+                self.assertEqual(self.configure(*args).returncode, 0)
+                config = dict(line.split("=", 1) for line in self.env.read_text().splitlines())
+                self.assertEqual(config["MAILRS_VERSION"], expected_app)
+                self.assertEqual(config.get("MAILRS_PG_CORE_IMAGE"), expected_core)
+                self.env.unlink()
+
+    def test_broken_bundled_list_stops_before_key_creation(self):
+        (self.install / "release-images.txt").write_text("incomplete\n")
+        self.assertNotEqual(self.configure().returncode, 0)
+        self.assertFalse(self.env.exists())
+        self.assertFalse(self.key.parent.exists())
+
     def test_incomplete_or_mismatched_image_lists_make_no_changes(self):
         image_list = self.install / "release.txt"
         app = "ghcr.io/goliajp/mailrs:2.264.0@sha256:" + "a" * 64

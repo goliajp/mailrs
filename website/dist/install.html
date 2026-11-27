@@ -15,14 +15,13 @@
     <h1>Set up your mail server</h1>
     <p class="lead">The default Mailrs installation uses embedded kevy for mailbox metadata, Maildir files for message bodies and a shared kevy service for sessions and delivery queues.</p>
     <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose, Python 3.9 or later, OpenSSL and persistent storage. Check that your provider allows inbound and outbound TCP port 25. Keep your current MX records in place during setup. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
-    <section id="configure"><h2>Configure your installation</h2><p>Choose a server release that includes <code>mailrs-self-host-VERSION.tar.gz</code> on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>. Download that archive and its <code>.sha256</code> file into an empty directory. If the release includes <code>mailrs-images-VERSION.txt</code>, download it there too. Enter the release number without the leading <code>v</code> at the prompt.</p>
-<pre><code>read -r -p 'Mailrs version: ' version
-sha256sum -c "mailrs-self-host-${version}.tar.gz.sha256" &amp;&amp;
-  tar -xzf "mailrs-self-host-${version}.tar.gz" &amp;&amp;
-  cd "mailrs-self-host-${version}/deploy/self-host"</code></pre>
+    <section id="configure"><h2>Configure your installation</h2><p>Choose a server release tagged <code>vMAJOR.MINOR.PATCH</code> that includes <code>mailrs-self-host-VERSION.tar.gz</code> on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>. Download that archive and its <code>.sha256</code> file into an empty directory.</p>
+<pre><code>sha256sum -c mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
+  tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
+  cd mailrs-self-host-*/deploy/self-host</code></pre>
       <p>In that directory, choose your mailbox storage before running setup. Use the following command for the default Kevy installation. For <a href="#postgresql">PostgreSQL</a>, add <code>--postgres</code>. Substitute your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
-      <p>To install the exact Mailrs images listed in your release, add <code>--release-images "../../../mailrs-images-${version}.txt"</code> to the same command. If the release has no image list, the kit uses version tags.</p>
+      <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. If you have an older kit, follow its installation guide to select the matching images.</p>
       <p>The installation kit selects its release version, creates a private <code>.env</code> and prepares the DKIM signing key. Publish the TXT record it prints. Install your TLS certificate chain and private key in <code>certs/</code> and follow the kit’s README to grant the mail services access. Configure SPF for your senders and DMARC for your domain.</p></section>
     <section><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
 <pre><code>docker compose config --quiet

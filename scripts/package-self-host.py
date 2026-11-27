@@ -6,11 +6,14 @@ import gzip
 import hashlib
 import io
 import re
+import runpy
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
     "deploy/kevy.toml",
     "deploy/self-host/README.md",
     "deploy/self-host/compose.yml",
@@ -34,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Mailrs image version without the leading v")
     parser.add_argument("output", type=Path, help="destination directory")
+    parser.add_argument("--release-images", type=Path, help="bundle the published Mailrs image digest list")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", args.version):
         parser.error("expected a release version such as 2.264.0")
@@ -44,6 +48,18 @@ def main():
     # and a private .env in their deployment directory.
     entries = {path: (ROOT / path).read_bytes() for path in FILES}
     entries["deploy/self-host/VERSION"] = (args.version + "\n").encode()
+    entries["README.md"] = (f"# Mailrs {args.version}\n\n"
+                            "Follow the [installation guide](deploy/self-host/README.md) to configure your domain, "
+                            "start the server and create a mailbox. Run its setup commands from "
+                            "`deploy/self-host`.\n").encode()
+    if args.release_images:
+        validate = runpy.run_path(str(ROOT / "deploy/self-host/configure.py"))["release_images"]
+        try:
+            image_list = args.release_images.read_bytes()
+            validate(image_list.decode("ascii"), args.version)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        entries["deploy/self-host/release-images.txt"] = image_list
     with archive.open("xb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", mtime=0) as compressed:
         with tarfile.open(fileobj=compressed, mode="w|") as tar:
             for path, content in entries.items():

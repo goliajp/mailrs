@@ -34,11 +34,11 @@ def write_new(path, data):
         os.link(pending.name, path)
 
 
-def release_images(path, version):
+def release_images(contents, version):
     """Read both immutable references emitted by the release workflow."""
     expected = (f"ghcr.io/goliajp/mailrs:{version}", f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg")
     images = {}
-    for line in path.read_text(encoding="ascii").splitlines():
+    for line in contents.splitlines():
         tag, sep, digest = line.partition("@")
         if tag not in expected or tag in images or not sep or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
             raise ValueError("invalid or mismatched reference in release image list")
@@ -79,11 +79,15 @@ def main():
             parser.error("--postgres needs a release version; use --pg-core-image for a custom or digest-pinned installation")
         pg_image = f"ghcr.io/goliajp/mailrs-pg-core:{version}-pg"
 
-    if args.release_images:
-        if args.pg_core_image or "@" in version:
+    image_list = args.release_images
+    bundled_images = install / "release-images.txt"
+    if image_list is None and args.version is None and bundled_images.exists():
+        image_list = bundled_images
+    if image_list is not None:
+        if (args.release_images and args.pg_core_image) or "@" in version:
             parser.error("--release-images supplies the digests; select the SQL core with --postgres")
         try:
-            version, pinned_pg = release_images(args.release_images, version)
+            version, pinned_pg = release_images(image_list.read_text(encoding="ascii"), version)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         if args.postgres:
