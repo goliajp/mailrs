@@ -354,6 +354,32 @@ handle @outlook_discovery {
 }
 ```
 
+If you cannot change the main domain website, point `autoconfig.example.org` and `autodiscover.example.org` at your proxy instead. Both names need valid HTTPS certificates. For a proxy on the Docker host, these Caddy sites serve the paths requested by each client:
+
+```caddyfile
+autoconfig.example.org {
+    handle /mail/config-v1.1.xml {
+        reverse_proxy 127.0.0.1:3100
+    }
+    handle {
+        respond 404
+    }
+}
+
+autodiscover.example.org {
+    @outlook path_regexp (?i)^/autodiscover/autodiscover[.]xml$
+    handle @outlook {
+        rewrite * /autodiscover/autodiscover.xml
+        reverse_proxy 127.0.0.1:3100
+    }
+    handle {
+        respond 404
+    }
+}
+```
+
+Test the Thunderbird subdomain with `python3 check-client-settings.py --subdomain example.org mail.example.org`.
+
 From another machine, check the public route with a synthetic address. This sends a discovery request without a password. A successful check prints the URL that supplied the mailbox settings.
 
 ```sh
