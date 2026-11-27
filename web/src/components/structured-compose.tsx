@@ -271,6 +271,7 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
       [removeBlock, t]
     )
 
+    const multipleTextBlocks = blocks.filter((block) => block.type === 'text').length > 1
     const renderBlock = (block: AnyBlock, index: number) => {
       const key = block.id
       const isFirstText = block.type === 'text' && index === 0
@@ -320,6 +321,7 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
           return canRemove ? (
             <Removable id={block.id} key={key}>
               <TextBlock
+                compact={multipleTextBlocks}
                 data={block.data as TextBlockData}
                 disabled={disabled}
                 onChange={(data) => updateBlock(block.id, data)}
@@ -329,6 +331,7 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
             </Removable>
           ) : (
             <TextBlock
+              compact={multipleTextBlocks}
               data={block.data as TextBlockData}
               disabled={disabled}
               key={key}

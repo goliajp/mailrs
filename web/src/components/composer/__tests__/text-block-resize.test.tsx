@@ -41,6 +41,21 @@ describe('the reply box sizes itself', () => {
     expect(el.style.height).toBe('240px')
   })
 
+  it('resizes an existing empty block when another text block is added or removed', () => {
+    const props = {
+      data: { content: '', format: 'markdown' as const, html: '' },
+      onChange: vi.fn(),
+      onSubmit: vi.fn(),
+    }
+    const view = render(<TextBlock {...props} />)
+    const el = view.getByRole('textbox')
+    view.rerender(<TextBlock {...props} compact />)
+    expect(el.style.height).toBe('64px')
+    view.rerender(<TextBlock {...props} />)
+    expect(el.style.height).toBe('240px')
+    expect(measured).toBe(0)
+  })
+
   it('with text, to fit the text', () => {
     const el = box('a line\nanother')
     expect(measured).toBeGreaterThan(0)

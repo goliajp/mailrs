@@ -8,6 +8,7 @@ import { useT } from '@/i18n'
 import { applyFormat, formatForKey, type FormatKind } from '@/lib/markdown-format'
 
 type Props = {
+  compact?: boolean
   data: TextBlockData
   disabled?: boolean
   onChange: (data: TextBlockData) => void
@@ -15,9 +16,8 @@ type Props = {
   placeholder?: string
 }
 
-const MIN_HEIGHT_PX = 240
-
-export function TextBlock({ data, disabled, onChange, onSubmit, placeholder }: Props) {
+export function TextBlock({ compact, data, disabled, onChange, onSubmit, placeholder }: Props) {
+  const minHeight = compact ? 64 : 240
   const t = useT()
   const sendShortcut = /Mac|iPhone|iPad|iPod/i.test(navigator.platform) ? 'Cmd+Enter' : 'Ctrl+Enter'
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -35,12 +35,12 @@ export function TextBlock({ data, disabled, onChange, onSubmit, placeholder }: P
     // lays out the whole page there and then. The reply box mounts empty
     // with every conversation opened, inside the commit that draws it.
     if (el.value === '') {
-      el.style.height = `${MIN_HEIGHT_PX}px`
+      el.style.height = `${minHeight}px`
       return
     }
     el.style.height = 'auto'
-    el.style.height = `${Math.max(el.scrollHeight, MIN_HEIGHT_PX)}px`
-  }, [])
+    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`
+  }, [minHeight])
 
   // the selection a format asked for, put back once the new value is rendered
   const pendingSelection = useRef<null | { end: number; start: number }>(null)
@@ -187,7 +187,7 @@ export function TextBlock({ data, disabled, onChange, onSubmit, placeholder }: P
         placeholder={placeholder ?? t('composer.markdownPlaceholder')}
         ref={textareaRef}
         spellCheck
-        style={{ minHeight: `${MIN_HEIGHT_PX}px` }}
+        style={{ minHeight: `${minHeight}px` }}
         value={data.content}
       />
     </div>
