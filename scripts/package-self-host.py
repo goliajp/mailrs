@@ -21,6 +21,7 @@ FILES = (
     "deploy/self-host/compose.yml",
     "deploy/self-host/compose.pg.yml",
     "deploy/self-host/create-mailbox.py",
+    "deploy/self-host/setup-admin.py",
     "deploy/self-host/common-passwords.txt",
     "deploy/self-host/configure.py",
     "deploy/self-host/check-dkim.py",

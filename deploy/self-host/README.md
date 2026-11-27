@@ -110,6 +110,15 @@ For an installation using the kit’s bundled image digests, run `python3 check-
 
 The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. Run `curl -fsS http://127.0.0.1:3100/api/health` on the mail host to check the storage services. A healthy installation reports `ok: true` and `kevy: true`. With the default Kevy mailbox, `pg` is null. With PostgreSQL 18, `pg` is true. If PostgreSQL was selected but `pg` is null, check whether `docker compose config --services` lists `postgres`. Run the command from the installation directory using the Compose files selected by setup. If `pg` is false, inspect `docker compose logs postgres`. If readiness returns HTTP 503, inspect `docker compose logs core`.
 
+If the core is ready but receiver or sender stays unhealthy, inspect `docker compose logs receiver sender`. If the logs report a permission error writing the liveness file, check the service identity and ownership of its shared volume:
+
+```sh
+docker compose exec -T receiver sh -c 'id; ls -ldn /data'
+docker compose exec -T core sh -c 'id; ls -ldn /data'
+```
+
+On an older PostgreSQL installation, a root-owned mailbox volume can prevent the service account from writing under `/data/ops`. Verify the images match your kit. For a migration from a root-running SQL core, follow the cold-backup and ownership steps in [Upgrade and roll back](#upgrade-and-roll-back).
+
 If an IMAP client can sign in but cannot list or open a mailbox on a Kevy installation, inspect `docker compose logs core` and check the mailbox volume. The core must be able to read its configured Maildir root and both the `new` and `cur` directories of a populated mailbox. Reconnect the original volume or correct its permissions, then reopen the mailbox in the client. Creating empty replacement directories over a missing volume can hide the original mail.
 
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
@@ -229,19 +238,13 @@ Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspec
 
 ## Set up the first administrator
 
-Use a mailbox controlled by the person who will administer the installation. Create it with `create-mailbox.py`, sign in and confirm the address. The following commands apply to Kevy and PostgreSQL releases that include `mailrs-bootstrap-admin` in the selected core image. The original 2.264.0 application image predates this command. Check that the executable is present before stopping any services:
+Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the exact address of that mailbox:
 
 ```sh
-docker compose exec -T core sh -ec 'command -v mailrs-bootstrap-admin'
+python3 setup-admin.py admin@example.org
 ```
 
-During a maintenance window, leave shared Kevy and the PostgreSQL database (when selected) running. Stop the services that receive user traffic and own the mailbox store. Replace the sample address with the exact mailbox address:
-
-```sh
-docker compose stop web receiver core &&
-  docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core admin@example.org
-docker compose up -d --wait
-```
+The script checks the running core for the setup command before stopping web, receiver and core. Shared Kevy and the optional PostgreSQL database stay online. After the grant, including when the address is refused, the script starts the three services and waits for their health checks. If startup fails, inspect `docker compose ps` and `docker compose logs core receiver web`, resolve the reported error and run `docker compose up -d --wait`.
 
 Check that setup reported success, then sign in as that mailbox and open the administration area. Check the account directory and the audit log for `account.permissions_set` with actor `host` and the selected address. Repeating setup for the same administrator leaves its permissions and audit history intact. The command refuses a second administrator. For delegated access, assign the required permissions through the administration area.
 

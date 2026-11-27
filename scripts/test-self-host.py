@@ -68,6 +68,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
     shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
+    shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", install / "setup-admin.py")
     shutil.copyfile(ROOT / "deploy/self-host/common-passwords.txt", install / "common-passwords.txt")
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
     shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", install / "check-dkim.py")
@@ -794,24 +795,20 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     password = secrets.token_urlsafe(32)
     run([sys.executable, stack.install / "create-mailbox.py", ADMIN_ADDRESS, "--name", "Administrator"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
-    stack.compose("stop", "web", "receiver", "core")
+    setup = [sys.executable, stack.install / "setup-admin.py"]
     command = ("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin", "core")
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        stack.compose("stop", "web", "receiver", "core")
         with ThreadPoolExecutor(max_workers=2) as workers:
             attempts = [workers.submit(stack.compose, *command, ADMIN_ADDRESS) for _ in range(2)]
             for attempt in attempts:
                 attempt.result()
-    else:
-        stack.compose(*command, ADMIN_ADDRESS)
-    stack.compose(*command, ADMIN_ADDRESS)
-    try:
-        stack.compose(*command, ADDRESS, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        if "already has an administrator" not in error.stderr:
-            raise
-    else:
-        raise RuntimeError("a second mailbox was made administrator")
-    stack.start()
+        stack.start()
+    run([*setup, ADMIN_ADDRESS], env=stack.env)
+    run([*setup, ADMIN_ADDRESS], env=stack.env)
+    refused = subprocess.run([*setup, ADDRESS], env=stack.env, capture_output=True, text=True)
+    if not refused.returncode or "already has an administrator" not in refused.stderr:
+        raise RuntimeError("unexpected result setting up a second administrator")
     admin_token = stack.login(password, ADMIN_ADDRESS)
     verify_admin_access(stack, reader_token, admin_token)
     member_password, original = create_member(stack, admin_token, password, tls, check_browser)

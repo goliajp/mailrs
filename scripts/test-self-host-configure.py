@@ -1,6 +1,7 @@
 """Exercise first-install configuration without Docker or live DNS."""
 
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -58,6 +59,40 @@ class ConfigureTests(unittest.TestCase):
         self.assertNotEqual(package().returncode, 0)
         self.assertEqual(archive.read_bytes(), archived + b"other content")
         self.assertEqual(checksum.read_bytes(), digest)
+
+    def test_admin_setup_restores_service_and_preserves_failures(self):
+        script = self.install / "setup-admin.py"
+        shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
+        docker = self.install / "docker"
+        docker.write_text('#!/bin/sh\necho "$2" >> calls\n'
+                          'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
+                          'if [ "$2" = run ] && [ "$FAIL" = interrupt ]; then kill -TERM "$PPID"; fi\n')
+        docker.chmod(0o700)
+        for fail, calls, code in [
+                ("exec", ["exec"], 1),
+                ("stop", ["exec", "stop", "start"], 17),
+                ("run", ["exec", "stop", "run", "start"], 17),
+                ("interrupt", ["exec", "stop", "run", "start"], 143),
+                ("start", ["exec", "stop", "run", "start"], 1),
+                ("", ["exec", "stop", "run", "start"], 0)]:
+            with self.subTest(fail=fail):
+                env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"], FAIL=fail)
+                result = subprocess.run([sys.executable, script, "reader@example.org"], capture_output=True, env=env)
+                self.assertEqual(result.returncode, code, result.stderr)
+                record = self.install / "calls"
+                self.assertEqual(record.read_text().splitlines(), calls)
+                record.unlink()
+
+        directory = os.open(self.install, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            busy = subprocess.run([sys.executable, script, "reader@example.org"],
+                                  env=env, capture_output=True, text=True)
+            self.assertNotEqual(busy.returncode, 0)
+            self.assertIn("already running", busy.stderr)
+            self.assertFalse((self.install / "calls").exists())
+        finally:
+            os.close(directory)
 
     def test_mailbox_creation_checks_address_and_domain_before_posting(self):
         script = self.install / "create-mailbox.py"
