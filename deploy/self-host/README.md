@@ -259,7 +259,7 @@ The core logs the completed delivery or the recipients still awaiting retry. Use
 
 ## Set up the first administrator
 
-Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the exact address of that mailbox:
+Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the mailbox address you used at creation. Both commands accept an internationalized domain in Unicode or ASCII form:
 
 ```sh
 python3 setup-admin.py admin@example.org

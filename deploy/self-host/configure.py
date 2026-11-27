@@ -28,6 +28,14 @@ def dns_name(value):
     return name
 
 
+def mailbox_address(value):
+    local, separator, domain = value.partition("@")
+    if (not separator or not local or "@" in domain or local in (".", "..")
+            or any(ch in "/\\" or ch.isspace() or not ch.isprintable() for ch in local)):
+        raise argparse.ArgumentTypeError("enter a mailbox address such as reader@example.org")
+    return f"{local}@{dns_name(domain)}"
+
+
 def write_new(path, data):
     # Publish the whole file at once. Another invocation can win the link,
     # but neither a retry nor a concurrent run can replace an installed key.

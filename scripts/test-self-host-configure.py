@@ -79,8 +79,14 @@ class ConfigureTests(unittest.TestCase):
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
                           'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
                           'if [ "$2" = stop ] || [ "$2" = start ]; then echo "$*" >> changed; fi\n'
+                          'if [ "$2" = run ]; then for arg do :; done; echo "$arg" > grant-address; fi\n'
                           'if [ "$2" = run ] && [ "$FAIL" = interrupt ]; then kill -TERM "$PPID"; fi\n')
         docker.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        invalid = subprocess.run([sys.executable, script, "missing-at"], env=env, capture_output=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn(b"enter a mailbox address", invalid.stderr)
+        self.assertFalse((self.install / "calls").exists())
         for fail, calls, code in [
                 ("exec", ["exec"], 1),
                 ("ps", ["exec", "ps"], 17),
@@ -100,7 +106,8 @@ class ConfigureTests(unittest.TestCase):
         changed = self.install / "changed"
         changed.unlink()
         quiet = dict(env, STATES="web exited\nreceiver exited\ncore running")
-        result = subprocess.run([sys.executable, script, "reader@example.org"], env=quiet, capture_output=True)
+        result = subprocess.run([sys.executable, script, "Reader@BÜCHER.example"], env=quiet, capture_output=True)
+        self.assertEqual((self.install / "grant-address").read_text().strip(), "Reader@xn--bcher-kva.example")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(changed.read_text().splitlines(),
                          ["compose stop core", "compose start --wait --wait-timeout 180 core"])

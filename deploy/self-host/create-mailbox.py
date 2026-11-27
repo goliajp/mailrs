@@ -7,15 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from configure import dns_name
-
-
-def mailbox_address(value):
-    local, separator, domain = value.partition("@")
-    if (not separator or not local or "@" in domain or local in (".", "..")
-            or any(ch in "/\\" or ch.isspace() or not ch.isprintable() for ch in local)):
-        raise argparse.ArgumentTypeError("enter a mailbox address such as reader@example.org")
-    return f"{local}@{dns_name(domain)}"
+from configure import mailbox_address
 
 
 parser = argparse.ArgumentParser(description=__doc__)

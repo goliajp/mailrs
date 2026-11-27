@@ -8,10 +8,12 @@ import signal
 import subprocess
 import sys
 
+from configure import mailbox_address
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("address", help="exact address of an existing mailbox")
+    parser.add_argument("address", type=mailbox_address, help="exact address of an existing mailbox")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parent)
     # Hold the installation directory through restart. A second operator cannot
