@@ -929,8 +929,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     ).stdout.strip() == "0"
     message = saved_message()
     volume_backup(stack, "backup", backup, expected_error="stop all containers")
-    run([sys.executable, stack.install / "create-mailbox.py", ADDRESS, "--name", "Reader"],
-        env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
+    create_mailbox = [sys.executable, stack.install / "create-mailbox.py"]
+    prompt = dict(env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
+    wrong_domain = subprocess.run([*create_mailbox, "reader@other.example"], capture_output=True, **prompt)
+    if wrong_domain.returncode == 0 or "not served by this installation" not in wrong_domain.stderr:
+        raise RuntimeError("mailbox setup did not reject the unserved email domain")
+    local, domain = ADDRESS.rsplit("@", 1)
+    run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
     verify_client_settings(stack, ADDRESS, password, tls)
     saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None
