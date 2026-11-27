@@ -12,9 +12,13 @@ import sys
 import tempfile
 
 
+def ascii_domain(value):
+    return value.removesuffix(".").encode("idna").decode("ascii").lower()
+
+
 def dns_name(value):
     try:
-        name = value.removesuffix(".").encode("idna").decode("ascii").lower()
+        name = ascii_domain(value)
     except UnicodeError as error:
         raise argparse.ArgumentTypeError("invalid DNS name") from error
     labels = name.split(".")

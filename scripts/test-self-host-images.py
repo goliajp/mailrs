@@ -1,5 +1,6 @@
 """Exercise platform selection across Docker image stores."""
 
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -17,6 +18,32 @@ with patch.object(sys, "path", [str(install), *sys.path]):
 
 
 class RecoveryImageTests(unittest.TestCase):
+    def test_recovery_accepts_the_installed_spelling_of_international_domains(self):
+        from tarfile import open as open_tar
+
+        unicode_name = "bücher.example"
+        ascii_name = "xn--bcher-kva.example"
+        images = dict.fromkeys(("core", "kevy"), "sha256:" + "1" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            checksums = {}
+            for store in ("mailbox", "shared"):
+                archive = directory / f"{store}.tar"
+                with open_tar(archive, "w"):
+                    pass
+                checksums[store] = hashlib.sha256(archive.read_bytes()).hexdigest()
+            for recorded, requested in [(ascii_name, unicode_name), (unicode_name, ascii_name.upper() + ".")]:
+                manifest = {"format": 1, "images": images, "sha256": checksums,
+                            "source": {"project": "mailrs", "domains": [recorded]}}
+                (directory / "manifest.json").write_text(json.dumps(manifest))
+                with self.subTest(recorded=recorded):
+                    tool["verify"](directory, requested)
+                    tool["check_target"](manifest, images, [requested])
+                    with self.assertRaisesRegex(ValueError, "expected domain"):
+                        tool["verify"](directory, "another.example")
+                    with self.assertRaisesRegex(ValueError, "differ from the backup"):
+                        tool["check_target"](manifest, images, ["another.example"])
+
     paths = [(["index", "arm-manifest", "arm-config"], "linux/arm64"),
              (["index", "amd-manifest", "amd-config"], "linux/amd64")]
 

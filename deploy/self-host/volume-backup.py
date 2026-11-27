@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from configure import rsa_public_key
+from configure import ascii_domain, rsa_public_key
 
 
 APPLICATION_SERVICES = ("receiver", "sender", "web", "fetch")
@@ -39,7 +39,7 @@ def service_container(service):
 
 
 def domain_list(value):
-    return [name.strip().lower() for name in value.split(",") if name.strip()]
+    return [ascii_domain(name.strip()) for name in value.split(",") if name.strip()]
 
 
 def uses_bundled_postgres(env, entrypoint):
@@ -355,8 +355,10 @@ def verify(directory, expected_domain=None, image_directory=None):
             raise ValueError("invalid backup source")
         print(f"Backup project {source['project']!r}, domains {source['domains']!r}, "
               f"started {manifest.get('started_at')!r}")
-    if expected_domain and (not source or expected_domain.strip().lower() not in source["domains"]):
-        raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
+    if expected_domain:
+        recorded = {ascii_domain(d.strip()) for d in source["domains"]} if source else set()
+        if ascii_domain(expected_domain.strip()) not in recorded:
+            raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
     if image_directory is not None:
         identities, _ = verify_image_archive(image_directory)
         if version < 3:
@@ -377,8 +379,8 @@ def verify(directory, expected_domain=None, image_directory=None):
 def check_target(manifest, images, domains):
     recorded = manifest["images"]
     if manifest.get("source") is not None:
-        original = {d.strip().lower() for d in manifest["source"]["domains"]}
-        if original != set(domains):
+        original = {ascii_domain(d.strip()) for d in manifest["source"]["domains"]}
+        if original != {ascii_domain(d.strip()) for d in domains}:
             raise ValueError(f"destination mail domains {sorted(domains)} differ from the backup {sorted(original)}")
     if ("postgres" in recorded) != ("postgres" in images):
         raise ValueError("backup store layout differs from the selected containers")
