@@ -352,6 +352,17 @@ docker compose logs --since 30m core | grep 'attachment text'
 
 On Kevy and PostgreSQL installations, a storage failure while reading the original or writing the search index leaves the job queued. Check the mailbox volume and the selected backend when the worker reports `storage unavailable; queued for retry`. Once storage recovers, the worker retries automatically. To verify recovery, search for a distinctive word in the attachment that does not occur in the message subject or body.
 
+On releases with the attachment backfill endpoint, inspect older mail on Kevy or PostgreSQL from the installation directory. This request reads a page and reports counts. It ends at a thread boundary, so a page can include more than the requested number of messages.
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS -X POST \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    "http://localhost:3301/v1/admin/maintenance:backfill-attachment-text?select=text&limit=100"'
+```
+
+Read `never_read`, `outdated_text` and `already_queued` alongside `files_read` and `no_file`. If `done` is false, pass both values from `next_after` as URL-encoded `after_user` and `after_thread` on the next request. Use `select=qr_only` to count messages whose text is current but whose QR codes need reading. To queue those messages, repeat the QR scan from its first page with `dry_run=false` on every request. PostgreSQL currently supports the paged scans and QR queueing. The following background text reindex runs on Kevy.
+
 ## Update attachment search on Kevy
 
 After upgrading a Kevy installation, an administrator can index older attachments for text search. New mail is queued during delivery. The background task walks existing mail in batches and saves its position after each batch. From the installation directory, start or resume it with the following command.

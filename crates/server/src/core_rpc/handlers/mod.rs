@@ -8,6 +8,7 @@
 //! them from the same network kevy — see `build_full_router`.
 
 pub mod admin;
+pub mod attachment_backfill;
 pub mod bayes;
 pub mod conversation;
 pub mod deliver;

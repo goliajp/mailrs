@@ -259,3 +259,94 @@ async fn both_stores_keep_attachment_text_as_the_contract_says() {
     check_attachment_text_store(&*fc, ALICE, BOB, mid).await;
     check_attachment_text_store(&*pg, ALICE, BOB, mid).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn attachment_backfill_pages_and_queues_qr_on_both_cores() {
+    use mailrs_intake::attachment_text::{WITH_QR, version_here};
+    let c = harness::start_on("mem://attachment-page-fc", "mem://attachment-page-pg").await;
+    let mut diffs = Diffs::default();
+    accounts::seed(&c, &mut diffs).await;
+    assert!(diffs.0.is_empty());
+    let spools = Spools::new(&c);
+    let mid = "two-copies@hotel.example";
+    spools
+        .arrive(
+            &c,
+            &to(&[ALICE, BOB]),
+            &letter(mid, ALICE, Some(&pdf(WORD))),
+        )
+        .await;
+    let (fc, pg) = stores(&c);
+    async fn older(store: &impl AttachmentTextStore, mid: &str) {
+        for user in [ALICE, BOB] {
+            store.dequeue(user, mid).await.unwrap();
+        }
+        store
+            .store(
+                mid,
+                &[],
+                &mailrs_mailbox::AttachmentTextState {
+                    version: version_here() & !WITH_QR,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    older(&*fc, mid).await;
+    older(&*pg, mid).await;
+    for base in [&c.fastcore_http, &c.pg_core_http] {
+        let page = |query: Vec<(&str, String)>| {
+            let mut url = reqwest::Url::parse(&format!(
+                "{base}/v1/admin/maintenance:backfill-attachment-text"
+            ))
+            .unwrap();
+            url.query_pairs_mut().extend_pairs(query);
+            reqwest::Client::new().post(url).send()
+        };
+        let first: serde_json::Value =
+            page(vec![("select", "qr_only".into()), ("limit", "1".into())])
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+        let needs_qr = u64::from(version_here() & WITH_QR != 0);
+        assert_eq!(first["qr_only"], needs_qr);
+        assert_eq!(first["already_done"], 1 - needs_qr);
+        assert_eq!(first["queued"], 0);
+        assert_eq!(first["done"], false);
+        assert_eq!(first["next_after"]["user"], ALICE);
+        let args = vec![
+            ("select", "qr_only".into()),
+            ("dry_run", "false".into()),
+            ("after_user", ALICE.into()),
+            (
+                "after_thread",
+                first["next_after"]["thread"].as_str().unwrap().into(),
+            ),
+        ];
+        let last: serde_json::Value = page(args.clone())
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(last["queued"], needs_qr);
+        assert_eq!(last["done"], true);
+        let retry: serde_json::Value = page(args)
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(retry["already_queued"], needs_qr);
+        assert_eq!(retry["queued"], 0);
+    }
+}

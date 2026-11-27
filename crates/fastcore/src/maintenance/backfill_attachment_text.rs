@@ -31,45 +31,7 @@ use super::thread_cursor::{After, next, try_threads_after, users_from};
 /// Messages between pauses.
 pub(super) const PAUSE_EVERY: u64 = 100;
 
-/// Which mail a call is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Select {
-    QrOnly,
-    Text,
-    Status,
-}
-
-#[derive(serde::Deserialize)]
-pub(crate) struct BackfillQuery {
-    /// Required: `qr_only`, `text`, or `status`.
-    select: Option<Select>,
-    /// Report without queueing. **Default true.**
-    #[serde(default = "yes")]
-    dry_run: bool,
-    /// `select=text` only: stop the backlog run.
-    #[serde(default)]
-    stop: bool,
-    /// `select=text` only: the memory limit the run stops at, in MiB.
-    max_rss_mb: Option<u64>,
-    /// The last thread the previous page finished: its `next_after`.
-    after_user: Option<String>,
-    after_thread: Option<String>,
-    #[serde(default = "default_limit")]
-    limit: u64,
-    #[serde(default = "default_pause_ms")]
-    pause_ms: u64,
-}
-
-fn yes() -> bool {
-    true
-}
-fn default_limit() -> u64 {
-    2000
-}
-fn default_pause_ms() -> u64 {
-    50
-}
+pub(super) use mailrs_intake::attachment_text::backfill::{BackfillQuery, Found, Select, Tally};
 
 /// `POST /v1/admin/maintenance:backfill-attachment-text?select=qr_only&dry_run=false`
 pub(crate) async fn backfill_attachment_text_route(
@@ -119,32 +81,6 @@ fn checkpoint_response(result: std::io::Result<serde_json::Value>) -> axum::resp
     }
 }
 
-/// What a walk found one stored copy to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Found {
-    /// The copy or its file is gone.
-    NoFile,
-    /// No PDF, image or Office part.
-    NothingReadable,
-    /// Read at this generation.
-    Done(mailrs_mailbox_kevy::AttachmentTextState),
-    /// Waiting for the worker already.
-    Queued,
-    /// Text current, QR codes not read.
-    QrOnly,
-    /// Never read (`read_before` false), or read before OCR or Office.
-    Text { read_before: bool },
-}
-
-impl Found {
-    pub(super) fn selected(&self, select: Select) -> bool {
-        matches!(
-            (self, select),
-            (Found::QrOnly, Select::QrOnly) | (Found::Text { .. }, Select::Text)
-        )
-    }
-}
-
 /// What `user`'s copy of `mid` is, against extractor generation `version`.
 pub(super) fn classify(
     state: &FastcoreState,
@@ -183,64 +119,6 @@ pub(super) fn classify(
         Some(_) => Found::Text { read_before: true },
         None => Found::Text { read_before: false },
     })
-}
-
-/// Counts of one walk, by what each copy was.
-#[derive(Debug, Default)]
-pub(super) struct Tally {
-    pub walked: u64,
-    pub no_file: u64,
-    pub with_readable: u64,
-    pub already_done: u64,
-    pub done_failed: u64,
-    pub done_too_large: u64,
-    pub done_truncated: u64,
-    pub already_queued: u64,
-    pub qr_only: u64,
-    pub never_read: u64,
-    pub outdated_text: u64,
-}
-
-impl Tally {
-    pub(super) fn add(&mut self, found: &Found) {
-        self.walked += 1;
-        self.with_readable += u64::from(!matches!(found, Found::NoFile | Found::NothingReadable));
-        match found {
-            Found::NoFile => self.no_file += 1,
-            Found::NothingReadable => {}
-            Found::Done(d) => {
-                self.already_done += 1;
-                self.done_failed += u64::from(d.failed);
-                self.done_too_large += u64::from(d.too_large);
-                self.done_truncated += u64::from(d.truncated);
-            }
-            Found::Queued => self.already_queued += 1,
-            Found::QrOnly => self.qr_only += 1,
-            Found::Text { read_before: true } => self.outdated_text += 1,
-            Found::Text { read_before: false } => self.never_read += 1,
-        }
-    }
-
-    pub(super) fn json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "messages_walked": self.walked,
-            // Read off disk. Far below `messages_walked` means the maildir
-            // is not where this process looks, and every count after it is
-            // low.
-            "files_read": self.walked - self.no_file,
-            "no_file": self.no_file,
-            "with_readable": self.with_readable,
-            "already_done": self.already_done,
-            "already_done_failed": self.done_failed,
-            "already_done_too_large": self.done_too_large,
-            "already_done_truncated": self.done_truncated,
-            "already_queued": self.already_queued,
-            // behind, by kind; each selector takes its own
-            "qr_only": self.qr_only,
-            "never_read": self.never_read,
-            "outdated_text": self.outdated_text,
-        })
-    }
 }
 
 fn walk(

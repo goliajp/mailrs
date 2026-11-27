@@ -27,6 +27,7 @@
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+pub mod backfill;
 mod extract;
 mod numbers;
 mod ocr;
