@@ -162,6 +162,10 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                     self.env.fraud_verdict.as_deref(),
                 )
             }
+            result if self.retry => {
+                tracing::warn!(recipient = %addr, %subfolder, ?result, "filed delivery could not be confirmed; deferring retry");
+                false
+            }
             other => {
                 tracing::warn!(recipient = %addr, %subfolder, result = ?other,
                     "sieve: fileinto failed; falling back to INBOX");

@@ -46,6 +46,9 @@ pub struct Record {
     /// Steps already done for this file: `rcpt <recipient>` for each
     /// recipient whose copy was taken, `sent <user>` for the sender's copy.
     pub done: Vec<String>,
+    /// Membership at the first expansion, including nested distribution lists.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) groups: std::collections::BTreeMap<String, crate::group::GroupDelivery>,
 }
 
 /// An attempt in progress on one spool file.
@@ -74,14 +77,11 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-fn read(path: &Path) -> Option<Record> {
-    let raw = std::fs::read(path).ok()?;
-    match serde_json::from_slice(&raw) {
-        Ok(r) => Some(r),
-        Err(e) => {
-            tracing::warn!(path = %path.display(), error = %e, "spool attempt record unreadable; starting afresh");
-            None
-        }
+pub(crate) fn read_optional<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    match std::fs::File::open(path) {
+        Ok(file) => Ok(Some(serde_json::from_reader(file)?)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -106,16 +106,17 @@ pub(crate) fn write_atomic(path: &Path, value: &impl Serialize) -> io::Result<()
 /// Start an attempt on spool file `filename`. A record left in
 /// `quarantine/` beside a file moved back for another try supplies the
 /// steps already done, so a re-injected file delivers nothing twice.
-pub fn begin(spool_root: &Path, filename: &str) -> Begin {
+pub fn begin(spool_root: &Path, filename: &str) -> io::Result<Begin> {
     let path = dir(spool_root).join(filename);
-    let earlier = read(&path).or_else(|| {
-        crate::spool::quarantine::record_beside(spool_root, filename)
-            .map(|r| Record { attempts: 0, ..r })
-    });
+    let earlier = match read_optional(&path)? {
+        Some(record) => Some(record),
+        None => crate::spool::quarantine::record_beside(spool_root, filename)?
+            .map(|r| Record { attempts: 0, ..r }),
+    };
     let retry = earlier.is_some();
     let mut record = earlier.unwrap_or_default();
     if record.attempts >= LIMIT {
-        return Begin::Quarantine(record);
+        return Ok(Begin::Quarantine(record));
     }
     if record.attempts > 0 {
         tracing::warn!(
@@ -138,8 +139,8 @@ pub fn begin(spool_root: &Path, filename: &str) -> Begin {
         retry,
         record,
     };
-    attempt.save();
-    Begin::Go(attempt)
+    write_atomic(&attempt.path, &attempt.record)?;
+    Ok(Begin::Go(attempt))
 }
 
 impl Attempt {
@@ -147,6 +148,16 @@ impl Attempt {
         if let Err(e) = write_atomic(&self.path, &self.record) {
             tracing::warn!(path = %self.path.display(), error = %e, "spool attempt record not written");
         }
+    }
+
+    /// Publish the original group recipients before writing the first copy.
+    pub(crate) fn remember_group(
+        &mut self,
+        address: &str,
+        plan: &crate::group::GroupDelivery,
+    ) -> io::Result<()> {
+        self.record.groups.insert(address.to_owned(), plan.clone());
+        write_atomic(&self.path, &self.record)
     }
 
     /// Whether `step` was done by an earlier attempt.

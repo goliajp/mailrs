@@ -545,6 +545,12 @@ The queue lifetime runs from the time Mailrs first accepted the message. The def
 
 Both actions appear in the administrator audit log under `outbound.resume`. The account's sending limits still apply to new messages. The shared Kevy service retains recent audit entries. When the log exceeds 55,000 entries, it keeps the newest 50,000. To recover earlier entries, use a shared-volume backup taken while those entries were still present.
 
+## Recover an incomplete local delivery
+
+If the core logs `spool delivery incomplete`, find the spool filename and the unresolved address in the same entry. Check that the mailbox exists and that the core can read and write its Maildir. Mailrs keeps the message and retries the outstanding deliveries. For a distribution list, a retry uses the recipients recorded when the list was first expanded.
+
+After a week, the core moves a still-undelivered message to `/data/.spool/unresolved/` in the mailbox volume. After repairing the underlying issue, move that message back to `/data/.spool/incoming/new/` under its original filename. Keep the matching record in `/data/.spool/attempts/` so recipients already served are skipped. Verify the missing recipient can open the message.
+
 ## Backup and recovery
 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and all Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.

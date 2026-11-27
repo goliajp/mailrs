@@ -87,7 +87,7 @@ async fn a_spool_file_drained_again_adds_nothing_on_either_core() {
     // the file is back, with the record an attempt that died leaves
     for root in [fc_spool.path(), pg_spool.path()] {
         put(root);
-        match mailrs_intake::spool::attempts::begin(root, FILE) {
+        match mailrs_intake::spool::attempts::begin(root, FILE).unwrap() {
             mailrs_intake::spool::attempts::Begin::Go(_) => {}
             mailrs_intake::spool::attempts::Begin::Quarantine(_) => panic!("quarantined"),
         }

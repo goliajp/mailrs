@@ -40,8 +40,17 @@ impl Directory for TestCore {
     fn alias(&self, _: &str) -> std::io::Result<Option<String>> {
         Ok(None)
     }
-    fn group(&self, _: &str) -> std::io::Result<Option<Group>> {
-        Ok(None)
+    fn group(&self, addr: &str) -> std::io::Result<Option<Group>> {
+        Ok((addr == "team@golia.jp").then(|| Group {
+            id: 1,
+            address: addr.into(),
+            members: if self.root.join("changed-members").exists() {
+                vec!["postmaster@golia.jp".into()]
+            } else {
+                vec!["alice@golia.jp".into(), "bob@golia.jp".into()]
+            },
+            shared: false,
+        }))
     }
     fn local_domains(&self) -> Arc<Vec<String>> {
         Arc::new(vec!["golia.jp".into()])
@@ -62,6 +71,9 @@ impl Core for TestCore {
         let marked = String::from_utf8_lossy(body).contains("X-Test-Abort: yes");
         if marked && addr == "bob@golia.jp" && self.root.join("abort").exists() {
             std::process::abort();
+        }
+        if addr == "bob@golia.jp" && self.root.join("defer-bob").exists() {
+            return false;
         }
         use std::io::Write as _;
         let mut log = std::fs::OpenOptions::new()
@@ -257,4 +269,63 @@ async fn a_message_that_kills_the_drain_is_quarantined_and_delivered_once_when_p
     assert_eq!(jobs(&kevy), 1, "carol's relay queued twice");
     assert!(!quarantine.join(format!("{BAD}.json")).exists());
     assert_eq!(attempts(root, BAD), None);
+}
+
+#[test]
+fn a_partial_delivery_resumes_only_unfinished_recipients_and_group_members() {
+    let kevy = "mem://partial-delivery";
+    for recipients in [
+        vec!["alice@golia.jp", "bob@golia.jp"],
+        vec!["team@golia.jp"],
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let queued = root.join("spool/incoming/new").join(GOOD);
+        std::fs::write(root.join("defer-bob"), b"").unwrap();
+        spool(
+            root,
+            GOOD,
+            &recipients,
+            "From: dave@outside.example\r\nSubject: Partial delivery\r\n\r\nbody\r\n",
+        );
+        for _ in 0..2 {
+            assert!(drain_in_child(root, kevy));
+            assert!(
+                queued.is_file(),
+                "spool disappeared before Bob accepted his copy"
+            );
+            assert_eq!(ingested(root, "alice@golia.jp", GOOD), 1);
+            assert_eq!(ingested(root, "bob@golia.jp", GOOD), 0);
+            std::fs::write(root.join("changed-members"), b"").unwrap();
+        }
+        let checkpoint = root.join("spool/attempts").join(GOOD);
+        let saved = std::fs::read(&checkpoint).unwrap();
+        std::fs::write(&checkpoint, b"{").unwrap();
+        assert!(drain_in_child(root, kevy));
+        assert!(queued.is_file());
+        assert_eq!(std::fs::read(&checkpoint).unwrap(), b"{");
+        assert_eq!(ingested(root, "alice@golia.jp", GOOD), 1);
+        std::fs::write(&checkpoint, saved).unwrap();
+
+        // A week-old partial delivery is kept for the operator. Re-injecting
+        // it after the mailbox recovers must honor earlier deliveries.
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 86400);
+        std::fs::File::open(&queued)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert!(drain_in_child(root, kevy));
+        assert!(!queued.exists());
+        std::fs::rename(root.join("spool/unresolved").join(GOOD), &queued).unwrap();
+        std::fs::remove_file(root.join("defer-bob")).unwrap();
+        assert!(drain_in_child(root, kevy));
+        assert!(!queued.exists());
+        for addr in ["alice@golia.jp", "bob@golia.jp"] {
+            assert_eq!(ingested(root, addr, GOOD), 1);
+            assert_eq!(copies(root, addr, GOOD), 1);
+        }
+        assert_eq!(ingested(root, "postmaster@golia.jp", GOOD), 0);
+        assert_eq!(copies(root, "postmaster@golia.jp", GOOD), 0);
+        assert_eq!(attempts(root, GOOD), None);
+    }
 }

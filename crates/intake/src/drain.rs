@@ -1,6 +1,6 @@
 //! One spool file at a time: decode it, send each recipient's copy where
-//! its route says, and remove the file once any copy was taken. A file no
-//! recipient took stays in the spool, and is set aside after a week.
+//! its route says, and remove the file once every copy was taken. A file a
+//! recipient could not take stays in the spool, and is set aside after a week.
 //!
 //! Every file is attempted under a record on disk (`spool::attempts`): a
 //! file the process died on three times is quarantined, and a recipient
@@ -91,7 +91,7 @@ impl Copies {
         }
     }
 
-    fn missed(addr: &str) -> Self {
+    pub(crate) fn missed(addr: &str) -> Self {
         Self {
             delivered: 0,
             unresolved: vec![addr.to_string()],
@@ -130,6 +130,17 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
     /// One envelope recipient's copy. `raw` is the recipient as received,
     /// `fwd` its canonical form.
     pub fn deliver_to(&self, raw: &str, fwd: &str) -> Copies {
+        self.deliver_recipient(raw, fwd, None)
+    }
+
+    fn deliver_recipient(&self, raw: &str, fwd: &str, attempt: Option<&mut Attempt>) -> Copies {
+        if let Some(plan) = attempt
+            .as_ref()
+            .and_then(|a| a.record().groups.get(fwd))
+            .cloned()
+        {
+            return self.deliver_group_plan(fwd, &plan, attempt);
+        }
         let found = match route(self.core, raw, fwd) {
             Ok(found) => found,
             Err(e) => {
@@ -148,11 +159,11 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                     }
                     Err(e) => {
                         tracing::warn!(srs = %raw, error = %e, "SRS relay failed");
-                        Copies::none()
+                        Copies::missed(fwd)
                     }
                 };
             }
-            Route::Group(group) => return self.deliver_to_group(fwd, &group),
+            Route::Group(group) => return self.deliver_to_group(fwd, &group, attempt),
             Route::Nobody => return Copies::missed(fwd),
             Route::Own => fwd.to_string(),
             Route::Alias(target) => {
@@ -232,8 +243,12 @@ fn drain_file<C: Core + ?Sized>(dir: &Path, path: &Path, filename: &str, core: &
     };
     let root = spool_root_of(dir);
     let mut attempt = match attempts::begin(root, filename) {
-        Begin::Go(a) => a,
-        Begin::Quarantine(record) => {
+        Err(error) => {
+            tracing::warn!(file = %filename, %error, "delivery checkpoint unavailable; retaining spool file");
+            return false;
+        }
+        Ok(Begin::Go(a)) => a,
+        Ok(Begin::Quarantine(record)) => {
             let domains = core.local_domains();
             quarantine::set_aside(
                 root,
@@ -248,7 +263,11 @@ fn drain_file<C: Core + ?Sized>(dir: &Path, path: &Path, filename: &str, core: &
         }
     };
     let consumed = deliver_file(dir, path, filename, core, &env, body, &mut attempt);
-    attempt.finish(root, filename, path.exists());
+    // A set-aside file can be put back after its recipients are repaired.
+    // Keep completed steps with that file so re-injection skips them.
+    let keep_record = path.exists()
+        || (!attempt.record().done.is_empty() && root.join("unresolved").join(filename).is_file());
+    attempt.finish(root, filename, keep_record);
     consumed
 }
 
@@ -275,26 +294,16 @@ fn deliver_file<C: Core + ?Sized>(
     // recipient's delivery is not to shape the sender's conversation
     inbound.file_senders_copy(attempt);
     let (delivered_here, unresolved) = inbound.each_recipient(attempt);
-    if delivered_here == 0 {
+    if delivered_here == 0 || !unresolved.is_empty() {
         if !aging::set_aside_if_stale(dir, path, filename) && stuck::is_new(filename) {
-            // Warn once per file, not once per tick: three undeliverable
-            // messages once reprinted the same two lines every 15 s for 11
-            // days until the signal was indistinguishable from noise. The
-            // file still stays put for a human.
             tracing::warn!(
                 file = %filename,
-                fwd_paths = ?env.forward_paths,
-                "spool file has no resolvable recipient; leaving in place"
+                delivered = delivered_here,
+                ?unresolved,
+                "spool delivery incomplete; retaining mail for retry"
             );
         }
         return false;
-    }
-    if !unresolved.is_empty() {
-        tracing::warn!(
-            file = %filename,
-            unresolved = ?unresolved,
-            "spool delivered to some recipients only"
-        );
     }
     match std::fs::remove_file(path) {
         Ok(()) => {
@@ -365,8 +374,8 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                 continue;
             }
             attempt.start(&step);
-            let copies = self.one_recipient(rcpt_index, raw_fwd, fwd);
-            if copies.delivered > 0 {
+            let copies = self.one_recipient(rcpt_index, raw_fwd, fwd, attempt);
+            if copies.delivered > 0 && copies.unresolved.is_empty() {
                 attempt.done(&step);
             }
             delivered_here += copies.delivered;
@@ -375,7 +384,13 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
         (delivered_here, unresolved)
     }
 
-    fn one_recipient(&self, rcpt_index: usize, raw_fwd: &str, fwd: &str) -> Copies {
+    fn one_recipient(
+        &self,
+        rcpt_index: usize,
+        raw_fwd: &str,
+        fwd: &str,
+        attempt: &mut Attempt,
+    ) -> Copies {
         let env = self.env;
         let from = mock::Sender::of(env);
         match mock::divert(self.core, from, fwd, rcpt_index, self.filename, self.body) {
@@ -399,6 +414,6 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                 }
             };
         }
-        self.deliver_to(raw_fwd, fwd)
+        self.deliver_recipient(raw_fwd, fwd, Some(attempt))
     }
 }

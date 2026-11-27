@@ -40,11 +40,11 @@ pub struct Quarantined {
 }
 
 /// The record kept beside quarantined file `filename`, if any.
-pub(crate) fn record_beside(spool_root: &Path, filename: &str) -> Option<Record> {
-    let raw = std::fs::read(record_path(spool_root, filename)).ok()?;
-    serde_json::from_slice::<Quarantined>(&raw)
-        .ok()
-        .map(|q| q.record)
+pub(crate) fn record_beside(spool_root: &Path, filename: &str) -> std::io::Result<Option<Record>> {
+    Ok(
+        attempts::read_optional::<Quarantined>(&record_path(spool_root, filename))?
+            .map(|q| q.record),
+    )
 }
 
 fn now() -> i64 {

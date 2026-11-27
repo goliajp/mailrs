@@ -2,7 +2,6 @@
 //! and `/v1/ops/status` with the drain's progress and the envelope facts
 //! of quarantined spool files.
 
-use mailrs_intake::spool::attempts::Record;
 use mailrs_intake::spool::quarantine::Quarantined;
 
 use super::harness::{Cores, Diffs};
@@ -23,13 +22,16 @@ fn quarantine(maildir_root: &str, file: &str, at: i64) {
         reverse_path: "sender@remote.test".into(),
         forward_paths: vec!["alice@example.test".into()],
         size: 42,
-        record: Record {
-            attempts: 3,
-            first_at: at - 60,
-            last_at: at,
-            stage: "deliver".into(),
-            done: vec![],
-        },
+        // Earlier cores wrote these five fields. Their quarantined files
+        // must remain readable after upgrading the spool.
+        record: serde_json::from_value(serde_json::json!({
+            "attempts": 3,
+            "first_at": at - 60,
+            "last_at": at,
+            "stage": "deliver",
+            "done": [],
+        }))
+        .unwrap(),
     };
     std::fs::write(
         dir.join(format!("{file}.json")),

@@ -128,6 +128,7 @@ fn a_store_that_cannot_be_read_is_an_error() {
         ..dir()
     };
     assert!(route(&d, "bob@golia.jp", "bob@golia.jp").is_err());
+    assert!(targets(&d, &group("team@golia.jp", &["bob@golia.jp"])).is_err());
 }
 
 /// Local members are delivered, outside members forwarded, a nested group
@@ -152,6 +153,7 @@ fn a_group_expands_to_local_outside_and_nested_members() {
         ],
     );
     let got: Vec<String> = targets(&d, &outer)
+        .unwrap()
         .into_iter()
         .map(|t| match t {
             Target::Local { mailbox, .. } => format!("local {mailbox}"),

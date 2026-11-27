@@ -39,8 +39,10 @@ pub fn deliver(
         // matching what an IMAP client would do via CREATE — otherwise a
         // freshly-provisioned account can't receive filed mail.
         let sub = base.join(subfolder);
-        for leaf in ["cur", "new", "tmp"] {
-            std::fs::create_dir_all(sub.join(leaf))?;
+        if !retry || !sub.try_exists()? {
+            for leaf in ["cur", "new", "tmp"] {
+                std::fs::create_dir_all(sub.join(leaf))?;
+            }
         }
         sub.join("new")
     };
@@ -58,9 +60,17 @@ pub fn deliver(
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    if retry && in_cur(&user_new, filename) {
-        tracing::info!(%addr, file = %filename, "maildir copy already written by an earlier attempt");
-        return Ok(true);
+    if retry {
+        let dir = mailrs_maildir::Maildir::open(base.join(subfolder));
+        if dir
+            .path_of(&mailrs_maildir::MessageId(filename.to_owned()))?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        // An earlier delivery may be in cur/. If that directory is offline,
+        // leave the spool entry for another attempt.
+        dir.check_delivery_directories()?;
     }
     // A spool retry recognizes the final name as a complete delivery. Never
     // expose that name while writing, and never replace a concurrent delivery.
@@ -90,22 +100,6 @@ pub fn deliver(
 fn one_component(value: &str) -> bool {
     !value.contains('\0')
         && std::path::Path::new(value).file_name() == Some(std::ffi::OsStr::new(value))
-}
-
-/// Whether the `cur/` beside `new` holds `filename`, with or without its
-/// `:2,<flags>` suffix.
-fn in_cur(new: &std::path::Path, filename: &str) -> bool {
-    let Some(cur) = new.parent().map(|p| p.join("cur")) else {
-        return false;
-    };
-    let Ok(entries) = std::fs::read_dir(cur) else {
-        return false;
-    };
-    entries.flatten().any(|e| {
-        let name = e.file_name();
-        let name = name.to_string_lossy();
-        name.split(':').next() == Some(filename)
-    })
 }
 
 /// Make sure `addr` has a maildir: an account gets its skeleton on first
@@ -215,6 +209,7 @@ mod tests {
         let addr = "user@example.test";
         let home = mailbox_dir(root, addr).unwrap();
         std::fs::create_dir_all(home.join("new")).unwrap();
+        std::fs::create_dir_all(home.join("cur")).unwrap();
         std::fs::write(home.join("tmp"), b"unavailable").unwrap();
         assert!(deliver(root, addr, "", "message", b"first", false).is_err());
         assert!(!home.join("new/message").exists());
@@ -222,6 +217,29 @@ mod tests {
         assert!(deliver(root, addr, "", "message", b"retry", true).unwrap());
         assert!(deliver(root, addr, "", "message", b"later", true).unwrap());
         assert_eq!(std::fs::read(home.join("new/message")).unwrap(), b"retry");
+    }
+
+    #[test]
+    fn retry_waits_for_the_processed_mail_directory_then_recognizes_the_original() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().to_str().unwrap();
+        let addr = "user@example.test";
+        assert!(ensure_maildir(root, addr));
+        for folder in ["", ".Receipts"] {
+            let home = mailbox_dir(root, addr).unwrap().join(folder);
+            assert!(deliver(root, addr, folder, "receipt", b"invoice", false).unwrap());
+            std::fs::rename(home.join("new/receipt"), home.join("cur/receipt:2,S")).unwrap();
+            std::fs::rename(home.join("cur"), home.join("offline")).unwrap();
+            assert!(deliver(root, addr, folder, "receipt", b"invoice", true).is_err());
+            assert!(!home.join("new/receipt").exists());
+            std::fs::rename(home.join("offline"), home.join("cur")).unwrap();
+            assert!(deliver(root, addr, folder, "receipt", b"invoice", true).unwrap());
+            assert!(!home.join("new/receipt").exists());
+            assert_eq!(
+                std::fs::read(home.join("cur/receipt:2,S")).unwrap(),
+                b"invoice"
+            );
+        }
     }
 
     #[test]
