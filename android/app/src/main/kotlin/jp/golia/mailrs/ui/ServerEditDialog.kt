@@ -80,7 +80,7 @@ fun ServerEditDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text(Texts.get(R.string.common_address)) },
+                    label = { Text(Texts.get(R.string.server_address)) },
                     placeholder = { Text("mail.example.com") },
                     singleLine = true,
                     // said once something is typed, not while the field is empty

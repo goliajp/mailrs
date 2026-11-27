@@ -153,6 +153,8 @@
     <string name="drafts_to">收件人：%1$s</string>
     <string name="drafts_empty_draft">空草稿</string>
     <string name="group_add_member">添加成员</string>
+    <string name="account_email_address">邮箱地址</string>
+    <string name="server_address">服务器地址</string>
     <string name="common_address">地址</string>
     <string name="group_empty">这个组里没有人</string>
     <string name="group_grants">权限</string>

@@ -158,6 +158,8 @@
     <string name="drafts_to">To %1$s</string>
     <string name="drafts_empty_draft">Empty draft</string>
     <string name="group_add_member">Add member</string>
+    <string name="account_email_address">Email address</string>
+    <string name="server_address">Server address</string>
     <string name="common_address">Address</string>
     <string name="group_empty">Nobody is in this group.</string>
     <string name="group_grants">Grants</string>

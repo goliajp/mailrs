@@ -73,7 +73,7 @@ fun ResetCodeScreen(
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            label = { Text(Texts.get(R.string.common_address)) },
+            label = { Text(Texts.get(R.string.account_email_address)) },
             singleLine = true,
             keyboardOptions = addressKeyboard(),
             modifier = Modifier.fillMaxWidth().testTag("field.resetAddress"),

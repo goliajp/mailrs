@@ -153,6 +153,8 @@
     <string name="drafts_to">宛先：%1$s</string>
     <string name="drafts_empty_draft">空の下書き</string>
     <string name="group_add_member">メンバーを追加</string>
+    <string name="account_email_address">メールアドレス</string>
+    <string name="server_address">サーバーアドレス</string>
     <string name="common_address">アドレス</string>
     <string name="group_empty">このグループには誰もいません</string>
     <string name="group_grants">権限</string>

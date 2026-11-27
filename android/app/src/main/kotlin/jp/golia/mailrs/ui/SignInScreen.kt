@@ -161,7 +161,7 @@ fun SignInScreen(
                 enabled = !busy,
                 value = username,
                 onValueChange = { username = it },
-                label = { Text(Texts.get(R.string.common_address)) },
+                label = { Text(Texts.get(R.string.account_email_address)) },
                 singleLine = true,
                 keyboardOptions = addressKeyboard(),
                 // said once something is typed, not while the field is empty
