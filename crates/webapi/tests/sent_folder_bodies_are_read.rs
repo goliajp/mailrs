@@ -54,38 +54,42 @@ async fn a_sent_message_body_is_found_in_its_subfolder() {
         "size": 80, "flags": 1, "message_id": mid, "in_reply_to": "",
         "thread_id": TID, "modseq": 1,
     });
-    live.mailbox
-        .upsert_user_message(
-            ALICE,
-            TID,
-            mid,
-            1_786_000_000,
-            payload.to_string().as_bytes(),
-            &mailrs_mailbox_kevy::UserMessageFacts {
-                blob_ref: &format!(".Sent/{FILE}"),
-                uid: 7,
-                flags: 1,
-                modseq: 1,
-            },
-        )
-        .expect("message row");
     live.mailbox.register_uid(ALICE, 7, mid).expect("uid");
+    // An imported index can retain the original delivery leaf and flags
+    // after the file has moved to cur/ and acquired a different flag set.
+    for reference in [format!(".Sent/{FILE}"), format!(".Sent/new/{FILE}:2,F")] {
+        live.mailbox
+            .upsert_user_message(
+                ALICE,
+                TID,
+                mid,
+                1_786_000_000,
+                payload.to_string().as_bytes(),
+                &mailrs_mailbox_kevy::UserMessageFacts {
+                    blob_ref: &reference,
+                    uid: 7,
+                    flags: 1,
+                    modseq: 1,
+                },
+            )
+            .expect("message row");
 
-    let (status, single) = live
-        .call(Method::GET, "/api/mail/messages/7", &alice, None)
-        .await;
-    assert_eq!(status, 200, "{single}");
-    let text = single["text_body"].as_str().unwrap_or_default();
-    assert!(text.contains(BODY), "single message: {single}");
+        let (status, single) = live
+            .call(Method::GET, "/api/mail/messages/7", &alice, None)
+            .await;
+        assert_eq!(status, 200, "{single}");
+        let text = single["text_body"].as_str().unwrap_or_default();
+        assert!(text.contains(BODY), "single message: {single}");
 
-    let mbox = live
-        .http
-        .get(format!("{}/api/mail/export", live.base))
-        .bearer_auth(&alice)
-        .send()
-        .await
-        .expect("export");
-    assert_eq!(mbox.status(), 200);
-    let mbox = mbox.text().await.expect("mbox text");
-    assert!(mbox.contains(BODY), "mbox export: {mbox}");
+        let mbox = live
+            .http
+            .get(format!("{}/api/mail/export", live.base))
+            .bearer_auth(&alice)
+            .send()
+            .await
+            .expect("export");
+        assert_eq!(mbox.status(), 200);
+        let mbox = mbox.text().await.expect("mbox text");
+        assert!(mbox.contains(BODY), "mbox export: {mbox}");
+    }
 }
