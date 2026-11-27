@@ -1,9 +1,33 @@
 import Foundation
+import Security
 import Testing
 
 @testable import Mailrs
 
 struct ServerAddressTests {
+    @Test func aRememberedCredentialBelongsToOneServer() throws {
+        let address = UUID().uuidString + "@example.test"
+        let origin = try #require(URL(string: "https://mail.example.test/mail"))
+        let equivalent = try #require(URL(string: "https://MAIL.example.test/mail/"))
+        let service = TokenStore.service + ".credential"
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service + ":" + CredentialStore.serverKey(origin),
+            kSecAttrAccount as String: address,
+            kSecValueData as String: Data("fixture".utf8),
+        ]
+        try #require(SecItemAdd(item as CFDictionary, nil) == errSecSuccess)
+        defer { CredentialStore.remove(address: address, on: origin) }
+        for value in ["https://elsewhere.example.test/mail", "https://mail.example.test/other",
+                      "http://mail.example.test/mail", "https://mail.example.test:8443/mail"] {
+            let other = try #require(URL(string: value))
+            #expect(!CredentialStore.has(address: address, on: other))
+            #expect(CredentialStore.password(for: address, on: other, reason: "Test") == nil)
+            CredentialStore.remove(address: address, on: other)
+        }
+        #expect(CredentialStore.password(for: address, on: equivalent, reason: "Test") == "fixture")
+    }
+
     @Test func oneServerHasOneSpelling() {
         let same = [
             "mail.example.com", "https://mail.example.com", "https://mail.example.com/",

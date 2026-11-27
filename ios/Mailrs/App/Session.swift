@@ -267,7 +267,8 @@ final class Session {
     func signIn(address: String, password: String, totpCode: String?) async {
         state = .signingIn
         needsTotp = false
-        let client = MailrsClient(baseURL: baseURL)
+        let server = baseURL
+        let client = MailrsClient(baseURL: server)
         do {
             let login = try await client.logIn(
                 address: address, password: password, totpCode: totpCode
@@ -279,9 +280,9 @@ final class Session {
             // Face ID, what to send. Kept on the address the server
             // answered with rather than the one that was typed, so a
             // login by alias stores itself under the account it reached.
-            CredentialStore.lastAddress = login.address
-            CredentialStore.save(password: password, address: login.address)
-            servers.update { $0.recordSuccess(address: baseURL.absoluteString) }
+            CredentialStore.remember(address: login.address, on: server)
+            CredentialStore.save(password: password, address: login.address, on: server)
+            servers.update { $0.recordSuccess(address: server.absoluteString) }
             state = .signedIn(address: login.address, displayName: login.displayName)
             await loadConversations()
             await loadMyAliases()

@@ -19,10 +19,11 @@ struct SignInView: View {
     /// stored — the last one also forgets it, because a password that
     /// has changed will not start working again.
     private func signInWithBiometrics() async {
-        let account = CredentialStore.lastAddress ?? address
+        let server = session.baseURL
+        let account = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.isEmpty,
               let stored = CredentialStore.password(
-                for: account, reason: AppText.string("Sign in to your mail"))
+                for: account, on: server, reason: AppText.string("Sign in to your mail"))
         else {
             showsPassword = true
             return
@@ -30,7 +31,7 @@ struct SignInView: View {
         address = account
         await session.signIn(address: account, password: stored, totpCode: submittedTotp)
         if case .failed = session.state {
-            CredentialStore.remove(address: account)
+            CredentialStore.remove(address: account, on: server)
             showsPassword = true
         }
     }
@@ -127,6 +128,7 @@ struct SignInView: View {
                     } label: {
                         ServerChoiceRow()
                     }
+                    .disabled(session.state == .signingIn)
                     .accessibilityIdentifier("sign-in-server")
                     .sheet(isPresented: $showsServers) {
                         ServerPickerSheet()
@@ -194,12 +196,18 @@ struct SignInView: View {
                     resetDone = true
                 }
             }
+            .onChange(of: session.baseURL) {
+                password = ""
+                totpCode = ""
+                showsPassword = true
+                session.needsTotp = false
+            }
             .task {
                 // Who it was last time, and whether the phone can answer
                 // for them. A form that has forgotten the account on
                 // every launch is the one thing a sign-in screen should
                 // not do.
-                guard let last = CredentialStore.lastAddress else { return }
+                guard let last = CredentialStore.lastAddress(on: session.baseURL) else { return }
                 address = last
                 // A driven launch always types its password. The Face ID
                 // sheet is a system prompt no test can answer, and a
@@ -209,7 +217,7 @@ struct SignInView: View {
                     return
                 }
                 showsPassword = !(BiometricLock.isAvailable
-                    && CredentialStore.has(address: last))
+                    && CredentialStore.has(address: last, on: session.baseURL))
             }
         }
     }

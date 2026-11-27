@@ -39,9 +39,17 @@ enum CredentialStore {
     /// scoped to the session and cleared with it. A sign-in form that
     /// has forgotten who you are on every launch is the one thing this
     /// screen should never do.
-    static var lastAddress: String? {
-        get { UserDefaults.standard.string(forKey: lastAddressKey) }
-        set { UserDefaults.standard.set(newValue, forKey: lastAddressKey) }
+    static func serverKey(_ server: URL) -> String {
+        guard server.scheme != nil else { return server.absoluteString }
+        return ServerAddress.normalise(server.absoluteString) ?? server.absoluteString
+    }
+
+    static func lastAddress(on server: URL) -> String? {
+        UserDefaults.standard.string(forKey: lastAddressKey + ":" + serverKey(server))
+    }
+
+    static func remember(address: String, on server: URL) {
+        UserDefaults.standard.set(address, forKey: lastAddressKey + ":" + serverKey(server))
     }
 
     /// Whether there is a stored password for `address`.
@@ -49,14 +57,14 @@ enum CredentialStore {
     /// Asked with `kSecUseAuthenticationUI: .fail`, so it answers
     /// without putting a Face ID sheet on screen — the button has to
     /// know whether to appear before anyone taps it.
-    static func has(address: String) -> Bool {
+    static func has(address: String, on server: URL) -> Bool {
         let context = LAContext()
         // Ask without prompting: the button has to know whether to
         // appear before anyone taps it. `interactionNotAllowed` makes a
         // present-but-locked item answer `errSecInteractionNotAllowed`,
         // which is a yes.
         context.interactionNotAllowed = true
-        var query = base(address)
+        var query = base(address, server)
         query[kSecUseAuthenticationContext as String] = context
         query[kSecReturnData as String] = false
         let status = SecItemCopyMatching(query as CFDictionary, nil)
@@ -64,13 +72,13 @@ enum CredentialStore {
     }
 
     /// Store it, replacing whatever was there for this address.
-    static func save(password: String, address: String) {
+    static func save(password: String, address: String, on server: URL) {
         guard !isDriven else { return }
-        remove(address: address)
+        remove(address: address, on: server)
         guard let access = SecAccessControlCreateWithFlags(
             nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil)
         else { return }
-        var query = base(address)
+        var query = base(address, server)
         query[kSecValueData as String] = Data(password.utf8)
         query[kSecAttrAccessControl as String] = access
         SecItemAdd(query as CFDictionary, nil)
@@ -78,10 +86,10 @@ enum CredentialStore {
 
     /// Read it, which puts the Face ID sheet on screen. `nil` when
     /// there is nothing stored or the reader did not get past it.
-    static func password(for address: String, reason: String) -> String? {
+    static func password(for address: String, on server: URL, reason: String) -> String? {
         let context = LAContext()
         context.localizedReason = reason
-        var query = base(address)
+        var query = base(address, server)
         query[kSecReturnData as String] = true
         query[kSecUseAuthenticationContext as String] = context
         var item: CFTypeRef?
@@ -92,14 +100,14 @@ enum CredentialStore {
     }
 
     /// Forget it — after the server refuses it, or when asked.
-    static func remove(address: String) {
-        SecItemDelete(base(address) as CFDictionary)
+    static func remove(address: String, on server: URL) {
+        SecItemDelete(base(address, server) as CFDictionary)
     }
 
-    private static func base(_ address: String) -> [String: Any] {
+    private static func base(_ address: String, _ server: URL) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service + ":" + serverKey(server),
             kSecAttrAccount as String: address,
         ]
     }

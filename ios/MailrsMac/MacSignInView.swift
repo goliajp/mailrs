@@ -75,6 +75,7 @@ struct MacSignInView: View {
                         get: { session.baseURL.absoluteString },
                         set: { if let url = URL(string: $0) { session.baseURL = url } }),
                         prompt: Text(verbatim: "https://mail.example.com"))
+                        .disabled(session.state == .signingIn)
                         .accessibilityIdentifier("mac.signin.server")
                 }
             }
@@ -133,6 +134,12 @@ struct MacSignInView: View {
         // and this is a form with four short fields in it.
         .frame(width: 360)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: session.baseURL) {
+            password = ""
+            totpCode = ""
+            showsPassword = true
+            session.needsTotp = false
+        }
         .task { await restoreLastAccount() }
     }
 
@@ -151,14 +158,14 @@ struct MacSignInView: View {
 
     /// Who it was last time, and whether this Mac can answer for them.
     private func restoreLastAccount() async {
-        guard let last = CredentialStore.lastAddress else { return }
+        guard let last = CredentialStore.lastAddress(on: session.baseURL) else { return }
         address = last
         // A driven launch always types its password: the Touch ID
         // prompt is a system panel no test can answer, and a credential
         // left behind by an earlier run otherwise hides the field the
         // sign-in test types into.
         guard !ProcessInfo.processInfo.arguments.contains("-mailrsBaseURL") else { return }
-        showsPassword = !(BiometricLock.isAvailable && CredentialStore.has(address: last))
+        showsPassword = !(BiometricLock.isAvailable && CredentialStore.has(address: last, on: session.baseURL))
     }
 
     /// Sign in with the stored credential.
@@ -169,10 +176,11 @@ struct MacSignInView: View {
     /// stored — the last one also forgets it, because a password that
     /// has changed will not start working again.
     private func signInWithBiometrics() async {
-        let account = CredentialStore.lastAddress ?? address
+        let server = session.baseURL
+        let account = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.isEmpty,
               let stored = CredentialStore.password(
-                for: account, reason: AppText.string("Sign in to your mail"))
+                for: account, on: server, reason: AppText.string("Sign in to your mail"))
         else {
             showsPassword = true
             return
@@ -180,7 +188,7 @@ struct MacSignInView: View {
         address = account
         await session.signIn(address: account, password: stored, totpCode: submittedTotp)
         if case .failed = session.state {
-            CredentialStore.remove(address: account)
+            CredentialStore.remove(address: account, on: server)
             showsPassword = true
         }
     }
