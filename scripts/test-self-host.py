@@ -1138,7 +1138,7 @@ def main():
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
-    parser.add_argument("--expect-release-commit", help="verify the running target core reports this commit and both services report the release version")
+    parser.add_argument("--expect-release-commit", help="verify that the running web service and mailbox core both report this commit and the release version")
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
