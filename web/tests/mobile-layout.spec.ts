@@ -206,6 +206,33 @@ async function offenders(page: Page): Promise<string[]> {
   })
 }
 
+test.describe('inbox calendar dates', () => {
+  test.use({ timezoneId: 'America/New_York', locale: 'en-US', viewport: { width: 375, height: 812 } })
+
+  for (const [season, today, yesterday] of [
+    ['spring', '2026-03-09T00:05:00-04:00', '2026-03-08T23:55:00-04:00'],
+    ['autumn', '2026-11-02T00:05:00-05:00', '2026-11-01T23:55:00-05:00'],
+  ]) {
+    test(`separates today and yesterday after the ${season} clock change`, async ({ page }, info) => {
+      await page.clock.setFixedTime(new Date(today))
+      await stubApi(page)
+      const items = THREADS.map((thread, index) => ({
+        ...thread,
+        subject: index ? 'Before midnight' : 'After midnight',
+        last_date: Date.parse(index ? yesterday : today) / 1000,
+      }))
+      await page.route(/\/api\/conversations(?:\?|$)/, route =>
+        route.fulfill({ json: { items, has_more: false, next_cursor: null } })
+      )
+      await page.goto('/mail')
+      await expect(page.getByRole('listitem')).toHaveCount(2)
+      await page.screenshot({ path: info.outputPath('inbox-midnight.png') })
+      await expect(page.getByText('Today', { exact: true })).toBeVisible()
+      await expect(page.getByText('Yesterday', { exact: true })).toBeVisible()
+    })
+  }
+})
+
 test.describe('mail labels on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
 
