@@ -106,12 +106,22 @@ replace them with yours. The image is built from the root `Dockerfile`.
 
 ### Development
 
-```bash
-cargo build
-cargo test --workspace --no-fail-fast
+Run the Rust checks from the repository root with Docker running. Integration
+tests start disposable PostgreSQL, Kevy and SMTP services. The attachment
+search tests use OCR models. Fetch them once per checkout before running the
+suite. The download script verifies their checksums and reuses matching files.
 
-# the web client (requires Bun)
-cd web && bun install && bun run dev
+```sh
+sh scripts/fetch-ocr-models.sh
+cargo test --workspace --no-fail-fast
+```
+
+To run the web client with Bun:
+
+```sh
+cd web
+bun install --frozen-lockfile
+bun run dev
 ```
 
 `./scripts/local-fastcore-smoke.sh` boots `mailrs-fastcore` against a
