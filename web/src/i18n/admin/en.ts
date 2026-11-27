@@ -11,6 +11,7 @@ export const adminEn = {
   'admin.accounts.deleteConsequence':
     '{address} can no longer sign in, and its open sessions and agent keys stop working. Its stored mail is moved aside on disk, kept but no longer visible. New mail to the address is refused unless an alias or catch-all takes it. Its aliases and group memberships are kept',
   'admin.accounts.deleted': 'Account "{address}" deleted',
+  'admin.accounts.domainHint': 'Enter the mail domain, for example example.org.',
   'admin.accounts.empty': 'No accounts yet',
   'admin.accounts.emptyHelp':
     'An account is a mailbox someone signs in to, over the web, IMAP or POP3. Add one to start receiving mail at its address',
@@ -26,6 +27,7 @@ export const adminEn = {
   'admin.accounts.passwordUpdated': 'Password updated for "{address}"',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': 'Accounts',
+  'admin.accounts.usernameHint': 'Enter a mailbox name such as alex or alex+news.',
   'admin.active': 'Active',
   'admin.adding': 'Adding...',
   'admin.addMember': 'Add member',

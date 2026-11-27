@@ -10,6 +10,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.accounts.deleteConsequence':
     '{address} 将不能再登录，已打开的会话和 agent key 都会失效。它存的邮件会在磁盘上移到一边，保留但不再可见。之后发给这个地址的新邮件会被拒收，除非有别名或 catch-all 接收。它的别名和组成员关系会保留',
   'admin.accounts.deleted': '已删除账号“{address}”',
+  'admin.accounts.domainHint': '请输入邮箱域名，例如 example.org。',
   'admin.accounts.empty': '还没有账号',
   'admin.accounts.emptyHelp':
     '账号是一个可以登录的邮箱，可以通过网页、IMAP 或 POP3 登录。添加一个账号，就能开始用它的地址收信',
@@ -24,6 +25,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.accounts.passwordUpdated': '已更新“{address}”的密码',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': '账号',
+  'admin.accounts.usernameHint': '请输入邮箱用户名，例如 alex 或 alex+news。',
   'admin.active': '启用',
   'admin.adding': '正在添加…',
   'admin.addMember': '添加成员',

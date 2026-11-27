@@ -7,8 +7,18 @@ import { useAccountDraft } from './account-draft'
 export function AddAccountForm() {
   const t = useT()
   const addressErrorId = useId()
-  const { address, close, conflict, form, handleAdd, incomplete, pending, setForm } =
-    useAccountDraft()
+  const {
+    address,
+    close,
+    conflict,
+    form,
+    handleAdd,
+    incomplete,
+    invalidDomain,
+    invalidUsername,
+    pending,
+    setForm,
+  } = useAccountDraft()
   return (
     <form
       className="border-border mb-4 space-y-3 rounded-lg border p-4"
@@ -21,8 +31,10 @@ export function AddAccountForm() {
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.username')}
           <input
-            aria-describedby={conflict ? addressErrorId : undefined}
-            aria-invalid={conflict || undefined}
+            aria-describedby={
+              invalidUsername ? `${addressErrorId}-username` : conflict ? addressErrorId : undefined
+            }
+            aria-invalid={invalidUsername || conflict || undefined}
             autoCapitalize="none"
             autoFocus
             className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
@@ -35,7 +47,6 @@ export function AddAccountForm() {
                 setForm({ ...form, address: parts[1], domain: parts[2] })
               }
             }}
-            pattern="[^@\s]+"
             spellCheck={false}
             value={form.address}
           />
@@ -43,8 +54,10 @@ export function AddAccountForm() {
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.col.domain')}
           <input
-            aria-describedby={conflict ? addressErrorId : undefined}
-            aria-invalid={conflict || undefined}
+            aria-describedby={
+              invalidDomain ? `${addressErrorId}-domain` : conflict ? addressErrorId : undefined
+            }
+            aria-invalid={invalidDomain || conflict || undefined}
             autoCapitalize="none"
             className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
             onChange={(e) => setForm({ ...form, domain: e.target.value })}
@@ -53,6 +66,16 @@ export function AddAccountForm() {
             value={form.domain}
           />
         </label>
+        {invalidUsername && (
+          <p className="text-fg-secondary text-sm sm:col-span-2" id={`${addressErrorId}-username`}>
+            {t('admin.accounts.usernameHint')}
+          </p>
+        )}
+        {invalidDomain && (
+          <p className="text-fg-secondary text-sm sm:col-span-2" id={`${addressErrorId}-domain`}>
+            {t('admin.accounts.domainHint')}
+          </p>
+        )}
         {conflict && (
           <p
             className="border-danger text-fg border-s-2 ps-2 text-sm break-words sm:col-span-2"

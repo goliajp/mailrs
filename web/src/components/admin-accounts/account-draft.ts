@@ -28,9 +28,14 @@ export function useDraft() {
     successMsg: (vars) => t('admin.accounts.added', { address: vars.address }),
   })
 
-  const address = `${form.address.trim()}@${form.domain.trim()}`
+  const username = form.address.trim()
+  const domain = form.domain.trim()
+  const invalidUsername = /[@\s/\\]/u.test(username) || username === '.' || username === '..'
+  const invalidDomain =
+    /[@\s/:?#\\]/u.test(domain) || domain.startsWith('.') || domain.includes('..')
+  const address = `${username}@${domain}`
   const conflict = addressReserved(addAccount.error) && addAccount.variables?.address === address
-  const incomplete = !form.address.trim() || !form.domain.trim() || !form.password
+  const incomplete = !username || !domain || !form.password || invalidUsername || invalidDomain
 
   const handleAdd = () => {
     if (addAccount.isPending || incomplete) return
@@ -60,6 +65,8 @@ export function useDraft() {
     form,
     handleAdd,
     incomplete,
+    invalidDomain,
+    invalidUsername,
     pending: addAccount.isPending,
     setAdding,
     setForm,

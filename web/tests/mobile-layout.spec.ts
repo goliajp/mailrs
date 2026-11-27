@@ -444,7 +444,7 @@ for (const phone of PHONES) {
       })
     })
 
-    test('a phone can fill and submit the entire new account form', async ({ page }) => {
+    test('a phone can fill and submit the entire new account form', async ({ page }, testInfo) => {
       await stubApi(page, true)
       await page.goto('/admin/accounts')
       await page.getByRole('button', { name: 'Add account' }).click()
@@ -461,12 +461,26 @@ for (const phone of PHONES) {
         await expect(field).toBeInViewport({ ratio: 1 })
         await field.fill(value)
       }
+      const domain = page.getByLabel('Domain', { exact: true })
+      await domain.fill('https://example.test')
+      await expect(save).toBeDisabled()
+      await expect(domain).toHaveAccessibleDescription(
+        'Enter the mail domain, for example example.org.'
+      )
+      await page.screenshot({ path: testInfo.outputPath('mail-domain-correction.png') })
+      await domain.fill('example.test')
+      const username = page.getByLabel('Username', { exact: true })
+      await username.fill('team/reader')
+      await expect(save).toBeDisabled()
+      await expect(username).toHaveAttribute('aria-invalid', 'true')
+      await username.fill('案内+news')
+      await expect(save).toBeEnabled()
       const submission = page.waitForRequest(
         (request) => request.url().endsWith('/api/admin/accounts') && request.method() === 'POST'
       )
       await save.click()
       expect((await submission).postDataJSON()).toEqual({
-        address: 'new-reader@example.test',
+        address: '案内+news@example.test',
         display_name: 'New Reader',
         password,
       })

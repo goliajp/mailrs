@@ -12,6 +12,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.accounts.deleteConsequence':
     '{address} はサインインできなくなり、開いているセッションとエージェントキーは使えなくなります。保存されたメールはディスク上で別の場所に移され、保持されますが表示されなくなります。このアドレス宛ての新着メールは、エイリアスまたはキャッチオールが受けない限り拒否されます。エイリアスとグループのメンバーシップは残ります',
   'admin.accounts.deleted': 'アカウント「{address}」を削除しました',
+  'admin.accounts.domainHint': 'メールのドメインを入力してください（例：example.org）。',
   'admin.accounts.empty': 'アカウントはまだありません',
   'admin.accounts.emptyHelp':
     'アカウントは、Web・IMAP・POP3 でサインインするメールボックスです。追加すると、そのアドレスでメールを受信できるようになります',
@@ -27,6 +28,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.accounts.passwordUpdated': '「{address}」のパスワードを更新しました',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': 'アカウント',
+  'admin.accounts.usernameHint': 'alex や alex+news のようにユーザー名を入力してください。',
   'admin.active': '有効',
   'admin.adding': '追加しています…',
   'admin.addMember': 'メンバーを追加',
