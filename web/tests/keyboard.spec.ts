@@ -118,3 +118,27 @@ test('? shows the shortcuts and Escape closes them', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByText('Keyboard Shortcuts')).toBeHidden()
 })
+
+test('choosing an address-book contact sends one recipient per mailbox', async ({ page }) => {
+  await app(page)
+  const name = 'Patel, Mira <mira@example.com>'
+  await page.route('**/api/contacts?**', (route) => route.fulfill({ json: [name] }))
+  await page.route('**/api/mail/drafts', (route) => route.fulfill({ json: { id: 1 } }))
+  await page.route('**/api/mail/send', (route) => route.fulfill({ json: { success: true } }))
+  await page.goto('/')
+  await page.locator('[aria-keyshortcuts="C"]').first().click()
+  const to = page.getByPlaceholder('recipient@example.com')
+  await to.fill('"Lee, Avery" <lee@example.com>; Patel')
+  await expect(page.getByRole('button', { name })).toBeVisible()
+  await to.press('ArrowDown')
+  await to.press('Enter')
+  await expect(to).toHaveValue('"Lee, Avery" <lee@example.com>; "Patel, Mira" <mira@example.com>, ')
+  await page.getByLabel('Subject', { exact: true }).fill('Meeting')
+  await page.locator('textarea:visible').first().fill('Please confirm.')
+  const send = page.waitForRequest((req) => new URL(req.url()).pathname === '/api/mail/send')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  expect((await send).postDataJSON().to).toEqual([
+    '"Lee, Avery" <lee@example.com>',
+    '"Patel, Mira" <mira@example.com>',
+  ])
+})

@@ -2,6 +2,27 @@ import { extractEmail, extractName } from '@/lib/avatar'
 
 export type Person = { address: string; name: string }
 
+export function insertContactSuggestion(value: string, suggestion: string): string {
+  const pending = pendingRecipient(value).trimStart()
+  const prefix = value.slice(0, value.length - pending.length)
+  // Saved contacts may supply an unquoted display name with a list separator.
+  const match = suggestion.match(/^(.+?)\s*<([^<>]+)>$/)
+  if (match) {
+    const name = match[1].trim()
+    if (/[",;\\]/.test(name) && !/^"(?:[^"\\]|\\.)*"$/.test(name)) {
+      const quoted = name.replace(/["\\]/g, '\\$&')
+      suggestion = `"${quoted}" <${match[2]}>`
+    }
+  }
+  return prefix + suggestion + ', '
+}
+
+export function recipientSearchTerm(value: string): string {
+  const term = pendingRecipient(value).trim()
+  if (!term.startsWith('"')) return term
+  return term.slice(1).replace(/"$/, '').replace(/\\(.)/g, '$1')
+}
+
 /**
  * One entry per addressee, keeping both halves.
  *
@@ -19,29 +40,34 @@ export function splitAddresses(value: string): { address: string; name: string }
 }
 
 /** The entries of an address list as written, trimmed, empties dropped. */
-export function splitAddressList(value: string): string[] {
-  const out: string[] = []
+export function splitAddressList(value: string, allowSemicolon = false): string[] {
+  return addressListParts(value, allowSemicolon)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+}
+
+// Preserve spacing and the last (possibly empty) entry while the user is typing.
+function addressListParts(value: string, allowSemicolon: boolean): string[] {
+  const parts: string[] = []
+  let start = 0
   let quoted = false
-  let current = ''
-  const push = (raw: string) => {
-    const trimmed = raw.trim()
-    if (trimmed) out.push(trimmed)
-  }
-  for (const ch of value) {
-    if (ch === '"') {
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (quoted && ch === '\\') {
+      i++
+    } else if (ch === '"') {
       quoted = !quoted
-      current += ch
-      continue
+    } else if (!quoted && (ch === ',' || (allowSemicolon && ch === ';'))) {
+      parts.push(value.slice(start, i))
+      start = i + 1
     }
-    if (ch === ',' && !quoted) {
-      push(current)
-      current = ''
-      continue
-    }
-    current += ch
   }
-  push(current)
-  return out
+  parts.push(value.slice(start))
+  return parts
+}
+
+function pendingRecipient(value: string): string {
+  return addressListParts(value, true).at(-1) ?? ''
 }
 
 /**

@@ -1,4 +1,5 @@
 import { tNow } from '@/i18n'
+import { splitAddressList } from '@/lib/recipients'
 import { wireSendMailJson, wireSendMailMultipart } from '@/wire/endpoints/mail'
 import { WireErrorException } from '@/wire/errors'
 
@@ -109,10 +110,7 @@ export function localInputFromEpochSeconds(seconds: null | number): string {
 
 // Comma/semicolon-separated address list → trimmed non-empty entries.
 export function parseAddressList(input: string): string[] {
-  return input
-    .split(/[,;]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  return splitAddressList(input, true)
 }
 
 // Single send path used by both new-conversation and reply-box. Picks the

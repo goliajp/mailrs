@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { contactsKeys } from '@/lib/query-keys'
+import { insertContactSuggestion, recipientSearchTerm } from '@/lib/recipients'
 import { fetchContactSuggestions } from '@/wire/endpoints/contacts'
 
 export function ContactAutocomplete({
@@ -61,7 +62,7 @@ export function ContactAutocomplete({
   // handles deduping / caching.
   const scheduleFetch = useCallback((newValue: string) => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    const query = newValue.split(/[,;]/).pop()?.trim() ?? ''
+    const query = recipientSearchTerm(newValue)
     if (query.length < 2) {
       setDebouncedQuery('')
       return
@@ -81,10 +82,9 @@ export function ContactAutocomplete({
 
   const selectSuggestion = useCallback(
     (selected: string) => {
-      const parts = value.split(/[,;]/)
-      parts.pop()
-      parts.push(selected)
-      onChange(parts.join(', ') + ', ')
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      setDebouncedQuery('')
+      onChange(insertContactSuggestion(value, selected))
       setShowSuggestions(false)
       setActiveIndex(-1)
     },
