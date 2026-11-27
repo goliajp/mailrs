@@ -39,8 +39,12 @@ def rsa_public_key(key):
                                     "-pubout", "-outform", "DER"], stderr=subprocess.PIPE)
 
 
+def dkim_value(public):
+    return "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
+
+
 def dkim_record(domain, public):
-    record = "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
+    record = dkim_value(public)
     chunks = " ".join(f'"{record[i:i + 255]}"' for i in range(0, len(record), 255))
     return f"mail._domainkey.{domain}. IN TXT {chunks}"
 

@@ -9,7 +9,7 @@ import shlex
 import subprocess
 import sys
 
-from configure import dkim_record, dns_name, rsa_public_key
+from configure import dkim_record, dkim_value, dns_name, rsa_public_key
 
 
 def published_key(answer):
@@ -57,7 +57,10 @@ def published_key(answer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("domain", type=dns_name, help="domain after @ in the mailbox address")
-    parser.add_argument("--print-record", action="store_true",
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--print-value", action="store_true",
+                        help="print the TXT value for a DNS provider’s single value field")
+    output.add_argument("--print-record", action="store_true",
                         help="print the public TXT record for the installed key without querying DNS")
     args = parser.parse_args()
     owner = f"mail._domainkey.{args.domain}."
@@ -66,6 +69,9 @@ def main():
         public = rsa_public_key(key)
     except subprocess.CalledProcessError:
         sys.exit("Could not read dkim/mail.key as an RSA private key. Check the file and its permissions.")
+    if args.print_value:
+        print(dkim_value(public))
+        return
     if args.print_record:
         print(dkim_record(args.domain, public))
         return

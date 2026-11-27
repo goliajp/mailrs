@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -127,6 +128,11 @@ class ConfigureTests(unittest.TestCase):
                                    capture_output=True, check=True)
         self.assertEqual(recovered.stdout, configured.stdout.splitlines(keepends=True)[-1])
         self.assertNotIn(private, recovered.stdout + recovered.stderr)
+        value = subprocess.run([sys.executable, checker, "example.org", "--print-value"],
+                               capture_output=True, check=True)
+        self.assertEqual(value.stdout.decode(), "".join(shlex.split(txt)) + "\n")
+        self.assertIn(b"v=DKIM1; k=rsa; p=", value.stdout)
+        self.assertNotIn(private, value.stdout + value.stderr)
         self.assertEqual(self.env.read_bytes(), settings)
         self.assertEqual(self.key.read_bytes(), private)
         # Exercise the shipped CLI, including reading the actual RSA key.

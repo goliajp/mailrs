@@ -53,7 +53,7 @@ openssl pkcs8 -topk8 -nocrypt -in /path/to/existing/mail.key -out mail.pkcs8.pem
 
 Install the converted copy at `dkim/mail.key` with the key permissions below. Check the public record and restart the sender if it is already running.
 
-Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor that accepts a single text value, concatenate their contents without quotation marks. To display the record again after setup or recovery, run `python3 check-dkim.py example.org --print-record` in the installation directory. It derives the public record from the installed key. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
+Publish the printed DKIM record at `mail._domainkey` in your email domain. The quoted strings are pieces of **one TXT record**. In a DNS editor with separate name and value fields, select type `TXT`. If the editor appends your domain to the name, enter `mail._domainkey`. For the value field, paste the single line printed by `python3 check-dkim.py example.org --print-value`, substituting your domain. To display the record again after setup or recovery, run `python3 check-dkim.py example.org --print-record` in the installation directory. It derives the public record from the installed key. Once DNS has updated, run the check from your installation directory. It uses OpenSSL and the DNS utility `dig` on the mail host:
 
 ```sh
 python3 check-dkim.py example.org
