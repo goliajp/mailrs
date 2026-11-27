@@ -27,6 +27,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
@@ -722,7 +723,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -782,6 +783,14 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_ios_mailbox(stack, password)
     if check_android:
         check_android_mailbox(stack, password)
+    sample = None
+    if recovery_messages:
+        sample_address = "restore-sample@" + stack.env["MAILRS_DOMAIN"]
+        sample_password = secrets.token_urlsafe(32)
+        run([sys.executable, stack.install / "create-mailbox.py", sample_address],
+            env=stack.env, start_new_session=True, text=True, capture_output=True,
+            input=f"{sample_password}\n{sample_password}\n")
+        sample = recovery_sample.seed(stack, sample_address, sample_password, tls, recovery_messages)
     image_directory = backup.parent / "recovery-images"
     volume_backup(stack, "save-images", image_directory)
     # Keep an accepted message pending while the source volumes are captured.
@@ -950,6 +959,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     send_reply(restored, password, tls, restored_id)
     print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
     mail_exchange_verified = time.monotonic()
+    sample_result = {}
+    if sample:
+        recovery_sample.verify(restored, sample_address, sample_password, tls, sample)
+        sample_result = {"sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
+                         "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
     restored.compose("create", "--force-recreate", "--pull", "never")
@@ -959,6 +973,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         "backend": "postgres" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "kevy",
         "source_image": restored.env["MAILRS_VERSION"],
         "archive_bytes": sizes,
+        **sample_result,
         "backup_copy_seconds": round(copy_seconds, 2),
         "volume_restore_seconds": round(volumes_restored - recovery_started, 2),
         "restore_to_verified_mailbox_seconds": round(mailbox_verified - recovery_started, 2),
@@ -974,6 +989,8 @@ def main():
     parser.add_argument("--kit-backend", choices=("kevy", "postgres"), help="install an unpacked release with its bundled image digests")
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
+    parser.add_argument("--recovery-messages", type=int, default=0, metavar="COUNT",
+                        help="append COUNT messages with 192 KiB attachments and verify each after cold recovery")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-forwarding", action="store_true", help="verify a confirmed forward and its ARC and DKIM signatures at the destination")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
@@ -987,6 +1004,8 @@ def main():
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.recovery_messages < 0:
+        parser.error("--recovery-messages must be nonnegative")
     if args.expect_release_version and not args.expect_release_commit:
         parser.error("--expect-release-version requires --expect-release-commit")
     if args.kit_backend:
@@ -1045,7 +1064,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

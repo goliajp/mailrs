@@ -34,6 +34,7 @@ FILES = (
     "scripts/self_host_authenticator.py",
     "scripts/self_host_import.py",
     "scripts/self_host_recovery.py",
+    "scripts/self_host_recovery_sample.py",
     "scripts/self-host-requirements.txt",
 )
 
