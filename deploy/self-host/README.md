@@ -110,7 +110,9 @@ For an installation using the kit’s bundled image digests, run `python3 check-
 
 The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. Run `curl -fsS http://127.0.0.1:3100/api/health` on the mail host to check the storage services. A healthy installation reports `ok: true` and `kevy: true`. With the default Kevy mailbox, `pg` is null. With PostgreSQL 18, `pg` is true. When the mailbox core is down, `pg` can also be null on a PostgreSQL installation because the web service cannot identify the backend. Check readiness and the core logs first. If the core is ready and `pg` is still null on a PostgreSQL installation, check whether `docker compose config --services` lists `postgres`. Run the command from the installation directory using the Compose files selected by setup. If `pg` is false, inspect `docker compose logs postgres`. If readiness returns HTTP 503, inspect `docker compose logs core`.
 
-If the core is ready but receiver or sender stays unhealthy, inspect `docker compose logs receiver sender`. If the logs report a permission error writing the liveness file, check the service identity and ownership of its shared volume:
+If the core is ready but receiver or sender stays unhealthy, inspect `docker compose logs receiver sender`. If the receiver reports `cannot prepare incoming spool`, check that its service user can write to `/data/.spool/incoming/tmp` and `/data/.spool/incoming/new`. A cross-device error means those directories are on different mounts. Put them on the same writable mailbox volume, preserving queued files. After correcting the mount or its permissions, run `docker compose up -d --wait` and repeat the release check.
+
+If the logs report a permission error writing the liveness file, check the service identity and ownership of its shared volume:
 
 ```sh
 docker compose exec -T receiver sh -c 'id; ls -ldn /data'
