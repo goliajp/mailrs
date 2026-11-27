@@ -445,7 +445,7 @@ jobs:
           tar -xzf "$kit.tar.gz"
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --expect-release-commit "$GITHUB_SHA"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
 
   deploy:
     name: deploy to prod
