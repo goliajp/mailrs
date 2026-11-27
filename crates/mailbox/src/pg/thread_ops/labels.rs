@@ -76,7 +76,7 @@ impl PgMailboxStore {
         }
         let row: Row = sqlx::query_as(
             "INSERT INTO labels (account_address, id, name, color, created_at)
-             VALUES ($1, $2, $3, $4) RETURNING id, name, color, created_at",
+             VALUES ($1, $2, $3, $4, $5) RETURNING id, name, color, created_at",
         )
         .bind(user)
         .bind(id)
