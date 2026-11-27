@@ -52,7 +52,7 @@ extension Session {
     /// gone.
     func refreshRole() async {
         guard let client else { return }
-        if let role = try? await client.role() { self.role = role }
+        if let role = try? await client.role(), self.client === client { self.role = role }
     }
 
     /// Settings' operator pages: the ones that show other people's mail

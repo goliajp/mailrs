@@ -25,6 +25,7 @@ extension Session {
         // is no marks — not an error banner about the directory on top
         // of somebody's mail.
         let all = (try? await client.aliases()) ?? []
+        guard self.client === client else { return }
         let mine = myAddress
         myAliases = all.filter { $0.targetAddress.lowercased() == mine }
     }

@@ -27,10 +27,14 @@ struct MailCache {
     static func bootstrap() -> MailCache {
         let cache = MailCache()
         if ProcessInfo.processInfo.arguments.contains("-mailrsFreshCache") {
-            try? FileManager.default.removeItem(at: cache.directory)
+            cache.clear()
             AccountStore.forgetEverything()
         }
         return cache
+    }
+
+    func clear() {
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func readConversations(list: String) -> [Wire.Conversation]? {

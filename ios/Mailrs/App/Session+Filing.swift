@@ -15,7 +15,7 @@ extension Session {
     /// The reader's labels, for the sidebar and the label menu.
     func loadLabels() async {
         guard let client else { return }
-        if let found = try? await client.labels() { labels = found }
+        if let found = try? await client.labels(), self.client === client { labels = found }
     }
 
     /// Show one label's conversations.

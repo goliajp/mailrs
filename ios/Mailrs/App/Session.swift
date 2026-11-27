@@ -70,7 +70,11 @@ final class Session {
     var initialLoading = false
 
     /// Last-known rows on disk; every successful fetch overwrites.
-    let cache = MailCache.bootstrap()
+    let cache: MailCache
+
+    init(cache: MailCache = .bootstrap()) {
+        self.cache = cache
+    }
 
     /// The query the visible rows answer, or nil when they are the list.
     /// A request that failed while signed in.
@@ -232,28 +236,17 @@ final class Session {
         let client = MailrsClient(baseURL: baseURL, token: token)
         await adopt(client)
         state = .signedIn(address: TokenStore.loadAddress() ?? "", displayName: "")
-        do {
-            conversations = try await fetchPage(client, page: nil)
-            await refreshBadge()
-            await loadMyAliases()
-            await loadSignature()
-            // Every signed-in path, not only the one where a password
-            // was typed: a restored session never passes through
-            // sign-in, so a phone that stays logged in would never
-            // register for push at all.
-            PushRegistrar.requestAuthorization()
-        } catch {
-            // The stored token no longer works — clear it rather than
-            // leaving a credential that fails on every launch.
-            TokenStore.clear()
-            self.client = nil
-            state = .signedOut
-        }
+        await loadConversations()
+        guard self.client === client else { return }
+        await loadMyAliases()
+        await loadSignature()
+        PushRegistrar.requestAuthorization()
     }
 
     func messages(threadId: String) async throws -> [Wire.Message] {
         guard let client else { throw MailrsError.badCredentials }
         let fresh = try await client.messages(threadId: threadId)
+        guard self.client === client else { throw CancellationError() }
         cache.writeMessages(fresh, threadId: threadId)
         return fresh
     }
@@ -272,6 +265,7 @@ final class Session {
             let login = try await client.logIn(
                 address: address, password: password, totpCode: totpCode
             )
+            cache.clear()
             await adopt(client)
             needsTotp = false
             TokenStore.save(login.token)
@@ -314,7 +308,34 @@ final class Session {
     func signOut() {
         // the server ends the session and with it this phone's pushes
         if let leaving = client { Task { try? await leaving.logout() } }
+        clearSession()
+    }
+
+    private func clearSession() {
         PushRemoval.shared.forget()
+        cache.clear()
+        clearUndo()
+        AppBadge.update(0)
+        signature = ""
+        signatureId = nil
+        myAliases = []
+        labels = []
+        savedSearches = []
+        drafts = []
+        draftsFailure = nil
+        scheduledSends = []
+        sendRows = []
+        senderLists = nil
+        pendingSend = nil
+        searchQuery = nil
+        searchResults = []
+        activeList = .inbox
+        activeLabel = nil
+        inboxSection = nil
+        reachedEnd = false
+        loadingMore = false
+        initialLoading = false
+        banner = nil
         TokenStore.clear()
         client = nil
         role = nil
@@ -342,6 +363,7 @@ final class Session {
         if conversations.isEmpty { initialLoading = true }
         do {
             let page = try await fetchPage(client, page: nil)
+            guard self.client === client else { return }
             cache.writeConversations(page, list: asked)
             // Still the list that was asked for: an answer that lands
             // after the reader has moved on belongs to the list they left.
@@ -351,8 +373,11 @@ final class Session {
             // block SwiftUI swaps the frames in one step.
             withAnimation { conversations = page }
             reachedEnd = false
+        } catch MailrsError.server(status: 401) {
+            if self.client === client { clearSession() }
+            return
         } catch {
-            guard listCacheKey == asked, activeLabel?.id == askedLabel else { return }
+            guard self.client === client, listCacheKey == asked, activeLabel?.id == askedLabel else { return }
             // With cached rows on screen, a failed refresh is stale
             // mail, not a broken app — the error state would replace a
             // readable mailbox with an apology.
@@ -396,7 +421,7 @@ final class Session {
 
     func refreshBadge() async {
         guard let client else { return }
-        if let count = try? await client.unseenCount() {
+        if let count = try? await client.unseenCount(), self.client === client {
             AppBadge.update(count)
         }
     }
@@ -420,9 +445,10 @@ final class Session {
             let hits = try await client.search(query: query, axes: axes)
             // Only if this is still the current query — a slower earlier
             // request must not overwrite a later one's results.
-            guard searchQuery == query else { return }
+            guard self.client === client, searchQuery == query else { return }
             withAnimation { searchResults = hits }
         } catch {
+            guard self.client === client, searchQuery == query else { return }
             banner = error.localizedDescription
         }
     }
@@ -441,15 +467,17 @@ final class Session {
         guard let client, !loadingMore, !reachedEnd else { return }
         guard let next = ThreadPage.next(after: conversations) else { return }
         loadingMore = true
-        defer { loadingMore = false }
+        defer { if self.client === client { loadingMore = false } }
         do {
             let page = try await fetchPage(client, page: next)
+            guard self.client === client else { return }
             let merged = ThreadPage.merge(conversations, with: page)
             conversations = merged.rows
             // Nothing new means the end — including the case where a page
             // came back entirely full of the boundary second's rows.
             if !merged.progressed { reachedEnd = true }
         } catch {
+            guard self.client === client else { return }
             // A failed page is not the end of the mailbox; leave the flag
             // alone so pulling again retries.
             banner = error.localizedDescription

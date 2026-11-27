@@ -6,7 +6,7 @@ extension Session {
     /// the web's saved-search bar does: the field still searches.
     func loadSavedSearches() async {
         guard let client else { return }
-        guard let list = try? await client.savedSearches() else { return }
+        guard let list = try? await client.savedSearches(), self.client === client else { return }
         savedSearches = list
     }
 }

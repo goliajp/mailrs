@@ -129,9 +129,12 @@ extension Session {
     func loadDrafts() async {
         guard let client else { return }
         do {
-            drafts = try await client.drafts()
+            let rows = try await client.drafts()
+            guard self.client === client else { return }
+            drafts = rows
             draftsFailure = nil
         } catch {
+            guard self.client === client else { return }
             draftsFailure = error.localizedDescription
         }
     }
@@ -168,8 +171,10 @@ extension Session {
             async let messages = client.sentMessages()
             async let sends = client.sends()
             let rows = SendJoin.join(messages: try await messages, sends: try await sends)
+            guard self.client === client else { return }
             withAnimation { sendRows = rows }
         } catch {
+            guard self.client === client else { return }
             banner = error.localizedDescription
         }
         initialLoading = false
@@ -232,7 +237,7 @@ extension Session {
     /// picking nothing would mean signing with nothing.
     func loadSignature() async {
         guard let client else { return }
-        guard let list = try? await client.signatures() else { return }
+        guard let list = try? await client.signatures(), self.client === client else { return }
         var chosen = list.first(where: \.isDefault)
         if chosen == nil { chosen = list.first }
         guard let chosen else { return }
@@ -270,7 +275,7 @@ extension Session {
 extension Session {
     func loadScheduled() async {
         guard let client else { return }
-        guard let items = try? await client.scheduledSends() else { return }
+        guard let items = try? await client.scheduledSends(), self.client === client else { return }
         scheduledSends = items
     }
 
