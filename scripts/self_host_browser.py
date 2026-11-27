@@ -24,11 +24,15 @@ def check_web_mailbox(stack, address, password, parent_id):
     reply_raw = peer_message(stack, "MessageID", reply_id)
     reply = BytesParser(policy=policy.default).parsebytes(reply_raw)
     reply_body = reply.get_body(preferencelist=("plain",))
-    if ([item.addr_spec for item in reply["From"].addresses] != [address]
-            or [item.addr_spec for item in reply["To"].addresses] != ["sender@sender.example.test"]
-            or reply["Subject"] != "Re: Delivery check" or reply["In-Reply-To"] != parent_id
-            or reply_body is None or not reply_body.get_content().startswith("Reply from the restored inbox.")):
-        raise RuntimeError("SMTP peer received a web reply with unexpected addressing, thread or body")
+    for header, expected in (("From", address), ("To", "sender@sender.example.test")):
+        if [item.addr_spec for item in reply[header].addresses] != [expected]:
+            raise RuntimeError(f"SMTP peer received a web reply with an unexpected {header} address")
+    if reply["Subject"] != "Re: Delivery check":
+        raise RuntimeError("web reply changed the subject")
+    if reply["In-Reply-To"] != parent_id:
+        raise RuntimeError("web reply did not reference the selected original message")
+    if reply_body is None or not reply_body.get_content().startswith("Reply from the restored inbox."):
+        raise RuntimeError("web reply did not contain the submitted text")
     verify_dkim(reply_raw, stack.install)
     raw = peer_message(stack, "Subject", subject)
     message = BytesParser(policy=policy.default).parsebytes(raw)

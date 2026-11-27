@@ -255,6 +255,14 @@ def shared_delivery_records(stack, accounts, tls, message_id):
     return records
 
 
+def verify_shared_delivery(stack, accounts, tls, message_id, before, stage):
+    current = shared_delivery_records(stack, accounts, tls, message_id)
+    for address in accounts:
+        if current[address] != before[address]:
+            raise RuntimeError(f"{stage} changed the Inbox identifiers or message bytes for {address}")
+    print(f"Both recipients retained their Inbox UIDVALIDITY, message UID and shared delivery bytes after {stage}.", flush=True)
+
+
 def pop3_delivery_id(stack, password, tls, delivered):
     """Find the SMTP fixture over POP3S and return its persistent unique ID."""
     client = poplib.POP3_SSL("localhost", stack.port("core", 995), context=tls, timeout=15)
@@ -1037,7 +1045,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
-    verify_client_settings(stack, ADDRESS, password, tls)
+    if not upgrade_to:
+        verify_client_settings(stack, ADDRESS, password, tls)
     saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None
     if check_tls_renewal and not upgrade_to:
         check_renewal(stack, tls, ADDRESS, password, check_pop3)
@@ -1178,9 +1187,14 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                   "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
                                   "-exec", "chown", "-h", "10001:10001", "{}", "+")
         stack.start()
+        verify_client_settings(stack, ADDRESS, password, tls)
         if expected_commit:
             verify_backend_health(stack)
         verify_mailbox(stack, password, token, tls, message, delivered)
+        if check_admin:
+            verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
+        if check_pop3 and pop3_delivery_id(stack, password, tls, delivered) != pop_id:
+            raise RuntimeError("upgrade changed the delivered message’s POP3 unique ID")
         check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token, release_version)
@@ -1279,11 +1293,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
-        shared_after = shared_delivery_records(restored, accounts, tls, shared_id)
-        for address in accounts:
-            if shared_after[address] != shared_before[address]:
-                raise RuntimeError(f"cold recovery changed the Inbox identifiers or message bytes for {address}")
-        print("Both recipients retained their Inbox UIDVALIDITY, message UID and shared delivery bytes.", flush=True)
+        verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")
     if check_browser or check_web_mail:
         from self_host_browser import check_web_mailbox
         check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID)
