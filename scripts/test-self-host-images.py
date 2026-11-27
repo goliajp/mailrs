@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 install = Path(__file__).resolve().parents[1] / "deploy/self-host"
@@ -40,7 +40,8 @@ class RecoveryImageTests(unittest.TestCase):
                     tool["verify"](directory, requested)
                     tool["check_target"](manifest, images, [requested])
                     with self.assertRaisesRegex(ValueError, "expected domain"):
-                        tool["verify"](directory, "another.example")
+                        with patch.dict(tool["verify"].__globals__, digest=Mock(side_effect=AssertionError("read archive"))):
+                            tool["verify"](directory, "another.example")
                     with self.assertRaisesRegex(ValueError, "differ from the backup"):
                         tool["check_target"](manifest, images, ["another.example"])
 

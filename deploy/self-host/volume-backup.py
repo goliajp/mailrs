@@ -344,9 +344,6 @@ def verify(directory, expected_domain=None, image_directory=None):
     checksums = manifest.get("sha256")
     if not isinstance(checksums, dict) or set(checksums) != archive_names:
         raise ValueError("backup manifest does not identify every required archive")
-    for name in sorted(archive_names):
-        if digest(directory / f"{name}.tar") != checksums[name]:
-            raise ValueError(f"checksum mismatch for {name}.tar")
     source = manifest.get("source")
     if source is not None:
         if (not isinstance(source, dict) or not isinstance(source.get("project"), str)
@@ -359,6 +356,9 @@ def verify(directory, expected_domain=None, image_directory=None):
         recorded = {ascii_domain(d.strip()) for d in source["domains"]} if source else set()
         if ascii_domain(expected_domain.strip()) not in recorded:
             raise ValueError(f"backup does not identify the expected domain {expected_domain!r}")
+    for name in sorted(archive_names):
+        if digest(directory / f"{name}.tar") != checksums[name]:
+            raise ValueError(f"checksum mismatch for {name}.tar")
     if image_directory is not None:
         identities, _ = verify_image_archive(image_directory)
         if version < 3:
