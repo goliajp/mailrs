@@ -12,6 +12,7 @@ use crate::{WebState, handlers};
 ///   "ok": true,
 ///   "service": "mailrs-webapi",
 ///   "version": "<pkg-version>",
+///   "commit": "<source-revision>",
 ///   "uptime_secs": 42,
 ///   "kevy": true,
 ///   "pg": null
@@ -21,6 +22,8 @@ use crate::{WebState, handlers};
 /// Callers can rely on:
 ///   - the four `service` / `version` / `uptime_secs` / `status` fields
 ///     always being present.
+///   - `commit` identifying the source revision of the running web service,
+///     or null for a build without an embedded revision.
 ///   - `kevy` reporting the real ping status (this handler round-trips
 ///     a kevy op to compute the boolean, so it's not just a config
 ///     flag).
@@ -70,6 +73,7 @@ pub(crate) async fn health_handler(
         "ok": ok,
         "service": "mailrs-webapi",
         "version": env!("CARGO_PKG_VERSION"),
+        "commit": mailrs_ops_report::build::build().commit,
         "uptime_secs": uptime_secs,
         "kevy": kevy_ok,
         "pg": pg,

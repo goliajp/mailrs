@@ -632,11 +632,11 @@ def verify_release_build(stack, expected_commit, ops_token, release_version=None
         raise RuntimeError(f"core reports {build['version']} at {build['commit']}, expected {version} at {expected_commit}")
     with urlopen(f"http://127.0.0.1:{stack.port('web', 3100)}/api/health", timeout=10) as response:
         health = json.load(response)
-    web_version = health["version"]
-    if web_version != version:
-        raise RuntimeError(f"web service reports {web_version}, expected {version}")
+    web_version, web_commit = health["version"], health.get("commit")
+    if (web_version, web_commit) != (version, expected_commit):
+        raise RuntimeError(f"web service reports {web_version} at {web_commit}, expected {version} at {expected_commit}")
     verify_backend_health(stack)
-    print(f"Running web and core report release {version}; core commit {expected_commit}.", flush=True)
+    print(f"Running web and core both report release {version} at {expected_commit}.", flush=True)
 
 
 def verify_image(stack):
