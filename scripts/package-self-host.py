@@ -32,6 +32,7 @@ FILES = (
     "deploy/self-host/check-release.py",
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
+    "scripts/test-discovery-subdomains.py",
     "scripts/test-pg-bayes-bootstrap.py",
     "scripts/self_host_browser.py",
     "web/tests/self-host-mailbox.mjs",
