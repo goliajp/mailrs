@@ -123,13 +123,22 @@ def check_mail_apps(base, mailhost, domain):
     address = f"client-setup-check@{domain}"
     query = urlencode({"emailaddress": address})
     opener = build_opener(HTTPSRedirects())
+    errors = []
     for path, checker, args in (("/autodiscover/autodiscover.xml", verify_outlook, (mailhost,)),
                                 (f"/.well-known/apple-mobileconfig?{query}", verify_apple, (mailhost, address))):
-        with opener.open(base + path, timeout=10) as response:
-            document = response.read(65537)
-        if len(document) > 65536:
-            raise ValueError("discovery document exceeds 64 KiB")
-        checker(document, *args)
+        url = base + path
+        try:
+            with opener.open(url, timeout=10) as response:
+                if checker is verify_apple and response.headers.get_content_type() != "application/x-apple-aspen-config":
+                    raise ValueError("expected an Apple configuration profile content type")
+                document = response.read(65537)
+            if len(document) > 65536:
+                raise ValueError("discovery document exceeds 64 KiB")
+            checker(document, *args)
+        except (OSError, ValueError) as error:
+            errors.append(f"{url}: {error}")
+    if errors:
+        raise ValueError("\n".join(errors))
 
 
 def check_public(urls, domain, mailhost):

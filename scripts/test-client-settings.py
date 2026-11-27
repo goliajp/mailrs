@@ -2,6 +2,7 @@
 
 import argparse
 import plistlib
+from email.message import Message
 from io import BytesIO
 from unittest.mock import Mock, patch
 from pathlib import Path
@@ -62,6 +63,21 @@ class PublishedSettingsTests(unittest.TestCase):
                              ("OutgoingMailServerUsername", "reader"), ("IncomingMailServerUseSSL", 1)):
             with self.subTest(field=field), patch.dict(mail, {field: value}), self.assertRaises(ValueError):
                 check()
+
+    def test_mail_app_check_reports_both_failed_urls(self):
+        check = checker["check_mail_apps"]
+        response = BytesIO(b"<html/>")
+        response.headers = Message()
+        response.headers["Content-Type"] = "text/html"
+        opener = Mock()
+        opener.open.side_effect = [OSError("connection refused"), response]
+        with patch.dict(check.__globals__, build_opener=lambda *args: opener), self.assertRaises(ValueError) as raised:
+            check("https://mail.example.org", "mail.example.org", "example.org")
+        errors = str(raised.exception).splitlines()
+        self.assertEqual(len(errors), 2)
+        self.assertIn("/autodiscover/autodiscover.xml: connection refused", errors[0])
+        self.assertIn("/.well-known/apple-mobileconfig?", errors[1])
+        self.assertIn("content type", errors[1])
 
     def test_outlook_requires_both_encrypted_protocols(self):
         xml = (b'<Autodiscover><Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">'

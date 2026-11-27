@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 # website at that same path. Check both hosted domains from outside t02.
 discovery_failed=0
 for domain in golia.ai golia.jp; do
+    if ! python3 deploy/self-host/check-client-settings.py --mail-apps "$domain" mail.golia.ai; then
+        discovery_failed=1
+    fi
     if ! python3 deploy/self-host/check-client-settings.py --discover "$domain" mail.golia.ai; then
         discovery_failed=1
     fi
