@@ -28,6 +28,8 @@ pub trait AttachmentTextStore: Send + Sync + 'static {
     /// so a process that dies reading the message leaves the count behind.
     /// Returns the attempts so far, this one included.
     fn begin(&self, user: &str, mid: &str) -> impl Future<Output = io::Result<u32>> + Send;
+    /// Clear the crash counter after a handled failure, keeping the copy queued.
+    fn defer(&self, user: &str, mid: &str) -> impl Future<Output = io::Result<()>> + Send;
     /// Take the copy off the queue, and forget its attempts.
     fn dequeue(&self, user: &str, mid: &str) -> impl Future<Output = io::Result<()>> + Send;
     /// Give up on the copy: off the queue, into the set-aside set.
@@ -37,7 +39,11 @@ pub trait AttachmentTextStore: Send + Sync + 'static {
     /// How many copies were given up on.
     fn set_aside_count(&self) -> impl Future<Output = io::Result<usize>> + Send;
     /// The file of `user`'s copy, or `None` when the copy or the file is gone.
-    fn raw(&self, user: &str, mid: &str) -> impl Future<Output = Option<Vec<u8>>> + Send;
+    fn raw(
+        &self,
+        user: &str,
+        mid: &str,
+    ) -> impl Future<Output = io::Result<Option<Vec<u8>>>> + Send;
     /// The outcome stored for the message, or `None` if it was never read.
     fn state(
         &self,
@@ -126,6 +132,9 @@ pub async fn check_attachment_text_store<S: AttachmentTextStore>(
     assert_eq!(s.pending(1).await.unwrap().len(), 1, "pending is bounded");
     assert_eq!(s.begin(user, mid).await.unwrap(), 1);
     assert_eq!(s.begin(user, mid).await.unwrap(), 2);
+    s.defer(user, mid).await.unwrap();
+    assert!(s.queued(user, mid).await.unwrap());
+    assert_eq!(s.begin(user, mid).await.unwrap(), 1);
     s.dequeue(user, mid).await.unwrap();
     assert!(!s.queued(user, mid).await.unwrap());
     s.queue(user, mid).await.unwrap();
@@ -138,7 +147,7 @@ pub async fn check_attachment_text_store<S: AttachmentTextStore>(
     assert!(s.pending(10).await.unwrap().is_empty());
 
     // the outcome: nothing until stored, then replaced whole
-    assert!(s.raw(user, mid).await.is_some(), "the copy's file");
+    assert!(s.raw(user, mid).await.unwrap().is_some(), "the copy's file");
     assert_eq!(s.state(mid).await.unwrap(), None);
     let state = AttachmentTextState {
         version: 5,

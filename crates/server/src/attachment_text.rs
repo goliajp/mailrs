@@ -39,6 +39,12 @@ impl AttachmentTextStore for PgAttachmentText {
             .await
             .map_err(io_err)
     }
+    async fn defer(&self, user: &str, mid: &str) -> io::Result<()> {
+        self.mailbox
+            .defer_attachment_text(user, mid)
+            .await
+            .map_err(io_err)
+    }
     async fn dequeue(&self, user: &str, mid: &str) -> io::Result<()> {
         self.mailbox
             .dequeue_attachment_text(user, mid)
@@ -63,9 +69,12 @@ impl AttachmentTextStore for PgAttachmentText {
             .await
             .map_err(io_err)
     }
-    async fn raw(&self, user: &str, mid: &str) -> Option<Vec<u8>> {
-        let file = self.mailbox.copy_file_of(user, mid).await.ok()??;
-        crate::message_util::read_message_raw(&self.maildir_root, user, &file).await
+    async fn raw(&self, user: &str, mid: &str) -> io::Result<Option<Vec<u8>>> {
+        let Some(file) = self.mailbox.copy_file_of(user, mid).await.map_err(io_err)? else {
+            return Ok(None);
+        };
+        let store = crate::message_store::default_store();
+        crate::body::read(store.as_ref(), &self.maildir_root, user, &file).await
     }
     async fn state(&self, mid: &str) -> io::Result<Option<AttachmentTextState>> {
         self.mailbox

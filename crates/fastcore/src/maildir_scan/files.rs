@@ -19,15 +19,29 @@ pub(crate) fn read_maildir_file(user: &str, blob_ref: &str) -> Option<Vec<u8>> {
 
 /// [`read_maildir_file`] under `root` rather than `MAILRS_MAILDIR`.
 pub(crate) fn read_maildir_file_in(root: &str, user: &str, blob_ref: &str) -> Option<Vec<u8>> {
-    let (local, domain) = user.split_once('@')?;
+    try_read_maildir_file_in(root, user, blob_ref)
+        .ok()
+        .flatten()
+}
+
+pub(crate) fn try_read_maildir_file_in(
+    root: &str,
+    user: &str,
+    blob_ref: &str,
+) -> std::io::Result<Option<Vec<u8>>> {
+    let Some((local, domain)) = user.split_once('@') else {
+        return Ok(None);
+    };
     let base = std::path::PathBuf::from(root).join(domain).join(local);
     // Both the reference convention and the `:2,FLAGS` matching live in the
     // stone. This function held its own version of each: it split on `/`
     // unconditionally and rebuilt the filename by hand, so a message that
     // had been marked Seen was unreadable and the threading backfill lost
     // every `References` edge belonging to a sent copy.
-    let (dir, id) = mailrs_maildir::locate(&base, blob_ref)?;
-    dir.fetch(&id).ok().flatten()
+    let Some((dir, id)) = mailrs_maildir::locate(&base, blob_ref) else {
+        return Ok(None);
+    };
+    dir.fetch(&id)
 }
 
 /// Apply a `u32` flag bitmask to a message's file, keeping the flags the

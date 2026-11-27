@@ -27,6 +27,9 @@ impl AttachmentTextStore for KevyAttachmentText {
     async fn begin(&self, user: &str, mid: &str) -> io::Result<u32> {
         self.0.mailbox.begin_attachment_text(user, mid)
     }
+    async fn defer(&self, user: &str, mid: &str) -> io::Result<()> {
+        self.0.mailbox.defer_attachment_text(user, mid)
+    }
     async fn dequeue(&self, user: &str, mid: &str) -> io::Result<()> {
         self.0.mailbox.dequeue_attachment_text(user, mid)
     }
@@ -39,9 +42,11 @@ impl AttachmentTextStore for KevyAttachmentText {
     async fn set_aside_count(&self) -> io::Result<usize> {
         self.0.mailbox.attachment_texts_set_aside()
     }
-    async fn raw(&self, user: &str, mid: &str) -> Option<Vec<u8>> {
-        let copy = self.0.mailbox.user_message_facts(user, mid).ok()??;
-        crate::maildir_scan::read_maildir_file_in(&self.0.maildir_root, user, &copy.blob_ref)
+    async fn raw(&self, user: &str, mid: &str) -> io::Result<Option<Vec<u8>>> {
+        let Some(copy) = self.0.mailbox.user_message_facts(user, mid)? else {
+            return Ok(None);
+        };
+        crate::maildir_scan::try_read_maildir_file_in(&self.0.maildir_root, user, &copy.blob_ref)
     }
     async fn state(&self, mid: &str) -> io::Result<Option<AttachmentTextState>> {
         self.0.mailbox.attachment_text_state(mid)
@@ -101,6 +106,49 @@ pub(crate) fn spawn(state: Arc<FastcoreState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_storage_fault_keeps_the_copy_queued_until_it_can_be_read() {
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        let state = Arc::new(state);
+        let mailbox = &state.mailbox;
+        let user = "bob@x.com";
+        let mid = "m1";
+        let dir = root.path().join("x.com/bob");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cur = dir.join("cur");
+        std::fs::write(&cur, b"broken").unwrap();
+        mailbox
+            .upsert_user_message(
+                user,
+                "t1",
+                mid,
+                1,
+                b"{}",
+                &mailrs_mailbox_kevy::UserMessageFacts {
+                    blob_ref: "f1",
+                    uid: 1,
+                    flags: 0,
+                    modseq: 0,
+                },
+            )
+            .unwrap();
+        mailbox.queue_attachment_text(user, mid).unwrap();
+
+        for _ in 0..=ATTEMPTS {
+            let round = run_once(&state).await;
+            assert_eq!((round.taken, round.no_file, round.set_aside), (1, 0, 0));
+            assert!(mailbox.attachment_text_queued(user, mid).unwrap());
+        }
+        std::fs::remove_file(&cur).unwrap();
+        std::fs::create_dir(&cur).unwrap();
+        std::fs::write(cur.join("f1:2,S"), b"Subject: example\r\n\r\nbody").unwrap();
+        assert_eq!(run_once(&state).await.extracted, 1);
+        assert!(!mailbox.attachment_text_queued(user, mid).unwrap());
+        assert_eq!(mailbox.attachment_texts_set_aside().unwrap(), 0);
+    }
 
     #[tokio::test]
     async fn the_embedded_store_keeps_attachment_text_as_the_contract_says() {

@@ -42,6 +42,14 @@ impl KevyMailboxStore {
             .collect())
     }
 
+    /// Clear interrupted attempts after a handled error; keep the copy queued.
+    pub fn defer_attachment_text(&self, user: &str, message_id: &str) -> io::Result<()> {
+        let m = member(user, message_id);
+        self.store()
+            .hdel(keys::ATTACHMENT_TEXT_ATTEMPTS, &[m.as_bytes()])?;
+        Ok(())
+    }
+
     /// Take one pair off the queue, and forget its attempts.
     pub fn dequeue_attachment_text(&self, user: &str, message_id: &str) -> io::Result<()> {
         let m = member(user, message_id);

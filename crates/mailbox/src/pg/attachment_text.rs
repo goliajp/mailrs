@@ -70,6 +70,13 @@ impl PgMailboxStore {
         Ok(u32::try_from(n).unwrap_or(0))
     }
 
+    /// Clear interrupted attempts after a handled error; keep the copy queued.
+    pub async fn defer_attachment_text(&self, user: &str, mid: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("UPDATE attachment_text_queue SET attempts = 0 WHERE user_address = $1 AND message_id = $2")
+            .bind(user).bind(mid).execute(&self.pool).await?;
+        Ok(())
+    }
+
     /// Take the copy off the queue, its attempts with it.
     pub async fn dequeue_attachment_text(&self, user: &str, mid: &str) -> Result<(), sqlx::Error> {
         sqlx::query(

@@ -20,7 +20,7 @@ impl Maildir {
     pub fn fetch(&self, id: &MessageId) -> io::Result<Option<Vec<u8>>> {
         let base = base_id(id);
         let new_path = self.root.join("new").join(base);
-        if new_path.is_file() {
+        if regular_file(&new_path)? {
             return Ok(Some(fs::read(&new_path)?));
         }
         match self.find_in_cur(id)? {
@@ -79,7 +79,7 @@ impl Maildir {
             crate::serialize_flags_and_keywords(flags, keywords)
         ));
         let new_path = self.root.join("new").join(base);
-        let src = if new_path.is_file() {
+        let src = if regular_file(&new_path)? {
             new_path
         } else if let Some(cur) = self.find_in_cur(id)? {
             cur
@@ -129,7 +129,7 @@ impl Maildir {
     /// neither holds it.
     pub fn path_of(&self, id: &MessageId) -> io::Result<Option<PathBuf>> {
         let new_path = self.root.join("new").join(base_id(id));
-        if new_path.is_file() {
+        if regular_file(&new_path)? {
             return Ok(Some(new_path));
         }
         self.find_in_cur(id)
@@ -139,21 +139,35 @@ impl Maildir {
     /// the `:` suffix. `Ok(None)` if `cur/` is absent or holds no match.
     fn find_in_cur(&self, id: &MessageId) -> io::Result<Option<PathBuf>> {
         let cur = self.root.join("cur");
-        if !cur.is_dir() {
-            return Ok(None);
-        }
-        for entry in fs::read_dir(&cur)? {
+        let entries = match fs::read_dir(cur) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
             let entry = entry?;
             let path = entry.path();
             let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             let base = filename.split(':').next().unwrap_or(filename);
             // the name first: a stat per entry made one lookup in a large
             // cur/ cost tens of milliseconds
-            if base == base_id(id) && path.is_file() {
+            if base == base_id(id) && regular_file(&path)? {
                 return Ok(Some(path));
             }
         }
         Ok(None)
+    }
+}
+
+fn regular_file(path: &std::path::Path) -> io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(true),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unexpected non-file at message path",
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
     }
 }
 
@@ -175,6 +189,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let md = Maildir::create(dir.path().join("mail")).unwrap();
         (dir, md)
+    }
+
+    #[test]
+    fn broken_cur_directory_is_a_read_error() {
+        let (_root, maildir) = tmp_maildir();
+        let id = MessageId("missing".into());
+        let cur = maildir.path().join("cur");
+        fs::remove_dir(&cur).unwrap();
+        assert!(maildir.fetch(&id).unwrap().is_none());
+        fs::write(cur, b"broken directory").unwrap();
+        assert!(maildir.fetch(&id).is_err());
     }
 
     #[test]

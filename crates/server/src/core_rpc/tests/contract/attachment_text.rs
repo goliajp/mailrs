@@ -152,6 +152,31 @@ async fn a_pdf_attachment_is_read_alike_by_both_cores() {
         pg.queued(ALICE, mid).await.unwrap(),
         "pg-core did not queue"
     );
+    let (local, domain) = ALICE.split_once('@').unwrap();
+    let mailboxes = [
+        &c.fastcore_state.maildir_root,
+        &c.pg_core_state.maildir_root,
+    ]
+    .map(|root| std::path::Path::new(root).join(domain).join(local));
+    for dir in &mailboxes {
+        std::fs::rename(dir, dir.with_extension("offline")).unwrap();
+        std::fs::write(dir, b"mailbox unavailable").unwrap();
+    }
+    for _ in 0..=mailrs_intake::attachment_text::ATTEMPTS {
+        let fc_round = run_once(&fc).await;
+        let pg_round = run_once(&pg).await;
+        assert_eq!(fc_round, pg_round);
+        assert_eq!(
+            (fc_round.taken, fc_round.no_file, fc_round.set_aside),
+            (1, 0, 0)
+        );
+        assert!(fc.queued(ALICE, mid).await.unwrap());
+        assert!(pg.queued(ALICE, mid).await.unwrap());
+    }
+    for dir in &mailboxes {
+        std::fs::remove_file(dir).unwrap();
+        std::fs::rename(dir.with_extension("offline"), dir).unwrap();
+    }
     let rounds = (run_once(&fc).await, run_once(&pg).await);
     assert_eq!(rounds.0, rounds.1, "the rounds differ");
     assert_eq!((rounds.0.extracted, rounds.0.stored), (1, 1));

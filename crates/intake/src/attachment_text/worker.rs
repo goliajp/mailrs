@@ -65,12 +65,26 @@ pub async fn run_once<S: AttachmentTextStore>(store: &Arc<S>) -> Round {
                 continue;
             }
             Ok(_) => {}
-            // unprotected rather than not read: the count is what is lost
             Err(e) => {
-                tracing::warn!(error = %e, %user, %mid, "attachment text: attempt not recorded")
+                tracing::warn!(error = %e, %user, %mid, "attachment text: attempt not recorded");
+                continue;
             }
         }
-        process(store, &user, &mid, ocr, &mut round).await;
+        let raw = match store.raw(&user, &mid).await {
+            Ok(raw) => raw,
+            Err(e) => {
+                tracing::warn!(error = %e, %user, %mid, "attachment text: message read failed; queued for retry");
+                if let Err(e) = store.defer(&user, &mid).await {
+                    tracing::warn!(error = %e, %user, %mid, "attachment text: resetting attempts failed");
+                }
+                continue;
+            }
+        };
+        if let Some(raw) = raw {
+            process(store, &user, &mid, raw, ocr, &mut round).await;
+        } else {
+            round.no_file += 1;
+        }
         if let Err(e) = store.dequeue(&user, &mid).await {
             tracing::warn!(error = %e, %user, %mid, "attachment text: dequeue failed");
         }
@@ -117,13 +131,10 @@ async fn process<S: AttachmentTextStore>(
     store: &Arc<S>,
     user: &str,
     mid: &str,
+    raw: Vec<u8>,
     ocr: Option<&OcrSetup>,
     round: &mut Round,
 ) {
-    let Some(raw) = store.raw(user, mid).await else {
-        round.no_file += 1;
-        return;
-    };
     let now = current_version(ocr);
     let done = store.state(mid).await.ok().flatten();
     if let Some(done) = done {
