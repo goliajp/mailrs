@@ -36,7 +36,7 @@ pub struct Source {
 pub enum SourceKind {
     /// A kevy data directory; its AOFs are read as prefixes (see above).
     Kevy,
-    /// A maildir tree: `tmp/` is skipped.
+    /// A Maildir tree, including empty folders but excluding in-flight delivery files.
     Maildir,
     /// Plain files, copied whole.
     Files,
@@ -195,8 +195,22 @@ fn append_source<W: Write>(tar: &mut tar::Builder<W>, source: &Source) -> io::Re
             let kind = entry.file_type()?;
             let rel = path.strip_prefix(&source.path).map_err(io::Error::other)?;
             if kind.is_dir() {
-                if source.kind == SourceKind::Maildir && entry.file_name() == "tmp" {
-                    continue;
+                if source.kind == SourceKind::Maildir {
+                    // Empty folders and their new/cur/tmp structure must survive restore.
+                    let mut header = tar::Header::new_gnu();
+                    header.set_entry_type(tar::EntryType::Directory);
+                    header.set_size(0);
+                    header.set_mode(0o700);
+                    header.set_cksum();
+                    tar.append_data(&mut header, Path::new(&source.name).join(rel), io::empty())?;
+                    // The configured source can also be a single user's Maildir.
+                    // An account named "tmp" is part of the archive.
+                    if entry.file_name() == "tmp"
+                        && (dir.join("new").try_exists()? || dir.join("cur").try_exists()?)
+                        && !(path.join("new").is_dir() || path.join("cur").is_dir())
+                    {
+                        continue;
+                    }
                 }
                 stack.push(path);
                 continue;

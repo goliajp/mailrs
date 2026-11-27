@@ -29,6 +29,11 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
         &d.join("mail/golia.jp/a/cur/2:2,S"),
         b"Subject: two\r\n\r\nbody",
     );
+    for leaf in ["cur", "new", "tmp"] {
+        fs::create_dir_all(d.join("mail/golia.jp/a/.Drafts").join(leaf)).unwrap();
+    }
+    write(&d.join("mail/golia.jp/new/new/1"), b"mail for new");
+    write(&d.join("mail/golia.jp/tmp/new/1"), b"mail for tmp");
     write(&d.join("mail/golia.jp/a/tmp/3"), b"half a message");
     write(&d.join("dkim/golia.jp.pem"), b"-----BEGIN PRIVATE KEY-----");
     // what an operator left in the target long ago
@@ -45,6 +50,11 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
             Source {
                 name: "maildir".into(),
                 path: d.join("mail"),
+                kind: SourceKind::Maildir,
+            },
+            Source {
+                name: "single-mailbox".into(),
+                path: d.join("mail/golia.jp/a"),
                 kind: SourceKind::Maildir,
             },
             Source {
@@ -93,10 +103,21 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
         b"Subject: two\r\n\r\nbody"
     );
     assert!(into.join("maildir/golia.jp/a/new/1").exists());
-    assert!(
-        !into.join("maildir/golia.jp/a/tmp").exists(),
-        "tmp/ was taken"
+    assert_eq!(
+        fs::read(into.join("maildir/golia.jp/tmp/new/1")).unwrap(),
+        b"mail for tmp"
     );
+    assert!(
+        fs::read_dir(into.join("maildir/golia.jp/a/tmp"))
+            .unwrap()
+            .next()
+            .is_none()
+    );
+    for leaf in ["cur", "new", "tmp"] {
+        assert!(into.join("maildir/golia.jp/a/.Drafts").join(leaf).is_dir());
+    }
+    assert!(into.join("single-mailbox/tmp").is_dir());
+    assert!(!into.join("single-mailbox/tmp/3").exists());
     assert!(into.join("dkim/golia.jp.pem").exists());
     assert!(
         mailrs_backup::restore(&archive, key.path(), &into).is_err(),
