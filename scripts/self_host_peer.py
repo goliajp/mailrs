@@ -2,14 +2,13 @@
 from email import policy
 from email.parser import BytesParser
 import json
+import re
 import shlex
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
-def verify_dkim(raw, install):
-    import dkim
-
+def signing_dns(install):
     owner, dns_class, kind, *pieces = shlex.split((install / "published-dkim.txt").read_text())
     if dns_class != "IN" or kind != "TXT" or not pieces or any(len(p) > 255 for p in pieces):
         raise RuntimeError("setup printed an invalid DKIM TXT record")
@@ -20,6 +19,13 @@ def verify_dkim(raw, install):
             return record
         return None
 
+    return lookup
+
+
+def verify_dkim(raw, install):
+    import dkim
+
+    lookup = signing_dns(install)
     if not dkim.verify(raw, dnsfunc=lookup):
         raise RuntimeError("the peer could not verify the signature with mail._domainkey.example.test")
     changed = raw + b"Changed after delivery.\r\n"
@@ -58,3 +64,40 @@ def verify_mobile_submission(stack, platform, sender):
         raise RuntimeError(f"the {platform} submission changed before delivery")
     verify_dkim(raw, stack.install)
     print(f"Verified delivery of the message composed in the {platform} app.", flush=True)
+
+
+def check_forwarding(stack, token, password, deliver):
+    """Approve forwarding at the destination and verify what the peer receives."""
+    import dkim
+
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api/"
+
+    def request(path, method, payload=None):
+        body = json.dumps(payload).encode() if payload is not None else None
+        headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+        with urlopen(Request(base + path, body, headers, method=method), timeout=10) as response:
+            return response.read()
+
+    settings = "settings/forwarding"
+    target = "copy@sender.example.test"
+    request("auth/confirm", "POST", {"password": password})
+    request(settings, "POST", {"address": target, "keep_copy": True})
+    notice = BytesParser(policy=policy.default).parsebytes(peer_message(stack, "Subject", "Confirm mail forwarding"))
+    body = notice.get_body(preferencelist=("plain",))
+    code = re.search(r"mail settings: (\S+)", body.get_content()) if body else None
+    if not code or notice["To"].addresses[0].addr_spec != target:
+        raise RuntimeError("the destination did not receive its forwarding confirmation")
+    request(settings + "/verify", "POST", {"code": code[1]})
+    try:
+        message_id = "<verified-forward@sender.example.test>"
+        deliver(message_id)
+        raw = peer_message(stack, "MessageID", message_id.strip("<>"))
+        verify_dkim(raw, stack.install)
+        verdict, chain, _ = dkim.arc_verify(raw, dnsfunc=signing_dns(stack.install))
+        if verdict != b"pass" or len(chain) != 1:
+            raise RuntimeError("the forwarded message did not have a valid first-hop ARC chain")
+    finally:
+        request(settings, "DELETE")
+    if json.loads(request(settings, "GET"))["address"]:
+        raise RuntimeError("the mailbox still forwards after stopping forwarding")
+    print("Verified the retained inbox copy, forwarded DKIM and ARC signatures, and disabled forwarding.", flush=True)

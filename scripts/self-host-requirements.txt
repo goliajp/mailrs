@@ -1,1 +1,1 @@
-dkimpy==1.1.8
+dkimpy[ARC]==1.1.8

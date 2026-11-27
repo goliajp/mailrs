@@ -210,9 +210,19 @@ def load_images(directory):
     override.write_text(json.dumps({"services": services}, indent=2) + "\n")
 
 
-def public_key_digest(key):
-    result = subprocess.run(["openssl", "rsa", "-in", key, "-passin", "pass:", "-pubout", "-outform", "DER"],
-                            capture_output=True)
+def signing_key_digest(service, env):
+    # Match the sender's precedence, including when two sources are configured.
+    args = ["openssl", "rsa", "-passin", "pass:", "-pubout", "-outform", "DER"]
+    pem = None
+    for name in ("MAILRS_DKIM_PRIVATE_KEY", "MAILRS_DKIM_PRIVATE_KEY_PEM_FILE"):
+        if env.get(name) is not None:
+            args.extend(["-in", bound_file(service, env[name])])
+            break
+    else:
+        if not env.get("MAILRS_DKIM_PRIVATE_KEY_PEM"):
+            raise ValueError("no DKIM signing key configured for the sender")
+        pem = env["MAILRS_DKIM_PRIVATE_KEY_PEM"].encode()
+    result = subprocess.run(args, input=pem, capture_output=True)
     if result.returncode:
         raise ValueError("could not read the installed DKIM key as an RSA private key")
     return hashlib.sha256(result.stdout).hexdigest()
@@ -223,7 +233,7 @@ def sender_key_digest(sender):
     # Use the selected sender's actual bind source, independent of the current
     # Compose file. Operators run this tool on the host holding the deployment.
     mounts = [{"source": m["Source"], "target": m["Destination"], "type": m["Type"]} for m in sender["Mounts"]]
-    return public_key_digest(bound_file({"volumes": mounts}, env["MAILRS_DKIM_PRIVATE_KEY"]))
+    return signing_key_digest({"volumes": mounts}, env)
 
 
 def check_signing_key(manifest, fingerprint, allow_rotation):
@@ -365,8 +375,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
         if public != output("openssl", "pkey", "-in", key, "-passin", "pass:", "-pubout"):
             raise ValueError(f"{name} TLS private key does not match the certificate")
     sender = services["sender"]
-    dkim = bound_file(sender, sender["environment"]["MAILRS_DKIM_PRIVATE_KEY"])
-    check_signing_key(manifest, public_key_digest(dkim), allow_rotation)
+    check_signing_key(manifest, signing_key_digest(sender, sender["environment"]), allow_rotation)
 
 
 def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False):

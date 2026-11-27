@@ -31,7 +31,7 @@ from self_host_app_password import check_app_password
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
-from self_host_peer import peer_message, verify_dkim, verify_mobile_submission
+from self_host_peer import check_forwarding, peer_message, verify_dkim, verify_mobile_submission
 from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -689,7 +689,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -699,6 +699,14 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         digest = hashlib.sha256(ops_token.encode()).hexdigest()
         override.write_text(f'services:\n  core:\n    environment:\n      MAILRS_OPS_TOKEN_SHA256: "{digest}"\n')
         stack.env["COMPOSE_FILE"] += ":build-check.yml"
+    if verify_forwards and not upgrade_to:
+        # Exercise the alternative mounted-key setting through signing and recovery.
+        override = stack.install / "signing.yml"
+        override.write_text("services:\n  sender:\n    environment:\n"
+                            "      MAILRS_DKIM_PRIVATE_KEY: !reset null\n"
+                            "      MAILRS_DKIM_PRIVATE_KEY_PEM_FILE: /dkim/mail.key\n")
+        for project in (stack, restored):
+            project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
     verify_public_ports(stack, tls)
     verify_image(stack)
@@ -731,6 +739,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if not upgrade_to:
         check_duplicate_mailbox(stack, password, tls, delivered)
     send_reply(stack, password, tls, DELIVERY_ID)
+    if verify_forwards and not upgrade_to:
+        check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid))
     if check_ranges and not upgrade_to:
         check_imap_ranges(stack, password, tls)
     if check_ios:
@@ -805,6 +815,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         after_upgrade_id = "<after-upgrade@sender.example.test>"
         deliver_from_peer(stack, password, tls, after_upgrade_id)
         send_reply(stack, password, tls, after_upgrade_id)
+        if verify_forwards:
+            check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid))
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
     volume_backup(restored, "preflight", backup, expected_domain="example.test")
@@ -925,6 +937,7 @@ def main():
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
+    parser.add_argument("--check-forwarding", action="store_true", help="verify a confirmed forward and its ARC and DKIM signatures at the destination")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
@@ -978,7 +991,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")

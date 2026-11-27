@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import runpy
+import subprocess
+import tempfile
 import unittest
 
 
@@ -26,6 +28,25 @@ class RecoveryImageTests(unittest.TestCase):
         for selected in (None, "unknown"):
             with self.subTest(selected=selected), self.assertRaisesRegex(ValueError, "one archived platform"):
                 self.select("index", selected)
+
+
+class RecoverySigningTests(unittest.TestCase):
+    def test_backup_uses_the_same_key_source_as_the_sender(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            key = directory / "mail.key"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
+                            "-out", key], check=True, capture_output=True)
+            service = {"volumes": [{"source": name, "target": "/dkim", "type": "bind"}]}
+            digest = tool["signing_key_digest"]
+            inline = "MAILRS_DKIM_PRIVATE_KEY_PEM"
+            alternate = "MAILRS_DKIM_PRIVATE_KEY_PEM_FILE"
+            primary = "MAILRS_DKIM_PRIVATE_KEY"
+            expected = digest(service, {inline: key.read_text()})
+            self.assertEqual(digest(service, {alternate: "/dkim/mail.key", inline: "invalid"}), expected)
+            self.assertEqual(digest(service, {primary: "/dkim/mail.key", alternate: "/missing"}), expected)
+            with self.assertRaisesRegex(ValueError, "missing installation file"):
+                digest(service, {primary: "/missing", inline: key.read_text()})
 
 
 if __name__ == "__main__":
