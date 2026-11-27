@@ -299,6 +299,7 @@ export const zh: Record<Key, string> = {
   'login.signIn': '登录',
   'login.signingIn': '正在登录…',
   'login.signInWith': '用 {provider} 登录',
+  'login.temporarilyUnavailable': '暂时无法登录，请稍后重试。',
   'login.title': '登录你的账号',
   'login.totpHelp': '填写验证器 App 里的验证码，或一个恢复码',
   'login.totpLabel': '两步验证码',

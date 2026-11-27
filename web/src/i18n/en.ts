@@ -311,6 +311,7 @@ export const en = {
   'login.signIn': 'Sign in',
   'login.signingIn': 'Signing in…',
   'login.signInWith': 'Sign in with {provider}',
+  'login.temporarilyUnavailable': 'Sign-in is temporarily unavailable. Try again in a moment.',
   'login.title': 'Sign in to your account',
   'login.totpHelp': 'Enter the code from your authenticator app, or a recovery code',
   'login.totpLabel': 'Verification code',

@@ -36,6 +36,29 @@ test('the verification step identifies the mailbox and can return to a fresh sig
   await expect(page.locator('#login-totp')).toBeEmpty()
 })
 
+test('a sign-in outage explains when to retry and keeps the entered address', async ({ page }) => {
+  const endpoint = '**/api/auth/login'
+  await page.route(endpoint, (route) => route.fulfill({ status: 500, body: '' }))
+  await page.goto('/login')
+  await page.locator('#login-email').fill('reader@example.test')
+  await page.locator('#login-password').fill('fixture-password')
+  const submit = page.locator('button[type="submit"]')
+  await submit.click()
+  await expect(page.getByRole('alert')).toHaveText('Sign-in is temporarily unavailable. Try again in a moment.')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const contrast = await new AxeBuilder({ page }).include('[role="alert"]').withRules(['color-contrast']).analyze()
+    expect(contrast.violations).toEqual([])
+    expect(contrast.passes.some((pass) => pass.id === 'color-contrast')).toBe(true)
+  }
+  await expect(page.locator('#login-email')).toHaveValue('reader@example.test')
+  await page.unroute(endpoint)
+  await page.route(endpoint, (route) => route.fulfill({ json: { requires_totp: true } }))
+  await submit.click()
+  await expect(page.locator('#login-totp')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('a recovery request can be retried after a lost connection', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('button', { name: 'Forgot password?' }).click()

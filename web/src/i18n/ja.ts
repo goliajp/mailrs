@@ -310,6 +310,8 @@ export const ja: Record<Key, string> = {
   'login.signIn': 'サインイン',
   'login.signingIn': 'サインインしています…',
   'login.signInWith': '{provider} でサインイン',
+  'login.temporarilyUnavailable':
+    '現在サインインできません。しばらくしてからもう一度お試しください。',
   'login.title': 'アカウントにサインイン',
   'login.totpHelp': '認証アプリのコード、またはリカバリーコードを入力してください',
   'login.totpLabel': '2 段階認証コード',
