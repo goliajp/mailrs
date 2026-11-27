@@ -106,6 +106,14 @@ for (const [label, latest, pages, expected] of [
       await slot.filter({ hasText: expected }).waitFor()
       const position = await slot.boundingBox()
       assert.ok(position && position.y + position.height <= 844, 'kit availability is visible before scrolling')
+      const upgrade = page.locator('#release-upgrade-guide a')
+      if (expected === download) {
+        assert.equal(await upgrade.getAttribute('href'),
+          'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md#upgrade-and-roll-back')
+      } else {
+        assert.equal(await upgrade.count(), 0)
+        assert.match(await page.locator('#upgrade').textContent(), /deploy\/self-host\/README\.md/)
+      }
       const instructions = await page.locator('#release-unpack').textContent()
       if (expected === download) {
         assert.match(instructions, /^kit=mailrs-self-host-2\.30\.0\n/)

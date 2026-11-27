@@ -55,6 +55,9 @@
         '  cmp - "$kit.tar.gz.sha256" &&',
         '  tar -xzf "$kit.tar.gz" &&',
         '  cd "$kit/deploy/self-host"'].join('\n');
+    const upgradeGuide = link(`“Upgrade and roll back” for Mailrs ${version}`,
+      `https://github.com/goliajp/mailrs/blob/v${version}/deploy/self-host/README.md#upgrade-and-roll-back`);
+    document.getElementById('release-upgrade-guide').replaceChildren(upgradeGuide);
     slot.replaceChildren(link(`Download Mailrs ${version}`, base + archive),
       ' and its ', link('SHA-256 checksum', base + archive + '.sha256'), '.');
   } catch {
