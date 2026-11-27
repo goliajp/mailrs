@@ -87,6 +87,14 @@ export const draftAttachmentSchema = z.object({
 
 export type WireDraftAttachment = z.infer<typeof draftAttachmentSchema>
 
+const draftBodyLayoutSchema = z.array(
+  z.discriminatedUnion('type', [
+    z.object({ type: z.literal('text'), utf16_length: z.number().int().nonnegative() }),
+    z.object({ type: z.literal('divider') }),
+  ])
+)
+export type DraftBodyLayout = z.infer<typeof draftBodyLayoutSchema>
+
 export const draftSchema = z
   .object({
     // absent when the draft has none; listed only to a client that asks
@@ -96,6 +104,7 @@ export const draftSchema = z
     attachments_not_included: z.array(z.string()).default([]),
     bcc: z.string().default(''),
     body: z.string().default(''),
+    body_layout: draftBodyLayoutSchema.optional().catch(undefined),
     cc: z.string().default(''),
     created_at: wireTimestampSchema,
     from: z.string().default(''),

@@ -50,6 +50,7 @@ export function DraftsList() {
       attachmentsNotIncluded: d.attachments_not_included ?? [],
       bcc: d.bcc,
       body: d.body,
+      bodyLayout: d.body_layout,
       cc: d.cc,
       id: Number(d.id),
       // Without this a reply reopened from here loses its threading: the

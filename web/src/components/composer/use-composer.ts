@@ -1,5 +1,6 @@
 import type { ComposerCarry, ComposerStart } from './start'
 import type { StructuredComposeHandle } from '@/components/structured-compose'
+import type { DraftBodyLayout } from '@/wire/schemas/mail'
 import type { WireTemplate } from '@/wire/schemas/templates'
 
 import { toast } from '@goliapkg/gds'
@@ -75,16 +76,29 @@ export function useComposer(start: ComposerStart, opts: Options) {
   const offline = useAtomValue(connectionStatusAtom) === 'offline'
   const editorRef = useRef<StructuredComposeHandle>(null)
   const pendingBody = useRef(initialBody(start))
+  const pendingLayout = useRef<DraftBodyLayout | undefined>(
+    start.kind === 'draft'
+      ? start.draft.bodyLayout
+      : start.kind === 'carry'
+        ? start.carry.bodyLayout
+        : undefined
+  )
   const attachEditor = useCallback((handle: null | StructuredComposeHandle) => {
     editorRef.current = handle
     if (handle && pendingBody.current !== null) {
       const body = pendingBody.current
       pendingBody.current = null
-      if (body) handle.setMarkdown(body)
+      handle.restoreDraft(body, pendingLayout.current)
+      pendingLayout.current = undefined
     }
   }, [])
   const readBody = useCallback(
-    () => editorRef.current?.getMarkdown() ?? pendingBody.current ?? '',
+    () => editorRef.current?.getDraftMarkdown() ?? pendingBody.current ?? '',
+    []
+  )
+
+  const readLayout = useCallback(
+    () => (editorRef.current ? editorRef.current.getDraftLayout() : pendingLayout.current),
     []
   )
 
@@ -149,6 +163,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
   } = useComposerDraft(
     start,
     readBody,
+    readLayout,
     { bcc, cc, from, scheduledAt, subject, to },
     files,
     (id) => {
@@ -158,14 +173,23 @@ export function useComposer(start: ComposerStart, opts: Options) {
     async () => chosenFrom || (await replyMask.resolve()) || own
   )
 
-  useRestoreInlineDraft(start, editorRef, pendingBody, draftIdRef, lastSavedRef, savedFilesRef, {
-    setBcc,
-    setCc,
-    setFiles: files.replace,
-    setFrom,
-    setScheduledAt,
-    setTo,
-  })
+  useRestoreInlineDraft(
+    start,
+    editorRef,
+    pendingBody,
+    pendingLayout,
+    draftIdRef,
+    lastSavedRef,
+    savedFilesRef,
+    {
+      setBcc,
+      setCc,
+      setFiles: files.replace,
+      setFrom,
+      setScheduledAt,
+      setTo,
+    }
+  )
 
   const send = async (force = false): Promise<void> => {
     if (sending || offline || !navigator.onLine) return
@@ -278,7 +302,8 @@ export function useComposer(start: ComposerStart, opts: Options) {
     return {
       attachments: files.stored,
       bcc,
-      body: editorRef.current?.getMarkdown() ?? '',
+      body: readBody(),
+      bodyLayout: readLayout(),
       cc: withoutMask(cc, mask),
       draftId: draftIdRef.current,
       from: chosenFrom || mask || own,

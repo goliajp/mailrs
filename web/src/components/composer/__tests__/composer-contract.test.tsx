@@ -16,7 +16,12 @@ import { NewConversation } from '@/components/new-conversation'
 import { ReplyBox } from '@/components/reply-box'
 import { authAtom } from '@/store/auth'
 import { composerWindowsAtom } from '@/store/composer-windows'
-import { composeDraftSourceAtom, composingNewAtom, connectionStatusAtom } from '@/store/ui'
+import {
+  composeCarrySourceAtom,
+  composeDraftSourceAtom,
+  composingNewAtom,
+  connectionStatusAtom,
+} from '@/store/ui'
 
 import { FloatingComposers } from '../floating-composers'
 
@@ -172,6 +177,83 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('carries every editable block when a floating draft opens as a page', async () => {
+  const store = setup(SHELLS[2])
+  await write(SHELLS[2], 'one')
+  fireEvent.click(screen.getByRole('button', { name: 'Add block' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Text' }))
+  fireEvent.change(document.querySelectorAll('textarea')[1], { target: { value: '📬' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Open as a full page' }))
+  await waitFor(() =>
+    expect(store.get(composeCarrySourceAtom)).toMatchObject({
+      body: 'one\n\n📬',
+      bodyLayout: [
+        { type: 'text', utf16_length: 3 },
+        { type: 'text', utf16_length: 2 },
+      ],
+    })
+  )
+})
+
+it('forwards all authored blocks without adding the original a second time', async () => {
+  const shell = {
+    ...SHELLS[0],
+    mount: () => (
+      <ReplyBox
+        {...CTX}
+        forwardMessageId="source-mid"
+        mode="forward"
+        onModeChange={() => {}}
+        onSent={() => {}}
+      />
+    ),
+  }
+  setup(shell)
+  await write(shell, 'first')
+  fireEvent.click(screen.getByRole('button', { name: 'Add block' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Text' }))
+  fireEvent.change(document.querySelectorAll('textarea')[1], { target: { value: 'next' } })
+  clickSend()
+  await waitFor(() =>
+    expect(net.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: 'first\n\nnext',
+        forwardMessageId: 'source-mid',
+        htmlBody: expect.stringMatching(/first[\s\S]+next/),
+      })
+    )
+  )
+})
+
+it('restores a multi-block draft with Unicode text and its editable divider', async () => {
+  net.listDrafts.mockResolvedValue([
+    {
+      ...DRAFT,
+      body: '📬東京\n\n\n---\n\n\nhello',
+      body_layout: [
+        { type: 'text', utf16_length: 4 },
+        { type: 'divider' },
+        { type: 'text', utf16_length: 5 },
+      ],
+    },
+  ])
+  setup(SHELLS[0])
+  await waitFor(() =>
+    expect(Array.from(document.querySelectorAll('textarea'), (el) => el.value)).toEqual([
+      '📬東京',
+      'hello',
+    ])
+  )
+  clickSend()
+  await waitFor(() =>
+    expect(net.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        htmlBody: expect.stringMatching(/東京[\s\S]+<hr[\s\S]+hello/),
+      })
+    )
+  )
+})
+
 it('keeps the page draft open when Back encounters a save error', async () => {
   const page = SHELLS.find((shell) => shell.name === 'page')!
   const store = setup(page)
@@ -322,6 +404,30 @@ describe.each(SHELLS)('the composer in the $name', (shell) => {
       expect.objectContaining({
         body: 'latest version',
         id: 83,
+      })
+    )
+  })
+
+  it('saves and sends every authored block, including text after a divider', async () => {
+    setup(shell)
+    await write(shell, 'First paragraph')
+    for (const name of ['Divider', 'Text']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }))
+      fireEvent.click(screen.getByRole('button', { name }))
+    }
+    const editors = document.querySelectorAll('textarea')
+    fireEvent.change(editors[1], { target: { value: 'Second paragraph' } })
+    clickSend()
+    await waitFor(() => expect(net.sendMail).toHaveBeenCalled())
+    expect(net.saveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.stringMatching(/^First paragraph\s+---\s+Second paragraph$/),
+      })
+    )
+    expect(net.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.stringMatching(/First paragraph[\s\S]+Second paragraph/),
+        htmlBody: expect.stringMatching(/First paragraph[\s\S]+<hr[\s\S]+Second paragraph/),
       })
     )
   })

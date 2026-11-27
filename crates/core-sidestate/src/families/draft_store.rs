@@ -189,6 +189,7 @@ pub fn save(
         bcc: req.bcc,
         subject: req.subject,
         body: req.body,
+        body_layout: req.body_layout,
         reply_to_thread_id: req.reply_to_thread_id,
         from: req.from,
         scheduled_at: req.scheduled_at,

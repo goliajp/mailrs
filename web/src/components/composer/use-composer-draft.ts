@@ -1,6 +1,6 @@
 import type { ComposerStart } from './start'
 import type { DraftFiles } from './use-draft-files'
-import type { WireDraftAttachment } from '@/wire/schemas/mail'
+import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -25,13 +25,18 @@ export type DraftFields = {
  * builds the same shape so coming back to it is not taken for an edit.
  */
 export function draftSnapshot(
-  fields: DraftFields & { attachments: readonly WireDraftAttachment[]; body: string }
+  fields: DraftFields & {
+    attachments: readonly WireDraftAttachment[]
+    body: string
+    body_layout?: DraftBodyLayout
+  }
 ): string {
   const { attachments, bcc, body, cc, from, scheduledAt, subject, to } = fields
   return JSON.stringify({
     attachments: filesKey(attachments),
     bcc,
     body,
+    body_layout: fields.body_layout,
     cc,
     from,
     scheduledAt,
@@ -50,6 +55,7 @@ export function draftSnapshot(
 export function useComposerDraft(
   start: ComposerStart,
   readBody: () => string,
+  readLayout: () => DraftBodyLayout | undefined,
   fields: DraftFields,
   files: DraftFiles,
   onSaved: (draftId: null | number) => void,
@@ -71,13 +77,14 @@ export function useComposerDraft(
   const saveNow = useCallback(async () => {
     if (sentRef.current) return true
     const body = readBody()
+    const body_layout = readLayout()
     const draft = latest.current
     const { attachments, bcc, cc, scheduledAt, subject, to } = draft
     const fieldsTyped =
       !prefilled && Boolean(to.trim() || cc.trim() || bcc.trim() || subject.trim())
     if (!body.trim() && !fieldsTyped && attachments.length === 0 && !lastSavedRef.current)
       return true
-    const snapshot = draftSnapshot({ ...draft, body })
+    const snapshot = draftSnapshot({ ...draft, body, body_layout })
     // Each new draft gets its server ID from its first successful write.
     // A close or send can capture newer edits while that write is in flight.
     const persist = async () => {
@@ -91,6 +98,7 @@ export function useComposerDraft(
           attachments,
           bcc,
           body,
+          body_layout,
           cc,
           from,
           id: draftIdRef.current ?? undefined,
@@ -100,7 +108,7 @@ export function useComposerDraft(
           to,
         })
         if (res.id !== undefined) draftIdRef.current = Number(res.id)
-        lastSavedRef.current = draftSnapshot({ ...draft, body, from })
+        lastSavedRef.current = draftSnapshot({ ...draft, body, body_layout, from })
         savedFilesRef.current = filesKey(attachments)
         onSaved(draftIdRef.current)
       })
@@ -112,12 +120,13 @@ export function useComposerDraft(
     } finally {
       if (pendingSave.current === pending) pendingSave.current = null
     }
-  }, [autosave, onSaved, prefilled, readBody, saveDraftMut, threadId])
+  }, [autosave, onSaved, prefilled, readBody, readLayout, saveDraftMut, threadId])
 
   const unsavedFiles = useRef(files.unsaved)
   unsavedFiles.current = files.unsaved
   const saveBeforeClose = async () => {
-    const currentSnapshot = () => draftSnapshot({ ...latest.current, body: readBody() })
+    const currentSnapshot = () =>
+      draftSnapshot({ ...latest.current, body: readBody(), body_layout: readLayout() })
     const before = currentSnapshot()
     return (
       unsavedFiles.current.length === 0 &&

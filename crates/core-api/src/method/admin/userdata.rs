@@ -45,6 +45,15 @@ pub const PATH_REMOVE_DOMAIN: &str = "/v1/admin/domains/{name}";
 
 pub const PATH_EFFECTIVE_PERMISSIONS: &str = "/v1/admin/accounts/{address}/effective-permissions";
 
+/// Editor boundaries in the portable Markdown body. Text lengths count UTF-16
+/// code units so a browser can slice the original string without normalizing it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum DraftBodyBlock {
+    Text { utf16_length: u32 },
+    Divider,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DraftWire {
     pub id: i64,
@@ -53,6 +62,8 @@ pub struct DraftWire {
     pub bcc: String,
     pub subject: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub body_layout: Vec<DraftBodyBlock>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to_thread_id: Option<String>,
     /// The address chosen to send from; empty is the account's own.
@@ -111,6 +122,8 @@ pub struct SaveDraftRequest {
     pub subject: String,
     #[serde(default)]
     pub body: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub body_layout: Vec<DraftBodyBlock>,
     #[serde(default)]
     pub reply_to_thread_id: Option<String>,
     /// The address chosen to send from; empty is the account's own.

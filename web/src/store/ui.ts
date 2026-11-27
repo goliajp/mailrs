@@ -1,6 +1,6 @@
 import type { ComposerCarry } from '@/components/composer/start'
 import type { PickedItem, SelectableRow } from '@/lib/list-selection'
-import type { WireDraftAttachment } from '@/wire/schemas/mail'
+import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 import type { WireSendStatus } from '@/wire/schemas/sends'
 
 import { atom } from 'jotai'
@@ -213,6 +213,7 @@ export type ComposeDraftSource = {
   attachmentsNotIncluded?: readonly string[]
   bcc: string
   body: string
+  bodyLayout?: DraftBodyLayout
   cc: string
   /** The address chosen to send from; empty is the account's own. */
   from: string

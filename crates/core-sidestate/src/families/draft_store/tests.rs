@@ -38,6 +38,37 @@ fn req(id: Option<i64>, body: &str, attachments: Option<Vec<DraftAttachment>>) -
 }
 
 #[test]
+fn a_new_body_replaces_the_layout_of_the_previous_edit() {
+    use mailrs_core_api::method::admin::DraftBodyBlock;
+    let mut c = conn("layout");
+    let root = tempfile::tempdir().unwrap();
+    let blocks = vec![
+        DraftBodyBlock::Text { utf16_length: 2 },
+        DraftBodyBlock::Divider,
+        DraftBodyBlock::Text { utf16_length: 1 },
+    ];
+    let mut first = req(None, "📬\n\n---\n\nx", None);
+    first.body_layout = blocks.clone();
+    let id = save(&mut c, root.path(), ALICE, first, NOW).unwrap().id;
+    assert_eq!(get(&mut c, ALICE, id).unwrap().unwrap().body_layout, blocks);
+    save(
+        &mut c,
+        root.path(),
+        ALICE,
+        req(Some(id), "edited elsewhere", None),
+        NOW + 1,
+    )
+    .unwrap();
+    assert!(
+        get(&mut c, ALICE, id)
+            .unwrap()
+            .unwrap()
+            .body_layout
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_save_without_attachments_keeps_them_and_an_empty_list_clears_them() {
     let mut c = conn("keep");
     let root = tempfile::tempdir().unwrap();

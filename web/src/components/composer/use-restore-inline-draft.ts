@@ -1,5 +1,5 @@
 import type { StructuredComposeHandle } from '@/components/structured-compose'
-import type { WireDraftAttachment } from '@/wire/schemas/mail'
+import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 
 import { toast } from '@goliapkg/gds'
 import { useEffect, useRef } from 'react'
@@ -21,6 +21,7 @@ export function useRestoreInlineDraft(
   start: ComposerStart,
   editorRef: React.RefObject<null | StructuredComposeHandle>,
   pendingBody: React.RefObject<null | string>,
+  pendingLayout: React.RefObject<DraftBodyLayout | undefined>,
   draftIdRef: React.RefObject<null | number>,
   lastSavedRef: React.RefObject<string>,
   savedFilesRef: React.RefObject<string>,
@@ -35,14 +36,15 @@ export function useRestoreInlineDraft(
 ) {
   const t = useT()
   const inline = start.kind === 'inline'
-  const { data: drafts = [] } = useDraftsQuery(inline)
+  const { data: drafts = [], isFetching } = useDraftsQuery(inline)
   const restored = useRef(false)
   const threadId = inlineThread(start)
   useEffect(() => {
-    if (!inline || restored.current || drafts.length === 0) return
+    if (!inline || restored.current || drafts.length === 0 || isFetching) return
     const mine = drafts.find((d) => d.reply_to_thread_id === threadId)
     if (!mine || !mine.body.trim()) return
     restored.current = true
+    if (draftIdRef.current !== null || editorRef.current?.getDraftMarkdown().trim()) return
     draftIdRef.current = Number(mine.id)
     const scheduledAt = localInputFromEpochSeconds(mine.scheduled_at ?? null)
     const attachments = mine.attachments ?? []
@@ -50,6 +52,7 @@ export function useRestoreInlineDraft(
       attachments,
       bcc: mine.bcc ?? '',
       body: mine.body,
+      body_layout: mine.body_layout,
       cc: mine.cc ?? '',
       from: mine.from ?? '',
       scheduledAt,
@@ -64,8 +67,10 @@ export function useRestoreInlineDraft(
     if (mine.cc) set.setCc(mine.cc)
     if (mine.bcc) set.setBcc(mine.bcc)
     const handle = editorRef.current
-    if (!handle) pendingBody.current = mine.body
-    else if (!handle.getMarkdown().trim()) handle.setMarkdown(mine.body)
+    if (!handle) {
+      pendingBody.current = mine.body
+      pendingLayout.current = mine.body_layout
+    } else if (!handle.getDraftMarkdown().trim()) handle.restoreDraft(mine.body, mine.body_layout)
     else return
     toast.info(t('compose.draftRestored'), { duration: 2000 })
   }, [
@@ -73,8 +78,10 @@ export function useRestoreInlineDraft(
     draftIdRef,
     editorRef,
     inline,
+    isFetching,
     lastSavedRef,
     pendingBody,
+    pendingLayout,
     savedFilesRef,
     set,
     t,

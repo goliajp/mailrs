@@ -113,6 +113,7 @@ pub(super) fn return_as_draft(
         bcc: bcc.join(", "),
         subject: header(&raw, "Subject"),
         body: text(&raw),
+        body_layout: Vec::new(),
         reply_to_thread_id: thread,
         from,
         scheduled_at: None,

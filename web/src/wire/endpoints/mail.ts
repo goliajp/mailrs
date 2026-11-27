@@ -15,6 +15,7 @@ import { wireFetch } from '../client'
 import { WireErrorException } from '../errors'
 import {
   deleteDraftResultSchema,
+  type DraftBodyLayout,
   draftListSchema,
   feedbackResultSchema,
   inlineUploadResultSchema,
@@ -127,6 +128,7 @@ export type WireSaveDraftRequest = {
   attachments?: readonly WireDraftAttachment[]
   bcc?: string
   body?: string
+  body_layout?: DraftBodyLayout
   cc?: string
   from?: string
   id?: number
@@ -159,12 +161,29 @@ export function wireListSentMessages(): Promise<readonly WireSentMessage[]> {
   return wireFetch(sentMessagesSchema, { path: '/mail/sent' })
 }
 
-export const wireSaveDraft = (payload: WireSaveDraftRequest): Promise<WireSaveDraftResult> =>
-  wireFetch(saveDraftResultSchema, {
-    body: payload,
-    method: 'POST',
-    path: '/mail/drafts',
-  })
+export async function wireSaveDraft(payload: WireSaveDraftRequest): Promise<WireSaveDraftResult> {
+  const save = (body: WireSaveDraftRequest) =>
+    wireFetch(saveDraftResultSchema, {
+      body,
+      method: 'POST',
+      path: '/mail/drafts',
+    })
+  try {
+    return await save(payload)
+  } catch (e) {
+    // Earlier servers reject an unknown JSON field before writing a draft.
+    // The Markdown body also carries every paragraph and horizontal rule.
+    if (
+      !payload.body_layout ||
+      !(e instanceof WireErrorException) ||
+      e.detail.kind !== 'server' ||
+      e.detail.status !== 422
+    )
+      throw e
+    const { body_layout: _layout, ...portable } = payload
+    return save(portable)
+  }
+}
 
 /**
  * Backend: fastcore `handlers::prefs::delete_draft` answers 204 with no

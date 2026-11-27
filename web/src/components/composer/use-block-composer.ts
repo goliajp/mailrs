@@ -25,7 +25,14 @@ export function useBlockComposer(options: Options) {
       initializedRef.current = true
       return
     }
-    setBlocks(buildInitialBlocks(options))
+    // A mode change can replace the quote while the reply is being written.
+    // Keep the author's blocks, including their order and editor identities.
+    setBlocks((prev) => [
+      ...prev.filter((block) => block.type !== 'quote' && block.type !== 'signature'),
+      ...buildInitialBlocks(options).filter(
+        (block) => block.type === 'quote' || block.type === 'signature'
+      ),
+    ])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.mode, options.quotedHtml])
 
@@ -78,6 +85,15 @@ export function useBlockComposer(options: Options) {
     setBlocks(buildInitialBlocks(options))
   }, [options])
 
+  const replaceAuthoredBlocks = useCallback((authored: AnyBlock[]) => {
+    setBlocks((prev) => [
+      ...authored.map((block, i) =>
+        prev[i]?.type === block.type ? { ...block, id: prev[i].id } : block
+      ),
+      ...prev.filter((block) => block.type === 'quote' || block.type === 'signature'),
+    ])
+  }, [])
+
   const getAssembled = useCallback((): AssembledEmail => {
     return assembleEmail(blocks)
   }, [blocks])
@@ -89,6 +105,7 @@ export function useBlockComposer(options: Options) {
     getAssembled,
     moveBlock,
     removeBlock,
+    replaceAuthoredBlocks,
     updateBlock,
   }
 }

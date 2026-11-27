@@ -23,7 +23,7 @@ export function useDraftsQuery(enabled: boolean = true) {
     enabled: enabled && isSignedIn(),
     queryFn: listDrafts,
     queryKey: mailKeys.drafts(),
-    staleTime: 30_000,
+    refetchOnMount: 'always',
   })
 }
 

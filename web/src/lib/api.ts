@@ -1,4 +1,4 @@
-import type { WireDraftAttachment } from '@/wire/schemas/mail'
+import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 
 const API_BASE = '/api'
 
@@ -13,6 +13,7 @@ export type Draft = {
   attachments_not_included?: string[]
   bcc: string
   body: string
+  body_layout?: DraftBodyLayout
   cc: string
   created_at: null | number | string
   /** The address chosen to send from; empty is the account's own. */
@@ -40,6 +41,7 @@ export type SaveDraftRequest = {
   attachments?: readonly WireDraftAttachment[]
   bcc?: string
   body?: string
+  body_layout?: DraftBodyLayout
   cc?: string
   from?: string
   // when set, the backend upserts that draft in place (keeps its id)

@@ -4,6 +4,7 @@ import type {
   SignatureBlockData,
   TextBlockData,
 } from '@/components/composer/types'
+import type { DraftBodyLayout } from '@/wire/schemas/mail'
 
 import { X } from 'lucide-react'
 import {
@@ -22,6 +23,8 @@ import { DividerBlock } from '@/components/composer/blocks/divider-block'
 import { QuoteBlock } from '@/components/composer/blocks/quote-block'
 import { TextBlock } from '@/components/composer/blocks/text-block'
 import { EmailPreview } from '@/components/composer/email-preview'
+import { renderBlockHtml, renderBlockText } from '@/components/composer/renderers/html-renderer'
+import { createBlock } from '@/components/composer/types'
 import { useBlockComposer } from '@/components/composer/use-block-composer'
 import { either, useT } from '@/i18n'
 import { renderMarkdownToHtml } from '@/lib/render-markdown'
@@ -43,8 +46,11 @@ export type EditorMode = 'markdown' | 'preview'
 export type StructuredComposeHandle = {
   clearCompose: () => void
   getContent: () => StructuredContent
+  getDraftLayout: () => DraftBodyLayout | undefined
+  getDraftMarkdown: () => string
   getEditorMode: () => EditorMode
   getMarkdown: () => string
+  restoreDraft: (markdown: string, layout?: DraftBodyLayout) => void
   /** @deprecated use setMarkdown; html input is stripped to text */
   setComposeContent: (html: string) => void
   setMarkdown: (markdown: string) => void
@@ -92,17 +98,24 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
     const fileInputRef = useRef<HTMLInputElement>(null)
     const scrollAreaRef = useRef<HTMLDivElement>(null)
 
-    const { addBlock, blocks, clearCompose, getAssembled, removeBlock, updateBlock } =
-      useBlockComposer({
-        mode: mode ?? 'new',
-        quotedHeader,
-        quotedHeaderHtml,
-        quotedHtml,
-        signature,
-        signatureEnabled,
-      })
+    const {
+      addBlock,
+      blocks,
+      clearCompose,
+      getAssembled,
+      removeBlock,
+      replaceAuthoredBlocks,
+      updateBlock,
+    } = useBlockComposer({
+      mode: mode ?? 'new',
+      quotedHeader,
+      quotedHeaderHtml,
+      quotedHtml,
+      signature,
+      signatureEnabled,
+    })
 
-    // first text block is the user-authored body. helpers below operate on it.
+    // Template insertion and polishing edit the first text block.
     const blocksRef = useRef(blocks)
     blocksRef.current = blocks
 
@@ -116,19 +129,20 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
         clearCompose,
         getContent: () => {
           const assembled = getAssembled()
-          const textBlock = blocks.find((b) => b.type === 'text')
+          const authored = authoredBlocks(blocks)
           const sigBlock = blocks.find((b) => b.type === 'signature')
           const quoteBlock = blocks.find((b) => b.type === 'quote')
           return {
-            compose: textBlock
-              ? {
-                  // markdown source is authoritative; html is rendered on demand
-                  // so callers (e.g. backend-forward path) get the user's body
-                  // alone, without signature/quote.
-                  html: renderTextBlockHtml(textBlock.data as TextBlockData),
-                  text: (textBlock.data as TextBlockData).content,
-                }
-              : { html: '', text: '' },
+            compose: {
+              html: authored
+                .map((b) =>
+                  b.type === 'text'
+                    ? renderTextBlockHtml(b.data as TextBlockData)
+                    : renderBlockHtml(b)
+                )
+                .join(''),
+              text: authored.map(renderBlockText).join('\n\n'),
+            },
             fullHtml: assembled.html,
             fullText: assembled.text,
             quoted: quoteBlock
@@ -142,11 +156,23 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
               : { html: '', text: '' },
           }
         },
+        getDraftLayout: () => {
+          const authored = authoredBlocks(blocksRef.current)
+          if (authored.length <= 1 && authored[0]?.type === 'text') return
+          if (!authored.every((b) => b.type === 'divider' || b.type === 'text')) return
+          return authored.map((b) =>
+            b.type === 'divider'
+              ? { type: 'divider' }
+              : { type: 'text', utf16_length: renderBlockText(b).length }
+          )
+        },
+        getDraftMarkdown: () => authoredBlocks(blocksRef.current).map(renderBlockText).join('\n\n'),
         getEditorMode: () => 'markdown',
         getMarkdown: () => {
           const tb = firstTextBlock()
           return tb ? (tb.data as TextBlockData).content : ''
         },
+        restoreDraft: (markdown, layout) => replaceAuthoredBlocks(restoreBlocks(markdown, layout)),
         setComposeContent: (html: string) => {
           const md = htmlToText(html)
           const tb = firstTextBlock()
@@ -159,7 +185,7 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
           updateBlock(tb.id, { content: markdown, format: 'markdown', html: '' })
         },
       }),
-      [blocks, clearCompose, firstTextBlock, getAssembled, updateBlock]
+      [blocks, clearCompose, firstTextBlock, getAssembled, replaceAuthoredBlocks, updateBlock]
     )
 
     // click empty space → focus the textarea inside the first text block
@@ -366,7 +392,10 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
   }
 )
 
-// best-effort html → plaintext used by the legacy setComposeContent path
+function authoredBlocks(blocks: readonly AnyBlock[]) {
+  return blocks.filter((block) => block.type !== 'quote' && block.type !== 'signature')
+}
+
 function htmlToText(html: string): string {
   if (typeof window === 'undefined' || !html) return html ?? ''
   const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -385,4 +414,30 @@ function renderTextBlockHtml(data: TextBlockData): string {
     return renderMarkdownToHtml(data.content)
   }
   return data.html
+}
+
+// best-effort html → plaintext used by the legacy setComposeContent path
+function restoreBlocks(markdown: string, layout?: DraftBodyLayout): AnyBlock[] {
+  const text = (content: string) => createBlock('text', { content, format: 'markdown', html: '' })
+  const plain = () => [text(markdown)]
+  if (!layout?.length) return plain()
+  let offset = 0
+  const blocks: AnyBlock[] = []
+  for (const entry of layout) {
+    if (blocks.length) {
+      if (!markdown.startsWith('\n\n', offset)) return plain()
+      offset += 2
+    }
+    if (entry.type === 'divider') {
+      if (!markdown.startsWith('\n---\n', offset)) return plain()
+      blocks.push(createBlock('divider', {}))
+      offset += 5
+    } else {
+      const end = offset + entry.utf16_length
+      if (end > markdown.length) return plain()
+      blocks.push(text(markdown.slice(offset, end)))
+      offset = end
+    }
+  }
+  return offset === markdown.length ? blocks : plain()
 }

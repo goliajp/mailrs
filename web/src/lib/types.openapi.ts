@@ -8074,6 +8074,15 @@ export interface components {
             cc?: string;
             bcc?: string;
             subject?: string;
+            /** @description Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units. */
+            body_layout?: ({
+                /** @enum {string} */
+                type: "text";
+                utf16_length: number;
+            } | {
+                /** @enum {string} */
+                type: "divider";
+            })[];
             body?: string;
             reply_to_thread_id?: string;
             /**
@@ -8100,6 +8109,15 @@ export interface components {
             cc_addresses: string;
             bcc_addresses: string;
             subject: string;
+            /** @description Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units. */
+            body_layout?: ({
+                /** @enum {string} */
+                type: "text";
+                utf16_length: number;
+            } | {
+                /** @enum {string} */
+                type: "divider";
+            })[];
             body: string;
             reply_to_thread_id?: string;
             /**

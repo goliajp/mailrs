@@ -1,6 +1,6 @@
 import type { Key } from '@/i18n'
 import type { ComposeDraftSource, ComposeRedraftSource, ComposeReplySource } from '@/store/ui'
-import type { WireDraftAttachment } from '@/wire/schemas/mail'
+import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 
 import { extractEmail } from '@/lib/avatar'
 import { splitAddressList } from '@/lib/recipients'
@@ -11,6 +11,7 @@ export type ComposerCarry = {
   attachments: readonly WireDraftAttachment[]
   bcc: string
   body: string
+  bodyLayout?: DraftBodyLayout
   cc: string
   draftId: null | number
   from: string

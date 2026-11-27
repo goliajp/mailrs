@@ -4,12 +4,20 @@
 
 mod common;
 use common::parse;
-use mailrs_core_api::method::admin::SaveDraftRequest;
+use mailrs_core_api::method::admin::{DraftBodyBlock, SaveDraftRequest};
 
 /// The autosave of a draft with files: each named by its upload's id.
 #[test]
 fn draft_save_with_attachments_body_matches() {
     let v: SaveDraftRequest = parse("draft-save-attachments");
+    assert_eq!(
+        v.body_layout,
+        vec![
+            DraftBodyBlock::Text { utf16_length: 22 },
+            DraftBodyBlock::Divider,
+            DraftBodyBlock::Text { utf16_length: 2 }
+        ]
+    );
     let files = v.attachments.expect("attachments");
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name, "quote.pdf");

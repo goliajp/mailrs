@@ -18428,6 +18428,27 @@
           "subject": {
             "type": "string"
           },
+          "body_layout": {
+            "description": "Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units.",
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["type", "utf16_length"],
+                  "properties": {
+                    "type": { "type": "string", "enum": ["text"] },
+                    "utf16_length": { "type": "integer", "minimum": 0 }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["type"],
+                  "properties": { "type": { "type": "string", "enum": ["divider"] } }
+                }
+              ]
+            }
+          },
           "body": {
             "type": "string"
           },
@@ -18491,6 +18512,27 @@
           },
           "subject": {
             "type": "string"
+          },
+          "body_layout": {
+            "description": "Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units.",
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["type", "utf16_length"],
+                  "properties": {
+                    "type": { "type": "string", "enum": ["text"] },
+                    "utf16_length": { "type": "integer", "minimum": 0 }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["type"],
+                  "properties": { "type": { "type": "string", "enum": ["divider"] } }
+                }
+              ]
+            }
           },
           "body": {
             "type": "string"

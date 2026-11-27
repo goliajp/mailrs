@@ -22,6 +22,7 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         bcc: String::new(),
         subject: "Draft".into(),
         body: "text".into(),
+        body_layout: Vec::new(),
         reply_to_thread_id: None,
         from: "alias@golia.test".into(),
         scheduled_at: Some(1_800_000_000),

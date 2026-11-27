@@ -17,7 +17,12 @@ describe('draft request bodies match the shared contract', () => {
           },
         ],
         bcc: '',
-        body: 'The quote is attached.',
+        body: 'The quote is attached.\n\n\n---\n\n\n📬',
+        body_layout: [
+          { type: 'text', utf16_length: 22 },
+          { type: 'divider' },
+          { type: 'text', utf16_length: 2 },
+        ],
         cc: '',
         from: '',
         id: 42,

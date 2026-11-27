@@ -30,6 +30,7 @@ fn draft_naming(c: &mut Connection, user: &str, id: i64, sha: &str) {
         bcc: String::new(),
         subject: String::new(),
         body: String::new(),
+        body_layout: Vec::new(),
         reply_to_thread_id: None,
         from: String::new(),
         scheduled_at: None,
