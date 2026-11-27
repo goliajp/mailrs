@@ -1,6 +1,6 @@
 import type { ConnectionInfo, ConversationLine, ServerStatus, SmtpEvent } from '@/lib/types'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { http } from '@/lib/http'
 
@@ -27,7 +27,6 @@ export function useSmtpEvents() {
   const [events, setEvents] = useState<SmtpEvent[]>([])
   const [status, setStatus] = useState<null | ServerStatus>(null)
   const [connected, setConnected] = useState(false)
-  const wsRef = useRef<null | WebSocket>(null)
 
   const handleEvent = useCallback((event: SmtpEvent) => {
     setEvents((prev) => [...prev.slice(-500), event])
@@ -113,19 +112,21 @@ export function useSmtpEvents() {
 
     const connect = () => {
       if (!navigator.onLine) return
-      ws = new WebSocket(getWsUrl())
-      wsRef.current = ws
+      clearTimeout(retryTimeout)
+      const socket = new WebSocket(getWsUrl())
+      ws = socket
 
       ws.onopen = () => {
         setConnected(true)
         retryDelay = 1000
       }
       ws.onclose = () => {
+        if (ws !== socket) return
         setConnected(false)
         retryTimeout = setTimeout(connect, retryDelay)
         retryDelay = Math.min(retryDelay * 2, RETRY_MAX)
       }
-      ws.onerror = () => ws.close()
+      ws.onerror = () => socket.close()
       ws.onmessage = (msg) => {
         try {
           const event = JSON.parse(msg.data) as SmtpEvent
@@ -138,7 +139,7 @@ export function useSmtpEvents() {
 
     const onOnline = () => {
       retryDelay = 1000
-      if (ws && ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING) {
+      if (!ws || (ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING)) {
         connect()
       }
     }
@@ -152,7 +153,10 @@ export function useSmtpEvents() {
       clearTimeout(retryTimeout)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
-      ws?.close()
+      if (ws) {
+        ws.onclose = null
+        ws.close()
+      }
     }
   }, [handleEvent])
 

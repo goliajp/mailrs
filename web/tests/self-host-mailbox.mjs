@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { chromium } from 'playwright'
 
-const { address, host, password, pin, port, subject } = JSON.parse(readFileSync(0, 'utf8'))
+const { address, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
+  readFileSync(0, 'utf8')
+)
 const browser = await chromium.launch({
   args: [
     `--host-resolver-rules=MAP ${host} 127.0.0.1:${port}`,
@@ -13,11 +15,11 @@ const browser = await chromium.launch({
   ],
 })
 const page = await browser.newPage({ locale: 'en-US' })
-async function capture(name) {
+async function capture(name, target = page) {
   const directory = process.env.MAILRS_CHECK_SCREENSHOTS
   if (directory) {
     await mkdir(directory, { recursive: true })
-    await page.screenshot({ path: join(directory, name + '.png') })
+    await target.screenshot({ path: join(directory, name + '.png') })
   }
 }
 async function send(action) {
@@ -55,6 +57,29 @@ try {
   await page.getByLabel('Subject', { exact: true }).fill(subject)
   await page.locator('textarea:visible').first().fill('Sent from the web inbox.')
   await send(() => page.getByRole('button', { exact: true, name: 'Send' }).click())
+  if (expectedVersion) {
+    await page.goto(`https://${host}/protocol`)
+    await page.waitForURL((url) => url.pathname === '/mail')
+  }
+  if (expectedVersion && operator) {
+    const admin = await browser.newPage({ locale: 'en-US' })
+    await admin.goto(`https://${host}/login`)
+    await admin.locator('#login-email').fill(operator.address)
+    await admin.locator('#login-password').fill(operator.password)
+    await admin.locator('button[type="submit"]').click()
+    await admin.waitForURL((url) => url.pathname !== '/login')
+    await admin.goto(`https://${host}/protocol`)
+    for (const label of ['web-version', 'api-version']) {
+      const version = await admin.getByTestId(label).innerText()
+      if (version !== expectedVersion) {
+        throw new Error(`${label}: expected ${expectedVersion}, found ${version}`)
+      }
+    }
+    await admin.getByRole('heading', { name: 'SMTP Live Monitor' }).waitFor()
+    await admin.locator('main').getByText('connected', { exact: true }).waitFor()
+    await capture('web-release-versions', admin)
+    await admin.close()
+  }
   process.stdout.write(JSON.stringify({ replyId }))
 } catch (error) {
   await capture('web-mail-failure')

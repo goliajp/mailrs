@@ -886,7 +886,7 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     admin_token = stack.login(password, ADMIN_ADDRESS)
     member_password, original, revoked_member_token = create_member(stack, admin_token, password, tls, check_browser)
     check_paused_mail(stack, admin_token, reader_token, member_password, tls, password if check_browser else None)
-    return admin_token, member_password, original, revoked_member_token
+    return admin_token, member_password, original, revoked_member_token, password
 
 
 def create_member(stack, admin_token, admin_password, tls, check_browser):
@@ -1102,7 +1102,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if check_tls_renewal and not upgrade_to:
         check_renewal(stack, tls, ADDRESS, password, check_pop3)
     if check_admin:
-        admin_token, member_password, member_message, revoked_member_token = check_admin_setup(stack, token, tls, check_browser)
+        admin_token, member_password, member_message, revoked_member_token, admin_password = check_admin_setup(stack, token, tls, check_browser)
         grant = verify_admin_access(stack, token, admin_token, revoked_member_token)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
@@ -1354,7 +1354,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")
     if check_browser or check_web_mail:
         from self_host_browser import check_web_mailbox
-        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID)
+        # An upgrade rehearsal restores the original release from its cold backup.
+        expected_web = None
+        if expected_commit and not upgrade_to:
+            expected_web = release_version or restored.env["MAILRS_VERSION"].split("@", 1)[0]
+        operator = {"address": ADMIN_ADDRESS, "password": admin_password} if check_admin and expected_web else None
+        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")

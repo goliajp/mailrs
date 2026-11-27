@@ -14,12 +14,12 @@ import time
 from pathlib import Path
 
 
-def check_web_mailbox(stack, address, password, parent_id):
+def check_web_mailbox(stack, address, password, parent_id, expected_version=None, operator=None):
     from self_host_peer import peer_message, verify_dkim
 
     subject = "Web mail check " + secrets.token_hex(8)
-    result = browser_check(stack, "self-host-mailbox.mjs", dict(address=address, password=password, subject=subject),
-                           stdout=subprocess.PIPE)
+    data = dict(address=address, password=password, subject=subject, expectedVersion=expected_version, operator=operator)
+    result = browser_check(stack, "self-host-mailbox.mjs", data, stdout=subprocess.PIPE)
     reply_id = json.loads(result.stdout)["replyId"].strip("<>")
     reply_raw = peer_message(stack, "MessageID", reply_id)
     reply = BytesParser(policy=policy.default).parsebytes(reply_raw)

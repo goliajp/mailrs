@@ -7,8 +7,7 @@ import { defineConfig } from 'vitest/config'
 
 // Webapp version — decides what the bottom StatusBar prints as
 // `web <version>`. Sources, in priority order:
-//   1. `WEB_VERSION` env var — set by release-web.yml so a shipped
-//      bundle carries the tag (`2026.07.07-1`) that produced it.
+//   1. `WEB_VERSION` env var — set by the Docker build to the kit version.
 //   2. `GITHUB_REF_NAME` env var stripped of the `web-v` prefix, so
 //      any workflow that already exports GITHUB_REF_NAME works.
 //   3. package.json `version` — the historical fallback; permanently

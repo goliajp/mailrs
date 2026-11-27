@@ -119,16 +119,14 @@ RUN sh /tmp/fetch-ocr-models.sh /usr/share/mailrs/ocr /tmp/models.tsv
 
 FROM oven/bun:1-debian AS web-builder
 
-ARG VERSION=0.0.0
-
 WORKDIR /build
 
 COPY web/package.json web/bun.lock ./
-RUN sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" package.json
 RUN bun install --frozen-lockfile
 
 COPY web/ ./
-RUN bun run build
+ARG VERSION=0.0.0
+RUN WEB_VERSION="$VERSION" bun run build
 
 # stage 3: runtime
 FROM debian:trixie-slim

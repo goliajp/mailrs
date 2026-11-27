@@ -274,6 +274,11 @@ describe('useSmtpEvents', () => {
     unmount()
 
     expect(ws.close).toHaveBeenCalled()
+    act(() => {
+      ws.onclose?.()
+      vi.advanceTimersByTime(5000)
+    })
+    expect(mockWs).toBe(ws)
   })
 
   it('reconnects on online event when socket is closed', async () => {

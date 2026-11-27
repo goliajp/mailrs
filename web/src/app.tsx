@@ -11,6 +11,7 @@ import { getDefaultStore } from 'jotai'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import {
   createBrowserRouter,
+  Navigate,
   Outlet,
   RouterProvider,
   useLocation,
@@ -266,6 +267,8 @@ function PageMock() {
 }
 
 function PageProtocol() {
+  const auth = useAtomValue(authAtom)
+  if (!auth?.is_super) return <Navigate replace to="/mail" />
   return (
     <PagePane>
       <Suspense fallback={<LoadingFallback />}>
