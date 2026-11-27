@@ -65,6 +65,11 @@ enum ServerAddress {
         return host.allSatisfy { $0.isLetter || $0.isNumber || "-._".contains($0) }
     }
 
+    static func recoveryURL(on server: URL) -> URL {
+        server.appendingPathComponent("login")
+            .appending(queryItems: [URLQueryItem(name: "mode", value: "forgot-password")])
+    }
+
     /// What a row shows for a stored address: the host alone when the
     /// connection is encrypted, the whole thing when it is not, so plain
     /// `http://` is never hidden behind a tidy name.

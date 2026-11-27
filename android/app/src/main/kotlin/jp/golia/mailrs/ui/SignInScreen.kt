@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -265,6 +266,25 @@ fun SignInScreen(
                 Text(Texts.get(R.string.common_back), color = theme.accent)
             }
         } else {
+            val uriHandler = LocalUriHandler.current
+            var recoveryLinkFailed by remember(server) { mutableStateOf(false) }
+            TextButton(
+                onClick = {
+                    recoveryLinkFailed = try {
+                        uriHandler.openUri(ServerAddress.recoveryUrl(server))
+                        false
+                    } catch (_: IllegalArgumentException) {
+                        true
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().testTag("button.forgotPassword"),
+            ) {
+                Text(Texts.get(R.string.signin_forgot_password), color = theme.accent)
+            }
+            if (recoveryLinkFailed) {
+                Text(Texts.get(R.string.unsub_no_app), color = theme.dangerText)
+            }
             TextButton(
                 onClick = { onHaveCode(server, username.trim()) },
                 enabled = !busy,

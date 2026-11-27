@@ -242,6 +242,7 @@
     <string name="signin_code_hint">输入 6 位验证码或 8 位恢复码</string>
     <string name="signin_busy">正在登录…</string>
     <string name="signin_button">登录</string>
+    <string name="signin_forgot_password">忘记密码？</string>
     <string name="signin_have_reset_code">我有重置码</string>
     <string name="servers_title">服务器</string>
     <string name="servers_add">添加服务器</string>

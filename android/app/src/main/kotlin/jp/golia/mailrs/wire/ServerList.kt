@@ -80,6 +80,8 @@ object ServerAddress {
      */
     fun display(normalised: String): String = normalised.removePrefix("https://")
 
+    fun recoveryUrl(server: String): String = "${server.trimEnd('/')}/login?mode=forgot-password"
+
     /** The host of a stored address, the name a server gets when none was typed. */
     fun host(normalised: String): String {
         val authority = normalised.substringAfter("://").substringBefore("/")

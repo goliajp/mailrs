@@ -10,6 +10,13 @@ import org.junit.Test
 
 /** The same rules as `ios/MailrsTests/ServerListTests.swift`. */
 class ServerListTest {
+    @Test
+    fun `email recovery opens on the selected server`() {
+        for (base in listOf("https://mail.golia.ai", "https://mail.example.org:8443/team/")) {
+            assertEquals(base.trimEnd('/') + "/login?mode=forgot-password", ServerAddress.recoveryUrl(base))
+        }
+    }
+
     private val builtIn = ServerList.BUILT_IN
 
     private fun refusal(change: () -> ServerList): ServerList.Problem {

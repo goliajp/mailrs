@@ -3282,6 +3282,22 @@
         }
       }
     },
+    "Forgot password?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをお忘れですか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记密码？"
+          }
+        }
+      }
+    },
     "Forward": {
       "localizations": {
         "ja": {

@@ -182,6 +182,13 @@ struct SignInView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
+                if !session.needsTotp {
+                    Section {
+                        Link("Forgot password?", destination: ServerAddress.recoveryURL(on: session.baseURL))
+                            .disabled(session.state == .signingIn)
+                            .accessibilityIdentifier("button.forgotPassword")
+                    }
+                }
             }
             .navigationTitle("")
             .inlineTitle()

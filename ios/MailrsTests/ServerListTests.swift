@@ -5,6 +5,14 @@ import Testing
 @testable import Mailrs
 
 struct ServerAddressTests {
+    @Test func emailRecoveryOpensOnTheSelectedServer() throws {
+        for base in ["https://mail.golia.ai", "https://mail.example.org:8443/team/"] {
+            let server = try #require(URL(string: base))
+            let origin = base.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            #expect(ServerAddress.recoveryURL(on: server).absoluteString == origin + "/login?mode=forgot-password")
+        }
+    }
+
     @Test func aRememberedCredentialBelongsToOneServer() throws {
         let address = UUID().uuidString + "@example.test"
         let origin = try #require(URL(string: "https://mail.example.test/mail"))

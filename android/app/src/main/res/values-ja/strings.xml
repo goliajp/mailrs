@@ -242,6 +242,7 @@
     <string name="signin_code_hint">6 桁の認証コードまたは 8 文字のリカバリーコードを入力してください</string>
     <string name="signin_busy">サインイン中…</string>
     <string name="signin_button">サインイン</string>
+    <string name="signin_forgot_password">パスワードをお忘れですか？</string>
     <string name="signin_have_reset_code">リセットコードを持っている</string>
     <string name="servers_title">サーバー</string>
     <string name="servers_add">サーバーを追加</string>
