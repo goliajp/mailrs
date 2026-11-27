@@ -109,7 +109,11 @@ abstract class ScreenShots(private val tag: String, private val theme: String) :
         compose.mainClock.advanceTimeBy(600)
         shot("s4-edit-server-refused")
         compose.onNodeWithTag("server.cancel").performClick()
-        compose.onNodeWithTag("server.hideBuiltIn").performClick()
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodesWithTag("server.field.address").fetchSemanticsNodes().isEmpty()
+        }
+        // The sheet moves as the edit dialog and its keyboard leave.
+        tapWhenSteady("server.hideBuiltIn", 0)
         waitForTag("server.restore", "nothing offers the hidden server back")
         compose.mainClock.advanceTimeBy(600)
         shot("s5-built-in-hidden")
