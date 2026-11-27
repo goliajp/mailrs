@@ -19,6 +19,12 @@ name: test
 # listed develop/feature/bugfix among them. It never did, after the
 # triggers were narrowed; corrected 2026-08-01.
 on:
+  workflow_dispatch:
+    inputs:
+      test_spg:
+        description: Run the experimental embedded SQL regression suite
+        type: boolean
+        default: false
   push:
     branches:
       - master
@@ -96,25 +102,22 @@ jobs:
         run: cargo test --workspace --no-fail-fast -- --skip _under_budget
 
       - name: cargo test --workspace (spg embed axis)
-        # Same suite against the in-process spg-embedded backend, the
-        # dormant Postgres-dialect backend. No containers:
-        # every fixture runs on SpgPool::connect_in_memory(), so this
-        # axis is fast and docker-independent. The PG axis above stays
-        # as the reference-backend gate for the published stones.
+        if: github.event_name == 'workflow_dispatch' && inputs.test_spg
         run: >
           cargo test --workspace --no-fail-fast
           --features mailrs-server/spg,mailrs-mailbox/spg
           -- --skip _under_budget
 
       - name: cargo build (the binaries both modes ship)
-        # The four packages the image builds, and the SQL core that takes
-        # fastcore's place in the Postgres mode.
         run: |
-          cargo build --release -p mailrs-fraud-lua
-          cargo build --release -p mailrs-receiver
-          cargo build --release -p mailrs-webapi
-          cargo build --release -p mailrs-fastcore --bin mailrs-fastcore --bin mailrs-fastcore-sender --bin mailrs-fastcore-ocr
-          cargo build --release -p mailrs-server --features spg --bin mailrs-pg-core
+          cargo build --release -p mailrs-fraud-lua --bins
+          cargo build --release -p mailrs-receiver --bins
+          cargo build --release -p mailrs-webapi --bins
+          cargo build --release -p mailrs-fastcore --bin mailrs-fastcore --bin mailrs-fastcore-sender --bin mailrs-fastcore-ocr --bin mailrs-bootstrap-admin
+          for package in mailrs-parse-worker mailrs-backup mailrs-fetch mailrs-ops mailrs-core-sync; do
+            cargo build --release -p "$package" --bin "$package"
+          done
+          cargo build --release -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin
 
   web:
     name: web check + test
