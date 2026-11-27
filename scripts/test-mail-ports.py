@@ -5,9 +5,11 @@ import io
 from pathlib import Path
 import runpy
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from unittest.mock import Mock, patch
 
@@ -33,6 +35,41 @@ class MailPortTests(unittest.TestCase):
                     result = subprocess.run([sys.executable, checker, host, *options],
                                             cwd=install, capture_output=True, timeout=5)
                     self.assertEqual(result.returncode == 0, success, result.stderr)
+
+    def test_recovery_probe_trusts_the_selected_private_ca_and_checks_the_hostname(self):
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        with tempfile.TemporaryDirectory() as directory, socket.create_server(("127.0.0.1", 0)) as listener:
+            install = prepare(Path(directory))
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.load_cert_chain(install / "certs/fullchain.pem", install / "certs/privkey.pem")
+            listener.settimeout(5)
+
+            def serve():
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(5)
+                    try:
+                        tls = server.wrap_socket(conn, server_side=True)
+                    except ssl.SSLError:
+                        return
+                    with tls, tls.makefile("rb") as peer:
+                        tls.sendall(b"* OK ready\r\n")
+                        self.assertEqual(peer.readline(80), b"a1 CAPABILITY\r\n")
+                        tls.sendall(b"* CAPABILITY IMAP4rev1\r\na1 OK done\r\n")
+
+            def connect(*args, **options):
+                return probe["check"](*args, connect_port=listener.getsockname()[1], **options)
+
+            trust = ["--ca-file", str(install / "ca.pem")]
+            for host, options, expected in [("mail.example.test", trust, 0), ("mail.example.test", [], 1),
+                                             ("wrong.example.test", trust, 1)]:
+                with self.subTest(host=host, options=options), ThreadPoolExecutor(1) as pool:
+                    peer = pool.submit(serve)
+                    with patch.dict(main.__globals__, PORTS={993: "IMAPS"}, check=connect), \
+                         patch("sys.argv", ["probe", host, "--address", "127.0.0.1", *options]), \
+                         redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                        self.assertEqual(main(), expected)
+                    peer.result(timeout=6)
 
     def test_all_selected_addresses_are_checked_even_when_one_fails(self):
         def connect(host, address, service, context, *, expected, min_valid_days):

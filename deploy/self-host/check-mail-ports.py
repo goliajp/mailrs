@@ -107,6 +107,7 @@ def main():
     parser.add_argument("hostname", help="public mail hostname, for example mail.example.org")
     parser.add_argument("--address", action="append", type=ipaddress.ip_address, metavar="IP",
                         help="probe this IP before publishing DNS; repeat to check multiple addresses")
+    parser.add_argument("--ca-file", type=Path, help="trusted root bundle for a private mail installation")
     parser.add_argument("--expect-cert", type=Path, metavar="FULLCHAIN.PEM",
                         help="require every port and address to serve this leaf certificate")
     parser.add_argument("--min-valid-days", type=int, default=0, metavar="DAYS",
@@ -126,7 +127,7 @@ def main():
             addresses = [record[4][0] for record in records]
         if not addresses:
             parser.exit(1, f"{args.hostname}: no mail server addresses resolved\n")
-        context = ssl.create_default_context()
+        context = ssl.create_default_context(cafile=args.ca_file)
     except OSError as error:
         parser.exit(1, f"{args.hostname}: {error}\n")
 
