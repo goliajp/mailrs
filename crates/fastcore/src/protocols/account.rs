@@ -91,7 +91,9 @@ impl Account for FastcoreAccount {
         if account.mailbox(name)?.is_some() {
             return Ok(false);
         }
-        let dest = inbox.path.join(format!(".{name}"));
+        let dest = inbox
+            .path
+            .join(mailrs_intake::maildir::imap_subfolder(name));
         if dest.symlink_metadata().is_ok() {
             return Err(Error::Refused("[CANNOT] mailbox name unavailable".into()));
         }
@@ -101,8 +103,20 @@ impl Account for FastcoreAccount {
             .prefix("imap-create-")
             .tempdir_in(&inbox.path)?;
         mailrs_maildir::Maildir::create(staging.path())?;
+        if name.contains('/') {
+            use std::io::Write;
+            let mut marker = std::fs::File::create(
+                staging
+                    .path()
+                    .join(mailrs_intake::maildir::HIERARCHY_MARKER),
+            )?;
+            marker.write_all(name.as_bytes())?;
+            marker.sync_all()?;
+            std::fs::File::open(staging.path())?.sync_all()?;
+        }
         backend::uidvalidity(&account.state, &account.user, name, true)?;
         std::fs::rename(staging.path(), dest)?;
+        lock.sync_all()?;
         Ok(true)
     }
 

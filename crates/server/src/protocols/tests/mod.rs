@@ -165,6 +165,7 @@ async fn conversations<D: Directory>(
     diffs.extend(bodies::folders(dir.clone(), home.clone(), net).await);
     diffs.extend(labelled::label(dir.clone(), home).await);
     folders::create(dir.clone()).await;
+    folders::hierarchy(dir.clone()).await;
     diffs.extend(passwordless_refused(dir).await);
     diffs
 }

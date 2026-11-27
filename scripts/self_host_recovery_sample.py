@@ -1,12 +1,20 @@
 """Write an IMAP folder of attachment messages and verify every restored byte."""
 
+from contextlib import closing
 from dataclasses import dataclass
 from email import policy
 from email.message import EmailMessage
 import hashlib
 import imaplib
+import json
+import mailbox
 import os
 import re
+import shutil
+import tempfile
+from email.parser import BytesParser
+from pathlib import Path
+from urllib.request import Request, urlopen
 
 CUSTOM_FOLDER = '"Project receipts"'
 SAMPLE_FLAGS = ((), (br"\Seen",), (br"\Flagged",), (br"\Seen", br"\Flagged"))
@@ -21,6 +29,7 @@ class Sample:
     digests: list[bytes]
     total_bytes: int
     folder: str
+    attachments: dict[str, bytes]
 
 
 def inventory(imap, folder):
@@ -62,13 +71,14 @@ def confirm_flags(uids, flags):
             raise RuntimeError(f"unexpected persistent flags on recovery sample UID {uid.decode()}")
 
 
-def seed(stack, address, password, tls, count, *, create_folder=False):
-    folder = CUSTOM_FOLDER if create_folder else "INBOX"
+def seed(stack, address, password, tls, count, *, folder="INBOX"):
+    sample_id = hashlib.sha256(folder.encode()).hexdigest()[:12]
     digests = []
+    attachments = {}
     total = 0
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
         imap.login(address, password)
-        if create_folder and imap.create(folder)[0] != "OK":
+        if folder != "INBOX" and imap.create(folder)[0] != "OK":
             raise RuntimeError("could not create the recovery sample folder over IMAP")
         if inventory(imap, folder)[1]:
             raise RuntimeError("expected an empty mailbox for the recovery sample")
@@ -77,10 +87,12 @@ def seed(stack, address, password, tls, count, *, create_folder=False):
             msg = EmailMessage(policy=policy.SMTP)
             msg["From"] = address
             msg["To"] = address
-            msg["Message-ID"] = f"<recovery-{index}@example.test>"
+            msg["Message-ID"] = f"<recovery-{sample_id}-{index}@example.test>"
             msg["Subject"] = f"Recovery sample {index}"
             msg.set_content("Attachment for recovery verification.")
-            msg.add_attachment(os.urandom(192 * 1024), maintype="application",
+            attachment = os.urandom(192 * 1024)
+            attachments[str(msg["Message-ID"])] = hashlib.sha256(attachment).digest()
+            msg.add_attachment(attachment, maintype="application",
                                subtype="octet-stream", filename=f"sample-{index}.bin")
             raw = msg.as_bytes()
             flags = b"(" + b" ".join(SAMPLE_FLAGS[index % len(SAMPLE_FLAGS)]) + b")"
@@ -94,13 +106,13 @@ def seed(stack, address, password, tls, count, *, create_folder=False):
         dates, flags = message_metadata(imap, uids)
         confirm_flags(uids, flags)
     print(f"Stored {count} recovery messages in {folder} ({total} RFC 5322 bytes).", flush=True)
-    return Sample(validity, uids, dates, flags, digests, total, folder)
+    return Sample(validity, uids, dates, flags, digests, total, folder, attachments)
 
 
 def verify(stack, address, password, tls, sample):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
         imap.login(address, password)
-        if sample.folder == CUSTOM_FOLDER:
+        if sample.folder != "INBOX":
             status, rows = imap.list('""', sample.folder)
             if status != "OK" or not any(isinstance(row, bytes) and row.endswith(sample.folder.encode()) for row in rows):
                 raise RuntimeError("restored client folder is missing from LIST")
@@ -119,3 +131,27 @@ def verify(stack, address, password, tls, sample):
             if status != "OK" or len(bodies) != 1 or hashlib.sha256(bodies[0]).digest() != expected:
                 raise RuntimeError(f"cold restore changed the message at UID {uid.decode()}")
     print(f"Verified {len(sample.uids)} restored UIDs, persistent flags, INTERNALDATE values and full-message SHA-256 digests.", flush=True)
+
+def verify_export(stack, address, password, samples):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
+    headers = {"Authorization": "Bearer " + stack.login(password, address)}
+    confirm = Request(base + "/auth/confirm", json.dumps({"password": password}).encode(),
+                      {**headers, "Content-Type": "application/json"})
+    with urlopen(confirm, timeout=15) as response:
+        if response.status != 204:
+            raise RuntimeError("export confirmation failed")
+    expected = {mid: digest for sample in samples for mid, digest in sample.attachments.items()}
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / "export.mbox"
+        with urlopen(Request(base + "/mail/export", headers=headers), timeout=60) as response, path.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        with closing(mailbox.mbox(path, create=False)) as box:
+            for key in box.iterkeys():
+                message = BytesParser(policy=policy.default).parsebytes(box.get_bytes(key))
+                mid = str(message["Message-ID"])
+                parts = list(message.iter_attachments())
+                if len(parts) != 1 or expected.pop(mid, None) != hashlib.sha256(parts[0].get_payload(decode=True)).digest():
+                    raise RuntimeError("MBOX export contained an unexpected message or attachment")
+    if expected:
+        raise RuntimeError("MBOX export omitted mail from the restored folders")
+    print("Verified restored dotted and nested folder attachments in the MBOX export.", flush=True)

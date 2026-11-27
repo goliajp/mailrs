@@ -17,6 +17,15 @@ impl PgMailboxStore {
 
     /// IMAP names are resolved without ASCII case distinctions on this server.
     pub async fn create_imap_folder(&self, user: &str, name: &str) -> Result<bool, sqlx::Error> {
+        Ok(self.ensure_imap_folder(user, name).await?.1)
+    }
+
+    /// The catalog spelling used by IMAP and incoming filing rules, and whether it was created.
+    pub async fn ensure_imap_folder(
+        &self,
+        user: &str,
+        name: &str,
+    ) -> Result<(String, bool), sqlx::Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT address FROM accounts WHERE address = $1 FOR UPDATE")
             .bind(user)
@@ -27,12 +36,12 @@ impl PgMailboxStore {
                 .bind(user)
                 .fetch_all(&mut *tx)
                 .await?;
-        if names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
-            return Ok(false);
+        if let Some(existing) = names.into_iter().find(|n| n.eq_ignore_ascii_case(name)) {
+            return Ok((existing, false));
         }
         let inserted = Self::insert_mailbox(&mut tx, user, name).await?;
         tx.commit().await?;
-        Ok(inserted)
+        Ok((name.to_owned(), inserted))
     }
 
     async fn insert_mailbox(

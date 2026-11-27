@@ -2,7 +2,7 @@
 //! recipient's sieve script, and the maildir write the core then indexes.
 
 use crate::drain::{Core, Inbound};
-use crate::maildir::{deliver, maildir_subfolder};
+use crate::maildir::deliver;
 use crate::outbound::{enqueue_outbound, enqueue_redirect};
 use crate::sieve::{self, Decision};
 
@@ -136,7 +136,17 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
     /// The copy in the folder a sieve `fileinto` names, or INBOX when that
     /// cannot be written.
     fn file_into(&self, addr: &str, folder: &str) -> bool {
-        let subfolder = maildir_subfolder(folder);
+        let legacy = crate::maildir::maildir_subfolder(folder);
+        if legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
+            return self.keep(addr);
+        }
+        let subfolder = match self.core.fileinto_subfolder(addr, folder) {
+            Ok(subfolder) => subfolder,
+            Err(error) => {
+                tracing::warn!(%error, recipient = %addr, "cannot resolve delivery folder");
+                return false;
+            }
+        };
         let root = self.core.maildir_root();
         match deliver(root, addr, &subfolder, self.filename, self.body, self.retry) {
             Ok(true) => {

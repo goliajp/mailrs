@@ -25,6 +25,10 @@ pub trait Core: Directory {
     /// A connection to the shared network kevy; `None` when none is
     /// configured or it cannot be reached.
     fn net_conn(&self) -> Option<kevy_client::Connection>;
+    /// The physical Maildir for a Sieve destination.
+    fn fileinto_subfolder(&self, _addr: &str, folder: &str) -> std::io::Result<String> {
+        Ok(crate::maildir::maildir_subfolder(folder))
+    }
     /// Index `body`, just written to `addr`'s maildir as `blob_ref` (the
     /// file name, with its subfolder when filed into `folder`). `folder`
     /// is where the receiver's verdict or sieve filed it. False when the

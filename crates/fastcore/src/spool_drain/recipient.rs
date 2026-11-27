@@ -7,6 +7,23 @@ use mailrs_intake::Core;
 use super::core::Fastcore;
 
 impl Core for Fastcore {
+    fn fileinto_subfolder(&self, addr: &str, name: &str) -> std::io::Result<String> {
+        use mailrs_intake::maildir::{
+            hierarchy_name, imap_subfolder, mailbox_dir, maildir_subfolder,
+        };
+        if name.contains('/') {
+            let base = mailbox_dir(&self.maildir_root, addr)
+                .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
+            let nested = imap_subfolder(name);
+            let dir = base.join(&nested);
+            if hierarchy_name(&dir)?.is_some() {
+                return Ok(nested);
+            }
+        }
+        // A Sieve script may already have filed years of mail in .Parent.Child.
+        Ok(maildir_subfolder(name))
+    }
+
     fn net_conn(&self) -> Option<kevy_client::Connection> {
         self.state.net_conn()
     }

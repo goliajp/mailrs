@@ -159,7 +159,14 @@ fn discover_mailboxes(
         }
         // IMAP name = subfolder without leading dot; nested dots
         // preserved so `.Work.Client` shows as `Work.Client`.
-        let imap_name = name.trim_start_matches('.').to_string();
+        let imap_name = match mailrs_intake::maildir::hierarchy_name(&sub_path) {
+            Ok(Some(logical)) => logical,
+            Ok(None) => name.trim_start_matches('.').to_string(),
+            Err(e) => {
+                on_error(e)?;
+                continue;
+            }
+        };
         subs.push(MailboxInfo {
             name: imap_name,
             path: sub_path,

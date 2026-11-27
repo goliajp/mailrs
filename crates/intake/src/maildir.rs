@@ -20,11 +20,17 @@ pub fn deliver(
     body: &[u8],
     retry: bool,
 ) -> std::io::Result<bool> {
-    let (local, domain) = match addr.split_once('@') {
-        Some(x) => x,
-        None => return Ok(false),
+    let Some(base) = mailbox_dir(maildir_root, addr) else {
+        return Ok(false);
     };
-    let base = PathBuf::from(maildir_root).join(domain).join(local);
+    if !one_component(filename)
+        || (!subfolder.is_empty() && (!subfolder.starts_with('.') || !one_component(subfolder)))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid mail delivery path component",
+        ));
+    }
     let user_new = if subfolder.is_empty() {
         base.join("new")
     } else {
@@ -33,7 +39,7 @@ pub fn deliver(
         // freshly-provisioned account can't receive filed mail.
         let sub = base.join(subfolder);
         for leaf in ["cur", "new", "tmp"] {
-            let _ = std::fs::create_dir_all(sub.join(leaf));
+            std::fs::create_dir_all(sub.join(leaf))?;
         }
         sub.join("new")
     };
@@ -52,6 +58,11 @@ pub fn deliver(
         let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644));
     }
     Ok(true)
+}
+
+fn one_component(value: &str) -> bool {
+    !value.contains('\0')
+        && std::path::Path::new(value).file_name() == Some(std::ffi::OsStr::new(value))
 }
 
 /// Whether the `cur/` beside `new` holds `filename`, with or without its
@@ -74,13 +85,12 @@ fn in_cur(new: &std::path::Path, filename: &str) -> bool {
 /// delivery, because adding an account never made one and a fresh account's
 /// first mail would otherwise sit in the spool for good.
 pub fn ensure_maildir(maildir_root: &str, addr: &str) -> bool {
-    if has_maildir(maildir_root, addr) {
-        return true;
-    }
-    let Some((local, domain)) = addr.split_once('@') else {
+    let Some(base) = mailbox_dir(maildir_root, addr) else {
         return false;
     };
-    let base = PathBuf::from(maildir_root).join(domain).join(local);
+    if base.join("new").is_dir() {
+        return true;
+    }
     for leaf in ["cur", "new", "tmp"] {
         if std::fs::create_dir_all(base.join(leaf)).is_err() {
             return false;
@@ -107,14 +117,14 @@ pub fn canonical_recipient(addr: &str) -> String {
 /// Whether `addr` has a maildir on disk: its `new/` dir exists. False for
 /// malformed addresses.
 pub fn has_maildir(maildir_root: &str, addr: &str) -> bool {
-    let Some((local, domain)) = addr.split_once('@') else {
-        return false;
-    };
-    PathBuf::from(maildir_root)
-        .join(domain)
-        .join(local)
-        .join("new")
-        .is_dir()
+    mailbox_dir(maildir_root, addr).is_some_and(|base| base.join("new").is_dir())
+}
+
+/// Resolve a mailbox only when both address parts are single path components.
+pub fn mailbox_dir(maildir_root: &str, addr: &str) -> Option<PathBuf> {
+    let (local, domain) = addr.split_once('@')?;
+    (one_component(local) && one_component(domain))
+        .then(|| PathBuf::from(maildir_root).join(domain).join(local))
 }
 
 /// Turn a Maildir++ folder name from `fileinto` into a safe
@@ -126,5 +136,68 @@ pub fn maildir_subfolder(folder: &str) -> String {
         cleaned
     } else {
         format!(".{cleaned}")
+    }
+}
+
+/// Name of the logical mailbox record inside a nested Kevy Maildir.
+pub const HIERARCHY_MARKER: &str = "mailrs-folder-name";
+
+/// Physical directory for an IMAP mailbox. A hierarchy has its own namespace
+/// so a literal dot in an older folder name keeps its original meaning.
+pub fn imap_subfolder(name: &str) -> String {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+    let legacy = maildir_subfolder(name);
+    if name.contains('/') || legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
+        let digest = Sha256::digest(name.to_ascii_lowercase().as_bytes());
+        format!("..mailrs-h-{}", URL_SAFE_NO_PAD.encode(digest))
+    } else {
+        legacy
+    }
+}
+
+/// Read the logical name written before a nested Kevy mailbox was published.
+/// Ordinary and pre-existing Maildirs without a marker retain their old names.
+pub fn hierarchy_name(dir: &std::path::Path) -> std::io::Result<Option<String>> {
+    let component = dir.file_name().and_then(|v| v.to_str()).unwrap_or("");
+    if !component.starts_with("..mailrs-h-") {
+        return Ok(None);
+    }
+    let name = match std::fs::read_to_string(dir.join(HIERARCHY_MARKER)) {
+        Ok(name) => name,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if !name.contains('/') || imap_subfolder(&name) != component {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid mailbox hierarchy marker",
+        ));
+    }
+    Ok(Some(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn address_components_cannot_redirect_mailbox_provisioning() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().join("mail");
+        let root = root.to_str().unwrap();
+        for addr in [
+            "../outside@example.test",
+            "user@../outside",
+            "..@example.test",
+            "@example.test",
+        ] {
+            assert!(!ensure_maildir(root, addr));
+            assert!(!has_maildir(root, addr));
+            assert!(!deliver(root, addr, ".Work", "msg", b"mail", false).unwrap());
+        }
+        assert!(!std::path::Path::new(root).exists());
+        assert!(ensure_maildir(root, "user@example.test"));
+        assert!(deliver(root, "user@example.test", ".Work", "msg", b"mail", false).unwrap());
     }
 }

@@ -11,7 +11,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use mailrs_intake::maildir::maildir_subfolder;
+use mailrs_intake::maildir::imap_subfolder;
 use mailrs_maildir::{Maildir, MessageId};
 
 use crate::message_store::MessageStore;
@@ -32,7 +32,7 @@ pub(crate) fn user_root(maildir_root: &str, user: &str) -> io::Result<PathBuf> {
 fn subfolder(mailbox: &str) -> Option<String> {
     match mailbox.eq_ignore_ascii_case("INBOX") {
         true => None,
-        false => Some(maildir_subfolder(mailbox)),
+        false => Some(imap_subfolder(mailbox)),
     }
 }
 

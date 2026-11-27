@@ -26,7 +26,12 @@ impl PgCore {
     ) -> Result<bool, StoreError> {
         let mb = &self.mailbox;
         mb.ensure_default_mailboxes(addr).await?;
-        mb.create_mailbox(addr, mailbox).await?;
+        let canonical = if mailbox.contains('/') {
+            mb.ensure_imap_folder(addr, mailbox).await?.0
+        } else {
+            mb.create_mailbox(addr, mailbox).await?.name
+        };
+        let mailbox = canonical.as_str();
         let maildir_id = self.file_into(addr, mailbox, blob_ref)?;
         let input = InsertMessage {
             user: addr,

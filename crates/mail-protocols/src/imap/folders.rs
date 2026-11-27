@@ -5,19 +5,20 @@ use mailrs_imap_proto::{format_no, format_ok};
 use super::session::{State, no};
 use crate::backend::Account;
 
-/// Create a top-level physical mailbox in the namespace shared by both stores.
+/// Create a physical mailbox in the namespace shared by both stores.
 pub(super) async fn create<A: Account>(session: &State<A>, tag: &str, name: &str) -> Vec<String> {
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
     if name.is_empty()
         || name.len() > 254
-        || name.trim() != name
-        || name.starts_with('.')
-        || name.contains(['/', '\\'])
+        || name
+            .split('/')
+            .any(|part| part.is_empty() || part.trim() != part || part.starts_with('.'))
+        || name.contains('\\')
         || name.chars().any(char::is_control)
     {
-        return vec![format_no(tag, "[CANNOT] invalid top-level mailbox name")];
+        return vec![format_no(tag, "[CANNOT] invalid mailbox name")];
     }
     // The visible namespace also includes labels and virtual folders.
     let result = match account.mailbox(name).await {

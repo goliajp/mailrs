@@ -158,16 +158,25 @@ impl RealAccount {
                 files.extend(blob_ref);
             }
         }
-        let mut folders: Vec<&str> = files.iter().map(|b| folder_of(b)).collect();
-        folders.extend(whole);
-        folders.sort_unstable();
-        folders.dedup();
+        let folders: HashSet<_> = files.iter().map(|b| folder_of(b)).collect();
         let mut messages = Vec::new();
-        for name in folders {
-            let Some(mb) = self.mailbox(name)? else {
-                continue;
+        if folders.is_empty() && whole.is_none() {
+            return Ok(messages);
+        }
+        for mb in backend::try_list_mailboxes_in(&self.maildir_root, &self.user)? {
+            let all = whole.is_some_and(|w| mb.name.eq_ignore_ascii_case(w));
+            let physical = if mb.name == "INBOX" {
+                "INBOX"
+            } else {
+                mb.path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.strip_prefix('.'))
+                    .unwrap_or("")
             };
-            let all = whole.is_some_and(|w| name.eq_ignore_ascii_case(w));
+            if !all && !folders.contains(physical) {
+                continue;
+            }
             for m in self.messages(&mb)? {
                 let filed = base_name(&m.key).map(|b| backend::blob_ref_for(&mb, b));
                 if all || filed.is_some_and(|f| files.contains(&f)) {

@@ -199,3 +199,38 @@ pub(super) async fn create<D: mailrs_mail_protocols::backend::Directory>(dir: st
             .contains("cf13 OK")
     );
 }
+
+/// A literal dotted folder can predate the nested one. Both retain their own mail.
+pub(super) async fn hierarchy<D: mailrs_mail_protocols::backend::Directory>(
+    dir: std::sync::Arc<D>,
+) {
+    use super::checks::{Client, code};
+    let mut c = Client::imap(dir.clone()).await;
+    let mut expected = Vec::new();
+    for (folder, subject) in [("Filing.Client", "literal-dot"), ("Filing/Client", "child")] {
+        let created = c.cmd("hc", &format!("CREATE {folder}")).await;
+        assert!(created.contains("hc OK"), "{created}");
+        let raw = super::script::message(subject, subject);
+        let appended = c.append("ha", folder, "()", &raw).await;
+        let uid = code(&appended, "[APPENDUID ").expect("new message")[1].to_owned();
+        expected.push((folder, uid, raw));
+    }
+    c.cmd("hx", "LOGOUT").await;
+    let mut c = Client::imap(dir).await;
+    let parent = c.cmd("hl", r#"LIST "" Filing"#).await;
+    assert!(
+        parent.contains(r#"LIST (\Noselect \HasChildren) "/" Filing"#),
+        "{parent}"
+    );
+    let children = c.cmd("hl", r#"LIST "" Filing/%"#).await;
+    assert!(
+        children.contains("Filing/Client") && !children.contains("Filing.Client"),
+        "{children}"
+    );
+    for (folder, uid, raw) in expected {
+        let selected = c.cmd("hs", &format!("SELECT {folder}")).await;
+        assert!(selected.contains("* 1 EXISTS"), "{selected}");
+        let fetched = c.cmd("hf", &format!("UID FETCH {uid} (BODY.PEEK[])")).await;
+        assert!(fetched.contains(&raw), "{fetched}");
+    }
+}

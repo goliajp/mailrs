@@ -140,15 +140,14 @@ pub fn move_to(
 /// `.Folder/<filename>` for a Maildir++ subfolder. Mirrors the
 /// construction in `healed_from_maildir`.
 ///
-/// Keyed off the IMAP mailbox name rather than the directory name:
-/// `list_mailboxes` derives the name by stripping the leading dot
-/// (`.Work.Client` -> `Work.Client`), so re-adding it round-trips
-/// exactly, and the result doesn't depend on what the maildir root
-/// itself happens to be called.
 pub(crate) fn blob_ref_for(mb: &MailboxInfo, filename: &str) -> String {
     match mb.name.eq_ignore_ascii_case("INBOX") {
         true => filename.to_string(),
-        false => format!(".{}/{}", mb.name, filename),
+        false => format!(
+            "{}/{}",
+            mb.path.file_name().unwrap_or_default().to_string_lossy(),
+            filename
+        ),
     }
 }
 

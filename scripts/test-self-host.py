@@ -980,7 +980,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1059,14 +1059,20 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if check_android:
         check_android_mailbox(stack, password)
     sample = None
-    if recovery_messages or check_custom_folder:
+    dotted_sample = None
+    if recovery_messages or check_custom_folder or check_hierarchy:
         sample_address = "restore-sample@" + stack.env["MAILRS_DOMAIN"]
         sample_password = secrets.token_urlsafe(32)
         run([sys.executable, stack.install / "create-mailbox.py", sample_address],
             env=stack.env, start_new_session=True, text=True, capture_output=True,
             input=f"{sample_password}\n{sample_password}\n")
+        sample_folder = recovery_sample.CUSTOM_FOLDER if check_custom_folder else "INBOX"
+        if check_hierarchy:
+            dotted_sample = recovery_sample.seed(stack, sample_address, sample_password, tls, 1,
+                                                folder='"Project mail.Receipts"')
+            sample_folder = '"Project mail/Receipts"'
         sample = recovery_sample.seed(stack, sample_address, sample_password, tls, recovery_messages or 4,
-                                      create_folder=check_custom_folder)
+                                      folder=sample_folder)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         seed_pg_inventory(stack, tls)
     image_directory = backup.parent / "recovery-images"
@@ -1275,6 +1281,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         recovery_sample.verify(restored, sample_address, sample_password, tls, sample)
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
+    if dotted_sample:
+        recovery_sample.verify(restored, sample_address, sample_password, tls, dotted_sample)
+        recovery_sample.verify_export(restored, sample_address, sample_password, [sample, dotted_sample])
     verify_public_ports(restored, tls)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
@@ -1312,6 +1321,7 @@ def main():
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
+    parser.add_argument("--check-imap-hierarchy", action="store_true", help="restore matching dotted and nested folders and verify their independent message inventories")
     parser.add_argument("--check-imap-folder", action="store_true", help="create a top-level IMAP folder and verify its messages after cold recovery (four by default)")
     parser.add_argument("--check-pop3", action="store_true", help="compare the POP3 unique ID and message bytes before and after cold recovery")
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
@@ -1397,7 +1407,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy)
         except Exception:
             stack.report_failure()
             restored.report_failure()

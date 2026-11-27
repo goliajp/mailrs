@@ -43,6 +43,10 @@ impl Core for PgCore {
         kevy_client::Connection::connect(self.dir.net_url.as_deref()?).ok()
     }
 
+    fn fileinto_subfolder(&self, _addr: &str, name: &str) -> std::io::Result<String> {
+        Ok(mailrs_intake::maildir::imap_subfolder(name))
+    }
+
     fn ingest(
         &self,
         addr: &str,
