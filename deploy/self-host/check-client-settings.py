@@ -94,7 +94,7 @@ class CandidateHTTPS(HTTPSHandler):
         return self.do_open(connect, req, context=self._context)
 
 
-def verify(document, domain, mailhost):
+def verify(document, domain, mailhost, address=None):
     try:
         root = ElementTree.fromstring(document)
     except ElementTree.ParseError as error:
@@ -116,6 +116,8 @@ def verify(document, domain, mailhost):
             actual = server.findtext(field, "").strip()
             if field == "hostname":
                 actual = actual.lower().rstrip(".")
+            if field == "username" and actual == address:
+                continue
             if actual != wanted:
                 raise ValueError(f"{protocol.upper()} {field} must be {wanted}")
 
@@ -228,21 +230,23 @@ def check_jmap(base, *, opener=None):
 def check_public(urls, domain, mailhost, *, opener=None):
     opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
+    address = f"client-setup-check@{domain}"
+    query = urlencode({"emailaddress": address})
     for url in urls:
         try:
-            with opener.open(url, timeout=10) as response:
+            with opener.open(f"{url}?{query}", timeout=10) as response:
                 document = response.read(65537)
-            verify_size_and_settings(document, domain, mailhost)
+            verify_size_and_settings(document, domain, mailhost, address)
             return url
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
     raise ValueError("\n".join(errors))
 
 
-def verify_size_and_settings(document, domain, mailhost):
+def verify_size_and_settings(document, domain, mailhost, address=None):
     if len(document) > 65536:
         raise ValueError("discovery document exceeds 64 KiB")
-    verify(document, domain, mailhost)
+    verify(document, domain, mailhost, address)
 
 
 def main():

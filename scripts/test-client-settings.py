@@ -163,12 +163,31 @@ class PublishedSettingsTests(unittest.TestCase):
         with patch.dict(check.__globals__, build_opener=lambda *args: opener):
             opener.open.side_effect = [BytesIO(b"<html/>"), BytesIO(DOCUMENT.encode())]
             self.assertEqual(check(urls, "example.org", "mail.example.org"), urls[1])
-            self.assertEqual([call.args[0] for call in opener.open.call_args_list], urls)
+            self.assertEqual([call.args[0] for call in opener.open.call_args_list],
+                             [url + "?emailaddress=client-setup-check%40example.org" for url in urls])
             opener.open.side_effect = [OSError("no DNS"), BytesIO(b"x" * 65537)]
             with self.assertRaises(ValueError) as failure:
                 check(urls, "example.org", "mail.example.org")
             self.assertIn(f"{urls[0]}: no DNS", str(failure.exception))
             self.assertIn(f"{urls[1]}: discovery document exceeds 64 KiB", str(failure.exception))
+
+    def test_personalized_thunderbird_login_matches_both_servers(self):
+        address = "client-setup-check@example.org"
+        document = DOCUMENT.replace("%EMAILADDRESS%", address)
+        url = "https://example.org/.well-known/autoconfig/mail/config-v1.1.xml"
+        opener = Mock()
+        for xml, error in ((document, None),
+                           (document.replace(address, "other@example.org", 1), "IMAP username"),
+                           (document.replace(address, "reader", 2).replace("reader", address, 1), "SMTP username")):
+            with self.subTest(error=error):
+                opener.open.return_value = BytesIO(xml.encode())
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)
+                else:
+                    checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)
+        with self.assertRaisesRegex(ValueError, "IMAP username"):
+            self.verify(document)
 
     def test_dav_identifies_broken_redirects_and_missing_authentication_challenges(self):
         import ssl
@@ -280,7 +299,7 @@ class PublishedSettingsTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 hosts.append(self.headers["Host"])
-                if self.path == "/first":
+                if self.path.partition("?")[0] == "/first":
                     self.send_response(308)
                     self.send_header("Location", f"https://sender.example.test:{self.server.server_port}/xml")
                     self.end_headers()
