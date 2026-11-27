@@ -259,6 +259,21 @@ Generate the signing key with `openssl rand -hex 32` and store the result as `MA
 2. The designated issuer verifies the user’s identity through your organization’s recovery channel and selects **Issue a code** for that address. Give the user the code through that channel.
 3. At the sign-in screen, the user enters the mailbox address, the code and a new password. Confirm that the user can sign in and open existing mail.
 
+## Initialize spam training from existing mail
+
+Readers teach the spam classifier by marking conversations as junk or correcting a junk verdict. An administrator bringing an existing, populated mail store online can seed an empty classifier from those recorded junk decisions and conversations held for fraud review. The server also samples recent Inbox conversations from the same accounts. Mail placed in Junk solely by automatic classification does not qualify as a spam example.
+
+From the installation directory, run this once while the core is healthy:
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS -X POST \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    http://localhost:3301/v1/admin/maintenance:bayes-bootstrap'
+```
+
+The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes.
+
 ## Review a paused sender
 
 When an account exceeds its outbound limits, open **Admin → Queues** as a super administrator. The paused senders panel shows the address, the reason for the pause, when it started and how many messages are held. While the pause is active, SMTP submission from this account returns `550 5.7.1`. Incoming mail still reaches its inbox. Check the activity with the mailbox owner before releasing it.

@@ -25,6 +25,7 @@ FILES = (
     "deploy/self-host/check-release.py",
     "deploy/self-host/volume-backup.py",
     "scripts/test-self-host.py",
+    "scripts/test-pg-bayes-bootstrap.py",
     "scripts/self_host_peer.py",
     "scripts/self_host_tls.py",
     "scripts/self_host_dav.py",

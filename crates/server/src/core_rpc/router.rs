@@ -42,6 +42,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             rethread::PATH_SPLIT_MESSAGE,
             post(handlers::rethread::split_message),
         )
+        .route(
+            "/v1/admin/maintenance:bayes-bootstrap",
+            post(handlers::bayes::bootstrap),
+        )
         // read-only: what the re-judge has done and would have done
         .route(
             "/v1/admin/maintenance:rejudge-status",
