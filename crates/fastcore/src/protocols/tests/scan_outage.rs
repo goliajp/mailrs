@@ -7,7 +7,7 @@ async fn unreadable_maildir_does_not_report_an_empty_or_partial_inbox() {
     std::fs::create_dir(&storage).unwrap();
     let directory = directory(state(), &storage);
     let mut client = Imap::connect(&directory).await;
-    let login = client.cmd(&format!("LOGIN {USER} {PASSWORD}")).await;
+    let login = client.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
     assert!(tagged(&login).contains(" OK "), "{login}");
 
     let empty = client.cmd("SELECT INBOX").await;

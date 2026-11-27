@@ -70,6 +70,7 @@ async fn a_mock_namespace_reads_over_imap_and_an_account_still_signs_in() {
         .unwrap();
     let mut state = FastcoreState::new(mailbox);
     state.net_url = Some(KEVY.to_string());
+    std::fs::create_dir(tmp.path().join("maildir")).unwrap();
     let state = Arc::new(FastcoreDirectory {
         state: Arc::new(state),
         maildir_root: tmp.path().join("maildir"),

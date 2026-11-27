@@ -57,7 +57,8 @@ impl RealAccount {
                     .state
                     .mailbox
                     .store_ref()
-                    .get(counter.as_bytes())?
+                    .get(counter.as_bytes())
+                    .map_err(std::io::Error::other)?
                     .is_some()
                 {
                     return Err(error.into());

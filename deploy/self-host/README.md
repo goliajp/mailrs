@@ -90,6 +90,8 @@ curl --fail http://127.0.0.1:3100/api/readiness
 
 The readiness endpoint returns HTTP 503 when the mailbox core cannot serve requests. For diagnostics, `/api/health` reports the shared Kevy connection and, on PostgreSQL installations, the database probe. Its `ok` field summarizes backend health.
 
+If an IMAP client can sign in but cannot list or open a mailbox on a Kevy installation, inspect `docker compose logs core` and check the mailbox volume. The core must be able to read its configured Maildir root and both the `new` and `cur` directories of a populated mailbox. Reconnect the original volume or correct its permissions, then reopen the mailbox in the client. Creating empty replacement directories over a missing volume can hide the original mail.
+
 Configure your HTTPS reverse proxy to forward the public mail hostname to `127.0.0.1:3100`, including WebSocket upgrades. Keep the core RPC service and kevy on the Compose network. Use submission on 587 with STARTTLS or 465 with implicit TLS. IMAP over TLS listens on 993. Apply host firewall rules for the mail protocols you intend to offer.
 
 Before moving your MX or giving users credentials, copy `check-mail-ports.py` to another machine with Python 3 and run it there. Use the public mail hostname. The check connects to every IPv4 and IPv6 address the machine resolves, verifies the hostname and certificate chain, and checks the SMTP or IMAP service on each port. On submission ports it also checks that the server offers password authentication over TLS. It runs without mailbox credentials.
