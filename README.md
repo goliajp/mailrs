@@ -127,7 +127,9 @@ replace them with yours. The image is built from the root `Dockerfile`.
 Run the Rust checks from the repository root with Docker running. Integration
 tests start disposable PostgreSQL, Kevy and SMTP services. The attachment
 search tests use OCR models. Fetch them once per checkout before running the
-suite. The download script verifies their checksums and reuses matching files.
+suite. To share verified models across checkouts, export `MAILRS_OCR_MODEL_DIR`
+to the same absolute path for the download and the tests. The download script
+verifies checksums and reuses matching files.
 
 ```sh
 sh scripts/fetch-ocr-models.sh
