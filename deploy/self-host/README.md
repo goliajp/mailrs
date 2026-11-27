@@ -345,6 +345,16 @@ python3 check-client-settings.py --outlook-discovery example.org mail.example.or
 
 If the domain check fails, run `python3 check-client-settings.py --outlook-mailhost example.org mail.example.org` to send the same POST directly to the mail host. If this succeeds, check the domain website’s routing. A response containing the literal `%EMAILADDRESS%` means that endpoint returned the generic profile. Check the installed Mailrs version and whether an upstream proxy preserved the POST method and XML body. The generic profile is expected for GET.
 
+Before switching DNS, check the replacement site using the hostnames clients will request and the IP addresses that will serve them. For example, if the domain website will be on `192.0.2.10` and webmail on `192.0.2.20`:
+
+```sh
+python3 check-client-settings.py --resolve example.org=192.0.2.10 --resolve mail.example.org=192.0.2.20 example.org mail.example.org
+python3 check-client-settings.py --outlook-discovery --resolve example.org=192.0.2.10 --resolve mail.example.org=192.0.2.20 example.org mail.example.org
+python3 check-client-settings.py --mail-apps --resolve mail.example.org=192.0.2.20 example.org mail.example.org
+```
+
+Each request uses the selected IP and verifies the certificate for the URL hostname, including after a redirect. Supply a mapping for each discovery subdomain you intend to test. Unmapped hosts are reported as unavailable during this rehearsal. For a private test CA, add `--ca-file ca.pem`. After the DNS change, repeat the checks without `--resolve`.
+
 ### Connect Apple Mail
 
 For Apple Mail, an administrator can download a mailbox-specific configuration profile from the webmail host. Use the mailbox address as the only query parameter. The generated profile contains the incoming and outgoing settings. The user enters their app password on the device.

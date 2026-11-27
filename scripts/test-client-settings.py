@@ -188,6 +188,61 @@ class PublishedSettingsTests(unittest.TestCase):
                 server.shutdown()
                 worker.join()
 
+    def test_candidate_proxy_keeps_hostname_and_follows_only_mapped_redirects(self):
+        import ssl
+        import tempfile
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+        from urllib.request import build_opener, ProxyHandler
+
+        names = []
+        hosts = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                hosts.append(self.headers["Host"])
+                if self.path == "/first":
+                    self.send_response(308)
+                    self.send_header("Location", f"https://sender.example.test:{self.server.server_port}/xml")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(DOCUMENT.encode())
+
+            def log_message(self, *args):
+                pass
+
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
+            install = prepare(Path(tmp))
+            listener = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            listener.load_cert_chain(install / "certs/fullchain.pem", install / "certs/privkey.pem")
+            listener.set_servername_callback(lambda sock, name, ctx: names.append(name))
+            server.socket = listener.wrap_socket(server.socket, server_side=True)
+            trust = ssl.create_default_context(cafile=install / "ca.pem")
+            addresses = {"mail.example.test": "127.0.0.1"}
+            opener = build_opener(ProxyHandler({}), checker["CandidateHTTPS"](addresses, trust), checker["HTTPSRedirects"]())
+            port = server.server_port
+            def check(name):
+                url = f"https://{name}:{port}/first"
+                return checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with self.assertRaisesRegex(ValueError, "no candidate IP supplied for sender.example.test"):
+                    check("mail.example.test")
+                addresses["sender.example.test"] = "127.0.0.1"
+                check("mail.example.test")
+                self.assertEqual(names[-2:], ["mail.example.test", "sender.example.test"])
+                self.assertEqual(hosts[-2:], [f"{name}:{port}" for name in names[-2:]])
+                addresses["wrong.example.test"] = "127.0.0.1"
+                with self.assertRaisesRegex(ValueError, "certificate verify failed"):
+                    check("wrong.example.test")
+            finally:
+                server.shutdown()
+                worker.join()
+
     def test_outlook_redirect_keeps_the_mailbox_request(self):
         from urllib.request import Request
         redirect = checker["HTTPSRedirects"]().redirect_request

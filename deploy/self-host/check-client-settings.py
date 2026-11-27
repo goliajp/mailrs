@@ -2,11 +2,15 @@
 """Verify the mail client settings published for a Mailrs installation."""
 
 import argparse
+import ipaddress
+from http.client import HTTPSConnection
 import plistlib
 import re
+import socket
+import ssl
 import sys
 from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request
 from xml.etree import ElementTree
 from xml.parsers.expat import ExpatError
 
@@ -36,6 +40,37 @@ def hostname(value):
     if len(value) > 253 or value.rsplit(".", 1)[-1].isdigit() or not re.fullmatch(rf"{label}(?:\.{label})+", value):
         raise argparse.ArgumentTypeError("enter a DNS hostname such as mail.example.org")
     return value
+
+
+def host_mapping(value):
+    host, separator, address = value.partition("=")
+    try:
+        if separator:
+            return hostname(host), str(ipaddress.ip_address(address))
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use HOST=IP, for example mail.example.org=192.0.2.10")
+
+
+class CandidateHTTPS(HTTPSHandler):
+    def __init__(self, addresses, tls):
+        super().__init__(context=tls)
+        self.addresses = addresses
+
+    def https_open(self, req):
+        def connect(host, **options):
+            connection = HTTPSConnection(host, **options)
+            address = self.addresses.get(connection.host.lower())
+            if self.addresses and not address:
+                raise ValueError(f"no candidate IP supplied for {connection.host}; add --resolve {connection.host}=IP")
+            if address:
+                # Only change the TCP destination. TLS SNI and certificate
+                # validation still use the hostname from the requested URL.
+                connection._create_connection = lambda endpoint, *args, **kwargs: socket.create_connection(
+                    (address, endpoint[1]), *args, **kwargs)
+            return connection
+
+        return self.do_open(connect, req, context=self._context)
 
 
 def verify(document, domain, mailhost):
@@ -81,14 +116,14 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
                 raise ValueError(f"Outlook {protocol} {field} must be {expected}")
 
 
-def check_outlook_discovery(domain, mailhost, *, base=None):
+def check_outlook_discovery(domain, mailhost, *, base=None, opener=None):
     address = f"client-setup-check@{domain}"
     schema = "http://schemas.microsoft.com/exchange/autodiscover/outlook/"
     xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
            f'<EMailAddress>{address}</EMailAddress>'
            f'<AcceptableResponseSchema>{schema}responseschema/2006a</AcceptableResponseSchema>'
            '</Request></Autodiscover>').encode()
-    opener = build_opener(HTTPSRedirects())
+    opener = opener or build_opener(HTTPSRedirects())
     errors = []
     origins = (base,) if base else (f"https://{domain}", f"https://autodiscover.{domain}")
     for origin in origins:
@@ -129,10 +164,10 @@ def verify_apple(document, mailhost, address):
                 raise ValueError(f"Apple {direction} mail {field} must be {expected}")
 
 
-def check_mail_apps(base, mailhost, domain):
+def check_mail_apps(base, mailhost, domain, *, opener=None):
     address = f"client-setup-check@{domain}"
     query = urlencode({"emailaddress": address})
-    opener = build_opener(HTTPSRedirects())
+    opener = opener or build_opener(HTTPSRedirects())
     errors = []
     for path, checker, args in (("/autodiscover/autodiscover.xml", verify_outlook, (mailhost,)),
                                 (f"/.well-known/apple-mobileconfig?{query}", verify_apple, (mailhost, address))):
@@ -148,15 +183,15 @@ def check_mail_apps(base, mailhost, domain):
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
     try:
-        check_outlook_discovery(domain, mailhost, base=base)
+        check_outlook_discovery(domain, mailhost, base=base, opener=opener)
     except ValueError as error:
         errors.append(f"Outlook mailbox request: {error}")
     if errors:
         raise ValueError("\n".join(errors))
 
 
-def check_public(urls, domain, mailhost):
-    opener = build_opener(HTTPSRedirects())
+def check_public(urls, domain, mailhost, *, opener=None):
+    opener = opener or build_opener(HTTPSRedirects())
     errors = []
     for url in urls:
         try:
@@ -186,17 +221,29 @@ def main():
     source.add_argument("--mail-apps", action="store_true", help="check the Outlook and Apple Mail settings on the mail host")
     source.add_argument("--outlook-discovery", action="store_true", help="request settings for a test address through the email domain or its autodiscover host")
     source.add_argument("--outlook-mailhost", action="store_true", help="send the Outlook discovery POST directly to the mail host")
+    parser.add_argument("--resolve", type=host_mapping, action="append", default=[], metavar="HOST=IP",
+                        help="connect to a candidate IP for this hostname, keeping HTTPS verification; repeat per host")
+    parser.add_argument("--ca-file", help="trusted CA bundle for a private HTTPS installation")
     args = parser.parse_args()
+    if args.stdin and (args.resolve or args.ca_file):
+        parser.error("network options require a network check")
+    mappings = dict(args.resolve)
+    if len(mappings) != len(args.resolve):
+        parser.error("use one candidate IP per hostname per run")
     primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
     subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
+        opener = None
+        if mappings or args.ca_file:
+            tls = ssl.create_default_context(cafile=args.ca_file)
+            opener = build_opener(ProxyHandler({}), CandidateHTTPS(mappings, tls), HTTPSRedirects())
         if args.outlook_discovery or args.outlook_mailhost:
             base = f"https://{args.mailhost}" if args.outlook_mailhost else None
-            url = check_outlook_discovery(args.domain, args.mailhost, base=base)
+            url = check_outlook_discovery(args.domain, args.mailhost, base=base, opener=opener)
             print(f"{url} returned the requested mailbox login and settings for {args.mailhost}.")
             return
         if args.mail_apps:
-            check_mail_apps(f"https://{args.mailhost}", args.mailhost, args.domain)
+            check_mail_apps(f"https://{args.mailhost}", args.mailhost, args.domain, opener=opener)
             print(f"Outlook and Apple Mail advertise {args.mailhost} for IMAPS 993 and SMTPS 465 with full-address sign-in.")
             return
         if args.stdin:
@@ -206,7 +253,7 @@ def main():
             urls = [subdomain] if args.subdomain else [primary]
             if args.discover:
                 urls = [subdomain, primary]
-            url = check_public(urls, args.domain, args.mailhost)
+            url = check_public(urls, args.domain, args.mailhost, opener=opener)
     except (OSError, ValueError) as error:
         sys.exit(str(error))
     print(f"{url} advertises {args.mailhost} for IMAPS 993 and SMTPS 465 with full-address sign-in.")
