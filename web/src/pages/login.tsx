@@ -11,6 +11,7 @@ import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
 import { ResetWithCode } from '@/components/auth/reset-with-code'
 import { type Key, useT } from '@/i18n'
+import { loginReturnUrl } from '@/lib/login-return-url'
 import { type ResetContact } from '@/lib/password-clear'
 import { authAtom } from '@/store/auth'
 import {
@@ -172,7 +173,7 @@ export function Login() {
       setAuth(auth)
 
       // follow return_to if present (OIDC authorize flow)
-      const returnTo = searchParams.get('return_to')
+      const returnTo = loginReturnUrl(searchParams.get('return_to'), window.location.origin)
       if (returnTo) {
         window.location.href = returnTo
       } else {

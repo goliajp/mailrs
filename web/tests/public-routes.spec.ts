@@ -7,6 +7,18 @@ test('the component gallery is absent from the public web client', async ({ page
   await expect(page).toHaveURL(/\/login(?:\?|$)/)
 })
 
+test('signing in resumes the local authorization request with its query intact', async ({ page }) => {
+  const profile = { address: 'reader@example.test', display_name: 'Reader' }
+  await page.route('**/api/auth/login', (route) => route.fulfill({ json: { ...profile, token: 'fixture' } }))
+  const destination = '/oidc/authorize?client_id=calendar&state=fixture'
+  await page.route('**/oidc/authorize?*', (route) => route.fulfill({ body: 'Authorization request' }))
+  await page.goto('/login?return_to=' + encodeURIComponent(destination))
+  await page.locator('#login-email').fill(profile.address)
+  await page.locator('#login-password').fill('fixture-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(page).toHaveURL((url) => url.pathname + url.search === destination)
+})
+
 test('a recovery request can be retried after a lost connection', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('button', { name: 'Forgot password?' }).click()
