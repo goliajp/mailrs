@@ -61,19 +61,23 @@ class RecoveryImageTests(unittest.TestCase):
 
 
 class RecoveryCertificateTests(unittest.TestCase):
-    def test_preflight_checks_certificate_dates_on_the_recovery_host(self):
+    def test_preflight_checks_certificate_dates_and_public_hostname(self):
         with tempfile.TemporaryDirectory() as name:
             cert = Path(name) / "cert.pem"
             subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048",
-                            "-nodes", "-subj", "/CN=mail.example.org", "-days", "2",
+                            "-nodes", "-subj", "/CN=other.invalid", "-days", "2",
+                            "-addext", "subjectAltName=DNS:*.example.org",
                             "-keyout", Path(name) / "key.pem", "-out", cert], check=True, capture_output=True)
-            check = tool["check_tls_validity"]
-            check("core", cert)
+            check = tool["check_mail_certificate"]
+            check("core", cert, "mail.example.org")
+            for hostname in ("other.invalid", "example.org", "deep.mail.example.org"):
+                with self.subTest(hostname=hostname), self.assertRaisesRegex(ValueError, "cannot be verified"):
+                    check("core", cert, hostname)
             now = time.time()
             for days, error in ((-1, "not yet valid"), (3, "expired")):
                 with self.subTest(days=days), patch.object(time, "time", return_value=now + days * 86400):
                     with self.assertRaisesRegex(ValueError, f"receiver TLS certificate .*{error}"):
-                        check("receiver", cert)
+                        check("receiver", cert, "mail.example.org")
 
 
 class RecoverySigningTests(unittest.TestCase):

@@ -901,6 +901,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         volume_backup(restored, "preflight", backup, expected_error="TLS private key does not match")
     finally:
         saved_tls.replace(tls_key)
+    hostname = restored.env["MAILRS_HOSTNAME"]
+    restored.env["MAILRS_HOSTNAME"] = "wrong.example.test"
+    try:
+        volume_backup(restored, "preflight", backup, expected_error="TLS certificate cannot be verified for wrong.example.test")
+    finally:
+        restored.env["MAILRS_HOSTNAME"] = hostname
     installed_version = restored.env["MAILRS_VERSION"]
     restored.env["MAILRS_VERSION"] = "preflight-missing-" + secrets.token_hex(8)
     try:

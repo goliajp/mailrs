@@ -370,7 +370,7 @@ def bound_file(service, container_path):
     raise ValueError(f"missing installation file mounted at {container_path}")
 
 
-def check_tls_validity(service_name, cert):
+def check_mail_certificate(service_name, cert, hostname):
     dates = output("openssl", "x509", "-in", cert, "-noout", "-dates")
     validity = dict(line.split("=", 1) for line in dates.splitlines())
     now = time.time()
@@ -378,6 +378,14 @@ def check_tls_validity(service_name, cert):
         raise ValueError(f"{service_name} TLS certificate is not yet valid; check the recovery host clock and certificate")
     if now >= ssl.cert_time_to_seconds(validity["notAfter"]):
         raise ValueError(f"{service_name} TLS certificate has expired; install a current certificate and matching key")
+    # Pin the local certificate for this offline identity check. Public trust
+    # and the served chain are checked through the live mail ports after startup.
+    verification = subprocess.run(["openssl", "verify", "-partial_chain", "-trusted", cert,
+                                   "-purpose", "sslserver", "-verify_hostname", hostname, cert],
+                                  capture_output=True, text=True)
+    if verification.returncode:
+        raise ValueError(f"{service_name} TLS certificate cannot be verified for {hostname}: "
+                         f"{verification.stderr.strip()}")
 
 
 def preflight(directory, expected_domain, allow_rotation=False):
@@ -396,7 +404,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
         service = services[name]
         cert = bound_file(service, service["environment"]["MAILRS_TLS_CERT"])
         key = bound_file(service, service["environment"]["MAILRS_TLS_KEY"])
-        check_tls_validity(name, cert)
+        check_mail_certificate(name, cert, service["environment"]["MAILRS_HOSTNAME"])
         public = output("openssl", "x509", "-in", cert, "-noout", "-pubkey")
         if public != output("openssl", "pkey", "-in", key, "-passin", "pass:", "-pubout"):
             raise ValueError(f"{name} TLS private key does not match the certificate")
