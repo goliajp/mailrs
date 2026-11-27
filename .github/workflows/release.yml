@@ -84,6 +84,9 @@ jobs:
         working-directory: web
         run: bun install --frozen-lockfile
 
+      - name: verify API and client contracts
+        run: ./scripts/check-client-contracts.sh
+
       - name: bun run check
         working-directory: web
         run: bun run check

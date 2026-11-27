@@ -150,29 +150,7 @@ if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
     # burned a worker permanently and could not exit on SIGTERM, while the
     # rule said otherwise. Prose cannot tell it has stopped being true.
     ./scripts/check-blocking-pops.sh
-    # web/public/openapi.json documents what crates/webapi serves: every
-    # registered path and method is in it, and nothing else is.
-    ./scripts/check-api-drift.sh
-    ./scripts/check-web-types.sh
-    # The Android app in English, Japanese and Chinese: the three string
-    # tables carry the same keys, and no English is written straight into
-    # the Kotlin sources where a Japanese phone would show it.
-    ./scripts/check-android-l10n.sh
-    # The web, iOS and Android offer the same conversation actions: one
-    # table (web/src/lib/actions.json), the same bytes in both apps, and
-    # each surface's code declaring exactly what the table lists for it.
-    ./scripts/check-action-parity.sh
-    # And call things by the same words: one wording table
-    # (web/src/lib/wording.json), the same bytes in both apps, each app's
-    # catalog equal to it.
-    ./scripts/check-wording.sh
-    # The phones' markdown and tracker rules match the web's samples, every copy the same bytes.
-    ./scripts/check-markdown-samples.sh
-    ./scripts/check-tracker-parity.sh
-    # The three clients name the same callback numbers: one table of
-    # labels and samples (web/src/lib/callback-numbers.json), the copies
-    # the phones ship the same bytes.
-    ./scripts/check-callback-numbers.sh
+    ./scripts/check-client-contracts.sh
 
     # The 500-line file and 200-line function limits, as ratchets: a new
     # overrun fails, and one already on a baseline may only shrink. 51 files

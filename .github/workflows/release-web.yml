@@ -39,6 +39,9 @@ jobs:
       - name: bun install
         run: bun install --frozen-lockfile
 
+      - name: verify API and client contracts
+        run: ../scripts/check-client-contracts.sh
+
       - name: bun run check (tsc + eslint + prettier)
         run: bun run check
 
