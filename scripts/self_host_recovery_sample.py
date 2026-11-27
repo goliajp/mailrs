@@ -17,6 +17,7 @@ class Sample:
     uid_validity: bytes
     uids: list[bytes]
     internal_dates: dict[bytes, bytes]
+    flags: dict[bytes, set[bytes]]
     digests: list[bytes]
     total_bytes: int
     folder: str
@@ -56,7 +57,8 @@ def message_metadata(imap, uids):
 def confirm_flags(uids, flags):
     for index, uid in enumerate(uids):
         expected = {flag.lower() for flag in SAMPLE_FLAGS[index % len(SAMPLE_FLAGS)]}
-        if flags[uid] != expected:
+        system_flags = {flag for flag in flags[uid] if flag.startswith(b"\\")}
+        if system_flags != expected:
             raise RuntimeError(f"unexpected persistent flags on recovery sample UID {uid.decode()}")
 
 
@@ -92,7 +94,7 @@ def seed(stack, address, password, tls, count, *, create_folder=False):
         dates, flags = message_metadata(imap, uids)
         confirm_flags(uids, flags)
     print(f"Stored {count} recovery messages in {folder} ({total} RFC 5322 bytes).", flush=True)
-    return Sample(validity, uids, dates, digests, total, folder)
+    return Sample(validity, uids, dates, flags, digests, total, folder)
 
 
 def verify(stack, address, password, tls, sample):
@@ -105,7 +107,8 @@ def verify(stack, address, password, tls, sample):
         if inventory(imap, sample.folder) != (sample.uid_validity, sample.uids):
             raise RuntimeError("cold restore changed the sample folder's UIDVALIDITY or message UIDs")
         dates, flags = message_metadata(imap, sample.uids)
-        confirm_flags(sample.uids, flags)
+        if flags != sample.flags:
+            raise RuntimeError("cold restore changed persistent flags or keywords on a sample message")
         if dates != sample.internal_dates:
             raise RuntimeError("cold restore changed a sample message's INTERNALDATE")
         if len(sample.uids) != len(sample.digests):
