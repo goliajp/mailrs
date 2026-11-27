@@ -70,8 +70,7 @@ pub(crate) fn map_core_err(e: mailrs_core_api::error::CoreApiError) -> StatusCod
 // ── /api/mail/stats — dashboard summary ────────────────────────────
 
 /// GET /api/mail/stats — combined dashboard counters from fastcore.
-/// Runs three fastcore RPCs in parallel-like sequence and folds into
-/// the shape `web/src/pages/dashboard.tsx` expects:
+/// Combines mailbox counters with the signed-in account’s shared storage usage:
 /// `{ categories, storage_bytes, total_messages, unread_messages }`.
 pub async fn get_mail_stats(
     State(state): State<Arc<WebState>>,
@@ -98,9 +97,11 @@ pub async fn get_mail_stats(
         .find(|m| m.name.eq_ignore_ascii_case("INBOX"))
         .map(|m| i64::from(m.uidnext.saturating_sub(1)))
         .unwrap_or(0);
+    let storage_bytes =
+        with_kevy(|conn| mailrs_core_sidestate::families::quota_limits::used(conn, &user))?;
     Ok(Json(serde_json::json!({
         "categories": cats.categories,
-        "storage_bytes": 0,
+        "storage_bytes": storage_bytes,
         "total_messages": total,
         "unread_messages": unseen.count,
     })))

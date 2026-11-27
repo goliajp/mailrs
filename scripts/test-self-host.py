@@ -410,6 +410,18 @@ def verify_client_settings(stack, address, password, tls):
     print("Thunderbird, Outlook and Apple Mail advertise the installation hostname; IMAPS and SMTPS sign-in passed.", flush=True)
 
 
+def verify_dashboard_storage(stack, token):
+    api = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
+    auth = {"Authorization": f"Bearer {token}"}
+    with urlopen(Request(api + "/storage", headers=auth), timeout=10) as response:
+        used = json.load(response)["used_bytes"]
+    with urlopen(Request(api + "/mail/stats", headers=auth), timeout=10) as response:
+        dashboard = json.load(response)["storage_bytes"]
+    if type(used) is not int or used <= 0 or type(dashboard) is not int or dashboard != used:
+        raise RuntimeError(f"populated mailbox reports {dashboard} storage bytes on Home and {used} in account storage")
+    print(f"Home and account storage both report {used} bytes for the populated mailbox.", flush=True)
+
+
 def verify_mailbox(stack, password, token, tls, message, delivered):
     verify_image(stack)
     stack.login(password)
@@ -1066,6 +1078,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     pop_id = pop3_delivery_id(stack, password, tls, delivered) if check_pop3 else None
     if expected_commit and not upgrade_to:
         verify_backend_health(stack)
+        verify_dashboard_storage(stack, token)
         verify_mailbox(stack, password, token, tls, message, delivered)
         if stack.env.get("MAILRS_PG_CORE_IMAGE"):
             check_pg_backlog_restart(stack, password, token, tls)
@@ -1190,6 +1203,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         verify_client_settings(stack, ADDRESS, password, tls)
         if expected_commit:
             verify_backend_health(stack)
+            verify_dashboard_storage(stack, token)
         verify_mailbox(stack, password, token, tls, message, delivered)
         if check_admin:
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
