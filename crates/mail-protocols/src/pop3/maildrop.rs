@@ -91,10 +91,18 @@ impl<A: Account> Maildrop<A> {
             "LIST" | "UIDL" => self.list(arg, verb == "UIDL", tx).await?,
             "RETR" => self.send(arg.parse().unwrap_or(0), None, tx).await?,
             "TOP" => {
-                let mut sub = arg.splitn(2, ' ');
-                let idx: u32 = sub.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-                let n: usize = sub.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-                self.send(idx, Some(n), tx).await?;
+                let mut fields = arg.split_ascii_whitespace();
+                match (
+                    fields.next().and_then(|v| v.parse().ok()),
+                    fields.next().and_then(|v| v.parse().ok()),
+                    fields.next(),
+                ) {
+                    (Some(idx), Some(lines), None) => self.send(idx, Some(lines), tx).await?,
+                    _ => {
+                        tx.write_all(b"-ERR expected a message number and body line count\r\n")
+                            .await?
+                    }
+                }
             }
             "DELE" => {
                 let idx: u32 = arg.parse().unwrap_or(0);
@@ -174,10 +182,10 @@ impl<A: Account> Maildrop<A> {
             None => {
                 tx.write_all(format!("+OK {} octets\r\n", bytes.len()).as_bytes())
                     .await?;
-                bytes
+                &bytes[..]
             }
         };
-        tx.write_all(&byte_stuff_pop3(&body)).await?;
+        tx.write_all(&byte_stuff_pop3(body)).await?;
         tx.write_all(b".\r\n").await
     }
 }
@@ -208,31 +216,17 @@ fn byte_stuff_pop3(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// Return headers + first N body lines for the TOP command.
-fn trim_to_body_lines(bytes: &[u8], body_lines: usize) -> Vec<u8> {
-    let head_end = bytes
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map(|p| p + 4)
-        .or_else(|| bytes.windows(2).position(|w| w == b"\n\n").map(|p| p + 2))
-        .unwrap_or(bytes.len());
-    if body_lines == 0 {
-        return bytes[..head_end].to_vec();
-    }
-    let body = &bytes[head_end..];
-    let mut collected = 0usize;
-    let mut cut = 0usize;
-    for (i, &b) in body.iter().enumerate() {
-        if b == b'\n' {
-            collected += 1;
-            cut = i + 1;
-            if collected >= body_lines {
-                break;
-            }
+fn trim_to_body_lines(bytes: &[u8], body_lines: usize) -> &[u8] {
+    let mut lines = bytes.split_inclusive(|&b| b == b'\n');
+    let mut end = 0;
+    for line in &mut lines {
+        end += line.len();
+        if line == b"\r\n" || line == b"\n" {
+            break;
         }
     }
-    let mut out = bytes[..head_end].to_vec();
-    out.extend_from_slice(&body[..cut]);
-    out
+    end += lines.take(body_lines).map(<[u8]>::len).sum::<usize>();
+    &bytes[..end]
 }
 
 #[cfg(test)]

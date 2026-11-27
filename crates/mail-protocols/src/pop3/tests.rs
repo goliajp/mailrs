@@ -95,6 +95,36 @@ async fn without_a_certificate_110_takes_user_in_clear() {
 }
 
 #[tokio::test]
+async fn preview_keeps_the_last_body_line_without_a_trailing_newline() {
+    let dir = directory();
+    dir.deliver("Subject: preview\r\n\r\nfirst\r\n.last");
+    let (listener, addr) = listener().await;
+    tokio::spawn(super::serve_plain(listener, dir, None));
+    let mut client = Client::connect(addr).await;
+    client.line().await;
+    client
+        .send(&format!("USER {USER}\r\nPASS {PASSWORD}\r\n"))
+        .await;
+    client.line().await;
+    assert!(client.line().await.starts_with("+OK"));
+    client.send("TOP 1 2\r\n").await;
+    for expected in [
+        "+OK top of message follows\r\n",
+        "Subject: preview\r\n",
+        "\r\n",
+        "first\r\n",
+        "..last\r\n",
+        ".\r\n",
+    ] {
+        assert_eq!(client.line().await, expected);
+    }
+    for invalid in ["TOP 1", "TOP 1 -1", "TOP 1 two", "TOP 1 2 3"] {
+        client.send(&format!("{invalid}\r\n")).await;
+        assert!(client.line().await.starts_with("-ERR"));
+    }
+}
+
+#[tokio::test]
 async fn a_maildrop_is_numbered_from_one_and_dele_applies_at_quit() {
     let dir = directory();
     dir.deliver("Subject: one\r\n\r\nfirst\r\n");
