@@ -210,6 +210,21 @@ async fn a_pdf_attachment_is_read_alike_by_both_cores() {
         pg.qr_urls(mid).await.unwrap(),
     );
     assert_eq!(qr.0, qr.1, "the QR addresses differ");
+    // The re-judge must use the URLs already read from attachments on either backend.
+    let urls = vec!["https://hotel.example/check-in".to_owned()];
+    fc.store_qr(mid, &urls).await.unwrap();
+    pg.store_qr(mid, &urls).await.unwrap();
+    let (fc_evidence, pg_evidence) = tokio::task::block_in_place(|| {
+        use mailrs_intake::rejudge::RejudgeStore;
+        (
+            c.fastcore_state.extracted(mid).unwrap(),
+            c.pg_core_state.pg_core().extracted(mid).unwrap(),
+        )
+    });
+    assert_eq!(fc_evidence.texts, texts.0);
+    assert_eq!(pg_evidence.texts, fc_evidence.texts);
+    assert_eq!(fc_evidence.qr_urls, urls);
+    assert_eq!(pg_evidence.qr_urls, urls);
     let history = given(FC);
     assert_eq!(
         history

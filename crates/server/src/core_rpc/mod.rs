@@ -17,6 +17,7 @@ mod operator_clear;
 mod purge_store;
 mod router;
 mod router_views;
+mod screening_replay;
 mod search_store;
 mod thread_events;
 mod thread_store;

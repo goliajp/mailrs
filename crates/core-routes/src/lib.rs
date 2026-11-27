@@ -16,3 +16,5 @@ pub mod rejudge;
 pub mod search;
 pub mod store;
 pub mod thread;
+
+pub mod screening_replay;

@@ -79,20 +79,15 @@ impl RejudgeStore for PgCore {
         )
     }
 
-    /// This core reads no images for QR codes.
-    fn extracted(&self, mid: &str) -> Extracted {
-        let texts = self
-            .dir
-            .rt
-            .block_on(self.mailbox.attachment_texts_of(mid))
-            .unwrap_or_else(|e| {
-                tracing::warn!(%mid, error = %e, "rejudge: the attachment text was not read");
-                Vec::new()
-            });
-        Extracted {
-            texts,
-            qr_urls: Vec::new(),
-        }
+    fn extracted(&self, mid: &str) -> io::Result<Extracted> {
+        self.dir.rt.block_on(async {
+            let texts = self.mailbox.attachment_texts_of(mid).await.map_err(io)?;
+            let urls = self.mailbox.attachment_qr_lines(mid).await.map_err(io)?;
+            Ok(Extracted {
+                texts,
+                qr_urls: urls.lines().map(str::to_owned).collect(),
+            })
+        })
     }
 
     fn ledger_by_domain_tree(&self, domain: &str, reg: &str) -> io::Result<Vec<(String, String)>> {

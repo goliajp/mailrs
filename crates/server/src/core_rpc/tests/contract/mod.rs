@@ -53,6 +53,7 @@ mod rejudge_batches;
 mod rejudge_rounds;
 mod reports;
 mod reports_dismiss;
+mod screening_replay;
 mod search;
 mod search_scope;
 mod search_store;

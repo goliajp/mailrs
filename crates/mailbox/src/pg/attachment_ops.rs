@@ -23,13 +23,16 @@ impl PgMailboxStore {
     }
 
     /// The text read out of each attachment of the message with this
-    /// `Message-ID` (its first copy), in attachment order.
+    /// `Message-ID`, in attachment order. Prefer a copy processed by the
+    /// attachment worker; legacy text can predate its completion record.
     pub async fn attachment_texts_of(&self, message_id: &str) -> Result<Vec<String>, sqlx::Error> {
-        let id: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM messages WHERE message_id = $1 ORDER BY id LIMIT 1")
-                .bind(message_id)
-                .fetch_optional(&self.pool)
-                .await?;
+        let id: Option<(i64,)> = sqlx::query_as(
+            "SELECT m.id FROM messages m LEFT JOIN attachment_text_computed c ON c.message_id=m.id
+                 WHERE m.message_id=$1 ORDER BY (c.message_id IS NULL), m.id LIMIT 1",
+        )
+        .bind(message_id)
+        .fetch_optional(&self.pool)
+        .await?;
         let Some((id,)) = id else {
             return Ok(Vec::new());
         };

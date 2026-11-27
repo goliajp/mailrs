@@ -100,7 +100,8 @@ fn read_and_judge(
         };
         users.insert(user.clone());
         let facts = crate::ledger::facts_of(user, &mid, &raw, state.authserv_id.as_deref());
-        let verdict = match fraud.judge(user, &raw, &super::fraud_rescan::extracted(state, &mid)) {
+        let extracted = super::fraud_rescan::extracted(state, &mid).map_err(|e| e.to_string())?;
+        let verdict = match fraud.judge(user, &raw, &extracted) {
             Ok(j) => crate::ledger::judged_verdict(&j.findings, &j.version, Vec::new()),
             Err(_) => mailrs_mailbox_kevy::ledger::LedgerVerdict::default(),
         };

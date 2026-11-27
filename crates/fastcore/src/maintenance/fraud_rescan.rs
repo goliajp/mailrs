@@ -69,17 +69,11 @@ pub(crate) fn fraud_judge(state: &FastcoreState) -> FraudJudge {
 pub(crate) fn extracted(
     state: &FastcoreState,
     message_id: &str,
-) -> mailrs_intake::fraud_judge::Extracted {
-    mailrs_intake::fraud_judge::Extracted {
-        texts: state
-            .mailbox
-            .attachment_texts(message_id)
-            .unwrap_or_default(),
-        qr_urls: state
-            .mailbox
-            .attachment_qr_urls(message_id)
-            .unwrap_or_default(),
-    }
+) -> std::io::Result<mailrs_intake::fraud_judge::Extracted> {
+    Ok(mailrs_intake::fraud_judge::Extracted {
+        texts: state.mailbox.attachment_texts(message_id)?,
+        qr_urls: state.mailbox.attachment_qr_urls(message_id)?,
+    })
 }
 
 /// An outgoing message through the fraud rules, read the way the sweep

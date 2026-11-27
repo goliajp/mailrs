@@ -40,7 +40,7 @@ impl LocalDomainsCache {
             return domains.clone();
         }
         let domains = match store() {
-            Ok(names) => Arc::new(union(&ENV_DOMAINS, names.into_iter())),
+            Ok(names) => Arc::new(configured_domains(names)),
             Err(e) => {
                 tracing::warn!(error = %e, "domain store read failed; keeping the previous local domains");
                 match cached.as_ref() {
@@ -52,6 +52,11 @@ impl LocalDomainsCache {
         *cached = Some((Instant::now(), domains.clone()));
         domains
     }
+}
+
+/// The configured local domains, including domains installed in the mailbox store.
+pub fn configured_domains(names: Vec<String>) -> Vec<String> {
+    union(&ENV_DOMAINS, names.into_iter())
 }
 
 fn union(env: &[String], store: impl Iterator<Item = String>) -> Vec<String> {

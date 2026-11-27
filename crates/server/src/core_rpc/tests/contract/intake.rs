@@ -39,7 +39,7 @@ Date: Tue, 5 Aug 2025 09:00:00 +0900\r\n\
 \r\n\
 Please review the attached figures before Friday.\r\n";
 
-const REPLY: &[u8] = b"From: Carol <carol@outside.example>\r\n\
+pub(super) const REPLY: &[u8] = b"From: Carol <carol@outside.example>\r\n\
 To: alice@example.test\r\n\
 Subject: Re: Quarterly report\r\n\
 Message-ID: <q2@outside.example>\r\n\

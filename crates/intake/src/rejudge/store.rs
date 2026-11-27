@@ -45,7 +45,7 @@ pub trait RejudgeStore: NetKevy {
     /// The fraud rules as this process is configured.
     fn fraud_judge(&self) -> FraudJudge;
     /// What message `mid`'s attachments were read to say.
-    fn extracted(&self, mid: &str) -> Extracted;
+    fn extracted(&self, mid: &str) -> io::Result<Extracted>;
 
     /// The ledger's `(message id, user)` of mail from `domain` or below it.
     fn ledger_by_domain_tree(&self, domain: &str, reg: &str) -> io::Result<Vec<(String, String)>>;

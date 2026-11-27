@@ -1,5 +1,6 @@
 use super::super::hangup::{Hangup, seed};
 use super::*;
+use mailrs_core_routes::screening_replay::{ReplayQuery, replay};
 
 async fn walked(state: &Arc<FastcoreState>, hangup: &Hangup) -> serde_json::Value {
     let q = ReplayQuery {
@@ -9,7 +10,7 @@ async fn walked(state: &Arc<FastcoreState>, hangup: &Hangup) -> serde_json::Valu
         pause_ms: 0,
         scope: Scope::All,
     };
-    let res = replay(state, &q, String::new(), hangup);
+    let res = replay(state.as_ref(), &q, String::new(), || hangup.hung_up());
     assert_eq!(res.status(), axum::http::StatusCode::OK);
     serde_json::from_slice(
         &axum::body::to_bytes(res.into_body(), 1 << 20)

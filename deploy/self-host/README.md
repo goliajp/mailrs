@@ -325,9 +325,9 @@ docker compose exec -T core sh -ec '
 
 The response reports the number of accounts examined and the counts of spam and non-spam conversations trained. A new installation with no eligible mail returns zero counts. HTTP 409 means the shared classifier already has training data. Readers can continue training it from their mailboxes. HTTP 503 means the core could not access the training store. If a request fails, check the core logs and store health before retrying.
 
-## Review screening rules against stored mail on Kevy
+## Review screening rules against stored mail
 
-Before applying a screening rule change, you can replay the rules over existing mail. The report groups matches by conversations in Junk, conversations held for review, and the remaining conversations. Review matches in the remaining conversations for possible false positives. The replay leaves the messages and their folders untouched.
+On Kevy and PostgreSQL installations, before applying a screening rule change you can replay the rules over existing mail. The report groups matches by conversations in Junk, conversations held for review, and the remaining conversations. Review matches in the remaining conversations for possible false positives. The replay leaves the messages and their folders untouched.
 
 Run this from the installation directory to review the built-in rules against mail received in the last 30 days. Each request examines up to 100 conversations. By default it checks every message in those conversations, including attachments in earlier replies.
 
@@ -337,6 +337,17 @@ docker compose exec -T core sh -ec '
     -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
     "http://localhost:3301/v1/admin/maintenance:screening-replay?days=30&limit=100&skip=0"'
 ```
+
+To review a candidate, save the complete Lua screening bundle as `candidate.lua` on the host and send it as the request body. The bundle applies only to this request. Record the returned `version` with the report so you can identify the rules you reviewed.
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS --data-binary @- \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    "http://localhost:3301/v1/admin/maintenance:screening-replay?days=30&limit=100&skip=0"' < candidate.lua
+```
+
+HTTP 400 with a Lua compilation error means the core rejected the bundle before scanning mail. Correct the indicated rule and submit it again.
 
 If the response contains `stopped_early: true`, repeat with the returned `next_skip` as `skip`. Keep the same time window and rule bundle across requests. Check the report’s `errors` before relying on its totals. A match marked `after_the_fact` relies on evidence recorded after that message arrived.
 

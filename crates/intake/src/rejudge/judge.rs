@@ -109,7 +109,14 @@ impl Judge {
             return false;
         };
         Counts::add(&COUNTS.messages, 1);
-        let judged = match self.fraud.judge(user, &raw, &store.extracted(mid)) {
+        let extracted = match store.extracted(mid) {
+            Ok(extracted) => extracted,
+            Err(e) => {
+                tracing::warn!(error = %e, %mid, "rejudge: attachment evidence unavailable");
+                return false;
+            }
+        };
+        let judged = match self.fraud.judge(user, &raw, &extracted) {
             Ok(j) => j,
             Err(e) => {
                 tracing::warn!(error = %e, %user, %mid, "rejudge: the fraud rules could not run");

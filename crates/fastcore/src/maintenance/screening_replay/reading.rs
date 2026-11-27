@@ -9,14 +9,13 @@ pub(super) fn visit(
     user: &str,
     tid: &str,
     scope: Scope,
-    mut judge: impl FnMut(&str, &[u8]),
+    mut judge: impl FnMut(&str, &[u8]) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut read = |mid: &str, blob: &str| -> io::Result<()> {
         let raw = crate::maildir_scan::try_read_maildir_file_in(&state.maildir_root, user, blob)?;
         let raw = raw
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "indexed message is missing"))?;
-        judge(mid, &raw);
-        Ok(())
+        judge(mid, &raw)
     };
     let mut newest: Option<(String, MessageWire)> = None;
     for mid in state.mailbox.user_thread_message_ids(user, tid)? {

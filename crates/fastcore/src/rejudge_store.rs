@@ -67,7 +67,7 @@ impl RejudgeStore for FastcoreState {
         crate::maintenance::fraud_rescan::fraud_judge(self)
     }
 
-    fn extracted(&self, mid: &str) -> Extracted {
+    fn extracted(&self, mid: &str) -> io::Result<Extracted> {
         crate::maintenance::fraud_rescan::extracted(self, mid)
     }
 
