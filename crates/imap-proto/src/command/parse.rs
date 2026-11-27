@@ -40,10 +40,10 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
             ImapCommand::List { reference, pattern }
         }
         b"SELECT" => ImapCommand::Select {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_select_mailbox(args)?,
         },
         b"EXAMINE" => ImapCommand::Examine {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_select_mailbox(args)?,
         },
         b"FETCH" => {
             let (seq, attrs) = args
@@ -79,7 +79,7 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
                 .ok_or(ParseError::MissingArgument("copy mailbox".into()))?;
             ImapCommand::Copy {
                 sequence: seq.to_string(),
-                mailbox: unquote(mb.trim()),
+                mailbox: parse_mailbox(mb)?,
             }
         }
         b"MOVE" => {
@@ -88,7 +88,7 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
                 .ok_or(ParseError::MissingArgument("move mailbox".into()))?;
             ImapCommand::Move {
                 sequence: seq.to_string(),
-                mailbox: unquote(mb.trim()),
+                mailbox: parse_mailbox(mb)?,
             }
         }
         b"STATUS" => {
@@ -103,20 +103,20 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
             }
         }
         b"CREATE" => ImapCommand::Create {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_mailbox(args)?,
         },
         b"DELETE" => ImapCommand::Delete {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_mailbox(args)?,
         },
         b"RENAME" => {
             let (from, to) = parse_list_args(args)?;
             ImapCommand::Rename { from, to }
         }
         b"SUBSCRIBE" => ImapCommand::Subscribe {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_mailbox(args)?,
         },
         b"UNSUBSCRIBE" => ImapCommand::Unsubscribe {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_mailbox(args)?,
         },
         b"LSUB" => {
             let (reference, pattern) = parse_list_args(args)?;
@@ -154,7 +154,7 @@ pub fn parse_command(line: &str) -> Result<TaggedCommand, ParseError> {
             quotaroot: unquote(args.trim()),
         },
         b"GETQUOTAROOT" => ImapCommand::GetQuotaRoot {
-            mailbox: unquote(args.trim()),
+            mailbox: parse_mailbox(args)?,
         },
         b"UID" => {
             // parse the rest as a sub-command with a dummy tag
@@ -252,28 +252,44 @@ fn parse_token(bytes: &[u8], start: usize) -> Result<(String, usize), ParseError
     }
 }
 
-/// parse LIST reference pattern (supports quoted strings)
-fn parse_list_args(args: &str) -> Result<(String, String), ParseError> {
-    let mut parts = Vec::new();
-    let mut current = String::new();
-    let mut in_quote = false;
-
-    for ch in args.chars() {
-        match ch {
-            '"' => in_quote = !in_quote,
-            ' ' if !in_quote => {
-                parts.push(current.clone());
-                current.clear();
-            }
-            _ => current.push(ch),
+fn parse_select_mailbox(args: &str) -> Result<String, ParseError> {
+    let args = args.trim();
+    if args.starts_with('"') {
+        let (mailbox, end) = parse_token(args.as_bytes(), 0)?;
+        if end == args.len() {
+            return Ok(mailbox);
+        }
+        // SELECT and EXAMINE pass the optional QRESYNC parameters to the session.
+        if args[end..].trim_start().starts_with('(') {
+            return Ok(args.to_owned());
         }
     }
-    parts.push(current);
+    parse_mailbox(args)
+}
 
-    if parts.len() < 2 {
-        return Err(ParseError::MissingArgument("reference and pattern".into()));
+fn parse_mailbox(args: &str) -> Result<String, ParseError> {
+    let args = args.trim();
+    if !args.starts_with('"') {
+        return Ok(args.to_owned());
     }
-    Ok((parts[0].clone(), parts[1].clone()))
+    let (name, end) = parse_token(args.as_bytes(), 0)?;
+    if end != args.len() {
+        return Err(ParseError::MissingArgument(
+            "unexpected text after mailbox".into(),
+        ));
+    }
+    Ok(name)
+}
+
+fn parse_list_args(args: &str) -> Result<(String, String), ParseError> {
+    let args = args.trim();
+    let (reference, end) = parse_token(args.as_bytes(), 0)?;
+    let pattern = args[end..]
+        .strip_prefix(' ')
+        .ok_or_else(|| ParseError::MissingArgument("reference and pattern".into()))?
+        .trim_start();
+    let (pattern, _) = parse_token(pattern.as_bytes(), 0)?;
+    Ok((reference, pattern))
 }
 
 /// parse APPEND args: mailbox [flags] {literal_size}
@@ -298,21 +314,8 @@ fn parse_append_args(args: &str) -> Result<ImapCommand, ParseError> {
 
     let before_literal = args[..literal_start].trim();
 
-    // first token is the mailbox name
-    let (mailbox, rest) = if let Some(stripped) = before_literal.strip_prefix('"') {
-        // quoted mailbox
-        let end = stripped
-            .find('"')
-            .ok_or(ParseError::MissingArgument("mailbox".into()))?;
-        let mb = stripped[..end].to_string();
-        let rest = stripped[end + 1..].trim();
-        (mb, rest)
-    } else {
-        match before_literal.split_once(' ') {
-            Some((mb, r)) => (mb.to_string(), r.trim()),
-            None => (before_literal.to_string(), ""),
-        }
-    };
+    let (mailbox, end) = parse_token(before_literal.as_bytes(), 0)?;
+    let rest = before_literal[end..].trim();
 
     let flags = if rest.is_empty() {
         None
@@ -330,6 +333,53 @@ fn parse_append_args(args: &str) -> Result<ImapCommand, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn select_preserves_quoted_mailbox_with_qresync_parameters() {
+        let args = r#""All Mail" (QRESYNC (12 34))"#;
+        assert_eq!(parse_select_mailbox(args).unwrap(), args);
+    }
+
+    #[test]
+    fn quoted_mailbox_round_trip_across_commands() {
+        let wire = r#""Labels/团队 \"A\"\\B""#;
+        let name = r#"Labels/团队 "A"\B"#;
+        for (line, expected) in [
+            (
+                format!("SELECT {wire}"),
+                ImapCommand::Select {
+                    mailbox: name.into(),
+                },
+            ),
+            (
+                format!("LIST \"\" {wire}"),
+                ImapCommand::List {
+                    reference: "".into(),
+                    pattern: name.into(),
+                },
+            ),
+            (
+                format!("RENAME {wire} {wire}"),
+                ImapCommand::Rename {
+                    from: name.into(),
+                    to: name.into(),
+                },
+            ),
+            (
+                format!("APPEND {wire} (\\Seen) {{10}}"),
+                ImapCommand::Append {
+                    mailbox: name.into(),
+                    flags: Some("(\\Seen)".into()),
+                    literal_size: 10,
+                },
+            ),
+        ] {
+            assert_eq!(
+                parse_command(&format!("a1 {line}")).unwrap().command,
+                expected
+            );
+        }
+    }
 
     #[test]
     fn parse_login() {
