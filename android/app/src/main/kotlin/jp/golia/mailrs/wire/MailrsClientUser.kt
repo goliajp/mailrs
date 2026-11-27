@@ -35,7 +35,7 @@ suspend fun MailrsClient.attachment(uid: Int, index: Int): MailrsClient.Outcome<
     val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
     val request = Request.Builder()
         .url("${s.server}/api/mail/messages/$uid/attachments/$index")
-        .header("Authorization", "Bearer ${s.token}")
+        .withSession(s)
         .get()
         .build()
     try {
@@ -43,7 +43,7 @@ suspend fun MailrsClient.attachment(uid: Int, index: Int): MailrsClient.Outcome<
             when {
                 response.isSuccessful -> MailrsClient.Outcome.Ok(response.body.bytes())
                 response.code == 401 -> {
-                    rejected()
+                    rejected(request)
                     MailrsClient.Outcome.Err(Texts.get(R.string.error_signed_out))
                 }
                 else -> MailrsClient.Outcome.Err(Texts.get(R.string.error_status, response.code))
@@ -120,7 +120,7 @@ suspend fun MailrsClient.deleteDraft(id: Long): MailrsClient.Outcome<String> = w
     send(
         Request.Builder()
             .url("${s.server}/api/mail/drafts/$id")
-            .header("Authorization", "Bearer ${s.token}")
+            .withSession(s)
             .delete()
             .build(),
     )
@@ -196,7 +196,7 @@ suspend fun MailrsClient.senderIcon(domain: String): MailrsClient.Outcome<ByteAr
         val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
         val request = Request.Builder()
             .url(s.server + SenderIconDomain.path(domain))
-            .header("Authorization", "Bearer ${s.token}")
+            .withSession(s)
             .get()
             .build()
         try {
@@ -205,7 +205,7 @@ suspend fun MailrsClient.senderIcon(domain: String): MailrsClient.Outcome<ByteAr
                     response.code == 204 -> MailrsClient.Outcome.Ok(null)
                     response.isSuccessful -> MailrsClient.Outcome.Ok(response.body.bytes())
                     response.code == 401 -> {
-                        rejected()
+                        rejected(request)
                         MailrsClient.Outcome.Err(Texts.get(R.string.error_signed_out))
                     }
                     else -> MailrsClient.Outcome.Err(Texts.get(R.string.error_status, response.code))

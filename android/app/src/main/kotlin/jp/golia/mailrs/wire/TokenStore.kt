@@ -31,14 +31,14 @@ class TokenStore(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun read(): Session? {
+    fun read(): Session? = synchronized(lock) {
         val server = prefs.getString(KEY_SERVER, null) ?: return null
         val blob = prefs.getString(KEY_TOKEN, null) ?: return null
         val token = decrypt(blob) ?: return null
         return Session(server, token, prefs.getString(KEY_ADDRESS, null).orEmpty())
     }
 
-    fun write(session: Session) {
+    fun write(session: Session) = synchronized(lock) {
         prefs.edit()
             .putString(KEY_SERVER, session.server)
             .putString(KEY_TOKEN, encrypt(session.token))
@@ -46,7 +46,11 @@ class TokenStore(context: Context) {
             .apply()
     }
 
-    fun clear() {
+    fun clearIfCurrent(refused: Session) = synchronized(lock) {
+        if (read() == refused) clear()
+    }
+
+    fun clear() = synchronized(lock) {
         prefs.edit().clear().apply()
     }
 
@@ -99,6 +103,7 @@ class TokenStore(context: Context) {
     data class Session(val server: String, val token: String, val address: String)
 
     private companion object {
+        val lock = Any()
         const val PREFS = "mailrs.session"
         const val KEY_SERVER = "server"
         const val KEY_TOKEN = "token"

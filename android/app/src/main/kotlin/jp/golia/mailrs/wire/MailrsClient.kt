@@ -14,6 +14,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+// OkHttp includes tags in Request.toString(). Keep the credential out of its display.
+private class RequestSession(val session: TokenStore.Session)
+
+internal fun Request.Builder.withSession(session: TokenStore.Session): Request.Builder =
+    header("Authorization", "Bearer ${session.token}").tag(RequestSession::class.java, RequestSession(session))
+
 /**
  * The mailrs REST API, as this app uses it.
  *
@@ -39,6 +45,7 @@ class MailrsClient(private val store: TokenStore) {
         explicitNulls = false
     }
 
+    @Volatile
     var session: TokenStore.Session? = store.read()
         private set
 
@@ -86,6 +93,7 @@ class MailrsClient(private val store: TokenStore) {
             session = TokenStore.Session(value, current.token, current.address)
         }
 
+    @Synchronized
     fun signOut() {
         session = null
         store.clear()
@@ -108,8 +116,10 @@ class MailrsClient(private val store: TokenStore) {
         return runCatching { json.decodeFromString(Wire.LoginResponse.serializer(), text) }.fold(
             onSuccess = {
                 val s = TokenStore.Session(base, it.token, username)
-                store.write(s)
-                session = s
+                synchronized(this) {
+                    store.write(s)
+                    session = s
+                }
                 Outcome.Ok(LoginStep.SignedIn)
             },
             onFailure = { Outcome.Err(Texts.get(R.string.error_login_shape)) },
@@ -262,7 +272,7 @@ class MailrsClient(private val store: TokenStore) {
 
     internal suspend fun get(path: String): Outcome<String> = withContext(Dispatchers.IO) {
         val s = session ?: return@withContext Outcome.Err(Texts.get(R.string.error_not_signed_in))
-        send(Request.Builder().url(s.server + path).header("Authorization", "Bearer ${s.token}").get().build())
+        send(Request.Builder().url(s.server + path).withSession(s).get().build())
     }
 
     internal suspend fun post(url: String, body: String, authorized: Boolean): Outcome<String> =
@@ -278,7 +288,7 @@ class MailrsClient(private val store: TokenStore) {
             val b = Request.Builder().url(url).post(body.toRequestBody(JSON_MEDIA))
             if (authorized) {
                 val s = session ?: return@withContext Outcome.Err(Texts.get(R.string.error_not_signed_in))
-                b.header("Authorization", "Bearer ${s.token}")
+                b.withSession(s)
             }
             send(b.build())
         }
@@ -291,7 +301,7 @@ class MailrsClient(private val store: TokenStore) {
                 response.code == 401 -> confirmRefusal(text) ?: passwordCleared(text)
                     ?: refusal(request, text)?.let { Outcome.Err(it) }
                     ?: run {
-                        rejected()
+                        rejected(request)
                         Outcome.Err(Texts.get(R.string.error_signed_out))
                     }
                 response.code == 403 && errorCode(text) == CONFIRM_REQUIRED ->
@@ -340,10 +350,12 @@ class MailrsClient(private val store: TokenStore) {
      * list, the signature, the unseen count — and three 401s in the
      * same second should not be three trips back to the sign-in screen.
      */
-    internal fun rejected() {
-        if (session == null) return
+    @Synchronized
+    internal fun rejected(request: Request) {
+        val refused = request.tag(RequestSession::class.java)?.session ?: return
+        if (session !== refused) return
         session = null
-        store.clear()
+        store.clearIfCurrent(refused)
         onSessionRejected?.invoke()
     }
 

@@ -129,7 +129,7 @@ private suspend fun MailrsClient.request(
     send(
         Request.Builder()
             .url(s.server + path)
-            .header("Authorization", "Bearer ${s.token}")
+            .withSession(s)
             .method(method, payload)
             .build(),
     )

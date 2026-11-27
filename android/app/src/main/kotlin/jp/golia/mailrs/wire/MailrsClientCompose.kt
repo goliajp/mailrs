@@ -218,7 +218,7 @@ suspend fun MailrsClient.sendMultipart(
     }
     val request = Request.Builder()
         .url("${s.server}/api/mail/send-multipart")
-        .header("Authorization", "Bearer ${s.token}")
+        .withSession(s)
         .post(form.build())
         .build()
     sentId(send(request))
@@ -241,7 +241,7 @@ suspend fun MailrsClient.cancelPendingSend(messageId: String): MailrsClient.Outc
         send(
             Request.Builder()
                 .url(s.server + "/api/mail/pending/" + enc(messageId))
-                .header("Authorization", "Bearer ${s.token}")
+                .withSession(s)
                 .delete()
                 .build(),
         )

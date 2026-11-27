@@ -1,0 +1,62 @@
+package jp.golia.mailrs
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import jp.golia.mailrs.wire.MailList
+import jp.golia.mailrs.wire.MailrsClient
+import jp.golia.mailrs.wire.TokenStore
+import jp.golia.mailrs.wire.withSession
+import kotlinx.coroutines.runBlocking
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.net.HttpURLConnection
+import java.net.URL
+
+@RunWith(AndroidJUnit4::class)
+class SessionRejectionTest {
+    private val server = StubServer.base()
+    private val store = TokenStore(ApplicationProvider.getApplicationContext())
+
+    private fun fixture(action: String) {
+        val conn = URL("$server/debug/$action").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            assertEquals(200, conn.responseCode)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    @Test
+    fun refused_old_requests_leave_the_new_mailbox_signed_in() = runBlocking {
+        fixture("reset")
+        try {
+            store.write(TokenStore.Session(server, "expired-test-token", "old@example.test"))
+            val app = MailrsClient(store)
+            val worker = MailrsClient(store)
+            val old = Request.Builder().url("$server/api/conversations")
+            val appRequest = old.withSession(requireNotNull(app.session)).build()
+            val workerRequest = old.withSession(requireNotNull(worker.session)).build()
+            var signedOut = false
+            app.onSessionRejected = { signedOut = true }
+            assertTrue(app.login(server, "new@example.test", "fixture") is MailrsClient.Outcome.Ok)
+            val current = requireNotNull(app.session)
+            fixture("reject-session")
+            assertTrue(app.send(appRequest) is MailrsClient.Outcome.Err)
+            assertTrue(worker.send(workerRequest) is MailrsClient.Outcome.Err)
+            assertFalse(signedOut)
+            assertEquals(current, app.session)
+            assertEquals(current, store.read())
+            fixture("reset")
+            val restored = MailrsClient(store)
+            assertTrue(restored.conversations(MailList.Inbox) is MailrsClient.Outcome.Ok)
+        } finally {
+            fixture("reset")
+            store.clear()
+        }
+    }
+}

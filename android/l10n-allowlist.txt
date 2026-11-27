@@ -263,13 +263,11 @@ wire/MailSignature.kt	$text\n\n$SEPARATOR\n$sig
 wire/MailrsClient.kt	$base/api/auth/login
 wire/MailrsClient.kt	&limit=$SEARCH_LIMIT&
 wire/MailrsClient.kt	Authorization
-wire/MailrsClient.kt	Bearer ${s.token}
+wire/MailrsClient.kt	Bearer ${session.token}
 wire/MailrsClient.kt	invalid TOTP code
 wire/MailrsClient.kt	Retry-After
 wire/MailrsClient.kt	UTF-8
 wire/MailrsClientCompose.kt	${s.server}/api/mail/send-multipart
-wire/MailrsClientCompose.kt	Authorization
-wire/MailrsClientCompose.kt	Bearer ${s.token}
 wire/MarkdownHtml.kt	(?<![\\p{L}\\p{N}_/@.])((?:https?://|www\\.)[^\\s<\\x{E000}\\x{E001}]+)
 wire/MarkdownHtml.kt	(?<![\\p{L}\\p{N}_.+-])([A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+)
 wire/MarkdownHtml.kt	&(?!#?[A-Za-z0-9_]+;)
@@ -301,8 +299,6 @@ wire/MarkdownHtml.kt	(?<![A-Za-z0-9])_(?=\\S)(.+?)(?<=\\S)_(?![A-Za-z0-9])
 wire/MarkdownHtml.kt	width=device-width, initial-scale=1.0
 wire/MarkdownHtml.kt	max-width:600px;margin:0 auto;padding:16px
 wire/MarkdownHtml.kt	\n</div>\n</body>\n</html>
-wire/MailrsClientAdmin.kt	Authorization
-wire/MailrsClientAdmin.kt	Bearer ${s.token}
 wire/MailrsClientReset.kt	$name ($address)
 wire/MailrsClientReset.kt	$base/api/auth/password-reset
 wire/MailrsClientTriage.kt	$path/forever
@@ -314,11 +310,7 @@ wire/MailrsClientTriage.kt	$path/move-to-inbox
 wire/MailrsClientTriage.kt	$path/pin
 wire/MailrsClientTriage.kt	$path/unpin
 wire/MailrsClientTriage.kt	$path/snooze
-wire/MailrsClientTriage.kt	Authorization
-wire/MailrsClientTriage.kt	Bearer ${s.token}
 wire/MailrsClientUser.kt	${s.server}/api/mail/messages/$uid/attachments/$index
-wire/MailrsClientUser.kt	Authorization
-wire/MailrsClientUser.kt	Bearer ${s.token}
 wire/MailrsClientUser.kt	${s.server}/api/mail/drafts/$id
 wire/NewMailCheck.kt	Mailrs
 wire/PushDistributor.kt	Mailrs
@@ -362,8 +354,6 @@ wire/ReasonText.kt	Inbox
 wire/ReasonText.kt	Notifications
 wire/ReasonText.kt	Promotions
 wire/MailList.kt	section=$it
-wire/MailrsClientSettings.kt	Authorization
-wire/MailrsClientSettings.kt	Bearer ${s.token}
 wire/TrackingPixels.kt	<img
 wire/TrackingPixels.kt	<img
 wire/TrackingPixels.kt	^https?://
@@ -375,8 +365,6 @@ ui/SettingsPages.kt	notify.quietStart
 ui/SettingsPages.kt	notify.quietEnd
 MailViewModelDraftFiles.kt	attachments/draft-
 wire/MailrsClientDraftFiles.kt	${s.server}/api/mail/draft-attachments
-wire/MailrsClientDraftFiles.kt	Authorization
-wire/MailrsClientDraftFiles.kt	Bearer ${s.token}
 wire/MailrsClientDraftFiles.kt	?name=
 wire/MailrsClientDraftFiles.kt	&type=
 wire/ServerList.kt	GoliaMail

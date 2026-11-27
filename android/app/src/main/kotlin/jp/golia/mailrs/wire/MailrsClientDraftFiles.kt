@@ -23,7 +23,7 @@ suspend fun MailrsClient.uploadDraftFile(upload: MailrsClient.Upload): MailrsCli
             .build()
         val request = Request.Builder()
             .url("${s.server}/api/mail/draft-attachments")
-            .header("Authorization", "Bearer ${s.token}")
+            .withSession(s)
             .post(form)
             .build()
         when (val r = one(send(request), DraftAttachment.serializer())) {
@@ -40,7 +40,7 @@ suspend fun MailrsClient.draftFile(a: DraftAttachment): MailrsClient.Outcome<Byt
     val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
     val request = Request.Builder()
         .url(s.server + "/api/mail/draft-attachments/" + enc(a.blobId) + "?name=" + enc(a.name) + "&type=" + enc(a.contentType))
-        .header("Authorization", "Bearer ${s.token}")
+        .withSession(s)
         .get()
         .build()
     try {
@@ -48,7 +48,7 @@ suspend fun MailrsClient.draftFile(a: DraftAttachment): MailrsClient.Outcome<Byt
             when {
                 response.isSuccessful -> MailrsClient.Outcome.Ok(response.body.bytes())
                 response.code == 401 -> {
-                    rejected()
+                    rejected(request)
                     MailrsClient.Outcome.Err(Texts.get(R.string.error_signed_out))
                 }
                 else -> MailrsClient.Outcome.Err(Texts.get(R.string.error_status, response.code))

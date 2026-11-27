@@ -168,7 +168,7 @@ private suspend fun MailrsClient.delete(path: String): MailrsClient.Outcome<Stri
     send(
         Request.Builder()
             .url(s.server + path)
-            .header("Authorization", "Bearer ${s.token}")
+            .withSession(s)
             .delete()
             .build(),
     )
