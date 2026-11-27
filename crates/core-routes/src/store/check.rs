@@ -237,6 +237,21 @@ pub async fn check_label_store<S: super::LabelStore>(
         !store.delete_label(user, &label.id).await.unwrap(),
         "a deleted label was deleted again"
     );
+    let replacement = store
+        .create_label(user, "check-label", color, 3)
+        .await
+        .unwrap();
+    assert_ne!(
+        label.id, replacement.id,
+        "a cached id now identifies another label"
+    );
+    assert!(matches!(
+        store
+            .update_label(user, &label.id, Some("stale"), None)
+            .await,
+        Err(LabelFailure::Refused(LabelError::NotFound))
+    ));
+    assert!(store.delete_label(user, &replacement.id).await.unwrap());
 }
 
 /// `address` must have no account; one is made there.

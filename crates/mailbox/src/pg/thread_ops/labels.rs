@@ -52,20 +52,40 @@ impl PgMailboxStore {
     ) -> Result<Label, LabelDbError> {
         let name = label_name(name)?;
         let color = label_color(color)?;
-        if name_taken(&self.labels(user).await?, &name, None) {
+        let mut tx = self.pool.begin().await?;
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO label_id_counters (account_address, last_id) VALUES ($1, 1)
+             ON CONFLICT (account_address) DO UPDATE SET last_id = label_id_counters.last_id + 1
+             RETURNING last_id",
+        )
+        .bind(user)
+        .fetch_one(&mut *tx)
+        .await?;
+        // The counter row serializes creations for this account.
+        let names: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM labels WHERE account_address = $1")
+                .bind(user)
+                .fetch_all(&mut *tx)
+                .await?;
+        let folded = name.to_lowercase();
+        if names
+            .iter()
+            .any(|existing| existing.to_lowercase() == folded)
+        {
             return Err(LabelError::Taken(name).into());
         }
         let row: Row = sqlx::query_as(
             "INSERT INTO labels (account_address, id, name, color, created_at)
-             SELECT $1, COALESCE(MAX(id), 0) + 1, $2, $3, $4 FROM labels WHERE account_address = $1
-             RETURNING id, name, color, created_at",
+             VALUES ($1, $2, $3, $4) RETURNING id, name, color, created_at",
         )
         .bind(user)
+        .bind(id)
         .bind(&name)
         .bind(&color)
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(label(row))
     }
 
@@ -109,16 +129,18 @@ impl PgMailboxStore {
     /// was no such label.
     pub async fn delete_label(&self, user: &str, id: &str) -> Result<bool, LabelDbError> {
         let id = label_id(id)?;
+        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM thread_labels WHERE account_address = $1 AND label_id = $2")
             .bind(user)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         let gone = sqlx::query("DELETE FROM labels WHERE account_address = $1 AND id = $2")
             .bind(user)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(gone.rows_affected() > 0)
     }
 

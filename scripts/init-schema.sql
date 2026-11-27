@@ -1017,4 +1017,9 @@ CREATE TABLE IF NOT EXISTS imap_unsubscribed (
     PRIMARY KEY (account_address, folder)
 );
 
-INSERT INTO schema_version (version) VALUES (72);
+CREATE TABLE IF NOT EXISTS label_id_counters (
+    account_address TEXT PRIMARY KEY,
+    last_id BIGINT NOT NULL
+);
+
+INSERT INTO schema_version (version) VALUES (73);

@@ -580,6 +580,8 @@ For older releases without a matching published core, use the matching source ch
 
 Setup records the Compose override and a generated database password in the private `.env`. Continue with DKIM publication, certificate permissions and startup as described above. Compose starts the database on its private network. On the first start, the SQL core creates the mailbox schema. Use `create-mailbox.py` to create a mailbox, sign in and check delivery. Switching an existing mailbox installation between storage engines requires a data migration. Use “Set up the first administrator” above to grant an existing active mailbox access. If shared audit delivery is interrupted, repeat the command with the same address to finish publishing its audit record.
 
+PostgreSQL schema 73 preserves the IDs of existing labels and records the highest allocated label ID for each mailbox. After the upgrade, deleting a label and creating another gives the new label a fresh ID, including when the mailbox has no labels left. When testing the upgrade on a recovered copy, open a previously labeled conversation and check that the same label is still attached.
+
 For a cold backup, stop the whole Compose project and run the same volume backup command. With the bundled PostgreSQL service the backup includes **three** archives: `mailbox.tar`, `shared.tar` and `postgres.tar`. Save all three, the manifest, configuration, keys and exact images together. Restore into a fresh PostgreSQL installation with the same images. The restore checks the backend, all three checksums and the image IDs before extracting any archive.
 
 For a separate logical copy of the database, run the following with PostgreSQL running. Keep message files and shared state in the cold backup.
