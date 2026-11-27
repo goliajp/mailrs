@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -32,6 +33,16 @@ class ConfigureTests(unittest.TestCase):
     def configure(self, *extra):
         return subprocess.run([sys.executable, self.script, "--domain", "example.org",
                                "--hostname", "mail.example.org", *extra], capture_output=True)
+
+    def test_release_kit_contains_installation_browser_checks(self):
+        version = "3.0.0-rc.1"
+        archive = Path(subprocess.check_output(
+            [sys.executable, ROOT / "scripts/package-self-host.py", version, self.install], text=True).strip())
+        with tarfile.open(archive) as kit:
+            for script in (ROOT / "web/tests").glob("self-host-*.mjs"):
+                with self.subTest(script=script.name):
+                    member = f"mailrs-self-host-{version}/web/tests/{script.name}"
+                    self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
 
     def test_packaging_retry_preserves_release_files(self):
         version = "3.0.0-rc.1"

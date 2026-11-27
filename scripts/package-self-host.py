@@ -38,6 +38,7 @@ FILES = (
     "web/tests/self-host-mailbox.mjs",
     "web/tests/self-host-recovery.mjs",
     "web/tests/self-host-outbound-release.mjs",
+    "web/tests/self-host-smtp-monitor.mjs",
     "scripts/self_host_peer.py",
     "scripts/self_host_tls.py",
     "scripts/self_host_dav.py",
