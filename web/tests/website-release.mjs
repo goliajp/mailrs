@@ -27,26 +27,58 @@ after(async () => {
   await browser?.close()
 })
 
-for (const [label, release, expected] of [
-  ['stable kit', stable, /Download Mailrs 2\.30\.0/],
-  ['web release', { ...stable, tag_name: 'web-v2026.09.10-1' }, /has no self-host/],
-  ['missing checksum', { ...stable, assets: [asset(name)] }, /has no self-host/],
-  ['prerelease', { ...stable, prerelease: true }, /has no self-host/],
-  ['API unavailable', null, /Find the archive/],
+const web = { ...stable, tag_name: 'web-v2026.09.10-1' }
+const preview = { ...stable, prerelease: true }
+const incomplete = { ...stable, assets: [asset(name)] }
+const older = JSON.parse(JSON.stringify(stable).replaceAll('2.30.0', '2.29.0'))
+const download = /Download Mailrs 2\.30\.0/
+for (const [label, latest, pages, expected] of [
+  ['stable kit', stable, [], download],
+  ['web release ahead of server', web, [[web, preview, stable]], download],
+  ['server on second page', web, [Array(20).fill(web), [stable]], download],
+  ['no stable server', preview, [[preview, web]], /No stable server/],
+  ['missing checksum', incomplete, [], /has no self-host/],
+  ['incomplete server ahead of older kit', web, [[incomplete, older]], /has no self-host/],
+  [
+    'untrusted archive link',
+    {
+      ...stable,
+      assets: [
+        { ...asset(name), browser_download_url: 'https://example.org/archive' },
+        asset(name + '.sha256'),
+      ],
+    },
+    [],
+    /has no self-host/,
+  ],
+  ['empty release catalog', 404, [[]], /No stable server/],
+  ['API unavailable', null, [], /Find the archive/],
+  ['catalog unavailable after web release', web, [null], /Find the archive/],
 ]) {
   test(label, async () => {
     const page = await browser.newPage()
     try {
-      await page.route(api, (route) =>
-        route.fulfill({ json: release, status: release ? 200 : 403 })
-      )
-      await Promise.all([page.waitForResponse(api), page.goto(url)])
+      const pending = [...pages]
+      await page.route('https://api.github.com/**', (route) => {
+        let result = latest
+        if (route.request().url() !== api) {
+          assert.equal(
+            route.request().url(),
+            api.replace('/latest', '') + '?per_page=20&page=' + (pages.length - pending.length + 1)
+          )
+          result = pending.shift()
+        }
+        if (result === 404) return route.fulfill({ json: {}, status: 404 })
+        return route.fulfill({ json: result ?? {}, status: result ? 200 : 403 })
+      })
+      await page.goto(url, { waitUntil: 'networkidle' })
       const slot = page.locator('#release-download')
       await slot.filter({ hasText: expected }).waitFor()
+      assert.equal(pending.length, 0)
       const links = await slot.locator('a').evaluateAll((as) => as.map((a) => a.href))
       assert.deepEqual(
         links,
-        release === stable ? stable.assets.map((a) => a.browser_download_url) : [releases]
+        expected === download ? stable.assets.map((a) => a.browser_download_url) : [releases]
       )
     } finally {
       await page.close()

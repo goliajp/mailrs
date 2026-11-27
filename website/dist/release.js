@@ -1,36 +1,57 @@
-// The web client has its own tags. Only offer a complete, stable server kit.
+// Separate web releases can appear ahead of the latest server release.
 (async () => {
   const releases = 'https://github.com/goliajp/mailrs/releases';
+  const api = 'https://api.github.com/repos/goliajp/mailrs/releases';
   const slot = document.getElementById('release-download');
+  const serverVersion = release => !release.draft && !release.prerelease &&
+    /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1];
   const link = (label, href) => {
     const a = document.createElement('a');
     a.textContent = label;
     a.href = href;
     return a;
   };
+  const request = url => fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+
+  async function latestServer() {
+    const latest = await request(api + '/latest');
+    if (latest.ok) {
+      const release = await latest.json();
+      if (serverVersion(release)) return release;
+    } else if (latest.status !== 404) {
+      throw new Error('Release catalog unavailable');
+    }
+
+    for (let page = 1; ; page++) {
+      const response = await request(api + '?per_page=20&page=' + page);
+      if (!response.ok) throw new Error('Release catalog unavailable');
+      const entries = await response.json();
+      const server = entries.find(serverVersion);
+      if (server) return server;
+      if (entries.length < 20) return null;
+    }
+  }
 
   try {
-    const response = await fetch('https://api.github.com/repos/goliajp/mailrs/releases/latest', {
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-    if (!response.ok) return;
-    const release = await response.json();
-    const version = /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1];
+    const release = await latestServer();
+    if (!release) {
+      slot.replaceChildren('No stable server release is available. ', link('Browse releases', releases), '.');
+      return;
+    }
+    const version = serverVersion(release);
     const archive = `mailrs-self-host-${version}.tar.gz`;
     const base = `${releases}/download/v${version}/`;
     const available = name => release.assets.some(asset =>
       asset.name === name && asset.state === 'uploaded' && asset.size > 0 &&
       asset.browser_download_url === base + name);
-    if (!version || release.draft || release.prerelease ||
-        !available(archive) || !available(archive + '.sha256')) {
-      slot.replaceChildren('The latest release has no self-host installation kit. ',
+    if (!available(archive) || !available(archive + '.sha256')) {
+      slot.replaceChildren(`Mailrs ${version} has no self-host installation kit. `,
         link('Browse all releases', releases), '.');
       return;
     }
     slot.replaceChildren(link(`Download Mailrs ${version}`, base + archive),
       ' and its ', link('SHA-256 checksum', base + archive + '.sha256'), '.');
   } catch {
-    // The static release link also works without JavaScript or GitHub API access.
+    // Keep the static link when the catalog cannot be read.
   }
 })();
