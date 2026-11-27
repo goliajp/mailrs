@@ -81,24 +81,14 @@ pub struct MessageId(pub String);
 /// Resolve a stored blob reference against a mailbox root.
 ///
 /// Returns the [`Maildir`] to open and the [`MessageId`] to fetch, or
-/// `None` when `blob_ref` is empty.
+/// `None` when the reference does not identify a message in this mailbox.
 ///
-/// **The convention, stated once because it was implemented twice
-/// differently.** A `/` in the reference introduces a Maildir++ subfolder
-/// only when the segment before it begins with `.` (`.Sent/1234.M5`), since
-/// that is what a Maildir++ subfolder is. Anything else is part of the
-/// message name — in particular `cur/1234.M5` names no subfolder, and
-/// [`Maildir::fetch`] already searches `new/` and `cur/` itself.
+/// A dot-prefixed Maildir++ component selects a folder, as in
+/// `.Sent/1234.M5`. Imported references can include a `cur/` or `new/`
+/// prefix and a flags suffix. Lookups search both delivery directories,
+/// including when the message has moved since the reference was recorded.
 ///
-/// Before this existed, `webapi::blob_ref_location` applied the dot rule and
-/// `fastcore::read_maildir_file` split on `/` unconditionally *and* rebuilt
-/// the filename by hand, so the same reference resolved in one crate and
-/// not the other. The consequence was invisible: the threading backfill
-/// takes its `References` edges through the fastcore path, so for every
-/// message that had been marked Seen — which is every sent copy — the chain
-/// could not be read and conversations silently failed to merge.
-///
-/// ```
+////// ```
 /// use mailrs_maildir::{locate, MessageId};
 /// let (dir, id) = locate("/data/maildir/x.com/bob", "1234.M5.host").unwrap();
 /// assert_eq!(id, MessageId("1234.M5.host".into()));
@@ -119,12 +109,34 @@ pub fn locate(user_root: impl AsRef<Path>, blob_ref: &str) -> Option<(Maildir, M
         return None;
     }
     match r.split_once('/') {
-        Some((sub, name)) if sub.starts_with('.') && !name.is_empty() => Some((
-            Maildir::open(user_root.as_ref().join(sub)),
-            MessageId(name.to_string()),
-        )),
-        _ => Some((Maildir::open(user_root), MessageId(r.to_string()))),
+        Some((sub, name))
+            if sub.starts_with('.') && filename_component(sub) && message_base(name).is_some() =>
+        {
+            Some((
+                Maildir::open(user_root.as_ref().join(sub)),
+                MessageId(name.to_string()),
+            ))
+        }
+        _ if message_base(r).is_some() => {
+            Some((Maildir::open(user_root), MessageId(r.to_string())))
+        }
+        _ => None,
     }
+}
+
+fn filename_component(value: &str) -> bool {
+    !value.contains('\0') && Path::new(value).file_name() == Some(std::ffi::OsStr::new(value))
+}
+
+// Imported indexes can include the delivery directory and the flags a file
+// had at import time. Neither is part of its persistent message identifier.
+fn message_base(id: &str) -> Option<&str> {
+    let file = id
+        .strip_prefix("cur/")
+        .or_else(|| id.strip_prefix("new/"))
+        .unwrap_or(id);
+    let base = file.split(':').next()?;
+    (filename_component(file) && filename_component(base)).then_some(base)
 }
 
 /// The file `blob_ref` names under `user_root`, found the way [`locate`]

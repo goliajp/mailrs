@@ -18,12 +18,12 @@ impl Maildir {
     /// `:2,FLAGS` cur-suffix matching so callers never reconstruct a
     /// filename by hand.
     pub fn fetch(&self, id: &MessageId) -> io::Result<Option<Vec<u8>>> {
-        let base = base_id(id);
+        let base = base_id(id)?;
         let new_path = self.root.join("new").join(base);
         if regular_file(&new_path)? {
             return Ok(Some(fs::read(&new_path)?));
         }
-        match self.find_in_cur(id)? {
+        match self.find_in_cur(base)? {
             Some(path) => Ok(Some(fs::read(&path)?)),
             None => Ok(None),
         }
@@ -67,11 +67,11 @@ impl Maildir {
     /// The keyword bits on a message's file, or `None` when there is no
     /// file for `id`. A message in `new/` has none by construction.
     pub fn keywords_of(&self, id: &MessageId) -> io::Result<Option<Vec<char>>> {
-        let base = base_id(id);
+        let base = base_id(id)?;
         if self.root.join("new").join(base).is_file() {
             return Ok(Some(Vec::new()));
         }
-        let Some(path) = self.find_in_cur(id)? else {
+        let Some(path) = self.find_in_cur(base)? else {
             return Ok(None);
         };
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -89,7 +89,7 @@ impl Maildir {
         flags: &[Flag],
         keywords: &[char],
     ) -> io::Result<()> {
-        let base = base_id(id);
+        let base = base_id(id)?;
         let target = self.root.join("cur").join(format!(
             "{}{}",
             base,
@@ -98,7 +98,7 @@ impl Maildir {
         let new_path = self.root.join("new").join(base);
         let src = if regular_file(&new_path)? {
             new_path
-        } else if let Some(cur) = self.find_in_cur(id)? {
+        } else if let Some(cur) = self.find_in_cur(base)? {
             cur
         } else {
             return Err(io::Error::new(
@@ -124,11 +124,11 @@ impl Maildir {
     /// A message still in `new/` has no suffix and therefore no flags —
     /// `Some(vec![])`, which is different from `None`.
     pub fn flags_of(&self, id: &MessageId) -> io::Result<Option<Vec<Flag>>> {
-        let base = base_id(id);
+        let base = base_id(id)?;
         if self.root.join("new").join(base).is_file() {
             return Ok(Some(Vec::new()));
         }
-        let Some(path) = self.find_in_cur(id)? else {
+        let Some(path) = self.find_in_cur(base)? else {
             return Ok(None);
         };
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -145,16 +145,17 @@ impl Maildir {
     /// The file of message `id`, in `new/` or `cur/`. `Ok(None)` when
     /// neither holds it.
     pub fn path_of(&self, id: &MessageId) -> io::Result<Option<PathBuf>> {
-        let new_path = self.root.join("new").join(base_id(id));
+        let base = base_id(id)?;
+        let new_path = self.root.join("new").join(base);
         if regular_file(&new_path)? {
             return Ok(Some(new_path));
         }
-        self.find_in_cur(id)
+        self.find_in_cur(base)
     }
 
     /// Locate a message's file in `cur/` by matching the base id before
     /// the `:` suffix. `Ok(None)` if `cur/` is absent or holds no match.
-    fn find_in_cur(&self, id: &MessageId) -> io::Result<Option<PathBuf>> {
+    fn find_in_cur(&self, wanted: &str) -> io::Result<Option<PathBuf>> {
         let cur = self.root.join("cur");
         let entries = match fs::read_dir(cur) {
             Ok(entries) => entries,
@@ -168,7 +169,7 @@ impl Maildir {
             let base = filename.split(':').next().unwrap_or(filename);
             // the name first: a stat per entry made one lookup in a large
             // cur/ cost tens of milliseconds
-            if base == base_id(id) && regular_file(&path)? {
+            if base == wanted && regular_file(&path)? {
                 return Ok(Some(path));
             }
         }
@@ -194,8 +195,13 @@ fn regular_file(path: &std::path::Path) -> io::Result<bool> {
 /// import carry the `:2,S` suffix verbatim — and the id must keep
 /// matching after flags change (a rename), so every lookup compares on
 /// the base.
-fn base_id(id: &MessageId) -> &str {
-    id.0.split(':').next().unwrap_or(&id.0)
+fn base_id(id: &MessageId) -> io::Result<&str> {
+    crate::message_base(&id.0).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid Maildir message identifier",
+        )
+    })
 }
 
 #[cfg(test)]

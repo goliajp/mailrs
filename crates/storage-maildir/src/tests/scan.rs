@@ -316,7 +316,19 @@ fn locate_then_fetch_finds_a_message_in_either_leaf() {
         "a flagged file must be found by its base id"
     );
     assert_eq!(read(".Sent/sub.id").as_deref(), Some(&b"in-subfolder"[..]));
+    assert_eq!(read("new/unread.id").as_deref(), Some(&b"in-new"[..]));
+    assert_eq!(
+        read("cur/seen.id:2,S").as_deref(),
+        Some(&b"in-cur-flagged"[..])
+    );
+    assert_eq!(
+        read(".Sent/cur/sub.id:2,S").as_deref(),
+        Some(&b"in-subfolder"[..])
+    );
     assert_eq!(read("absent.id"), None);
+    for malformed in [".", "..", "new/", "unrelated/name", ".Sent/:2,S"] {
+        assert!(crate::locate(&user_root, malformed).is_none());
+    }
     assert!(crate::locate(&user_root, "").is_none());
 
     let _ = std::fs::remove_dir_all(&tmp);
