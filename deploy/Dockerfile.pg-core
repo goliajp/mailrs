@@ -89,4 +89,8 @@ COPY --from=ocr-models /usr/share/mailrs/ocr /usr/share/mailrs/ocr
 RUN groupadd -r -g 10001 mailrs && useradd -r -u 10001 -g mailrs -d /data -s /sbin/nologin mailrs \
     && install -d -o mailrs -g mailrs /data /data/maildir
 USER mailrs
+ARG VERSION=0.0.0
+ARG GIT_COMMIT=
+LABEL org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}"
 ENTRYPOINT ["mailrs-pg-core"]
