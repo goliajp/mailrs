@@ -237,7 +237,7 @@ If the domain website runs elsewhere, copy the XML from the mail host and publis
 python3 check-client-settings.py example.org mail.example.org
 ```
 
-If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
+To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 

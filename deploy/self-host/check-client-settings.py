@@ -52,6 +52,26 @@ def verify(document, domain, mailhost):
                 raise ValueError(f"{protocol.upper()} {field} must be {wanted}")
 
 
+def check_public(urls, domain, mailhost):
+    opener = build_opener(HTTPSRedirects())
+    errors = []
+    for url in urls:
+        try:
+            with opener.open(url, timeout=10) as response:
+                document = response.read(65537)
+            verify_size_and_settings(document, domain, mailhost)
+            return url
+        except (OSError, ValueError) as error:
+            errors.append(f"{url}: {error}")
+    raise ValueError("\n".join(errors))
+
+
+def verify_size_and_settings(document, domain, mailhost):
+    if len(document) > 65536:
+        raise ValueError("discovery document exceeds 64 KiB")
+    verify(document, domain, mailhost)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("domain", type=hostname, help="domain after @ in users' email addresses")
@@ -59,21 +79,21 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--stdin", action="store_true", help="verify an XML document supplied on standard input")
     source.add_argument("--subdomain", action="store_true", help="check the autoconfig subdomain instead")
+    source.add_argument("--discover", action="store_true", help="accept valid settings at either HTTPS location")
     args = parser.parse_args()
-    url = (f"https://autoconfig.{args.domain}/mail/config-v1.1.xml" if args.subdomain else
-           f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml")
+    primary = f"https://{args.domain}/.well-known/autoconfig/mail/config-v1.1.xml"
+    subdomain = f"https://autoconfig.{args.domain}/mail/config-v1.1.xml"
     try:
         if args.stdin:
             url = "standard input"
-            document = sys.stdin.buffer.read(65537)
+            verify_size_and_settings(sys.stdin.buffer.read(65537), args.domain, args.mailhost)
         else:
-            with build_opener(HTTPSRedirects()).open(url, timeout=10) as response:
-                document = response.read(65537)
-        if len(document) > 65536:
-            raise ValueError("discovery document exceeds 64 KiB")
-        verify(document, args.domain, args.mailhost)
+            urls = [subdomain] if args.subdomain else [primary]
+            if args.discover:
+                urls = [subdomain, primary]
+            url = check_public(urls, args.domain, args.mailhost)
     except (OSError, ValueError) as error:
-        sys.exit(f"{url}: {error}")
+        sys.exit(str(error))
     print(f"{url} advertises {args.mailhost} for IMAPS 993 and SMTPS 465 with full-address sign-in.")
 
 
