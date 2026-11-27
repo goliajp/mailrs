@@ -123,7 +123,20 @@ for (const [label, latest, pages, expected] of [
       } else {
         assert.doesNotMatch(instructions, /^kit=/)
       }
-      if (label === 'stable kit' || label === 'API unavailable') verifyUnpackInstructions(instructions)
+      if (label === 'stable kit' || label === 'API unavailable') {
+        verifyUnpackInstructions(instructions)
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'clipboard', { value: {
+            writeText: () => Promise.reject(new Error('Clipboard unavailable')),
+          } })
+        })
+        const copy = page.locator('.shell-example').filter({ has: page.locator('#release-unpack') })
+          .getByRole('button', { name: 'Copy', exact: true })
+        await copy.focus()
+        await page.keyboard.press('Enter')
+        await page.getByRole('button', { name: 'Selected · copy manually' }).waitFor()
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), instructions)
+      }
       assert.equal(pending.length, 0)
       const links = await slot.locator('a').evaluateAll((as) => as.map((a) => a.href))
       assert.deepEqual(

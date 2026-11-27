@@ -68,3 +68,33 @@
     // Keep the static link when the catalog cannot be read.
   }
 })();
+
+// Keep the archive name and shell continuations intact when copying from a narrow screen.
+for (const code of document.querySelectorAll('pre > code')) {
+  const block = code.parentElement;
+  const panel = document.createElement('div');
+  panel.className = 'shell-example';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Copy';
+  button.title = 'Copy commands to clipboard';
+  button.setAttribute('aria-live', 'polite');
+  block.before(panel);
+  panel.append(button, block);
+  let reset;
+  button.addEventListener('click', async () => {
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = 'Selected · copy manually';
+    }
+    reset = setTimeout(() => { button.textContent = 'Copy'; }, 3000);
+  });
+}
