@@ -95,7 +95,7 @@ impl DkimSignConfig {
     /// only), parsing the PEM once on first call and caching the
     /// result (success OR error) so every later call is a
     /// pointer-load.
-    pub(crate) fn rsa_key(&self) -> Result<&RsaSigningKey, String> {
+    pub fn rsa_key(&self) -> Result<&RsaSigningKey, String> {
         let cached = self
             .parsed_key
             .get_or_init(|| load_rsa_key(&self.private_key_pem));

@@ -26,62 +26,30 @@ pub(super) struct Cfg {
     pub(super) max_queue_lifetime_secs: i64,
     /// Per-account hourly ceilings past which outbound mail is held.
     pub(super) pause_limits: Arc<super::pause::PauseLimits>,
-    /// DKIM signing enabled when `MAILRS_DKIM_DOMAIN`,
-    /// `MAILRS_DKIM_SELECTOR`, and `MAILRS_DKIM_PRIVATE_KEY_PEM_FILE`
-    /// are all set. Public MX (Gmail / Outlook / etc.) drop unsigned
-    /// mail from mailrs-hosted domains into spam.
+    /// Default and per-domain signing identities. Forwarded mail also
+    /// uses the default key and selector for ARC.
     pub(super) dkim: Option<Arc<DkimSignConfig>>,
-    /// Signing key for ARC seals on forwarded mail. Same key and
-    /// selector as DKIM — ARC verifiers look the public key up under
-    /// `<selector>._domainkey.<domain>`, exactly where DKIM's already
-    /// is, so sealing needs no new DNS.
-    pub(super) arc_key: Option<Arc<mailrs_dkim::RsaSigningKey>>,
 }
 
-/// Parse the DKIM private key once for ARC sealing.
-///
-/// Separate from `DkimSignConfig`'s lazily-parsed copy because that one
-/// is private to the signer. Returns `None` when no key is configured,
-/// which simply means forwards go out unsealed.
-pub(super) fn load_arc_key() -> Option<Arc<mailrs_dkim::RsaSigningKey>> {
-    let path = std::env::var("MAILRS_DKIM_PRIVATE_KEY").ok()?;
-    let pem = std::fs::read_to_string(&path).ok()?;
-    match mailrs_dkim::RsaSigningKey::from_pem(&pem) {
-        Ok(k) => Some(Arc::new(k)),
-        Err(e) => {
-            tracing::warn!(error = %e, "ARC: key unparseable; forwards will not be sealed");
-            None
-        }
-    }
-}
-
-pub(super) fn load_dkim_from_env() -> Option<Arc<DkimSignConfig>> {
-    let domain = std::env::var("MAILRS_DKIM_DOMAIN").ok()?;
-    let selector = std::env::var("MAILRS_DKIM_SELECTOR").ok()?;
-    // Accept either the monolith's env-var convention
-    // (MAILRS_DKIM_PRIVATE_KEY = file path) or inline PEM
-    // (MAILRS_DKIM_PRIVATE_KEY_PEM). The file path takes precedence.
-    let pem = if let Ok(path) = std::env::var("MAILRS_DKIM_PRIVATE_KEY") {
-        match std::fs::read_to_string(&path) {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::error!(%path, err = %e, "MAILRS_DKIM_PRIVATE_KEY unreadable");
-                return None;
-            }
-        }
-    } else if let Ok(path) = std::env::var("MAILRS_DKIM_PRIVATE_KEY_PEM_FILE") {
-        match std::fs::read_to_string(&path) {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::error!(%path, err = %e, "MAILRS_DKIM_PRIVATE_KEY_PEM_FILE unreadable");
-                return None;
-            }
-        }
+fn load_dkim_from_env() -> Result<Option<Arc<DkimSignConfig>>, String> {
+    let pem = if let Some(path) = std::env::var_os("MAILRS_DKIM_PRIVATE_KEY")
+        .or_else(|| std::env::var_os("MAILRS_DKIM_PRIVATE_KEY_PEM_FILE"))
+    {
+        std::fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read the configured DKIM signing key at {path:?}: {e}"))?
     } else if let Ok(pem) = std::env::var("MAILRS_DKIM_PRIVATE_KEY_PEM") {
         pem
     } else {
-        return None;
+        return Ok(None);
     };
+    let required = |name| {
+        std::env::var(name)
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| format!("{name} is required with a DKIM signing key"))
+    };
+    let domain = required("MAILRS_DKIM_DOMAIN")?;
+    let selector = required("MAILRS_DKIM_SELECTOR")?;
     // Per-domain overrides from MAILRS_DKIM_KEYS. Without these every
     // outbound message signs with the default `d=`, which only aligns
     // for the default domain — every other hosted domain fails DMARC
@@ -98,13 +66,15 @@ pub(super) fn load_dkim_from_env() -> Option<Arc<DkimSignConfig>> {
             "DKIM: per-domain signing keys loaded"
         );
     }
-    Some(Arc::new(DkimSignConfig {
+    let config = DkimSignConfig {
         selector,
         domain,
         private_key_pem: pem,
         parsed_key: Arc::new(std::sync::OnceLock::new()),
         extra_keys,
-    }))
+    };
+    config.rsa_key()?;
+    Ok(Some(Arc::new(config)))
 }
 
 /// What `dkim` can sign, as the domain check reads it.
@@ -177,8 +147,10 @@ impl Cfg {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(60),
-            dkim: load_dkim_from_env(),
-            arc_key: load_arc_key(),
+            dkim: load_dkim_from_env().unwrap_or_else(|e| {
+                eprintln!("Cannot start outbound delivery: {e}");
+                std::process::exit(2)
+            }),
         }
     }
 }

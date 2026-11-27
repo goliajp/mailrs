@@ -24,6 +24,8 @@ Release kits containing `release-images.txt` automatically select the exact publ
 
 Setup writes a private `.env` with a new core secret and creates a 2048-bit RSA signing key in PKCS#8 PEM format at `dkim/mail.key`. It reuses a key already present at that path. When migrating an existing key, verify a signed message at a separate mailbox before switching your MX. Older sender images require PKCS#8 PEM and can reject a traditional PKCS#1 key that produces the correct DNS record. If the installation already has a `.env`, edit that file to change settings. Keep both files with your encrypted installation backup.
 
+If the sender reports that it cannot read or parse the configured key, correct the file or its mount and restart the sender before reopening traffic. Submit a test message and verify its signature at the receiving mailbox.
+
 If an older sender rejects a traditional PKCS#1 key, keep the original and create a PKCS#8 copy in a private directory. For example, run the following in a new directory, substituting the path to your existing key. Both encodings use the same public DNS record.
 
 ```sh

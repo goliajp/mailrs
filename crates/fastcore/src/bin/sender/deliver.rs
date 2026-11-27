@@ -21,8 +21,8 @@ pub(super) fn arc_seal_target(
     if !is_forward(sender, original_sender) {
         return None;
     }
-    let key = cfg.arc_key.as_ref()?;
     let dkim = cfg.dkim.as_ref()?;
+    let key = dkim.rsa_key().ok()?;
     mailrs_fastcore::arc_seal::seal_forwarded(message, key, &dkim.domain, &dkim.selector)
 }
 
