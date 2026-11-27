@@ -674,6 +674,26 @@ def verify_public_ports(stack, tls):
     print("Verified all four mail ports and rejected a mismatched hostname on each.", flush=True)
 
 
+def check_maildir_scan_recovery(stack, password, tls, delivered):
+    local, domain = ADDRESS.split("@")
+    folder = f"/data/maildir/{domain}/{local}/cur"
+    saved = folder + "-unavailable"
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if read_delivery(imap) != delivered:
+            raise RuntimeError("could not verify the message before the Maildir outage")
+        stack.compose("exec", "-T", "core", "mv", folder, saved)
+        try:
+            status, _ = imap.select("INBOX", readonly=True)
+            if status != "NO":
+                raise RuntimeError(f"opening the partially readable inbox returned {status}")
+        finally:
+            stack.compose("exec", "-T", "core", "mv", saved, folder)
+        if read_delivery(imap) != delivered:
+            raise RuntimeError("the original message could not be read after Maildir recovery")
+    print("IMAPS refused a partially readable inbox and returned the original message after recovery.", flush=True)
+
+
 def check_duplicate_mailbox(stack, password, tls, delivered):
     replacement = secrets.token_urlsafe(32)
     result = subprocess.run(
@@ -772,6 +792,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_spoof_report(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
+    if expected_commit and not upgrade_to and not stack.env.get("MAILRS_PG_CORE_IMAGE"):
+        check_maildir_scan_recovery(stack, password, tls, delivered)
     if not upgrade_to:
         check_duplicate_mailbox(stack, password, tls, delivered)
     send_reply(stack, password, tls, DELIVERY_ID)
