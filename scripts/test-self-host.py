@@ -707,7 +707,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     stack.compose("stop", "sender")
     queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
     stack.compose("stop")
+    copy_started = time.monotonic()
     volume_backup(stack, "backup", backup, image_directory=image_directory)
+    copy_seconds = time.monotonic() - copy_started
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup]
     run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
@@ -814,12 +816,14 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         volume_backup(restored, "restore", backup, expected_error="sender image ID differs")
     finally:
         manifest_path.write_text(manifest_text)
+    recovery_started = time.monotonic()
     volume_backup(restored, "restore", backup, expected_domain="example.test")
-    volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
+    volumes_restored = time.monotonic()
     restored.start()
+    verify_mailbox(restored, password, token, tls, message, delivered)
+    mailbox_verified = time.monotonic()
     verify_reply(restored, queued_reply)
     print("Delivered the outbound reply that was pending at backup time.", flush=True)
-    verify_mailbox(restored, password, token, tls, message, delivered)
     if saved_dav is not None:
         check_dav(restored, ADDRESS, password, saved=saved_dav)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
@@ -846,6 +850,21 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     deliver_from_peer(restored, password, tls, restored_id)
     send_reply(restored, password, tls, restored_id)
     print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
+    mail_exchange_verified = time.monotonic()
+    restored.compose("stop")
+    # Exercise the volume guard with new containers that reuse the restored data.
+    restored.compose("create", "--force-recreate", "--pull", "never")
+    volume_backup(restored, "restore", backup, expected_error="requires a fresh mailbox volume")
+    sizes = {path.name: path.stat().st_size for path in sorted(backup.glob("*.tar"))}
+    print("Cold recovery rehearsal: " + json.dumps({
+        "backend": "postgres" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "kevy",
+        "source_image": restored.env["MAILRS_VERSION"],
+        "archive_bytes": sizes,
+        "backup_copy_seconds": round(copy_seconds, 2),
+        "volume_restore_seconds": round(volumes_restored - recovery_started, 2),
+        "restore_to_verified_mailbox_seconds": round(mailbox_verified - recovery_started, 2),
+        "restore_to_verified_exchange_seconds": round(mail_exchange_verified - recovery_started, 2),
+    }), flush=True)
     print("Restored the SMTP delivery, IMAP message with binary attachment and web session on a fresh installation.")
 
 

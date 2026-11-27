@@ -208,7 +208,17 @@ The XML should advertise your public mail hostname for both incoming IMAP on 993
 
 In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV account. Enter the public webmail hostname, your full email address and the password your account uses for mail apps. If the client asks for a server URL, use `https://mail.example.org/dav/` with your own hostname.
 
-A reverse proxy in front of Mailrs must forward the client's `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/`. The webmail Caddy configuration above forwards these requests. To verify the setup with two devices, save an event and a contact on one and open them on the other.
+A reverse proxy in front of Mailrs must forward the client's `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/`. The webmail Caddy configuration above forwards these requests. Check from outside the installation with your public mail hostname.
+
+```sh
+for path in /.well-known/caldav /.well-known/carddav /dav/; do
+    curl --silent --show-error --max-time 10 --output /dev/null \
+        --write-out '%{http_code} %{redirect_url}\n' --request PROPFIND \
+        --header 'Depth: 0' "https://mail.example.org$path"
+done
+```
+
+Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 because it has no credentials. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
 
 ## Set up the first administrator
 
@@ -240,7 +250,7 @@ python -m pip install -r scripts/self-host-requirements.txt
 python scripts/test-self-host.py "$version" --pull --check-admin
 ```
 
-For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise compares the running core’s commit and the core and web versions with the chosen release. It also creates a device password, verifies IMAP, SMTP and DAV access, revokes it and checks that all three services reject new logins with that password.
+For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise compares the running core’s commit and the core and web versions with the chosen release. The exercise enrolls an authenticator, signs in with a fresh code, and checks that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP and DAV access, revokes it and checks that all three services reject new logins with that password.
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
@@ -361,6 +371,8 @@ The release exercise creates two temporary installations and an independent SMTP
 ```sh
 python3 scripts/test-self-host.py "$version" --pull
 ```
+
+The final `Cold recovery rehearsal` line records each volume archive’s size in bytes and the time to copy the stopped volumes. Recovery timing begins with local archives, images, configuration and fresh containers already in place. It reports elapsed seconds to extract the volumes, then to verify sign-in, search and the stored mail over IMAP, and finally to verify a new inbound message and signed reply. Optional checks run before that last exchange. When setting your recovery time objective, time host provisioning, backup transfer, image loading and traffic cutover separately. For the recovery point, record when writes stopped for the most recent verified off-host backup. The interval from that cutoff to the outage is the window of mail and account changes to reconcile. Include time spent transferring and verifying backups when deciding how frequently a usable recovery point will be available.
 
 ## Upgrade and roll back
 
