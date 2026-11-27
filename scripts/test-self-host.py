@@ -12,6 +12,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 import hashlib
 import imaplib
+import io
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -463,7 +465,26 @@ def seed_pg_inventory(stack, tls):
             raise RuntimeError("could not seed the flagged message in the second inventory account")
 
 
-def check_pg_backlog_restart(stack, password, tls):
+BACKLOG_MARKERS = {0: "copperquartzfolio", 31: "bluecedarfolio"}
+
+
+def backlog_document(word):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as doc:
+        doc.writestr("[Content_Types].xml",
+                     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        doc.writestr("_rels/.rels",
+                     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        doc.writestr("word/document.xml",
+                     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                     f'<w:body><w:p><w:r><w:t>{word}</w:t></w:r></w:p></w:body></w:document>')
+    return out.getvalue()
+
+
+def check_pg_backlog_restart(stack, password, token, tls):
     def call(query):
         result = stack.compose("exec", "-T", "core", "sh", "-ec",
                                'curl -fsS -X POST -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" "$1"',
@@ -479,6 +500,10 @@ def check_pg_backlog_restart(stack, password, tls):
             msg["Message-ID"] = f"<backlog-{n}@example.test>"
             msg["Subject"] = f"Attachment inventory {n}"
             msg.set_content("Saved before restarting the indexing service.")
+            if n in BACKLOG_MARKERS:
+                msg.add_attachment(backlog_document(BACKLOG_MARKERS[n]), maintype="application",
+                                   subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                   filename="inventory.docx")
             if imap.append("INBOX", None, None, msg.as_bytes())[0] != "OK":
                 raise RuntimeError("could not seed the restart inventory")
     expected = call("select=text&limit=1000")
@@ -503,7 +528,19 @@ def check_pg_backlog_restart(stack, password, tls):
             finished["messages_walked"] != expected["messages_walked"] or
             finished["messages_walked"] <= first["messages_walked"]):
         raise RuntimeError("restarting the SQL core lost or repeated the attachment inventory")
+    verify_backlog_search(stack, token)
     print("The restarted SQL core resumed its attachment backfill and counted every copy once.", flush=True)
+
+
+def verify_backlog_search(stack, token):
+    api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/conversations/search?folder=inbox&q="
+    for n, word in BACKLOG_MARKERS.items():
+        request = Request(api + word, headers={"Authorization": f"Bearer {token}"})
+        with urlopen(request, timeout=10) as response:
+            subjects = [hit["subject"] for hit in json.load(response)]
+        if subjects != [f"Attachment inventory {n}"]:
+            raise RuntimeError(f"attachment-only search returned {subjects!r} for message {n}")
+    print("Both documents can be found by a word present only inside their attachments.", flush=True)
 
 
 def verify_pg_dump(stack):
@@ -863,7 +900,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     if expected_commit and not upgrade_to:
         if stack.env.get("MAILRS_PG_CORE_IMAGE"):
-            check_pg_backlog_restart(stack, password, tls)
+            check_pg_backlog_restart(stack, password, token, tls)
         else:
             check_maildir_scan_recovery(stack, password, tls, delivered)
     if not upgrade_to:
@@ -1039,6 +1076,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         if initial_schema is not None and pg_schema_version(restored) != initial_schema:
             raise RuntimeError("rollback did not restore the original SQL schema")
+        if expected_commit and not upgrade_to:
+            verify_backlog_search(restored, token)
         verify_pg_dump(restored)
     if check_admin:
         verify_admin_access(restored, token, admin_token)
