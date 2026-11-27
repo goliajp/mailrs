@@ -70,7 +70,7 @@ pub(super) fn status() -> Vec<Step> {
 
 /// Changing subscriptions affects LSUB while LIST still includes every folder.
 pub(super) fn fixed() -> Vec<Step> {
-    let cannot = "NO [CANNOT] folders cannot be created, deleted or renamed\r\n";
+    let cannot = "NO [CANNOT] folders cannot be deleted or renamed\r\n";
     let list: Vec<String> = FOLDERS
         .iter()
         .map(|n| {
@@ -84,7 +84,10 @@ pub(super) fn fixed() -> Vec<Step> {
         .collect();
     let mut steps = signed_in("g1");
     steps.extend([
-        step("g2 CREATE Projects\r\n", &[&format!("g2 {cannot}")]),
+        step(
+            "g2b CREATE Work\r\n",
+            &["g2b NO [ALREADYEXISTS] mailbox already exists\r\n"],
+        ),
         step("g3 DELETE Sent\r\n", &[&format!("g3 {cannot}")]),
         step("g4 RENAME Sent Outbox\r\n", &[&format!("g4 {cannot}")]),
         step("g5 SUBSCRIBE Sent\r\n", &["g5 OK SUBSCRIBE completed\r\n"]),
@@ -123,4 +126,44 @@ pub(super) fn resubscribe() -> Vec<Step> {
         logout("g12"),
     ]);
     steps
+}
+
+/// An ordinary client can file a message and read it after reconnecting.
+pub(super) async fn create<D: mailrs_mail_protocols::backend::Directory>(dir: std::sync::Arc<D>) {
+    use super::checks::{Client, code};
+    let folder = "\"Project receipts\"";
+    let mut client = Client::imap(dir.clone()).await;
+    assert!(
+        client
+            .cmd("cf1", &format!("CREATE {folder}"))
+            .await
+            .contains("cf1 OK")
+    );
+    assert!(
+        client
+            .cmd("cf2", "CREATE \"project receipts\"")
+            .await
+            .contains("[ALREADYEXISTS]")
+    );
+    let message = super::script::message("receipt-47", "paid in full");
+    let response = client.append("cf3", folder, "()", &message).await;
+    let uid = code(&response, "[APPENDUID ").expect("APPEND to the new folder")[1].to_string();
+    client.cmd("cf4", "LOGOUT").await;
+    let mut client = Client::imap(dir).await;
+    assert!(
+        client
+            .cmd("cf5", &format!("LIST \"\" {folder}"))
+            .await
+            .contains(folder)
+    );
+    assert!(
+        client
+            .cmd("cf6", &format!("SELECT {folder}"))
+            .await
+            .contains("* 1 EXISTS")
+    );
+    let reply = client
+        .cmd("cf7", &format!("UID FETCH {uid} (BODY.PEEK[])"))
+        .await;
+    assert!(reply.contains(&message), "{reply}");
 }

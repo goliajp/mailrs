@@ -8,7 +8,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::append::append_flow;
 use super::fetch::fetch_response;
-use super::folders::{fixed, subscription};
+use super::folders::{create, fixed, subscription};
 use super::idle::idle_flow;
 use super::mailbox::{close, list_response, select, unselect};
 use super::moves::{copy_response, move_response};
@@ -74,9 +74,8 @@ where
         ImapCommand::Lsub { reference, pattern } => {
             list_response(session, tag, &reference, &pattern, "LSUB").await
         }
-        ImapCommand::Create { .. } | ImapCommand::Delete { .. } | ImapCommand::Rename { .. } => {
-            fixed(session, tag)
-        }
+        ImapCommand::Create { mailbox } => create(session, tag, &mailbox).await,
+        ImapCommand::Delete { .. } | ImapCommand::Rename { .. } => fixed(session, tag),
         ImapCommand::Subscribe { mailbox } => {
             subscription(session, tag, &mailbox, "SUBSCRIBE").await
         }

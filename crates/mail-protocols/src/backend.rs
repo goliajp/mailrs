@@ -191,6 +191,10 @@ pub trait Account: Send + Sync + 'static {
     /// Every mailbox name, in the order LIST gives them.
     fn mailbox_names(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 
+    /// Create a physical mailbox. Existing names, including case variants,
+    /// return false without changing the existing mailbox.
+    fn create_folder(&self, name: &str) -> impl Future<Output = Result<bool>> + Send;
+
     /// Canonical folder names explicitly hidden from LSUB by this account.
     fn unsubscribed(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 

@@ -5,12 +5,39 @@ use mailrs_imap_proto::{format_no, format_ok};
 use super::session::{State, no};
 use crate::backend::Account;
 
-/// CREATE, DELETE and RENAME (RFC 5530 `CANNOT`).
+/// Create a top-level physical mailbox in the namespace shared by both stores.
+pub(super) async fn create<A: Account>(session: &State<A>, tag: &str, name: &str) -> Vec<String> {
+    let Some(account) = session.account() else {
+        return vec![format_no(tag, "not authenticated")];
+    };
+    if name.is_empty()
+        || name.len() > 254
+        || name.trim() != name
+        || name.starts_with('.')
+        || name.contains(['/', '\\'])
+        || name.chars().any(char::is_control)
+    {
+        return vec![format_no(tag, "[CANNOT] invalid top-level mailbox name")];
+    }
+    // The visible namespace also includes labels and virtual folders.
+    let result = match account.mailbox(name).await {
+        Ok(None) => account.create_folder(name).await,
+        Ok(Some(_)) => Ok(false),
+        Err(e) => Err(e),
+    };
+    vec![match result {
+        Ok(true) => format_ok(tag, "CREATE completed"),
+        Ok(false) => format_no(tag, "[ALREADYEXISTS] mailbox already exists"),
+        Err(e) => no(tag, "CREATE", &e),
+    }]
+}
+
+/// DELETE and RENAME (RFC 5530 `CANNOT`).
 pub(super) fn fixed<A: Account>(session: &State<A>, tag: &str) -> Vec<String> {
     match session.account() {
         Some(_) => vec![format_no(
             tag,
-            "[CANNOT] folders cannot be created, deleted or renamed",
+            "[CANNOT] folders cannot be deleted or renamed",
         )],
         None => vec![format_no(tag, "not authenticated")],
     }

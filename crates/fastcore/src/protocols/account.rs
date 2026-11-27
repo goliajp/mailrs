@@ -78,6 +78,33 @@ impl Account for FastcoreAccount {
         }
     }
 
+    async fn create_folder(&self, name: &str) -> Result<bool> {
+        let Self::Real(account) = self else {
+            return refused();
+        };
+        let inbox = account
+            .mailbox("INBOX")?
+            .ok_or_else(|| Error::Store("missing INBOX".into()))?;
+        mailrs_maildir::Maildir::create(&inbox.path)?;
+        let lock = std::fs::File::open(&inbox.path)?;
+        lock.lock()?;
+        if account.mailbox(name)?.is_some() {
+            return Ok(false);
+        }
+        let dest = inbox.path.join(format!(".{name}"));
+        if dest.symlink_metadata().is_ok() {
+            return Err(Error::Refused("[CANNOT] mailbox name unavailable".into()));
+        }
+        // LIST only discovers dot-prefixed directories. Publish all three
+        // Maildir directories together, after successful initialization.
+        let staging = tempfile::Builder::new()
+            .prefix("imap-create-")
+            .tempdir_in(&inbox.path)?;
+        mailrs_maildir::Maildir::create(staging.path())?;
+        std::fs::rename(staging.path(), dest)?;
+        Ok(true)
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         let Self::Real(account) = self else {
             return Ok(Vec::new());

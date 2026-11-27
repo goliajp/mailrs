@@ -176,6 +176,10 @@ impl Account for MemoryAccount {
         USER
     }
 
+    async fn create_folder(&self, _: &str) -> Result<bool> {
+        Err(Error::Refused("[CANNOT] fixture has only INBOX".into()))
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         Ok(self.unsubscribed.lock().unwrap().iter().cloned().collect())
     }

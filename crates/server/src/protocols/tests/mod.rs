@@ -164,6 +164,7 @@ async fn conversations<D: Directory>(
     diffs.extend(sent_append::append_twice(dir.clone(), home.clone()).await);
     diffs.extend(bodies::folders(dir.clone(), home.clone(), net).await);
     diffs.extend(labelled::label(dir.clone(), home).await);
+    folders::create(dir.clone()).await;
     diffs.extend(passwordless_refused(dir).await);
     diffs
 }

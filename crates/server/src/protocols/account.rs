@@ -97,6 +97,36 @@ impl Account for PgAccount {
         &self.user
     }
 
+    async fn create_folder(&self, name: &str) -> Result<bool> {
+        let mut tx = self.mailbox.pool().begin().await.map_err(store)?;
+        sqlx::query("SELECT address FROM accounts WHERE address = $1 FOR UPDATE")
+            .bind(&self.user)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(store)?;
+        let current: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM mailboxes WHERE user_address = $1")
+                .bind(&self.user)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(store)?;
+        if current.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Ok(false);
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO mailboxes (user_address, name, uidvalidity)
+            VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(&self.user)
+        .bind(name)
+        .bind(chrono::Utc::now().timestamp() as i32)
+        .execute(&mut *tx)
+        .await
+        .map_err(store)?;
+        tx.commit().await.map_err(store)?;
+        Ok(inserted.rows_affected() == 1)
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         sqlx::query_scalar("SELECT folder FROM imap_unsubscribed WHERE account_address = $1")
             .bind(&self.user)

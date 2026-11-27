@@ -159,6 +159,10 @@ impl<A: Account> Account for HeldView<A> {
         self.inner.read_only()
     }
 
+    async fn create_folder(&self, name: &str) -> Result<bool> {
+        self.inner.create_folder(name).await
+    }
+
     async fn unsubscribed(&self) -> Result<Vec<String>> {
         self.inner.unsubscribed().await
     }

@@ -133,11 +133,12 @@ mailrs-ical = { path = "../ical", version = "2", features = ["mime"] }
 # Webhook delivery signing (HMAC-SHA256), same stone the monolith uses.
 mailrs-webhook-signature = { path = "../webhook-signature", version = "1" }
 
+tempfile = "3"
+
 [dev-dependencies]
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-tempfile = "3"
 # signs the Web Push key a re-judge test pushes with
 aws-lc-rs = "1"
 mailrs-receiver = { path = "../receiver" }
