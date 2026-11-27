@@ -5,6 +5,7 @@ mod expunge_index;
 mod mock;
 mod moves;
 mod pop3;
+mod scan_outage;
 mod seen;
 mod sieve;
 mod trash;

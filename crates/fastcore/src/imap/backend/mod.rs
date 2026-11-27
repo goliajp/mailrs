@@ -115,7 +115,13 @@ fn discover_mailboxes(
     let iter = match std::fs::read_dir(&base) {
         Ok(iter) => iter,
         Err(e) => {
-            if e.kind() != std::io::ErrorKind::NotFound {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                // An account without deliveries may lack its own directory.
+                // Its configured storage root must still be reachable.
+                if let Err(error) = std::fs::read_dir(root) {
+                    on_error(error)?;
+                }
+            } else {
                 on_error(e)?;
             }
             return Ok(out);
@@ -186,6 +192,26 @@ pub fn list_messages(state: &Arc<FastcoreState>, user: &str, mb: &MailboxInfo) -
     if let Ok(cur_entries) = dir.scan_cur() {
         entries.extend(cur_entries);
     }
+    messages_from_entries(state, user, entries)
+}
+
+/// A client syncing a mailbox must see both Maildir directories or a failure.
+pub(crate) fn try_list_messages(
+    state: &Arc<FastcoreState>,
+    user: &str,
+    mb: &MailboxInfo,
+) -> std::io::Result<Vec<ImapMessage>> {
+    let dir = Maildir::open(&mb.path);
+    let mut entries = dir.scan_new()?;
+    entries.extend(dir.scan_cur()?);
+    Ok(messages_from_entries(state, user, entries))
+}
+
+fn messages_from_entries(
+    state: &Arc<FastcoreState>,
+    user: &str,
+    mut entries: Vec<Entry>,
+) -> Vec<ImapMessage> {
     entries.sort_by(|a, b| a.id.0.cmp(&b.id.0));
 
     let mck = modseq_cache_key(user);

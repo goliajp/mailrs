@@ -80,14 +80,14 @@ impl Account for FastcoreAccount {
 
     async fn mailbox_names(&self) -> Result<Vec<String>> {
         match self {
-            Self::Real(a) => Ok(a.mailbox_names()),
+            Self::Real(a) => a.mailbox_names(),
             Self::Mock(_) => Ok(vec!["INBOX".into()]),
         }
     }
 
     async fn mailbox(&self, name: &str) -> Result<Option<FcMailbox>> {
         match self {
-            Self::Real(a) => Ok(a.mailbox(name)),
+            Self::Real(a) => a.mailbox(name),
             Self::Mock(a) => a.mailbox(name).map(Some),
         }
     }
@@ -98,14 +98,14 @@ impl Account for FastcoreAccount {
 
     async fn select(&self, mailbox: &FcMailbox) -> Result<Selected<PathBuf>> {
         match self {
-            Self::Real(a) => Ok(a.select(mailbox)),
+            Self::Real(a) => a.select(mailbox),
             Self::Mock(a) => a.select().await,
         }
     }
 
     async fn messages(&self, mailbox: &FcMailbox) -> Result<Vec<Message<PathBuf>>> {
         match self {
-            Self::Real(a) => Ok(a.messages(mailbox)),
+            Self::Real(a) => a.messages(mailbox),
             Self::Mock(a) => Ok(a.select().await?.messages),
         }
     }

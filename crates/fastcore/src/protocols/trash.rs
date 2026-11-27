@@ -164,11 +164,11 @@ impl RealAccount {
         folders.dedup();
         let mut messages = Vec::new();
         for name in folders {
-            let Some(mb) = self.mailbox(name) else {
+            let Some(mb) = self.mailbox(name)? else {
                 continue;
             };
             let all = whole.is_some_and(|w| name.eq_ignore_ascii_case(w));
-            for m in self.messages(&mb) {
+            for m in self.messages(&mb)? {
                 let filed = base_name(&m.key).map(|b| backend::blob_ref_for(&mb, b));
                 if all || filed.is_some_and(|f| files.contains(&f)) {
                     messages.push(ShownMessage {

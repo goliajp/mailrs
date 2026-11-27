@@ -20,7 +20,7 @@ impl RealAccount {
         if files.is_empty() {
             return Ok(None);
         }
-        Ok(self.messages(mailbox).into_iter().find(|m| {
+        Ok(self.messages(mailbox)?.into_iter().find(|m| {
             base_name(&m.key).is_some_and(|b| files.contains(&backend::blob_ref_for(mailbox, b)))
         }))
     }

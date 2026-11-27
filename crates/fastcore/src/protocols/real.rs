@@ -25,34 +25,60 @@ pub(super) fn base_name(path: &Path) -> Option<&str> {
 }
 
 impl RealAccount {
-    pub(crate) fn mailbox_names(&self) -> Vec<String> {
-        backend::list_mailboxes_in(&self.maildir_root, &self.user)
-            .into_iter()
-            .map(|m| m.name)
-            .collect()
+    pub(crate) fn mailbox_names(&self) -> Result<Vec<String>> {
+        Ok(
+            backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?
+                .into_iter()
+                .map(|m| m.name)
+                .collect(),
+        )
     }
 
-    pub(crate) fn mailbox(&self, name: &str) -> Option<FcMailbox> {
-        backend::get_mailbox_in(&self.maildir_root, &self.user, name)
+    pub(crate) fn mailbox(&self, name: &str) -> Result<Option<FcMailbox>> {
+        Ok(
+            backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?
+                .into_iter()
+                .find(|m| m.name.eq_ignore_ascii_case(name)),
+        )
     }
 
-    pub(crate) fn messages(&self, mailbox: &FcMailbox) -> Vec<Message<PathBuf>> {
-        backend::list_messages(&self.state, &self.user, mailbox)
-            .into_iter()
-            .map(to_message)
-            .collect()
+    pub(crate) fn messages(&self, mailbox: &FcMailbox) -> Result<Vec<Message<PathBuf>>> {
+        let entries = match backend::try_list_messages(&self.state, &self.user, mailbox) {
+            Ok(entries) => entries,
+            // Accounts can sign in before their first message creates the Maildir.
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && mailbox.name == "INBOX"
+                    && !mailbox.path.try_exists()?
+                    && std::fs::metadata(&self.maildir_root)?.is_dir() =>
+            {
+                let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
+                if self
+                    .state
+                    .mailbox
+                    .store_ref()
+                    .get(counter.as_bytes())?
+                    .is_some()
+                {
+                    return Err(error.into());
+                }
+                Vec::new()
+            }
+            Err(error) => return Err(error.into()),
+        };
+        Ok(entries.into_iter().map(to_message).collect())
     }
 
-    pub(crate) fn select(&self, mailbox: &FcMailbox) -> Selected<PathBuf> {
-        let messages = self.messages(mailbox);
-        Selected {
+    pub(crate) fn select(&self, mailbox: &FcMailbox) -> Result<Selected<PathBuf>> {
+        let messages = self.messages(mailbox)?;
+        Ok(Selected {
             uidvalidity: backend::uidvalidity(&self.state, &self.user, &mailbox.name),
             uidnext: backend::uid_next(&self.state, &self.user),
             highest_modseq: backend::highest_modseq(&self.state, &self.user),
             // every scan is fresh; no message has been seen by a session
             recent: messages.len() as u32,
             messages,
-        }
+        })
     }
 
     /// The file name first, then the modseq, then the index — in that
