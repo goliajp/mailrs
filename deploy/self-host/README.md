@@ -543,6 +543,18 @@ python3 check-mail-ports.py mail.example.org --address 192.0.2.20 --expect-cert 
 
 New backups record the image ID for every service, including the receiver, sender, web client service and image fetcher. For older backups that recorded only storage service images, check the remaining images against your saved deployment configuration. The restore verifies every archive checksum and checks each recorded image against its source ID or an equivalent identifier for the same archived platform image before writing any volume and requires newly created containers and volumes without files. If extraction is interrupted, leave that recovery project stopped and retry with a fresh project. Check the restored accounts, a saved message and its attachments, and an existing session before directing traffic to the recovered instance. To verify attachment indexing, search the recovered inbox for a distinctive word found only inside a previously indexed document, then open the matching attachment. While the recovery host is isolated, deliver a new message from a test SMTP peer, open it in the recovered inbox, and reply to the peer. Check the reply's sender, content and DKIM signature using the public key from before the backup. Keep queued production mail isolated during this exercise.
 
+### Move public traffic to the recovered host
+
+For a planned move, keep the original installation stopped from the final cold backup through cutover. If it resumed service after a rehearsal backup, take a new cold backup and restore that copy into a fresh project. Record the UTC cutoff so you can account for the last mail and account changes on the original host.
+
+For disaster recovery, isolate the original host before it can come back online. Compare the backup cutoff with any surviving delivery records. A reply queued at backup time may already have reached its recipient before the outage. Review those deliveries before enabling outbound SMTP on the recovered host.
+
+Once the checks above pass, switch the public mail hostname’s A and AAAA records or the corresponding load balancer to the recovered host. Update the HTTPS proxy upstream if it is separate. If the MX already points to the same mail hostname, it can stay in place. Keep the original stack stopped while clients and senders refresh their DNS caches. Check the mail ports through public DNS, sign in through the public web address, and exchange a message with an external mailbox in both directions.
+
+If you have to switch back after the recovered host has accepted writes, isolate it and retain its volumes. Record new deliveries, queued replies and account changes on that host and reconcile them before reopening the original installation.
+
+### Rehearse recovery with test mail
+
 For releases with DAV discovery support, add `--check-dav` to the exercise below to discover both collections, save an event and a contact, and verify their contents after cold recovery.
 
 The release exercise uses isolated Compose installations and an independent SMTP peer. It restores the saved installation files into a separate directory. A second recovery project exercises intentional DKIM rotation, checks that a mismatched key is rejected by default, and verifies a signed message against the replacement DNS record. It delivers a synthetic message, reads it over IMAP, submits a signed reply to the peer, and verifies the stored bytes and session after recovery. The exercise also stops the sender, submits a reply, and takes a backup while the reply is pending. After recovery, the peer checks that reply and exchanges a fresh message with the recovered mailbox. To reproduce it, activate the [rehearsal environment](#rehearse-an-installation) and run from the root of the installation kit:
