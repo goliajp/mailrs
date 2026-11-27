@@ -2,9 +2,20 @@
 
 This installation serves a single email domain. The web client, SMTP receiver, mailbox core, outgoing sender, image fetcher and shared kevy service run in separate containers. By default the core stores mailbox metadata in embedded kevy and messages in Maildir. Both live in the `mailbox` volume. The `shared` volume holds sessions, queued deliveries and shared account state.
 
+For a new server, [prepare the host](#prepare-the-host), [start the services](#start-the-server), [create a mailbox and check delivery](#create-and-check-a-mailbox), then [grant the first administrator access](#set-up-the-first-administrator). Choose the [PostgreSQL 18 configuration](#optional-postgresql-18-mailbox-storage) during setup if you want to use it for mailbox metadata.
+
+For an existing installation, follow [Upgrade and roll back](#upgrade-and-roll-back) to keep the current configuration and mailbox volumes. To move a backup to another host, start with [Backup and recovery](#backup-and-recovery).
+
 ## Prepare the host
 
-Use Linux with Docker Compose, Python 3.9 or later, OpenSSL, a domain you control, and a mail host with a public address. Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
+Use a Linux host with persistent storage, a public address and a domain you control. Install Docker with the Compose plugin, Python 3.9 or later, OpenSSL, curl and the DNS utility `dig`. From the account that will manage this installation, check that Docker can reach its daemon and that the Compose plugin is available.
+
+```sh
+docker info --format '{{.ServerVersion}}'
+docker compose version
+```
+
+Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
 
 For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the [Mailrs releases page](https://github.com/goliajp/mailrs/releases). Put that one release’s archive and checksum in an empty directory. In that directory, run:
 
