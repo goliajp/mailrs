@@ -1,5 +1,6 @@
 """Check the discovery failures that otherwise look like successful HTTP requests."""
 
+import argparse
 from pathlib import Path
 import runpy
 import unittest
@@ -22,6 +23,17 @@ class PublishedSettingsTests(unittest.TestCase):
     def test_domain_and_shared_template(self):
         self.verify(DOCUMENT)
         self.verify(DOCUMENT.replace("<domain>example.org", "<domain>%EMAILDOMAIN%"))
+
+    def test_international_domain_matches_the_installed_settings(self):
+        name = checker["hostname"]
+        domain = name("bücher.example")
+        mailhost = name("Mail.BÜCHER.example.")
+        self.assertEqual(domain, "xn--bcher-kva.example")
+        self.assertEqual(mailhost, "mail." + domain)
+        checker["verify"](DOCUMENT.replace("example.org", domain), domain, mailhost)
+        for invalid in ("192.0.2.1", "mail..example", "a" * 64 + ".example"):
+            with self.subTest(invalid=invalid), self.assertRaises(argparse.ArgumentTypeError):
+                name(invalid)
 
     def test_website_and_stale_configurations(self):
         for document in ("<html/>", DOCUMENT.replace("<domain>example.org", "<domain>old.example"),

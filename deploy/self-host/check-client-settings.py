@@ -16,9 +16,12 @@ class HTTPSRedirects(HTTPRedirectHandler):
 
 
 def hostname(value):
-    value = value.lower().rstrip(".")
+    try:
+        value = value.removesuffix(".").encode("idna").decode("ascii").lower()
+    except UnicodeError as error:
+        raise argparse.ArgumentTypeError("enter a valid DNS hostname") from error
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-    if len(value) > 253 or not re.fullmatch(rf"{label}(?:\.{label})+", value):
+    if len(value) > 253 or value.rsplit(".", 1)[-1].isdigit() or not re.fullmatch(rf"{label}(?:\.{label})+", value):
         raise argparse.ArgumentTypeError("enter a DNS hostname such as mail.example.org")
     return value
 
