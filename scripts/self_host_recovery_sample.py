@@ -1,7 +1,7 @@
 """Write an IMAP folder of attachment messages and verify every restored byte."""
 
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email import policy
 from email.message import EmailMessage
 import hashlib
@@ -72,7 +72,7 @@ def confirm_flags(uids, flags):
 
 
 def seed(stack, address, password, tls, count, *, folder="INBOX"):
-    sample_id = hashlib.sha256(folder.encode()).hexdigest()[:12]
+    sample_id = os.urandom(12).hex()
     digests = []
     attachments = {}
     total = 0
@@ -107,6 +107,14 @@ def seed(stack, address, password, tls, count, *, folder="INBOX"):
         confirm_flags(uids, flags)
     print(f"Stored {count} recovery messages in {folder} ({total} RFC 5322 bytes).", flush=True)
     return Sample(validity, uids, dates, flags, digests, total, folder, attachments)
+
+
+def rename_parent(stack, address, password, tls, sample):
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
+        imap.login(address, password)
+        if imap.rename('"Project mail"', '"Filed mail"')[0] != "OK":
+            raise RuntimeError("could not rename the recovery sample parent over IMAP")
+    return replace(sample, folder='"Filed mail/Receipts"')
 
 
 def verify(stack, address, password, tls, sample):
