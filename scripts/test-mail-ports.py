@@ -1,0 +1,46 @@
+"""Check pre-DNS address selection and IMAP protocol replies."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import io
+from pathlib import Path
+import runpy
+import socket
+import unittest
+from unittest.mock import Mock, patch
+
+
+probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / "deploy/self-host/check-mail-ports.py"))
+main = probe["main"]
+
+
+class MailPortTests(unittest.TestCase):
+    def test_all_selected_addresses_are_checked_even_when_one_fails(self):
+        def connect(host, address, service, context, *, expected):
+            self.assertEqual(host, "mail.example.org")
+            if address == "::1" and service == 587:
+                raise ConnectionRefusedError("refused")
+            return "TLSv1.3"
+
+        checks = Mock(side_effect=connect)
+        with patch.dict(main.__globals__, check=checks), patch.object(socket, "getaddrinfo") as dns, \
+             patch("sys.argv", ["probe", "mail.example.org", "--address", "127.0.0.1", "--address", "::1",
+                                "--address", "127.0.0.1"]), redirect_stdout(io.StringIO()) as out, \
+             redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(), 1)
+        dns.assert_not_called()
+        self.assertEqual(checks.call_count, 8)
+        self.assertEqual(out.getvalue().count("OK    "), 7)
+        self.assertIn("::1  587", errors.getvalue())
+
+    def test_greeting_alone_or_a_rejected_capability_cannot_pass(self):
+        for reply in (b"", b"a1 OK done\r\n", b"* CAPABILITY IMAP4rev1\r\na1 NO denied\r\n"):
+            with self.subTest(reply=reply), self.assertRaises(ValueError):
+                probe["check_imap"](Mock(), io.BytesIO(b"* OK ready\r\n" + reply))
+        for version in (b"IMAP4rev1", b"IMAP4rev2"):
+            tcp = Mock()
+            probe["check_imap"](tcp, io.BytesIO(b"* OK ready\r\n* CAPABILITY " + version + b"\r\na1 OK done\r\n"))
+            tcp.sendall.assert_called_once_with(b"a1 CAPABILITY\r\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

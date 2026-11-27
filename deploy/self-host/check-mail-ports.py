@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import ipaddress
 from pathlib import Path
 import smtplib
 import socket
@@ -50,14 +51,30 @@ def checked_version(tls, expected):
     return tls.version()
 
 
+def check_imap(tls, stream):
+    if not stream.readline(8192).upper().startswith(b"* OK "):
+        raise ValueError("missing IMAP greeting")
+    tls.sendall(b"a1 CAPABILITY\r\n")
+    supported = False
+    for _ in range(64):
+        fields = stream.readline(8192).upper().split()
+        if fields[:2] == [b"*", b"CAPABILITY"]:
+            supported = bool({b"IMAP4REV1", b"IMAP4REV2"}.intersection(fields[2:]))
+        elif fields[:2] == [b"A1", b"OK"] and supported:
+            break
+        elif not fields or fields[0] != b"*":
+            raise ValueError("IMAP CAPABILITY failed or omitted the protocol version")
+    else:
+        raise ValueError("IMAP CAPABILITY response did not finish")
+
+
 def check(host, address, service, context, *, connect_port=None, expected=None):
     port = service if connect_port is None else connect_port
     if service == 993:
         with socket.create_connection((address, port), timeout=8) as tcp:
             with context.wrap_socket(tcp, server_hostname=host) as tls:
                 with tls.makefile("rb") as stream:
-                    if not stream.readline(8192).upper().startswith(b"* OK "):
-                        raise ValueError("missing IMAP greeting")
+                    check_imap(tls, stream)
                 return checked_version(tls, expected)
 
     smtp = AddressSMTP(host, address, port, context, implicit_tls=service == 465)
@@ -80,6 +97,8 @@ def check(host, address, service, context, *, connect_port=None, expected=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hostname", help="public mail hostname, for example mail.example.org")
+    parser.add_argument("--address", action="append", type=ipaddress.ip_address, metavar="IP",
+                        help="probe this IP before publishing DNS; repeat to check multiple addresses")
     parser.add_argument("--expect-cert", type=Path, metavar="FULLCHAIN.PEM",
                         help="require every port and address to serve this leaf certificate")
     args = parser.parse_args()
@@ -88,13 +107,19 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
     try:
-        records = socket.getaddrinfo(args.hostname, None, type=socket.SOCK_STREAM)
+        if args.address:
+            addresses = [str(ip) for ip in args.address]
+        else:
+            records = socket.getaddrinfo(args.hostname, None, type=socket.SOCK_STREAM)
+            addresses = [record[4][0] for record in records]
+        if not addresses:
+            parser.exit(1, f"{args.hostname}: no mail server addresses resolved\n")
         context = ssl.create_default_context()
     except OSError as error:
         parser.exit(1, f"{args.hostname}: {error}\n")
 
     failed = False
-    for address in dict.fromkeys(record[4][0] for record in records):
+    for address in dict.fromkeys(addresses):
         for port, protocol in PORTS.items():
             label = f"{args.hostname}  {address}  {port} {protocol}"
             try:

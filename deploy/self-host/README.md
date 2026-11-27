@@ -99,7 +99,15 @@ host=mail.example.org
 python3 check-mail-ports.py "$host"
 ```
 
-Expect an `OK` for inbound SMTP (25), implicit TLS submission (465), STARTTLS submission (587), and IMAPS (993) on each address. A failure names the address and port and makes the command exit with an error. If just one address fails, check its routing, firewall and DNS record. For TLS errors, check the certificate chain, hostname and file permissions and inspect the core and receiver logs. Use a machine with IPv6 connectivity to verify a published AAAA record.
+To check a planned address before publishing its A or AAAA record, add `--address` for each IP. Use your public hostname so TLS still checks the certificate your users will see.
+
+```sh
+python3 check-mail-ports.py mail.example.org --address 192.0.2.10 --address 2001:db8::10
+```
+
+After publishing DNS, repeat the check without `--address` to verify the addresses that resolve. The IMAPS check sends a CAPABILITY command and verifies the reply.
+
+Expect an `OK` for inbound SMTP (25), implicit TLS submission (465), STARTTLS submission (587), and IMAPS (993) on each address. A failure names the address and port and makes the command exit with an error. If just one address fails, check its routing, firewall and DNS record. If only port 25 times out, repeat the check from another network. Some providers restrict outbound SMTP on the machine running the check. For TLS errors, check the certificate chain, hostname and file permissions and inspect the core and receiver logs. Use a machine with IPv6 connectivity to verify a published AAAA record.
 
 For Caddy running on the Docker host, add this site to the Caddyfile. Replace the hostname with `MAILRS_HOSTNAME` and use absolute paths to your certificate and key that the Caddy service can read.
 
