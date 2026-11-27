@@ -140,7 +140,7 @@
     <string name="confirm_title">本人確認</string>
     <string name="confirm_body">続けるにはパスワードを入力してください。10 分間は再度聞かれません</string>
     <string name="common_password">パスワード</string>
-    <string name="confirm_code">認証アプリのコード</string>
+    <string name="confirm_code">認証コードまたはリカバリーコード</string>
     <string name="common_continue">続ける</string>
     <string name="row_mark_read">既読にする</string>
     <string name="mail_no_sender">（差出人なし）</string>
@@ -236,8 +236,8 @@
     <string name="settings_admin">管理</string>
     <string name="settings_sign_out">サインアウト</string>
     <string name="signin_address_hint">name@example.com のように完全なアドレスを入力してください</string>
-    <string name="signin_code">6 桁のコード</string>
-    <string name="signin_code_hint">認証アプリに表示された 6 桁を入力してください</string>
+    <string name="signin_code">認証コードまたはリカバリーコード</string>
+    <string name="signin_code_hint">6 桁の認証コードまたは 8 文字のリカバリーコードを入力してください</string>
     <string name="signin_busy">サインイン中…</string>
     <string name="signin_button">サインイン</string>
     <string name="signin_have_reset_code">リセットコードを持っている</string>

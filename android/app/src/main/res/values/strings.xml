@@ -145,7 +145,7 @@
     <string name="confirm_title">Confirm it’s you</string>
     <string name="confirm_body">Enter your password to continue. You won’t be asked again for 10 minutes.</string>
     <string name="common_password">Password</string>
-    <string name="confirm_code">Authenticator code</string>
+    <string name="confirm_code">Authenticator or recovery code</string>
     <string name="common_continue">Continue</string>
     <string name="row_mark_read">Mark read</string>
     <string name="mail_no_sender">(no sender)</string>
@@ -241,8 +241,8 @@
     <string name="settings_admin">Administration</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="signin_address_hint">Enter the full address, like name@example.com</string>
-    <string name="signin_code">Six-digit code</string>
-    <string name="signin_code_hint">Enter the six digits from your authenticator app</string>
+    <string name="signin_code">Authenticator or recovery code</string>
+    <string name="signin_code_hint">Enter the six-digit authenticator code or an eight-character recovery code</string>
     <string name="signin_busy">Signing in…</string>
     <string name="signin_button">Sign in</string>
     <string name="signin_have_reset_code">I have a reset code</string>

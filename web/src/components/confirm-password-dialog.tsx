@@ -109,10 +109,12 @@ function ConfirmPasswordDialog({ onDone }: { onDone: (confirmed: boolean) => voi
           <label className="block space-y-1">
             <span className="text-fg-secondary text-sm font-medium">{t('confirm.code')}</span>
             <input
+              autoCapitalize="none"
               autoComplete="one-time-code"
               className={`${inputClass} w-full`}
-              inputMode="numeric"
+              inputMode="text"
               onChange={(e) => setCode(e.target.value)}
+              spellCheck={false}
               value={code}
             />
           </label>

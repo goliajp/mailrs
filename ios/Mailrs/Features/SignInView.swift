@@ -96,9 +96,10 @@ struct SignInView: View {
                             .textContentType(.password)
                     }
                     if session.needsTotp {
-                        TextField("Six-digit code", text: $totpCode)
+                        TextField("Authenticator or recovery code", text: $totpCode)
                             .textContentType(.oneTimeCode)
-                            .numberKeyboard()
+                            .neverCapitalised()
+                            .autocorrectionDisabled()
                     }
                 }
 

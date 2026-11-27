@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class SignInTotpTest : MailrsUiTest() {
-    private val hint = "Enter the six digits from your authenticator app"
+    private val hint = "Enter the six-digit authenticator code or an eight-character recovery code"
 
     private fun hintsShown() = compose.onAllNodesWithText(hint).fetchSemanticsNodes().size
 
@@ -33,8 +33,7 @@ class SignInTotpTest : MailrsUiTest() {
         compose.waitForIdle()
     }
 
-    @Test
-    fun the_code_is_asked_for_refused_when_wrong_and_accepted_when_right() {
+    private fun openCodePrompt() {
         compose.activityRule.scenario.onActivity { it.useStubServer(stubBase()) }
         assertTrue(
             "the code field showed before the server asked for it",
@@ -50,7 +49,11 @@ class SignInTotpTest : MailrsUiTest() {
             compose.onAllNodes(hasTestTag("text.signInError")).fetchSemanticsNodes().isEmpty(),
         )
         compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
+    }
 
+    @Test
+    fun the_code_is_asked_for_refused_when_wrong_and_accepted_when_right() {
+        openCodePrompt()
         enterCode("12345")
         assertEquals("the hint for a short code", 1, hintsShown())
         compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
@@ -69,4 +72,13 @@ class SignInTotpTest : MailrsUiTest() {
         compose.onNodeWithTag("button.signIn").performScrollTo().performClick()
         waitForTag("list.conversations", "the right code did not sign in")
     }
+
+    @Test
+    fun a_saved_recovery_code_signs_in() {
+        openCodePrompt()
+        enterCode("abcd1234")
+        compose.onNodeWithTag("button.signIn").performScrollTo().assertIsEnabled().performClick()
+        waitForTag("list.conversations", "the recovery code did not sign in")
+    }
+
 }

@@ -19,8 +19,9 @@ struct ConfirmPasswordSheet: View {
                         .textContentType(.password)
                         .accessibilityIdentifier("field.confirmPassword")
                     if prompt.needsCode {
-                        TextField("Authenticator code", text: $code)
-                            .numberKeyboard()
+                        TextField("Authenticator or recovery code", text: $code)
+                            .neverCapitalised()
+                            .autocorrectionDisabled()
                             .textContentType(.oneTimeCode)
                             .accessibilityIdentifier("field.confirmCode")
                     }

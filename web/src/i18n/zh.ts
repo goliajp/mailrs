@@ -302,7 +302,7 @@ export const zh: Record<Key, string> = {
   'login.title': '登录你的账号',
   'login.totpHelp': '填写验证器 App 里的验证码，或一个恢复码',
   'login.totpLabel': '两步验证码',
-  'login.totpPlaceholder': '填写 6 位验证码',
+  'login.totpPlaceholder': '输入验证码或恢复码',
   'login.verify': '验证',
   'mobile.backToInbox': '返回收件箱',
   'mobile.backToThread': '返回会话',

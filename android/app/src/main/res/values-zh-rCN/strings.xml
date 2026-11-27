@@ -140,7 +140,7 @@
     <string name="confirm_title">确认是你本人</string>
     <string name="confirm_body">请输入密码继续，10 分钟内不会再问</string>
     <string name="common_password">密码</string>
-    <string name="confirm_code">验证器代码</string>
+    <string name="confirm_code">验证码或恢复码</string>
     <string name="common_continue">继续</string>
     <string name="row_mark_read">标记为已读</string>
     <string name="mail_no_sender">（无发件人）</string>
@@ -236,8 +236,8 @@
     <string name="settings_admin">管理</string>
     <string name="settings_sign_out">退出登录</string>
     <string name="signin_address_hint">请输入完整地址，例如 name@example.com</string>
-    <string name="signin_code">6 位验证码</string>
-    <string name="signin_code_hint">输入验证器 App 里的 6 位数字</string>
+    <string name="signin_code">验证码或恢复码</string>
+    <string name="signin_code_hint">输入 6 位验证码或 8 位恢复码</string>
     <string name="signin_busy">正在登录…</string>
     <string name="signin_button">登录</string>
     <string name="signin_have_reset_code">我有重置码</string>

@@ -57,6 +57,7 @@ export function AuthField({
         <input
           aria-describedby={describedBy || undefined}
           aria-invalid={invalid || undefined}
+          autoCapitalize={autoComplete === 'one-time-code' ? 'none' : undefined}
           autoComplete={autoComplete}
           autoFocus={autoFocus}
           className={
@@ -69,6 +70,7 @@ export function AuthField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           required={required}
+          spellCheck={autoComplete === 'one-time-code' ? false : undefined}
           type={effectiveType}
           value={value}
         />

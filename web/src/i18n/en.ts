@@ -314,7 +314,7 @@ export const en = {
   'login.title': 'Sign in to your account',
   'login.totpHelp': 'Enter the code from your authenticator app, or a recovery code',
   'login.totpLabel': 'Two-Factor Code',
-  'login.totpPlaceholder': 'Enter 6-digit code',
+  'login.totpPlaceholder': 'Authenticator or recovery code',
   'login.verify': 'Verify',
   'mobile.backToInbox': 'Back to inbox',
   'mobile.backToThread': 'Back to thread',

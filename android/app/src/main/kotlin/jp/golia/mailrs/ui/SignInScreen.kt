@@ -103,7 +103,8 @@ fun SignInScreen(
     var code by remember { mutableStateOf("") }
 
     val addressOk = looksLikeAddress(username.trim())
-    val codeOk = code.length == 6 && code.all { it in '0'..'9' }
+    val codeOk = (code.length == 6 && code.all { it in '0'..'9' }) ||
+        (code.length == 8 && code.all { it in '0'..'9' || it in 'a'..'f' })
     val ready = !busy && addressOk && password.isNotBlank() && (codeOk || !needsCode)
     fun submit() {
         // Absent rather than empty until the server asks for it: "I have
@@ -188,7 +189,7 @@ fun SignInScreen(
                 } else {
                     null
                 },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit() }),
                 modifier = Modifier
                     .fillMaxWidth()

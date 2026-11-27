@@ -60,9 +60,9 @@ struct MacSignInView: View {
                     }
                 }
                 if session.needsTotp {
-                    field("Six-digit code") {
+                    field("Authenticator or recovery code") {
                         TextField("", text: $totpCode,
-                                  prompt: Text(verbatim: "000000"))
+                                  prompt: Text("Authenticator or recovery code"))
                             .accessibilityIdentifier("mac.signin.totp")
                     }
                 }

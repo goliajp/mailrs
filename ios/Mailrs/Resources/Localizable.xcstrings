@@ -7452,18 +7452,18 @@
         }
       }
     },
-    "Six-digit code": {
+    "Authenticator or recovery code": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "6 桁のコード"
+            "value": "認証コードまたはリカバリーコード"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "六位验证码"
+            "value": "验证码或恢复码"
           }
         }
       }

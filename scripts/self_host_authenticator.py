@@ -6,6 +6,7 @@ import hmac
 import json
 import struct
 import time
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
@@ -43,4 +44,15 @@ def enroll(api, origin, address, password):
     session = login({"totp_code": code(key)})
     if session.get("address") != address or not session.get("token"):
         raise RuntimeError("fresh web sign-in with the authenticator failed")
+    recovery = setup["recovery_codes"][0]
+    recovered = login({"totp_code": recovery})
+    if recovered.get("address") != address or not recovered.get("token"):
+        raise RuntimeError("sign-in with the saved recovery code failed")
+    try:
+        login({"totp_code": recovery})
+    except HTTPError as error:
+        if error.code != 401:
+            raise
+    else:
+        raise RuntimeError("the recovery code could be used twice")
     return key

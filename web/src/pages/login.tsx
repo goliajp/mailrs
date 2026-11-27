@@ -319,7 +319,7 @@ export function Login() {
           autoFocus
           helperText={t('login.totpHelp')}
           id="login-totp"
-          inputMode="numeric"
+          inputMode="text"
           label={t('login.totpLabel')}
           onChange={setTotpCode}
           placeholder={t('login.totpPlaceholder')}

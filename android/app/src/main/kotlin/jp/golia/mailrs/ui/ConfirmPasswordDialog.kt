@@ -77,7 +77,7 @@ fun ConfirmPasswordDialog(prompt: ConfirmPrompt, vm: MailViewModel) {
                         label = { Text(Texts.get(R.string.confirm_code), fontSize = 13.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
+                            keyboardType = KeyboardType.Ascii,
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { submit() }),

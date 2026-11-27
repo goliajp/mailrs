@@ -5,6 +5,18 @@ import XCTest
 /// password.
 final class SignInAddressTests: MailrsUITestCase {
 
+    func testSignsInWithARecoveryCode() {
+        let app = launch()
+        signIn(app, as: "totp@golia.jp")
+        let field = app.textFields["Authenticator or recovery code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("abcd1234")
+        app.buttons["Sign in"].tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Quarterly report")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+    }
+
     func testAPartialAddressIsSaidAndCannotBeSent() {
         let app = launch()
         let address = app.textFields["you@example.com"]
