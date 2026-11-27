@@ -566,8 +566,23 @@ for domain in golia.ai golia.jp; do
         discovery_failed=1
     fi
 done
+# Check DAV through the public HTTPS proxy as well as the origin probe.
+dav_origin=https://mail.golia.ai
+for dav_path in /.well-known/caldav /.well-known/carddav /dav/; do
+    expected="308 $dav_origin/dav/"
+    format='%{http_code} %{redirect_url}'
+    if [ "$dav_path" = /dav/ ]; then
+        expected=401
+        format='%{http_code}'
+    fi
+    if ! result=$(curl -sS --max-time 10 -o /dev/null -X PROPFIND -H 'Depth: 0' \
+            -w "$format" "$dav_origin$dav_path") || [ "$result" != "$expected" ]; then
+        echo "DAV $dav_path: expected $expected, got $result" >&2
+        discovery_failed=1
+    fi
+done
 if [ "$discovery_failed" = 1 ]; then
-    echo "Deployment applied. Public mail client discovery failed; see the domain URLs above." >&2
+    echo "Deployment applied. Public client discovery failed; see the failing URLs or DAV paths above." >&2
     exit 1
 fi
 
