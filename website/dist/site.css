@@ -77,6 +77,12 @@ footer .wordmark { font-size: 1.12rem }
 .guide { max-width: 48rem; padding-block: 4rem }
 .guide h1 { font-size: clamp(3rem, 6vw, 4.8rem) }
 .guide .lead { margin-block: 1.5rem 2.5rem; font-size: 1.15rem }
+.guide .lead:has(+ .guide-contents) { margin-bottom: .75rem }
+.guide-contents { margin-bottom: 1rem }
+.guide-contents summary { min-height: 44px; width: fit-content; padding-block: .65rem; font-weight: 600; cursor: pointer }
+.guide-contents summary:focus-visible { outline: 3px solid #174e93; outline-offset: 2px }
+.guide-contents nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0 1rem }
+.guide .guide-contents a { min-height: 44px; margin: 0; padding-block: .65rem; text-decoration: underline }
 .guide #release-download { margin-bottom: 1.6rem }
 .guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }
 .guide h2 { margin-bottom: .7rem; font-size: 2rem }
@@ -85,6 +91,7 @@ footer .wordmark { font-size: 1.12rem }
 .guide th, .guide td { text-align: left; border-bottom: 1px solid var(--line); padding: .5rem .3rem }
 .guide th { font-weight: 550 }
 .guide a { display: inline-block; margin-top: .5rem; color: var(--red) }
+.guide p a { display: inline; margin: 0 }
 .guide code { overflow-wrap: anywhere; color: var(--ink) }
 .guide code.flag { white-space: nowrap }
 @media (max-width: 850px) {
