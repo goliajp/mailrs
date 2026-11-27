@@ -206,3 +206,26 @@ test('Home opens the named list after another folder has been visited', async ({
     }
   }
 })
+
+test('Home shows the unread and total counts of a custom folder', async ({ page }) => {
+  await stub(page)
+  await page.route('**/api/mail/folders', (route) =>
+    route.fulfill({
+      json: [
+        { name: 'INBOX', total: 2, unseen: 1, uidnext: 4 },
+        { name: 'Receipts', total: 1, unseen: 0, uidnext: 4 },
+        { name: 'Trash', total: 0, unseen: 0, uidnext: 1 },
+      ],
+    })
+  )
+  await page.goto('/mail')
+  await page.getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).click()
+  const folders = page.getByRole('table', { name: 'Folders' })
+  await expect(folders.getByRole('columnheader')).toHaveText(['Folder', 'Unread', 'Total'])
+  await expect(folders.getByRole('row', { name: 'Receipts 0 1' })).toBeVisible()
+  await expect(folders.getByRole('row', { name: 'INBOX 1 2' })).toBeVisible()
+  await expect(folders).not.toContainText('Trash')
+  await test
+    .info()
+    .attach('home-folders', { body: await page.screenshot(), contentType: 'image/png' })
+})

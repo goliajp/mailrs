@@ -118,21 +118,35 @@ export function InsightsColumn({
 
       {populatedFolders.length > 0 && (
         <Section icon={Mail} title={t('home.folders')}>
-          <div className="space-y-0.5">
-            {populatedFolders.map((f) => (
-              <div className="flex items-center justify-between px-2 py-1.5 text-sm" key={f.name}>
-                <span className="text-fg-secondary">{f.name}</span>
-                <div className="flex items-center gap-2">
-                  {f.unseen > 0 && (
-                    <span className="bg-accent/10 text-accent md:text-tiny rounded-full px-1.5 py-0.5 text-xs font-medium">
-                      {f.unseen}
-                    </span>
-                  )}
-                  <span className="text-fg-muted text-xs tabular-nums">{f.total}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+          <table aria-label={t('home.folders')} className="w-full table-fixed text-sm">
+            <thead className="text-fg-muted text-xs">
+              <tr>
+                <th scope="col">
+                  <span className="sr-only">{t('home.folderName')}</span>
+                </th>
+                <th className="w-16 px-2 pb-1 text-right font-normal" scope="col">
+                  {t('home.folderUnread')}
+                </th>
+                <th className="w-14 px-2 pb-1 text-right font-normal" scope="col">
+                  {t('home.folderTotal')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {populatedFolders.map((f) => (
+                <tr key={f.name}>
+                  <th
+                    className="text-fg-secondary px-2 py-1.5 text-left font-normal [overflow-wrap:anywhere]"
+                    scope="row"
+                  >
+                    {f.name}
+                  </th>
+                  <td className="text-fg-secondary px-2 text-right tabular-nums">{f.unseen}</td>
+                  <td className="text-fg-secondary px-2 text-right tabular-nums">{f.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </Section>
       )}
     </div>
