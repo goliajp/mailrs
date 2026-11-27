@@ -265,8 +265,7 @@ fn drain_file<C: Core + ?Sized>(dir: &Path, path: &Path, filename: &str, core: &
     let consumed = deliver_file(dir, path, filename, core, &env, body, &mut attempt);
     // A set-aside file can be put back after its recipients are repaired.
     // Keep completed steps with that file so re-injection skips them.
-    let keep_record = path.exists()
-        || (!attempt.record().done.is_empty() && root.join("unresolved").join(filename).is_file());
+    let keep_record = path.exists() || root.join("unresolved").join(filename).is_file();
     attempt.finish(root, filename, keep_record);
     consumed
 }

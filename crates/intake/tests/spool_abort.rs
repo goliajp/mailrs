@@ -72,7 +72,9 @@ impl Core for TestCore {
         if marked && addr == "bob@golia.jp" && self.root.join("abort").exists() {
             std::process::abort();
         }
-        if addr == "bob@golia.jp" && self.root.join("defer-bob").exists() {
+        if self.root.join("defer-all").exists()
+            || (addr == "bob@golia.jp" && self.root.join("defer-bob").exists())
+        {
             return false;
         }
         use std::io::Write as _;
@@ -328,4 +330,34 @@ fn a_partial_delivery_resumes_only_unfinished_recipients_and_group_members() {
         assert_eq!(copies(root, "postmaster@golia.jp", GOOD), 0);
         assert_eq!(attempts(root, GOOD), None);
     }
+}
+
+#[test]
+fn a_set_aside_group_keeps_its_recipients_even_when_nobody_was_served() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let kevy = "mem://deferred-group";
+    std::fs::write(root.join("defer-all"), b"").unwrap();
+    spool(
+        root,
+        GOOD,
+        &["team@golia.jp"],
+        "Subject: pending group\r\n\r\nbody\r\n",
+    );
+    let queued = root.join("spool/incoming/new").join(GOOD);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 86400);
+    std::fs::File::open(&queued)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    assert!(drain_in_child(root, kevy));
+    assert!(!queued.exists());
+    std::fs::write(root.join("changed-members"), b"").unwrap();
+    std::fs::remove_file(root.join("defer-all")).unwrap();
+    std::fs::rename(root.join("spool/unresolved").join(GOOD), &queued).unwrap();
+    assert!(drain_in_child(root, kevy));
+    assert!(!queued.exists());
+    assert_eq!(ingested(root, "alice@golia.jp", GOOD), 1);
+    assert_eq!(ingested(root, "bob@golia.jp", GOOD), 1);
+    assert_eq!(ingested(root, "postmaster@golia.jp", GOOD), 0);
 }
