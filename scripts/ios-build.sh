@@ -26,18 +26,6 @@ if [ "${1:-}" = "ipad" ]; then
 fi
 BUNDLE_ID="jp.golia.mailrs"
 
-# The device is created on demand so a fresh checkout needs no setup step.
-UDID=$(xcrun simctl list devices -j \
-  | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'),''))")
-if [ -z "$UDID" ]; then
-    RUNTIME=$(xcrun simctl list runtimes -j \
-      | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and 'iOS' in x['name']];print(r[-1]['identifier'] if r else '')")
-    [ -n "$RUNTIME" ] || { echo "!! no iOS simulator runtime installed"; exit 1; }
-    UDID=$(xcrun simctl create "$SIM_NAME" "$DEVICE_TYPE" "$RUNTIME")
-    echo "==> created $SIM_NAME ($UDID)"
-fi
-echo "==> $SIM_NAME = $UDID"
-
 cd ios
 
 # A paired phone, signed with the GOLIA K.K. team's Apple Development
@@ -61,12 +49,12 @@ import json, sys
 devices = json.load(sys.stdin)['result']['devices']
 here = [d for d in devices
         if d.get('hardwareProperties', {}).get('reality') == 'physical'
-        and 'paired' in d.get('connectionProperties', {}).get('pairingState', '')
+        and d.get('connectionProperties', {}).get('pairingState') == 'paired'
         and d.get('connectionProperties', {}).get('tunnelState') != 'unavailable']
 print(here[0]['hardwareProperties']['udid'] if here else '')
 ")
     if [ -z "$DEVICE" ]; then
-        echo "!! no iPhone reachable — paired devices exist but none is connected."
+        echo "!! no reachable paired iPhone found."
         echo "!! Plug the phone in (or put it on this network with Wi-Fi debugging on)."
         exit 1
     fi
@@ -77,9 +65,17 @@ print(here[0]['hardwareProperties']['udid'] if here else '')
     # and silently *without* `aps-environment`: the profile predated the
     # capability, and an app missing that entitlement does not fail —
     # it just never receives a notification.
-    xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -allowProvisioningUpdates \
-      -destination "platform=iOS,id=$DEVICE" -derivedDataPath /tmp/mailrs-device build \
-      | grep -E "error:|warning: .*[Pp]rovisioning|Signing Identity|\*\* BUILD" || true
+    device_log=$(mktemp -t mailrs-ios-device-build)
+    if xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -allowProvisioningUpdates \
+        -destination "platform=iOS,id=$DEVICE" -derivedDataPath /tmp/mailrs-device build > "$device_log" 2>&1; then
+        grep -E "Signing Identity|\*\* BUILD" "$device_log" || true
+        rm -f "$device_log"
+    else
+        status=$?
+        tail -40 "$device_log" >&2
+        echo "!! device build failed; full log: $device_log" >&2
+        exit "$status"
+    fi
     # What was actually signed, not what was asked for. The entitlement
     # is the whole feature; a build without it is indistinguishable from
     # a server that is not sending.
@@ -97,6 +93,18 @@ print(here[0]['hardwareProperties']['udid'] if here else '')
     xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID" | tail -1
     exit 0
 fi
+
+# The device is created on demand so a fresh checkout needs no setup step.
+UDID=$(xcrun simctl list devices -j \
+  | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'),''))")
+if [ -z "$UDID" ]; then
+    RUNTIME=$(xcrun simctl list runtimes -j \
+      | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and 'iOS' in x['name']];print(r[-1]['identifier'] if r else '')")
+    [ -n "$RUNTIME" ] || { echo "!! no iOS simulator runtime installed"; exit 1; }
+    UDID=$(xcrun simctl create "$SIM_NAME" "$DEVICE_TYPE" "$RUNTIME")
+    echo "==> created $SIM_NAME ($UDID)"
+fi
+echo "==> $SIM_NAME = $UDID"
 
 # Costs milliseconds and compiles nothing, so it runs before the build
 # rather than after a ten-minute suite.
