@@ -334,7 +334,7 @@ docker compose exec -T core sh -ec '
     "http://localhost:3301/v1/admin/maintenance:backfill-attachment-text?select=text&dry_run=false"'
 ```
 
-To inspect progress, run the same command with `select=text&dry_run=true&limit=1` and read the `backlog` field. To request a stop, use `select=text&stop=true`. A status of `paused_storage` means an operation on stored mail or the attachment queue failed. Inspect `docker compose logs core`, check the mailbox volume and directory permissions, then start the task again after repair. A status of `paused_memory` means the core exceeded its memory limit for this task or could not measure memory use. Resume when the core has sufficient headroom. The `after_user` and `after_thread` fields identify the last completed thread.
+To inspect progress, use the same endpoint with `?select=status`. It reads the saved checkpoint directly and returns JSON `null` before the first run. If the status request returns HTTP 500, check the core logs and the mailbox volume. The core preserves an unreadable checkpoint when you request a start or stop. To request a stop, use `select=text&stop=true`. A status of `paused_storage` means an operation on stored mail or the attachment queue failed. Inspect `docker compose logs core`, check the mailbox volume and directory permissions, then start the task again after repair. A status of `paused_memory` means the core exceeded its memory limit for this task or could not measure memory use. Resume when the core has sufficient headroom. The `after_user` and `after_thread` fields identify the last completed thread.
 
 ## Review a paused sender
 

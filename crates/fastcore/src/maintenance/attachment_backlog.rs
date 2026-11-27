@@ -16,7 +16,7 @@
 //! started after one finished walks everything and queues nothing.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::backfill_attachment_text::{Found, PAUSE_EVERY, Select, Tally, classify};
@@ -73,6 +73,8 @@ pub(crate) struct Progress {
 
 /// One task per process; a second start while it runs only says so.
 static ALIVE: AtomicBool = AtomicBool::new(false);
+/// Explicit start requests, including requests received as a worker exits.
+static STARTS: AtomicU64 = AtomicU64::new(0);
 /// Every read-change-write of the saved progress.
 static SAVE: Mutex<()> = Mutex::new(());
 
@@ -80,32 +82,47 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
+fn read_progress(state: &FastcoreState) -> std::io::Result<Option<Progress>> {
+    state
+        .mailbox
+        .attachment_backlog()?
+        .map(|raw| serde_json::from_str(&raw).map_err(std::io::Error::from))
+        .transpose()
+}
+
+fn worker_progress(result: std::io::Result<Option<Progress>>) -> Option<Progress> {
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "attachment backlog: checkpoint unavailable");
+        None
+    })
+}
+
 fn load(state: &FastcoreState) -> Option<Progress> {
-    let raw = state.mailbox.attachment_backlog().ok().flatten()?;
-    match serde_json::from_str(&raw) {
-        Ok(p) => Some(p),
-        Err(e) => {
-            tracing::error!(error = %e, "attachment backlog: saved progress unreadable");
-            None
-        }
-    }
+    worker_progress(read_progress(state))
 }
 
-fn save(state: &FastcoreState, p: &mut Progress) {
+fn save(state: &FastcoreState, p: &mut Progress) -> std::io::Result<()> {
     p.updated_at = now();
-    let raw = serde_json::to_string(p).unwrap_or_default();
-    if let Err(e) = state.mailbox.set_attachment_backlog(&raw) {
-        tracing::warn!(error = %e, "attachment backlog: progress not saved");
-    }
+    state
+        .mailbox
+        .set_attachment_backlog(&serde_json::to_string(p)?)
 }
 
-/// Change the saved progress under the lock; `None` when there is none.
-fn update(state: &FastcoreState, f: impl FnOnce(&mut Progress)) -> Option<Progress> {
+fn update_progress(
+    state: &FastcoreState,
+    f: impl FnOnce(&mut Progress),
+) -> std::io::Result<Option<Progress>> {
     let _held = SAVE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut p = load(state)?;
+    let Some(mut p) = read_progress(state)? else {
+        return Ok(None);
+    };
     f(&mut p);
-    save(state, &mut p);
-    Some(p)
+    save(state, &mut p)?;
+    Ok(Some(p))
+}
+
+fn update(state: &FastcoreState, f: impl FnOnce(&mut Progress)) -> Option<Progress> {
+    worker_progress(update_progress(state, f))
 }
 
 /// This process's resident memory, in bytes, from `/proc/self/status`.
@@ -125,16 +142,19 @@ fn answer(p: Option<Progress>) -> serde_json::Value {
 }
 
 /// The run's saved progress, `null` before the first.
-pub(crate) fn progress(state: &FastcoreState) -> serde_json::Value {
-    answer(load(state))
+pub(crate) fn progress(state: &FastcoreState) -> std::io::Result<serde_json::Value> {
+    read_progress(state).map(answer)
 }
 
 /// Start the run, or resume it from its cursor; a finished run starts over
 /// (and, every copy read, queues nothing).
-pub(crate) fn start(state: &Arc<FastcoreState>, max_rss_bytes: u64) -> serde_json::Value {
+pub(crate) fn start(
+    state: &Arc<FastcoreState>,
+    max_rss_bytes: u64,
+) -> std::io::Result<serde_json::Value> {
     let p = {
         let _held = SAVE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut p = match load(state) {
+        let mut p = match read_progress(state)? {
             Some(p) if p.state != RunState::Done => p,
             _ => Progress {
                 started_at: now(),
@@ -143,20 +163,21 @@ pub(crate) fn start(state: &Arc<FastcoreState>, max_rss_bytes: u64) -> serde_jso
         };
         p.state = RunState::Running;
         p.max_rss_bytes = max_rss_bytes;
-        save(state, &mut p);
+        save(state, &mut p)?;
         p
     };
     spawn(state.clone());
-    answer(Some(p))
+    Ok(answer(Some(p)))
 }
 
 /// Stop the run after the batch in hand; the cursor stays for a resume.
-pub(crate) fn stop(state: &FastcoreState) -> serde_json::Value {
-    answer(update(state, |p| {
+pub(crate) fn stop(state: &FastcoreState) -> std::io::Result<serde_json::Value> {
+    update_progress(state, |p| {
         if p.state == RunState::Running {
             p.state = RunState::Stopped;
         }
-    }))
+    })
+    .map(answer)
 }
 
 /// At boot: carry on with a run that was going when the process stopped.
@@ -168,15 +189,18 @@ pub(crate) fn resume_on_boot(state: Arc<FastcoreState>) {
 }
 
 fn spawn(state: Arc<FastcoreState>) {
+    STARTS.fetch_add(1, Ordering::SeqCst);
     if ALIVE.swap(true, Ordering::SeqCst) {
         return;
     }
     tokio::spawn(async move {
         loop {
+            let started = STARTS.load(Ordering::SeqCst);
             run(&state).await;
             ALIVE.store(false, Ordering::SeqCst);
             // a start that came while this one was ending found it alive
-            let again = load(&state).is_some_and(|p| p.state == RunState::Running);
+            let again = STARTS.load(Ordering::SeqCst) != started
+                && load(&state).is_some_and(|p| p.state == RunState::Running);
             if !again || ALIVE.swap(true, Ordering::SeqCst) {
                 return;
             }
@@ -237,7 +261,9 @@ async fn run(state: &Arc<FastcoreState>) {
             }
             queued += 1;
         }
-        update(state, |p| p.queued += queued);
+        if update(state, |p| p.queued += queued).is_none() {
+            return;
+        }
         loop {
             let pending =
                 batch
@@ -260,7 +286,7 @@ async fn run(state: &Arc<FastcoreState>) {
                 return;
             }
         }
-        update(state, |p| {
+        let saved = update(state, |p| {
             let t = &batch.tally;
             p.messages_walked += t.walked;
             p.never_read += t.never_read;
@@ -277,6 +303,9 @@ async fn run(state: &Arc<FastcoreState>) {
                 p.state = RunState::Done;
             }
         });
+        if saved.is_none() {
+            return;
+        }
         if batch.done {
             tracing::info!("attachment backlog: done");
             return;
@@ -374,7 +403,7 @@ mod tests {
             max_rss_bytes: u64::MAX,
             ..Progress::default()
         };
-        save(&state, &mut checkpoint);
+        save(&state, &mut checkpoint).unwrap();
         run(&state).await;
         let paused = load(&state).unwrap();
         assert_eq!(paused.state, RunState::PausedStorage);
@@ -398,8 +427,8 @@ mod tests {
     async fn a_run_over_nothing_to_read_is_done_and_queues_nothing() {
         let state = crate::tests::fresh_state();
         super::super::hangup::seed(&state, "u@x", 3);
-        assert_eq!(progress(&state), serde_json::Value::Null);
-        start(&state, u64::MAX);
+        assert_eq!(progress(&state).unwrap(), serde_json::Value::Null);
+        start(&state, u64::MAX).unwrap();
         for _ in 0..50 {
             if load(&state).is_some_and(|p| p.state != RunState::Running) {
                 break;

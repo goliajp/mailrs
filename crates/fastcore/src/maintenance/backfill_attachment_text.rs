@@ -14,6 +14,8 @@
 //!   by itself when fastcore's memory passes a limit. With `stop=true` it
 //!   stops after the batch in hand. A dry run walks a page and counts.
 //!
+//! Use `select=status` to retrieve the saved checkpoint without a walk.
+//!
 //! Each walk reads every stored message's file and reports what it walked
 //! beside what it chose, so a walk that read nothing is not mistaken for
 //! one that found nothing to do. Mail already read at this generation is
@@ -35,11 +37,12 @@ pub(super) const PAUSE_EVERY: u64 = 100;
 pub(crate) enum Select {
     QrOnly,
     Text,
+    Status,
 }
 
 #[derive(serde::Deserialize)]
 pub(crate) struct BackfillQuery {
-    /// Required: `qr_only` or `text`.
+    /// Required: `qr_only`, `text`, or `status`.
     select: Option<Select>,
     /// Report without queueing. **Default true.**
     #[serde(default = "yes")]
@@ -76,18 +79,21 @@ pub(crate) async fn backfill_attachment_text_route(
     let Some(select) = q.select else {
         return (
             axum::http::StatusCode::BAD_REQUEST,
-            "select=qr_only or select=text",
+            "select=qr_only, select=text or select=status",
         )
             .into_response();
     };
+    if select == Select::Status {
+        return checkpoint_response(super::attachment_backlog::progress(&state));
+    }
     if select == Select::Text && q.stop {
-        return Json(super::attachment_backlog::stop(&state)).into_response();
+        return checkpoint_response(super::attachment_backlog::stop(&state));
     }
     if select == Select::Text && !q.dry_run {
         let limit = q
             .max_rss_mb
             .map_or(super::attachment_backlog::MAX_RSS, |mb| mb * 1024 * 1024);
-        return Json(super::attachment_backlog::start(&state, limit)).into_response();
+        return checkpoint_response(super::attachment_backlog::start(&state, limit));
     }
     // reading and parsing every stored file takes minutes: off the runtime
     match super::hangup::run_blocking(move |h| walk(&state, select, &q, h)).await {
@@ -98,6 +104,16 @@ pub(crate) async fn backfill_attachment_text_route(
         }
         Err(e) => {
             tracing::error!(error = %e, "backfill-attachment-text: walk panicked");
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+fn checkpoint_response(result: std::io::Result<serde_json::Value>) -> axum::response::Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => {
+            tracing::error!(%error, "attachment backlog: checkpoint operation failed");
             axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
@@ -301,7 +317,7 @@ fn walk(
         out[k] = v;
     }
     if select == Select::Text {
-        out["backlog"] = super::attachment_backlog::progress(state);
+        out["backlog"] = super::attachment_backlog::progress(state)?;
     }
     Ok(out)
 }
@@ -330,6 +346,51 @@ mod tests {
             .await
             .unwrap();
         (status, serde_json::from_slice(&body).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn status_reads_only_the_checkpoint_and_controls_preserve_corrupt_data() {
+        let root = tempfile::tempdir().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = root.path().to_string_lossy().into_owned();
+        let state = Arc::new(state);
+        super::super::hangup::seed(&state, "u@x", 1);
+        let dir = root.path().join("x/u");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("new"), b"broken directory").unwrap();
+        let status = || query(Some(Select::Status), true);
+        assert_eq!(
+            answer(state.clone(), query(Some(Select::Text), true))
+                .await
+                .0,
+            500
+        );
+        assert_eq!(
+            answer(state.clone(), status()).await,
+            (200, serde_json::Value::Null)
+        );
+        let checkpoint = super::super::attachment_backlog::Progress {
+            after_user: Some("u@x".into()),
+            messages_walked: 17,
+            ..Default::default()
+        };
+        let saved = serde_json::to_string(&checkpoint).unwrap();
+        state.mailbox.set_attachment_backlog(&saved).unwrap();
+        let (code, report) = answer(state.clone(), status()).await;
+        assert_eq!(code, 200);
+        assert_eq!(report["messages_walked"], 17);
+        assert_eq!(report["after_user"], "u@x");
+        assert_eq!(state.mailbox.attachment_backlog().unwrap(), Some(saved));
+        state.mailbox.set_attachment_backlog("corrupt").unwrap();
+        let mut stop = query(Some(Select::Text), true);
+        stop.stop = true;
+        for q in [status(), stop, query(Some(Select::Text), false)] {
+            assert_eq!(answer(state.clone(), q).await.0, 500);
+            assert_eq!(
+                state.mailbox.attachment_backlog().unwrap().as_deref(),
+                Some("corrupt")
+            );
+        }
     }
 
     /// No accounts answers with zeros that say so, rather than reading as
