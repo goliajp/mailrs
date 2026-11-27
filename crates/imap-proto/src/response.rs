@@ -24,8 +24,12 @@ pub fn astring(name: &str) -> std::borrow::Cow<'_, str> {
     if atom {
         return std::borrow::Cow::Borrowed(name);
     }
+    std::borrow::Cow::Owned(quoted(name))
+}
+
+fn quoted(name: &str) -> String {
     let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-    std::borrow::Cow::Owned(format!("\"{escaped}\""))
+    format!("\"{escaped}\"")
 }
 
 /// Compute the RFC 6154 SPECIAL-USE attribute for a mailbox name, if
@@ -100,12 +104,15 @@ pub fn format_recent(count: u32) -> String {
 
 /// format QUOTA response (RFC 2087) — usage and limit in KB
 pub fn format_quota(quotaroot: &str, usage_kb: u64, limit_kb: u64) -> String {
-    format!("* QUOTA \"{quotaroot}\" (STORAGE {usage_kb} {limit_kb})\r\n")
+    format!(
+        "* QUOTA {} (STORAGE {usage_kb} {limit_kb})\r\n",
+        quoted(quotaroot)
+    )
 }
 
 /// format QUOTAROOT response (RFC 2087)
 pub fn format_quotaroot(mailbox: &str, quotaroot: &str) -> String {
-    format!("* QUOTAROOT \"{mailbox}\" \"{quotaroot}\"\r\n")
+    format!("* QUOTAROOT {} {}\r\n", quoted(mailbox), quoted(quotaroot))
 }
 
 #[cfg(test)]

@@ -121,12 +121,8 @@ where
             .await
         }
         ImapCommand::Idle => idle_flow(session, tag, framed, signed_in).await,
-        ImapCommand::GetQuota { .. } => quota_response(session, tag).await,
-        ImapCommand::GetQuotaRoot { mailbox } => {
-            let mut out = vec![format!("* QUOTAROOT \"{mailbox}\" \"\"\r\n")];
-            out.extend(quota_response(session, tag).await);
-            out
-        }
+        ImapCommand::GetQuota { .. } => quota_response(session, tag, None).await,
+        ImapCommand::GetQuotaRoot { mailbox } => quota_response(session, tag, Some(&mailbox)).await,
         cmd => sequenced(session, tag, cmd, false, *qresync).await,
     }
 }

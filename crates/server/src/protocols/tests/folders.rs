@@ -149,7 +149,7 @@ pub(super) async fn create<D: mailrs_mail_protocols::backend::Directory>(dir: st
     let response = client.append("cf3", folder, "()", &message).await;
     let uid = code(&response, "[APPENDUID ").expect("APPEND to the new folder")[1].to_string();
     client.cmd("cf4", "LOGOUT").await;
-    let mut client = Client::imap(dir).await;
+    let mut client = Client::imap(dir.clone()).await;
     assert!(
         client
             .cmd("cf5", &format!("LIST \"\" {folder}"))
@@ -166,4 +166,36 @@ pub(super) async fn create<D: mailrs_mail_protocols::backend::Directory>(dir: st
         .cmd("cf7", &format!("UID FETCH {uid} (BODY.PEEK[])"))
         .await;
     assert!(reply.contains(&message), "{reply}");
+    // A rev1 client encodes 收据 in modified UTF-7, and quotes embedded quotes.
+    let international = r#""&ZTZjbg- \"2026\"""#;
+    assert!(
+        client
+            .cmd("cf8", &format!("CREATE {international}"))
+            .await
+            .contains("cf8 OK")
+    );
+    let quota = client
+        .cmd("cf9", &format!("GETQUOTAROOT {international}"))
+        .await;
+    assert!(
+        quota.contains(&format!("* QUOTAROOT {international} \"\"\r\n")),
+        "{quota}"
+    );
+    assert!(quota.contains("cf9 OK GETQUOTAROOT completed"), "{quota}");
+    let missing = client.cmd("cf10", "GETQUOTAROOT MissingFolder").await;
+    assert!(missing.contains("[NONEXISTENT]") && !missing.contains("* QUOTAROOT"));
+    client.cmd("cf11", "LOGOUT").await;
+    let mut client = Client::imap(dir).await;
+    assert!(
+        client
+            .cmd("cf12", &format!("LIST \"\" {international}"))
+            .await
+            .contains(international)
+    );
+    assert!(
+        client
+            .cmd("cf13", &format!("SELECT {international}"))
+            .await
+            .contains("cf13 OK")
+    );
 }

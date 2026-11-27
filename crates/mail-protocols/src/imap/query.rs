@@ -129,13 +129,33 @@ fn sort_criteria(criteria: &str) -> Option<(Vec<search_eval::SortCrit>, Vec<bool
 
 /// `GETQUOTA` / the quota half of `GETQUOTAROOT` (RFC 2087). STORAGE
 /// units are KiB per the RFC. No limit → empty resource list.
-pub(super) async fn quota_response<A: Account>(session: &State<A>, tag: &str) -> Vec<String> {
+pub(super) async fn quota_response<A: Account>(
+    session: &State<A>,
+    tag: &str,
+    mailbox: Option<&str>,
+) -> Vec<String> {
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
+    let verb = if mailbox.is_some() {
+        "GETQUOTAROOT"
+    } else {
+        "GETQUOTA"
+    };
+    let mut lines = Vec::new();
+    if let Some(name) = mailbox {
+        match account.mailbox(name).await {
+            Ok(Some(folder)) => lines.push(mailrs_imap_proto::format_quotaroot(
+                account.mailbox_name(&folder),
+                "",
+            )),
+            Ok(None) => return vec![format_no(tag, "[NONEXISTENT] no such mailbox")],
+            Err(e) => return vec![no(tag, verb, &e)],
+        }
+    }
     let quota = match account.quota().await {
         Ok(q) => q,
-        Err(e) => return vec![no(tag, "GETQUOTA", &e)],
+        Err(e) => return vec![no(tag, verb, &e)],
     };
     let line = match quota.limit > 0 {
         true => format!(
@@ -145,7 +165,9 @@ pub(super) async fn quota_response<A: Account>(session: &State<A>, tag: &str) ->
         ),
         false => "* QUOTA \"\" ()\r\n".to_string(),
     };
-    vec![line, format_ok(tag, "GETQUOTA completed")]
+    lines.push(line);
+    lines.push(format_ok(tag, &format!("{verb} completed")));
+    lines
 }
 
 /// Expand an IMAP sequence set (`1:5`, `*`, `2,5,8:10`) to matching
