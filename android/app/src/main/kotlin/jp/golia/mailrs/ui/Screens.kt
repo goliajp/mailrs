@@ -305,7 +305,7 @@ fun ConversationListScreen(state: UiState, vm: MailViewModel) {
                             last >= state.conversations.size - 5
                         }
                     }
-                    LaunchedEffect(nearTheEnd, state.conversations.size) {
+                    LaunchedEffect(nearTheEnd, state.conversations.size, state.busy) {
                         if (nearTheEnd) vm.loadMore()
                     }
                     // **A keyboard does the two things people do most.**

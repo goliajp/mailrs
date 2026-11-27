@@ -24,6 +24,7 @@ import jp.golia.mailrs.wire.RecentRecipients
 import jp.golia.mailrs.wire.RecipientAutocomplete
 import jp.golia.mailrs.wire.ShareIntent
 import jp.golia.mailrs.wire.ReplyRecipients
+import jp.golia.mailrs.wire.Texts
 import jp.golia.mailrs.wire.TokenStore
 import jp.golia.mailrs.wire.ThreadPage
 import jp.golia.mailrs.wire.Wire
@@ -73,6 +74,8 @@ class MailViewModel(
     internal var nextDraftId = 1
     internal var pending: PendingTriage? = null
     internal var undoToken = 0
+    private var listGeneration = 0L
+    internal var threadGeneration = 0L
     internal var searchToken = 0
 
     internal var contactToken = 0
@@ -146,12 +149,8 @@ class MailViewModel(
         // went on believing it was signed in and every request failed
         // with the same sentence.
         client.onSessionRejected = {
-            // No message here on purpose. The request that hit the 401
-            // writes its own — "Signed out — the server rejected this
-            // session." — onto this reset state a moment later, and a
-            // message set here would be overwritten by it. One owner
-            // for the wording; this one owns the state.
             _state.value = UiState(
+                error = Texts.get(R.string.error_signed_out),
                 appearance = prefs.appearance,
                 notifyNewMail = prefs.notifyNewMail,
             )
@@ -246,6 +245,7 @@ class MailViewModel(
      */
     fun refresh(switching: Boolean = false) {
         val session = client.session ?: return
+        val generation = ++listGeneration
         val list = _state.value.list
         val axes = _state.value.axes()
         val requestedAxes = testFolder ?: axes
@@ -261,12 +261,13 @@ class MailViewModel(
             // newest fifty again, and whatever was paged in below it is
             // replaced rather than left dangling under fresh rows.
             endOfList = false,
+            loadingMore = false,
             conversations = cached ?: _state.value.conversations,
         ) }
         viewModelScope.launch {
             when (val r = client.conversations(requestedAxes)) {
                 is MailrsClient.Outcome.Ok -> {
-                    if (client.session != session) return@launch
+                    if (client.session != session || generation != listGeneration) return@launch
                     cache.writeConversations(r.value, cacheKey)
                     // The home-screen widget draws what was last
                     // fetched and never fetches itself — it is redrawn
@@ -284,6 +285,7 @@ class MailViewModel(
                 }
                 is MailrsClient.Outcome.Err -> {
                     if (_state.value.list != list || _state.value.axes() != axes) return@launch
+                    if (generation != listGeneration || client.session != session) return@launch
                     val shown = _state.value.conversations.ifEmpty {
                         cache.readConversations(cacheKey).orEmpty()
                     }
@@ -309,13 +311,17 @@ class MailViewModel(
      * the asking.
      */
     fun loadMore() {
+        val session = client.session ?: return
+        val generation = listGeneration
         val state = _state.value
-        if (state.loadingMore || state.endOfList || state.conversations.isEmpty()) return
+        if (state.busy || state.loadingMore || state.endOfList || state.conversations.isEmpty()) return
         val next = ThreadPage.next(state.conversations) ?: return
         val axes = state.axes()
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
-            when (val r = client.conversations(testFolder ?: axes, page = next)) {
+            val r = client.conversations(testFolder ?: axes, page = next)
+            if (client.session != session || listGeneration != generation) return@launch
+            when (r) {
                 is MailrsClient.Outcome.Ok -> {
                     // The list may have been switched while this was out.
                     if (_state.value.axes() != axes) return@launch
@@ -336,6 +342,8 @@ class MailViewModel(
     }
 
     fun open(conversation: Wire.Conversation) {
+        val session = client.session ?: return
+        val generation = ++threadGeneration
         // Same rule as the list: the messages this thread had last time
         // are shown while the fetch is out, so opening mail already read
         // works with no network at all.
@@ -347,12 +355,15 @@ class MailViewModel(
             error = null,
         ) }
         viewModelScope.launch {
-            when (val r = client.thread(conversation.threadId)) {
+            val r = client.thread(conversation.threadId)
+            if (client.session != session || threadGeneration != generation || _state.value.open?.threadId != conversation.threadId) return@launch
+            when (r) {
                 is MailrsClient.Outcome.Ok -> {
                     cache.writeMessages(r.value, conversation.threadId)
                     _state.update { it.copy(busy = false, messages = r.value) }
                     if (conversation.unreadCount > 0) {
                         client.markRead(conversation.threadId)
+                        if (client.session != session) return@launch
                         // Reflect it locally rather than refetching the
                         // whole list for one counter.
                         _state.update { it.copy(

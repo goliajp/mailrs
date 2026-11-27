@@ -78,8 +78,12 @@ fun MailViewModel.chooseAppearance(appearance: Prefs.Appearance) {
  * empty thread.
  */
 fun MailViewModel.openThreadById(threadId: String) {
+    val session = client.session ?: return
+    val generation = ++threadGeneration
+    val axes = _state.value.axes()
     viewModelScope.launch {
-        val rows = client.conversations(_state.value.axes())
+        val rows = client.conversations(axes)
+        if (client.session != session || generation != threadGeneration || axes != _state.value.axes()) return@launch
         if (rows is MailrsClient.Outcome.Ok) {
             _state.update { it.copy(conversations = rows.value) }
             rows.value.firstOrNull { it.threadId == threadId }?.let { open(it) }
@@ -88,7 +92,8 @@ fun MailViewModel.openThreadById(threadId: String) {
 }
 
 fun MailViewModel.closeThread() {
-    _state.update { it.copy(open = null, messages = emptyList()) }
+    threadGeneration++
+    _state.update { it.copy(open = null, messages = emptyList(), busy = false) }
 }
 
 /**
