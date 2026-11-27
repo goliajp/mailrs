@@ -849,10 +849,10 @@ For releases with the DMARC failure report, add `--check-reports` to verify that
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
-To verify webmail from the unpacked kit, install Caddy and Node.js on the test host. From the kit root, install Playwright and its Chromium browser, then run the recovery exercise:
+To verify webmail from the unpacked kit, install Caddy and Node.js on the test host. From the kit root, install the bundled manifest’s Playwright version and its matching Chromium browser, then run the recovery exercise:
 
 ```sh
-npm install --prefix web --no-save --no-package-lock playwright
+npm install --prefix web --no-package-lock
 web/node_modules/.bin/playwright install chromium
 python scripts/test-self-host.py --kit-backend kevy --pull --check-web-mail
 ```

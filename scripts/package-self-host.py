@@ -5,6 +5,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import json
 import os
 import re
 import runpy
@@ -68,6 +69,13 @@ def main():
     # Only distribute public release inputs. An operator may already have keys
     # and a private .env in their deployment directory.
     entries = {path: (ROOT / path).read_bytes() for path in FILES}
+    # An extracted kit needs only the browser driver used by this release.
+    lock = (ROOT / "web/bun.lock").read_text(encoding="utf-8")
+    browser = re.findall(r'^\s*"playwright"\s*:\s*\[\s*"playwright@([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)"', lock, re.MULTILINE)
+    if len(browser) != 1:
+        parser.error("cannot identify the locked Playwright version in web/bun.lock")
+    manifest = {"private": True, "dependencies": {"playwright": browser[0]}}
+    entries["web/package.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     entries["deploy/self-host/VERSION"] = (args.version + "\n").encode()
     if args.commit is not None:
         entries["deploy/self-host/COMMIT"] = (args.commit + "\n").encode("ascii")

@@ -458,7 +458,8 @@ jobs:
           if [[ "${{ matrix.arch }}/${{ matrix.backend }}" == amd64/kevy ]]; then
             python3 "$kit/scripts/test-discovery-subdomains.py"
           fi
-          npm install --prefix "$kit/web" --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npm install --prefix "$kit/web" --no-package-lock
+          (cd "$kit/web" && test "$(node -p 'require("playwright/package.json").version')" = "$PLAYWRIGHT_VERSION")
           "$kit/web/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
