@@ -106,7 +106,7 @@ class MailrsClient(private val store: TokenStore) {
         val base = baseUrlOverride ?: normalise(server)
         val request = Wire.LoginRequest(username, password, totpCode)
         val body = json.encodeToString(Wire.LoginRequest.serializer(), request)
-        val r = post("$base/api/auth/login", body, authorized = false)
+        val r = postPublic("$base/api/auth/login", body)
         if (r is Outcome.Err) return r
         val text = (r as Outcome.Ok).value
         // The challenge is a 200 with another body, so it is ruled out
@@ -185,7 +185,7 @@ class MailrsClient(private val store: TokenStore) {
             Wire.BatchRequest.serializer(),
             Wire.BatchRequest(action.wire, threadIds),
         )
-        return when (val r = post(url("/api/conversations/batch"), payload, authorized = true)) {
+        return when (val r = post("/api/conversations/batch", payload)) {
             // **200 is not success.** The route applies each verb in
             // turn and says in the body how many did not go through. A
             // client that read only the status code takes a partial
@@ -231,7 +231,7 @@ class MailrsClient(private val store: TokenStore) {
 
     /** Mark a thread read. Best-effort: the list still works if it fails. */
     suspend fun markRead(threadId: String) {
-        post(url("/api/conversations/${enc(threadId)}/read"), "{}", authorized = true)
+        post("/api/conversations/${enc(threadId)}/read", "{}")
     }
 
 
@@ -270,27 +270,28 @@ class MailrsClient(private val store: TokenStore) {
         is Outcome.Err -> r
     }
 
-    internal suspend fun get(path: String): Outcome<String> = withContext(Dispatchers.IO) {
-        val s = session ?: return@withContext Outcome.Err(Texts.get(R.string.error_not_signed_in))
-        send(Request.Builder().url(s.server + path).withSession(s).get().build())
+    internal suspend fun get(path: String): Outcome<String> = request(path, null)
+
+    internal suspend fun post(path: String, body: String): Outcome<String> =
+        request(path, body.toRequestBody(JSON_MEDIA))
+
+    private suspend fun request(path: String, body: RequestBody?): Outcome<String> =
+        withActiveSession { owner ->
+            val builder = Request.Builder().url(owner.server + path).withSession(owner)
+            if (body != null) builder.post(body)
+            send(builder.build())
+        }
+
+    internal suspend fun <T> withActiveSession(block: (TokenStore.Session) -> Outcome<T>): Outcome<T> {
+        val owner = session ?: return Outcome.Err(Texts.get(R.string.error_not_signed_in))
+        return withContext(Dispatchers.IO) {
+            if (session === owner) block(owner) else Outcome.Err(Texts.get(R.string.error_not_signed_in))
+        }
     }
 
-    internal suspend fun post(url: String, body: String, authorized: Boolean): Outcome<String> =
+    internal suspend fun postPublic(url: String, body: String): Outcome<String> =
         withContext(Dispatchers.IO) {
-            // Checked before the URL is built, not after. A signed-out
-            // caller arrives with a bare path — `url()` has no server to
-            // prepend — and `Request.Builder.url` throws on one, out of
-            // a coroutine, which takes the app down instead of saying
-            // "Not signed in." The check below came after the builder.
-            if (authorized && session == null) {
-                return@withContext Outcome.Err(Texts.get(R.string.error_not_signed_in))
-            }
-            val b = Request.Builder().url(url).post(body.toRequestBody(JSON_MEDIA))
-            if (authorized) {
-                val s = session ?: return@withContext Outcome.Err(Texts.get(R.string.error_not_signed_in))
-                b.withSession(s)
-            }
-            send(b.build())
+            send(Request.Builder().url(url).post(body.toRequestBody(JSON_MEDIA)).build())
         }
 
     internal fun send(request: Request, retried: Boolean = false): Outcome<String> = try {
@@ -358,20 +359,6 @@ class MailrsClient(private val store: TokenStore) {
         store.clearIfCurrent(refused)
         onSessionRejected?.invoke()
     }
-
-    /**
-     * The full URL for a path, or the path alone when there is no
-     * session.
-     *
-     * That second half used to be silent and wrong: callers write
-     * `post(url("/api/mail/drafts"), …)`, and the URL is built before
-     * `post` gets a chance to check for a session — so signed out, the
-     * builder was handed a bare path and threw `IllegalArgumentException`
-     * out of a coroutine, which takes the app down rather than saying
-     * "Not signed in.". Found by a view model with no session that was
-     * asked to save a draft.
-     */
-    internal fun url(path: String) = session?.let { it.server + path } ?: path
 
     internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 

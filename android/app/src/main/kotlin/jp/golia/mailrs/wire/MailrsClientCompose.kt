@@ -1,8 +1,5 @@
 package jp.golia.mailrs.wire
 
-import jp.golia.mailrs.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.MultipartBody
@@ -162,7 +159,7 @@ suspend fun MailrsClient.send(
             draftId = draftId,
         ),
     )
-    return sentId(post(url("/api/mail/send"), payload, authorized = true))
+    return sentId(post("/api/mail/send", payload))
 }
 
 /**
@@ -187,8 +184,7 @@ suspend fun MailrsClient.sendMultipart(
     from: String = "",
     htmlBody: String? = null,
     draftId: Long? = null,
-): MailrsClient.Outcome<String> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+): MailrsClient.Outcome<String> = withActiveSession { s ->
     val form = MultipartBody.Builder().setType(MultipartBody.FORM)
     // Repeated fields, one per address: that is what the handler reads
     // (`parts.to.push(...)`), and a comma-joined single field would arrive as
@@ -236,8 +232,7 @@ private fun MailrsClient.sentId(r: MailrsClient.Outcome<String>): MailrsClient.O
  * holding. 409 once it is on its way, which comes back as an `Err`.
  */
 suspend fun MailrsClient.cancelPendingSend(messageId: String): MailrsClient.Outcome<String> =
-    withContext(Dispatchers.IO) {
-        val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+    withActiveSession { s ->
         send(
             Request.Builder()
                 .url(s.server + "/api/mail/pending/" + enc(messageId))

@@ -28,15 +28,13 @@ object WireBlock {
 
 suspend fun MailrsClient.blockSender(threadId: String, address: String): MailrsClient.Outcome<WireBlock.BlockResponse> = one(
     post(
-        url("/api/conversations/${enc(threadId)}/block-sender"),
+        "/api/conversations/${enc(threadId)}/block-sender",
         json.encodeToString(WireBlock.BlockRequest.serializer(), WireBlock.BlockRequest(address)),
-        authorized = true,
     ),
     WireBlock.BlockResponse.serializer(),
 )
 
 suspend fun MailrsClient.unblockSender(threadId: String, address: String, allow: Boolean): MailrsClient.Outcome<String> = post(
-    url("/api/conversations/${enc(threadId)}/unblock-sender"),
+    "/api/conversations/${enc(threadId)}/unblock-sender",
     json.encodeToString(WireBlock.UnblockRequest.serializer(), WireBlock.UnblockRequest(address, allow)),
-    authorized = true,
 )

@@ -2,8 +2,6 @@ package jp.golia.mailrs.wire
 
 import java.io.IOException
 import jp.golia.mailrs.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.MultipartBody
 import okhttp3.Request
 
@@ -16,8 +14,7 @@ import okhttp3.Request
  * the app sets no size limit of its own.
  */
 suspend fun MailrsClient.uploadDraftFile(upload: MailrsClient.Upload): MailrsClient.Outcome<DraftAttachment> =
-    withContext(Dispatchers.IO) {
-        val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+    withActiveSession { s ->
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", upload.filename, upload.body)
             .build()
@@ -36,8 +33,7 @@ suspend fun MailrsClient.uploadDraftFile(upload: MailrsClient.Upload): MailrsCli
  * `GET /api/mail/draft-attachments/{blob_id}` — the bytes of a file this
  * account keeps with a draft.
  */
-suspend fun MailrsClient.draftFile(a: DraftAttachment): MailrsClient.Outcome<ByteArray> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+suspend fun MailrsClient.draftFile(a: DraftAttachment): MailrsClient.Outcome<ByteArray> = withActiveSession { s ->
     val request = Request.Builder()
         .url(s.server + "/api/mail/draft-attachments/" + enc(a.blobId) + "?name=" + enc(a.name) + "&type=" + enc(a.contentType))
         .withSession(s)

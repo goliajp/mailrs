@@ -1,8 +1,5 @@
 package jp.golia.mailrs.wire
 
-import jp.golia.mailrs.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 /**
@@ -55,9 +52,8 @@ suspend fun MailrsClient.emailGroupMembers(id: Long): MailrsClient.Outcome<List<
     one(get("/api/admin/email-groups/$id/members"), Admin.MemberList.serializer()).map { it.members }
 
 suspend fun MailrsClient.addEmailGroupMember(id: Long, address: String): MailrsClient.Outcome<String> = post(
-    url("/api/admin/email-groups/$id/members"),
+    "/api/admin/email-groups/$id/members",
     json.encodeToString(Admin.AddMemberRequest.serializer(), Admin.AddMemberRequest(address)),
-    authorized = true,
 )
 
 suspend fun MailrsClient.removeEmailGroupMember(id: Long, address: String): MailrsClient.Outcome<String> =
@@ -80,9 +76,8 @@ suspend fun MailrsClient.accountQuota(address: String): MailrsClient.Outcome<Lon
  * screen prints.
  */
 suspend fun MailrsClient.saveAccountQuota(address: String, bytes: Long): MailrsClient.Outcome<String> = post(
-    url("/api/admin/accounts/" + enc(address) + "/quota"),
+    "/api/admin/accounts/" + enc(address) + "/quota",
     json.encodeToString(Admin.Quota.serializer(), Admin.Quota(quotaBytes = bytes)),
-    authorized = true,
 )
 
 suspend fun MailrsClient.accountSieve(address: String): MailrsClient.Outcome<String> =
@@ -111,9 +106,8 @@ suspend fun MailrsClient.createAgentKey(
     scopes: List<String>,
 ): MailrsClient.Outcome<Admin.CreatedAgentKey> = one(
     post(
-        url("/api/agent/keys"),
+        "/api/agent/keys",
         json.encodeToString(Admin.CreateAgentKeyRequest.serializer(), Admin.CreateAgentKeyRequest(name, scopes)),
-        authorized = true,
     ),
     Admin.CreatedAgentKey.serializer(),
 )
@@ -136,9 +130,8 @@ suspend fun MailrsClient.senderList(allowed: Boolean): MailrsClient.Outcome<List
     one(get(senderListPath(allowed)), Admin.SenderList.serializer()).map { it.entries }
 
 suspend fun MailrsClient.addToSenderList(allowed: Boolean, address: String): MailrsClient.Outcome<String> = post(
-    url(senderListPath(allowed)),
+    senderListPath(allowed),
     json.encodeToString(Admin.AddSenderRequest.serializer(), Admin.AddSenderRequest(address)),
-    authorized = true,
 )
 
 suspend fun MailrsClient.removeFromSenderList(allowed: Boolean, address: String): MailrsClient.Outcome<String> =
@@ -148,23 +141,20 @@ private fun MailrsClient.senderListPath(allowed: Boolean) =
     if (allowed) "/api/spam/whitelist" else "/api/spam/blacklist"
 
 suspend fun MailrsClient.addAlias(req: Admin.AddAliasRequest): MailrsClient.Outcome<String> = post(
-    url("/api/admin/aliases"),
+    "/api/admin/aliases",
     json.encodeToString(Admin.AddAliasRequest.serializer(), req),
-    authorized = true,
 )
 
 suspend fun MailrsClient.deleteAlias(id: Long): MailrsClient.Outcome<String> = delete("/api/admin/aliases/$id")
 
 suspend fun MailrsClient.addDomain(name: String): MailrsClient.Outcome<String> = post(
-    url("/api/admin/domains"),
+    "/api/admin/domains",
     json.encodeToString(Admin.AddDomainRequest.serializer(), Admin.AddDomainRequest(name)),
-    authorized = true,
 )
 
 suspend fun MailrsClient.deleteDomain(name: String): MailrsClient.Outcome<String> = delete("/api/admin/domains/" + enc(name))
 
-private suspend fun MailrsClient.delete(path: String): MailrsClient.Outcome<String> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+private suspend fun MailrsClient.delete(path: String): MailrsClient.Outcome<String> = withActiveSession { s ->
     send(
         Request.Builder()
             .url(s.server + path)

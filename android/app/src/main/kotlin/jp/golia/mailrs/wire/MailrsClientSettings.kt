@@ -1,8 +1,5 @@
 package jp.golia.mailrs.wire
 
-import jp.golia.mailrs.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -18,8 +15,7 @@ internal suspend fun MailrsClient.call(
     method: String,
     path: String,
     body: String? = null,
-): MailrsClient.Outcome<String> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+): MailrsClient.Outcome<String> = withActiveSession { s ->
     val payload = body?.toRequestBody("application/json".toMediaType())
     send(
         Request.Builder()

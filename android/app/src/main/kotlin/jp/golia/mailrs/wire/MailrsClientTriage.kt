@@ -1,7 +1,5 @@
 package jp.golia.mailrs.wire
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -44,13 +42,13 @@ private suspend fun MailrsClient.actOne(
     val path = "/api/conversations/${enc(threadId)}"
     return when (action) {
         RowAction.DeleteForever -> request("DELETE", "$path/forever", null)
-        RowAction.MarkJunk -> post(url("$path/mark-junk"), "{}", authorized = true)
-        RowAction.MarkNotJunk -> post(url("$path/mark-not-junk"), "{}", authorized = true)
-        RowAction.MarkNotification -> post(url("$path/mark-notification"), "{}", authorized = true)
-        RowAction.MarkPromotion -> post(url("$path/mark-promotion"), "{}", authorized = true)
-        RowAction.MoveToInbox -> post(url("$path/move-to-inbox"), "{}", authorized = true)
-        RowAction.Pin -> post(url("$path/pin"), "{}", authorized = true)
-        RowAction.Unpin -> post(url("$path/unpin"), "{}", authorized = true)
+        RowAction.MarkJunk -> post("$path/mark-junk", "{}")
+        RowAction.MarkNotJunk -> post("$path/mark-not-junk", "{}")
+        RowAction.MarkNotification -> post("$path/mark-notification", "{}")
+        RowAction.MarkPromotion -> post("$path/mark-promotion", "{}")
+        RowAction.MoveToInbox -> post("$path/move-to-inbox", "{}")
+        RowAction.Pin -> post("$path/pin", "{}")
+        RowAction.Unpin -> post("$path/unpin", "{}")
         RowAction.Snooze -> {
             val body = json.encodeToString(
                 WireTriage.SnoozeBody.serializer(),
@@ -59,7 +57,7 @@ private suspend fun MailrsClient.actOne(
             request("PUT", "$path/snooze", body)
         }
         RowAction.Unsnooze -> request("DELETE", "$path/snooze", null)
-        RowAction.Release -> post(url("/api/quarantine/${enc(threadId)}/release"), "{}", authorized = true)
+        RowAction.Release -> post("/api/quarantine/${enc(threadId)}/release", "{}")
         // the batch verbs never reach here
         else -> MailrsClient.Outcome.Err(Texts.get(jp.golia.mailrs.R.string.error_action_unknown))
     }
@@ -74,7 +72,7 @@ private suspend fun MailrsClient.batchVerb(
         Wire.BatchRequest.serializer(),
         Wire.BatchRequest(verb, threadIds, labelId),
     )
-    return when (val r = post(url("/api/conversations/batch"), payload, authorized = true)) {
+    return when (val r = post("/api/conversations/batch", payload)) {
         is MailrsClient.Outcome.Ok -> runCatching {
             json.decodeFromString(Wire.BatchResult.serializer(), r.value)
         }.fold(
@@ -121,10 +119,7 @@ private suspend fun MailrsClient.request(
     method: String,
     path: String,
     body: String?,
-): MailrsClient.Outcome<String> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(
-        Texts.get(jp.golia.mailrs.R.string.error_not_signed_in),
-    )
+): MailrsClient.Outcome<String> = withActiveSession { s ->
     val payload = body?.toRequestBody("application/json".toMediaType())
     send(
         Request.Builder()

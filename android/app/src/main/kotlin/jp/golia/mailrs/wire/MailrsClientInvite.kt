@@ -28,4 +28,4 @@ suspend fun MailrsClient.invite(uid: Int): MailrsClient.Outcome<Wire.MessageDeta
  * this whole change is about.
  */
 suspend fun MailrsClient.rsvp(uid: Int, partstat: String): MailrsClient.Outcome<String> =
-    post(url("/api/invites/$uid/rsvp"), """{"partstat":"$partstat"}""", authorized = true)
+    post("/api/invites/$uid/rsvp", """{"partstat":"$partstat"}""")

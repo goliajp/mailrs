@@ -6,6 +6,8 @@ import jp.golia.mailrs.wire.MailList
 import jp.golia.mailrs.wire.MailrsClient
 import jp.golia.mailrs.wire.TokenStore
 import jp.golia.mailrs.wire.withSession
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -15,6 +17,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class SessionRejectionTest {
@@ -28,6 +32,34 @@ class SessionRejectionTest {
             assertEquals(200, conn.responseCode)
         } finally {
             conn.disconnect()
+        }
+    }
+
+    @Test
+    fun a_write_in_progress_keeps_the_session_it_started_with() = runBlocking {
+        fixture("reset")
+        val old = TokenStore.Session("https://old.example.test", "old-fixture-token", "old@example.test")
+        store.write(old)
+        val app = MailrsClient(store)
+        val started = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        try {
+            val inFlight = async(start = CoroutineStart.UNDISPATCHED) {
+                app.withActiveSession { owner ->
+                    started.countDown()
+                    check(resume.await(10, TimeUnit.SECONDS))
+                    MailrsClient.Outcome.Ok(owner)
+                }
+            }
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            app.signOut()
+            assertTrue(app.login(server, "new@example.test", "fixture") is MailrsClient.Outcome.Ok)
+            resume.countDown()
+            assertEquals(old, (inFlight.await() as MailrsClient.Outcome.Ok).value)
+            assertEquals("new@example.test", store.read()?.address)
+        } finally {
+            resume.countDown()
+            store.clear()
         }
     }
 

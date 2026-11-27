@@ -1,8 +1,6 @@
 package jp.golia.mailrs.wire
 
 import jp.golia.mailrs.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.IOException
 
@@ -31,8 +29,7 @@ suspend fun MailrsClient.signatures(): MailrsClient.Outcome<List<Wire.Signature>
  * wrong file. The stub records what was asked for at
  * `/debug/fetched` precisely so a test can tell those apart.
  */
-suspend fun MailrsClient.attachment(uid: Int, index: Int): MailrsClient.Outcome<ByteArray> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+suspend fun MailrsClient.attachment(uid: Int, index: Int): MailrsClient.Outcome<ByteArray> = withActiveSession { s ->
     val request = Request.Builder()
         .url("${s.server}/api/mail/messages/$uid/attachments/$index")
         .withSession(s)
@@ -66,7 +63,7 @@ suspend fun MailrsClient.unsubscribe(threadId: String, uid: Int): MailrsClient.O
         Wire.UnsubscribeRequest.serializer(),
         Wire.UnsubscribeRequest(threadId, uid),
     )
-    return when (val r = post(url("/api/mail/unsubscribe"), body, authorized = true)) {
+    return when (val r = post("/api/mail/unsubscribe", body)) {
         is MailrsClient.Outcome.Ok -> runCatching {
             json.decodeFromString(Wire.UnsubscribeResult.serializer(), r.value)
         }.fold(
@@ -104,7 +101,7 @@ suspend fun MailrsClient.drafts(): MailrsClient.Outcome<List<ServerDraft>> = dec
  */
 suspend fun MailrsClient.saveDraft(req: SaveDraftRequest): MailrsClient.Outcome<Long> {
     val payload = json.encodeToString(SaveDraftRequest.serializer(), req)
-    return when (val r = post(url("/api/mail/drafts"), payload, authorized = true)) {
+    return when (val r = post("/api/mail/drafts", payload)) {
         is MailrsClient.Outcome.Ok -> runCatching {
             json.decodeFromString(SaveDraftResponse.serializer(), r.value).id
         }.fold(
@@ -115,8 +112,7 @@ suspend fun MailrsClient.saveDraft(req: SaveDraftRequest): MailrsClient.Outcome<
     }
 }
 
-suspend fun MailrsClient.deleteDraft(id: Long): MailrsClient.Outcome<String> = withContext(Dispatchers.IO) {
-    val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+suspend fun MailrsClient.deleteDraft(id: Long): MailrsClient.Outcome<String> = withActiveSession { s ->
     send(
         Request.Builder()
             .url("${s.server}/api/mail/drafts/$id")
@@ -153,7 +149,7 @@ suspend fun MailrsClient.scheduledSends(): MailrsClient.Outcome<List<Wire.Schedu
     }
 
 suspend fun MailrsClient.cancelScheduled(id: String): MailrsClient.Outcome<String> =
-    post(url("/api/scheduled/${enc(id)}/cancel"), "{}", authorized = true)
+    post("/api/scheduled/${enc(id)}/cancel", "{}")
 
 /**
  * `POST /api/conversations/mark-all-read`, scoped to one list.
@@ -165,7 +161,7 @@ suspend fun MailrsClient.cancelScheduled(id: String): MailrsClient.Outcome<Strin
  * marking 50 of 1,458 looks finished and is not.
  */
 suspend fun MailrsClient.markAllRead(axes: MailListAxes): MailrsClient.Outcome<String> =
-    post(url("/api/conversations/mark-all-read?" + axes.query()), "{}", authorized = true)
+    post("/api/conversations/mark-all-read?" + axes.query(), "{}")
 
 /**
  * `POST /api/mail/sends/{id}/resend` — re-enqueue the stored bytes,
@@ -177,7 +173,7 @@ suspend fun MailrsClient.markAllRead(axes: MailListAxes): MailrsClient.Outcome<S
  * button.
  */
 suspend fun MailrsClient.resend(sendId: String): MailrsClient.Outcome<String> =
-    post(url("/api/mail/sends/${enc(sendId)}/resend"), "{}", authorized = true)
+    post("/api/mail/sends/${enc(sendId)}/resend", "{}")
 
 /** `GET /api/mail/sends/{id}/redraft` — the fields, to edit and send again. */
 suspend fun MailrsClient.redraft(sendId: String): MailrsClient.Outcome<Wire.Redraft> =
@@ -192,8 +188,7 @@ suspend fun MailrsClient.redraft(sendId: String): MailrsClient.Outcome<Wire.Redr
  * the letter avatar stands.
  */
 suspend fun MailrsClient.senderIcon(domain: String): MailrsClient.Outcome<ByteArray?> =
-    withContext(Dispatchers.IO) {
-        val s = session ?: return@withContext MailrsClient.Outcome.Err(Texts.get(R.string.error_not_signed_in))
+    withActiveSession { s ->
         val request = Request.Builder()
             .url(s.server + SenderIconDomain.path(domain))
             .withSession(s)

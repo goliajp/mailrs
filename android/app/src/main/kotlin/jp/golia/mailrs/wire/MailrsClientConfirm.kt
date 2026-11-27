@@ -46,5 +46,5 @@ suspend fun MailrsClient.confirm(password: String, code: String?): MailrsClient.
         put("password", password)
         if (code != null) put("code", code)
     }
-    return post(url("/api/auth/confirm"), body.toString(), authorized = true)
+    return post("/api/auth/confirm", body.toString())
 }

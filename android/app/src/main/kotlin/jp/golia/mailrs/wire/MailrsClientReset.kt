@@ -58,7 +58,7 @@ suspend fun MailrsClient.resetPassword(
 ): MailrsClient.Outcome<Unit> {
     val base = baseUrlOverride ?: normalise(server)
     val body = json.encodeToString(ResetRequest.serializer(), ResetRequest(address, code, newPassword))
-    return when (val r = post("$base/api/auth/password-reset", body, authorized = false)) {
+    return when (val r = postPublic("$base/api/auth/password-reset", body)) {
         is MailrsClient.Outcome.Ok -> MailrsClient.Outcome.Ok(Unit)
         is MailrsClient.Outcome.Err if r.code == INVALID_RESET_CODE -> MailrsClient.Outcome.Err(
             Texts.get(R.string.reset_code_rejected),
