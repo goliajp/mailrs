@@ -370,6 +370,8 @@ Check `from_stored.would_hold`, `from_stored.would_release` and the samples show
 
 To apply the current rules to a reviewed page, keep `action=hold`, `limit` and `skip` and add `dry_run=false`. The core reads each conversation again when applying a page. Mail arrivals, reader actions and rule changes between requests can change the result. Held conversations retain their read state.
 
+During release validation, add `--check-fraud-rescan` to the disposable installation test. It appends a message with a reserved sender domain over IMAPS, checks the rule’s match count, and reads the original message back from Inbox after the preview. During upgrades this check runs on the target core.
+
 ## Troubleshoot attachment search
 
 Mailrs queues supported attachments for indexing when a message arrives. If a message is in the mailbox but a word from its attachment is missing from search, open the attachment first to confirm the original is readable. Then inspect the worker in the installation directory:

@@ -442,6 +442,44 @@ def check_spoof_report(stack, password, tls):
     print("The spoof report read the new mailbox copy and counted no authentication failure.", flush=True)
 
 
+def check_fraud_preview(stack, password, tls):
+    def preview():
+        response = stack.compose(
+            "exec", "-T", "core", "sh", "-ec",
+            'curl -fsS -X POST -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" '
+            '"http://localhost:3301/v1/admin/maintenance:fraud-rescan?action=hold&limit=500"',
+            capture_output=True, text=True,
+        )
+        report = json.loads(response.stdout)
+        if not report["dry_run"] or not report["done"] or report["verdict_failed"]:
+            raise RuntimeError("the installed core did not complete its fraud preview")
+        if any(report[key] for key in ("held", "released", "moved_to_junk", "deleted")):
+            raise RuntimeError("a fraud preview reported a mailbox change")
+        return report
+
+    before = preview()
+    marker = secrets.token_hex(12)
+    message = EmailMessage(policy=policy.SMTP)
+    message["From"] = "Mail fixture <notice@fixture.invalid>"
+    message["To"] = ADDRESS
+    message["Subject"] = f"Historical review {marker}"
+    message["Message-ID"] = f"<{marker}@fixture.invalid>"
+    message.set_content("Stored test message for the mailbox administrator.")
+    raw = message.as_bytes()
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, password)
+        if imap.append("INBOX", None, None, raw)[0] != "OK" or read_delivery(imap, message["Message-ID"]) != raw:
+            raise RuntimeError("the historical review fixture did not reach Inbox")
+        after = preview()
+        rule = "reserved-sender-domain"
+        if (after["threads_walked"] != before["threads_walked"] + 1
+                or after["by_reason"].get(rule, 0) != before["by_reason"].get(rule, 0) + 1):
+            raise RuntimeError("the installed fraud rules missed the reserved sender domain")
+        if read_delivery(imap, message["Message-ID"]) != raw:
+            raise RuntimeError("the fraud preview changed the stored message")
+    print("Historical fraud preview identified the added message and preserved its Inbox copy.", flush=True)
+
+
 def pg_schema_version(stack):
     result = stack.compose("exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
                            "-U", "mailrs", "-d", "mailrs", "-c", "SELECT max(version) FROM schema_version",
@@ -859,7 +897,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -906,6 +944,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             raise RuntimeError("message was not saved")
     if check_reports and not upgrade_to:
         check_spoof_report(stack, password, tls)
+    if check_fraud and not upgrade_to:
+        check_fraud_preview(stack, password, tls)
     check_mbox_import(stack, ADDRESS, password, token, tls)
     delivered = deliver_from_peer(stack, password, tls, DELIVERY_ID)
     if expected_commit and not upgrade_to:
@@ -991,6 +1031,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             check_app_password(stack, tls)
         if check_reports:
             check_spoof_report(stack, password, tls)
+        if check_fraud:
+            check_fraud_preview(stack, password, tls)
         if check_calendar or check_dav_upgrade:
             check_dav(stack, ADDRESS, password, saved=saved_dav, edit=check_dav_upgrade)
         if check_tls_renewal:
@@ -1152,6 +1194,7 @@ def main():
     parser.add_argument("--check-imap-ranges", action="store_true", help="check wildcard and overlapping UID ranges on the target core")
     parser.add_argument("--expect-release-commit", help="verify that the running web service and mailbox core both report this commit and the release version")
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
+    parser.add_argument("--check-fraud-rescan", action="store_true", help="verify the target core previews a historical fraud match and preserves its Inbox copy")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-browser", action="store_true", help="exercise administrator setup and open the recovery link in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
@@ -1220,7 +1263,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan)
         finally:
             try:
                 restored.compose("down", "-v", "--remove-orphans")
