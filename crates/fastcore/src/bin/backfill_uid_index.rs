@@ -7,8 +7,7 @@
 //! for the first post-migration delivery and silently overwrote a
 //! migrated message's mapping. This version is a full reconcile:
 //!
-//!   1. walk every user's threads → parse each wire (owner = the
-//!      wire's `user_address`, falling back to the walked user)
+//!   1. walk every user's threads and read that mailbox's own message rows
 //!   2. group wires by claimed uid; a uid claimed by >1 message keeps
 //!      one deterministic winner (the current forward-map holder if it
 //!      is among the claimants, else the oldest `internal_date`)
@@ -59,39 +58,25 @@ fn main() {
         .list_account_addresses()
         .expect("list_account_addresses");
 
-    // Collect wires per OWNER (wire.user_address) — a thread walked via
-    // user A's activity zset can contain messages owned by user B when
-    // both parties are local, and uid spaces are strictly per-user.
+    // A thread may occur in several mailboxes with different message sets and UIDs.
     let mut by_owner: HashMap<String, HashMap<String, WireRef>> = HashMap::new();
     for user in &users {
-        // Declared rows. This read `user_threads_by_activity`, which is
-        // legacy and unwritten, and skipped the account when it was empty —
-        // so the whole tool had become a no-op that printed nothing.
-        let entries = mailbox.all_thread_ids_for_user(user).unwrap_or_default();
-        if entries.is_empty() {
-            continue;
-        }
-        for tid in &entries {
-            let tid = tid.as_str();
-            {};
+        for tid in mailbox
+            .all_thread_ids_for_user(user)
+            .expect("list mailbox threads")
+        {
             for payload in mailbox
-                .thread_messages_for_maintenance(tid)
-                .unwrap_or_default()
+                .list_thread_messages(user, &tid)
+                .expect("list mailbox messages")
             {
-                let Ok(wire) = serde_json::from_slice::<MessageWire>(&payload) else {
-                    continue;
-                };
-                let owner = if wire.user_address.is_empty() {
-                    user.clone()
-                } else {
-                    wire.user_address.clone()
-                };
+                let wire: MessageWire =
+                    serde_json::from_slice(&payload).expect("read mailbox message");
                 by_owner
-                    .entry(owner)
+                    .entry(user.clone())
                     .or_default()
                     .entry(wire.message_id.clone())
                     .or_insert(WireRef {
-                        thread_id: tid.to_string(),
+                        thread_id: tid.clone(),
                         message_id: wire.message_id,
                         internal_date: wire.internal_date,
                         payload,

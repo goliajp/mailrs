@@ -23,91 +23,52 @@ pub(crate) fn backfill_uids_once(state: &Arc<FastcoreState>, user: &str) {
     // every web-sent mirror copy until 2026-07-03 — one more full sweep
     // repairs the backlog now that the write path allocates correctly.
     let uid_flag_key = format!("mailrs:user:{user}:uid_backfill_v2");
-    let need_uid_backfill = state
-        .mailbox
-        .store_ref()
-        .get(uid_flag_key.as_bytes())
-        .ok()
-        .flatten()
-        .is_none();
-    if need_uid_backfill {
-        // Declared rows; `user_threads_by_activity` is legacy and unwritten,
-        // so this healed 168 threads install-wide instead of 30,562.
-        let all_tids = state
+    let result = (|| -> std::io::Result<u32> {
+        if state
             .mailbox
-            .all_thread_ids_for_user(user)
-            .unwrap_or_default();
-        let mut uid_healed = 0u32;
-        for tid in &all_tids {
-            let tid = tid.as_str();
-            let msgs = state
-                .mailbox
-                .thread_messages_for_maintenance(tid)
-                .unwrap_or_default();
-            for payload in msgs {
-                let Ok(mut wire) = serde_json::from_slice::<
-                    mailrs_core_api::method::message::MessageWire,
-                >(&payload) else {
-                    continue;
-                };
-                // This user's uid, not the shared blob's — that one belongs
-                // to whichever owner wrote last, so testing it would skip
-                // the second owner of a thread and leave them without one.
-                // The whole per-user row, not just its uid. This used to
-                // take only `.uid` and then write `blob_ref` and `flags`
-                // back from `wire` — the **shared** blob, which is stripped
-                // of exactly those fields by design. So a backfill whose
-                // only job is to assign a uid also blanked the file
-                // reference and reset the read state.
-                //
-                // `upsert_user_message` now refuses to erase a known
-                // `blob_ref` or `uid` with an unknown one, but it cannot
-                // protect `flags`: zero is a real value there, so a zero
-                // arriving from the stripped blob is indistinguishable from
-                // "mark unread" and would be applied. Hence this reads the
-                // row and passes it back unchanged apart from the uid.
-                let known = state
-                    .mailbox
-                    .user_message_facts(user, &wire.message_id)
-                    .ok()
-                    .flatten();
-                let existing = known.as_ref().map(|f| f.uid).unwrap_or(wire.uid);
-                if existing != 0 {
+            .store_ref()
+            .get(uid_flag_key.as_bytes())?
+            .is_some()
+        {
+            return Ok(0);
+        }
+        let mut healed = 0;
+        for tid in state.mailbox.all_thread_ids_for_user(user)? {
+            // The scoped view supplies this mailbox's UID, flags and file.
+            // Missing ownership rows must be reconstructed from its Maildir.
+            for payload in state.mailbox.list_thread_messages(user, &tid)? {
+                let wire: mailrs_core_api::method::message::MessageWire =
+                    serde_json::from_slice(&payload)?;
+                if wire.uid != 0 {
                     continue;
                 }
-                let uid = state
-                    .mailbox
-                    .allocate_uid(user, &wire.message_id)
-                    .unwrap_or(0);
-                if uid == 0 {
-                    continue;
-                }
-                wire.uid = uid;
-                if let Ok(new_payload) = serde_json::to_vec(&wire) {
-                    let _ = state.mailbox.upsert_user_message(
-                        user,
-                        &wire.thread_id,
-                        &wire.message_id,
-                        wire.internal_date,
-                        &new_payload,
-                        &mailrs_mailbox_kevy::UserMessageFacts {
-                            blob_ref: known
-                                .as_ref()
-                                .map(|f| f.blob_ref.as_str())
-                                .unwrap_or(&wire.blob_ref),
-                            uid: wire.uid,
-                            flags: known.as_ref().map(|f| f.flags).unwrap_or(wire.flags),
-                            modseq: known.as_ref().map(|f| f.modseq).unwrap_or(wire.modseq),
-                        },
-                    );
-                }
-                uid_healed += 1;
+                let uid = state.mailbox.allocate_uid(user, &wire.message_id)?;
+                state.mailbox.upsert_user_message(
+                    user,
+                    &tid,
+                    &wire.message_id,
+                    wire.internal_date,
+                    &payload,
+                    &mailrs_mailbox_kevy::UserMessageFacts {
+                        blob_ref: &wire.blob_ref,
+                        uid,
+                        flags: wire.flags,
+                        modseq: wire.modseq,
+                    },
+                )?;
+                healed += 1;
             }
         }
-        let _ = state.mailbox.store_ref().set(uid_flag_key.as_bytes(), b"1");
-        if uid_healed > 0 {
-            tracing::info!(%user, uid_healed, "self-heal: uid backfill (one-shot)");
-        }
+        state
+            .mailbox
+            .store_ref()
+            .set(uid_flag_key.as_bytes(), b"1")?;
+        Ok(healed)
+    })();
+    match result {
+        Ok(0) => {}
+        Ok(uid_healed) => tracing::info!(%user, uid_healed, "self-heal: uid backfill (one-shot)"),
+        Err(error) => tracing::warn!(%user, %error, "self-heal: UID backfill will retry"),
     }
 }
 
@@ -146,12 +107,6 @@ pub(crate) fn heal_missing_messages(
     let uids = crate::uidlist::load(user);
     for tid in &tids {
         let tid = tid.as_str();
-        let msg_zset = mailrs_mailbox_kevy::keys::thread_messages(tid);
-        let existing_count = state
-            .mailbox
-            .store_ref()
-            .zcard(msg_zset.as_bytes())
-            .unwrap_or(0);
         let Some(bucket) = by_root.get(tid) else {
             continue;
         };
@@ -169,31 +124,29 @@ pub(crate) fn heal_missing_messages(
             continue;
         }
 
-        // Determine which of the bucket's messages need writing:
-        // empty zset → all of them; non-empty → diff against existing
-        // wire payloads' message_id field.
-        let missing_mids: Vec<&str> = if existing_count == 0 {
-            bucket_by_mid.keys().copied().collect()
-        } else {
-            let existing_mids: std::collections::HashSet<String> = state
-                .mailbox
-                .thread_messages_for_maintenance(tid)
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|payload| {
-                    serde_json::from_slice::<mailrs_core_api::method::message::MessageWire>(
-                        &payload,
-                    )
-                    .ok()
-                })
-                .map(|w| w.message_id)
-                .collect();
-            bucket_by_mid
-                .keys()
-                .copied()
-                .filter(|mid| !existing_mids.contains(*mid))
-                .collect()
+        // Compare against this user's readable copies. Only their own on-disk
+        // files may establish a missing message row.
+        let existing = match state.mailbox.list_thread_messages(user, tid) {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!(%user, %tid, %error, "self-heal: cannot read mailbox index");
+                continue;
+            }
         };
+        let existing_count = existing.len();
+        let existing_mids: std::collections::HashSet<_> = existing
+            .iter()
+            .filter_map(|payload| {
+                serde_json::from_slice::<mailrs_core_api::method::message::MessageWire>(payload)
+                    .ok()
+            })
+            .map(|wire| wire.message_id)
+            .collect();
+        let missing_mids: Vec<_> = bucket_by_mid
+            .keys()
+            .copied()
+            .filter(|mid| !existing_mids.contains(*mid))
+            .collect();
         if missing_mids.is_empty() {
             continue;
         }
