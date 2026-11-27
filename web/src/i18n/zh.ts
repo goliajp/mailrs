@@ -187,6 +187,7 @@ export const zh: Record<Key, string> = {
   'compose.tone.professional': '专业',
   'compose.toRecipients': '发给 {recipients}',
   'compose.undoTooLate': '来不及撤销，已经发出去了',
+  'compose.unsavedClose': '最新更改尚未保存。请保持邮件打开，稍后再试关闭。',
   'compose.writeFirst': '先写点内容',
   'composer.addBlock': '添加区块',
   'composer.attachment': '附件',

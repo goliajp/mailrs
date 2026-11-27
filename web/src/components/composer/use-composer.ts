@@ -5,7 +5,7 @@ import type { WireTemplate } from '@/wire/schemas/templates'
 import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useDefaultSignature } from '@/hooks/use-default-signature'
 import { applyOptimisticSent } from '@/hooks/use-mail-mutations'
@@ -28,6 +28,7 @@ import { wireListTemplates } from '@/wire/endpoints/templates'
 import {
   initialAttachments,
   initialBcc,
+  initialBody,
   initialCc,
   initialSubject,
   initialTo,
@@ -73,6 +74,20 @@ export function useComposer(start: ComposerStart, opts: Options) {
   const auth = useAtomValue(authAtom)
   const offline = useAtomValue(connectionStatusAtom) === 'offline'
   const editorRef = useRef<StructuredComposeHandle>(null)
+  const pendingBody = useRef(initialBody(start))
+  const attachEditor = useCallback((handle: null | StructuredComposeHandle) => {
+    editorRef.current = handle
+    if (handle && pendingBody.current !== null) {
+      const body = pendingBody.current
+      pendingBody.current = null
+      if (body) handle.setMarkdown(body)
+    }
+  }, [])
+  const readBody = useCallback(
+    () => editorRef.current?.getMarkdown() ?? pendingBody.current ?? '',
+    []
+  )
+
   // from the server, which is where Settings → Signatures saves it
   const { html: signature } = useDefaultSignature()
 
@@ -85,6 +100,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
   const [scheduledAt, setScheduledAt] = useState(() => carriedSchedule(start))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [closeFailed, setCloseFailed] = useState(false)
 
   const team = useTeamReply(replyThreadOf(start))
   const own = auth?.address ?? ''
@@ -125,20 +141,24 @@ export function useComposer(start: ComposerStart, opts: Options) {
     draftIdRef,
     lastSavedRef,
     prefilled,
+    saveBeforeClose,
     savedFilesRef,
     saveNow,
     sentRef,
     threadId,
   } = useComposerDraft(
     start,
-    editorRef,
+    readBody,
     { bcc, cc, from, scheduledAt, subject, to },
     files,
-    team.saved,
+    (id) => {
+      setCloseFailed(false)
+      team.saved(id)
+    },
     async () => chosenFrom || (await replyMask.resolve()) || own
   )
 
-  useRestoreInlineDraft(start, editorRef, draftIdRef, lastSavedRef, savedFilesRef, {
+  useRestoreInlineDraft(start, editorRef, pendingBody, draftIdRef, lastSavedRef, savedFilesRef, {
     setBcc,
     setCc,
     setFiles: files.replace,
@@ -239,6 +259,12 @@ export function useComposer(start: ComposerStart, opts: Options) {
     }
   }
 
+  const canClose = async () => {
+    const saved = await saveBeforeClose()
+    setCloseFailed(!saved)
+    return saved
+  }
+
   const applyTemplate = (tpl: WireTemplate) => {
     if (tpl.subject && !isReplyLike(start)) setSubject(tpl.subject)
     if (tpl.text_body) editorRef.current?.setMarkdown(tpl.text_body)
@@ -265,12 +291,15 @@ export function useComposer(start: ComposerStart, opts: Options) {
 
   return {
     applyTemplate,
+    attachEditor,
     autosave,
     bcc,
+    canClose,
     carry,
     cc,
     editorRef,
-    error,
+    error:
+      error || (closeFailed ? t(offline ? 'compose.offlineDraft' : 'compose.unsavedClose') : ''),
     files,
     from,
     fromOptions,
@@ -289,6 +318,7 @@ export function useComposer(start: ComposerStart, opts: Options) {
     setSubject,
     setTo,
     showCcBcc,
+    showOfflineNotice: offline && !closeFailed,
     signature,
     start,
     subject,

@@ -56,10 +56,9 @@ function FloatingComposer({ win }: { win: ComposerWindow }) {
   const c = useComposer(win.start, { onSent: () => closeWindow(win.id) })
   const ai = useComposerAi(c)
 
-  const close = () => {
-    // what is typed is kept as a draft
-    void c.saveNow()
-    closeWindow(win.id)
+  const close = async () => {
+    if (await c.canClose()) closeWindow(win.id)
+    else if (win.minimized) toggle(win.id)
   }
 
   const expand = async () => {

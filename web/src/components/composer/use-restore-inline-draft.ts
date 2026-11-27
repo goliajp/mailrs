@@ -20,6 +20,7 @@ import { filesKey } from './use-draft-files'
 export function useRestoreInlineDraft(
   start: ComposerStart,
   editorRef: React.RefObject<null | StructuredComposeHandle>,
+  pendingBody: React.RefObject<null | string>,
   draftIdRef: React.RefObject<null | number>,
   lastSavedRef: React.RefObject<string>,
   savedFilesRef: React.RefObject<string>,
@@ -62,14 +63,23 @@ export function useRestoreInlineDraft(
     if (mine.to) set.setTo(mine.to)
     if (mine.cc) set.setCc(mine.cc)
     if (mine.bcc) set.setBcc(mine.bcc)
-    setTimeout(() => {
-      const handle = editorRef.current
-      if (handle && !handle.getMarkdown().trim()) {
-        handle.setMarkdown(mine.body)
-        toast.info(t('compose.draftRestored'), { duration: 2000 })
-      }
-    }, 200)
-  }, [drafts, draftIdRef, editorRef, inline, lastSavedRef, savedFilesRef, set, t, threadId])
+    const handle = editorRef.current
+    if (!handle) pendingBody.current = mine.body
+    else if (!handle.getMarkdown().trim()) handle.setMarkdown(mine.body)
+    else return
+    toast.info(t('compose.draftRestored'), { duration: 2000 })
+  }, [
+    drafts,
+    draftIdRef,
+    editorRef,
+    inline,
+    lastSavedRef,
+    pendingBody,
+    savedFilesRef,
+    set,
+    t,
+    threadId,
+  ])
 }
 
 function inlineThread(s: ComposerStart): string {

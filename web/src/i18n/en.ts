@@ -197,6 +197,8 @@ export const en = {
   'compose.tone.professional': 'Pro',
   'compose.toRecipients': 'to {recipients}',
   'compose.undoTooLate': 'Too late to undo — already sent',
+  'compose.unsavedClose':
+    'Your latest changes haven’t been saved. Keep this message open and try closing it again.',
   'compose.writeFirst': 'Write some content first',
   'composer.addBlock': 'Add block',
   'composer.attachment': 'Attachment',

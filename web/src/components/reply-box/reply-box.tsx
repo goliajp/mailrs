@@ -1,7 +1,7 @@
 import type { ReplyMode } from './types'
 import type { ComposerStart, ReplyContext } from '@/components/composer/start'
 
-import { useMemo, useState } from 'react'
+import { useImperativeHandle, useMemo, useState } from 'react'
 
 import { ComposerView } from '@/components/composer/composer'
 import { useComposer } from '@/components/composer/use-composer'
@@ -13,6 +13,7 @@ type ReplyBoxProps = Omit<
   ReplyContext,
   'forwardAttachmentsUid' | 'forwardMessageId' | 'originalHtmlBody'
 > & {
+  canCloseRef?: React.Ref<() => Promise<boolean>>
   forwardAttachmentsUid?: null | number
   forwardMessageId?: null | string
   mode: ReplyMode
@@ -31,7 +32,7 @@ export function ReplyBox(props: ReplyBoxProps) {
   return <InlineReply key={props.threadId} {...props} />
 }
 
-function InlineReply({ mode, onModeChange, onSent, ...rest }: ReplyBoxProps) {
+function InlineReply({ canCloseRef, mode, onModeChange, onSent, ...rest }: ReplyBoxProps) {
   const ctx: ReplyContext = {
     ...rest,
     forwardAttachmentsUid: rest.forwardAttachmentsUid ?? null,
@@ -46,6 +47,7 @@ function InlineReply({ mode, onModeChange, onSent, ...rest }: ReplyBoxProps) {
       onSent()
     },
   })
+  useImperativeHandle(canCloseRef, () => c.canClose, [c.canClose])
   const ai = useComposerAi(c)
   const fieldsOpen = open || mode === 'forward'
   return (

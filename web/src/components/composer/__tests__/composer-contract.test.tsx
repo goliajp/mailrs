@@ -172,6 +172,49 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('keeps the page draft open when Back encounters a save error', async () => {
+  const page = SHELLS.find((shell) => shell.name === 'page')!
+  const store = setup(page)
+  await write(page, 'before back')
+  net.saveDraft.mockRejectedValueOnce(new Error('service unavailable'))
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(await screen.findByText(/latest changes haven’t been saved/)).toBeVisible()
+  expect(store.get(composingNewAtom)).toBe(true)
+  expect((await body()).value).toBe('before back')
+})
+
+describe.each(SHELLS.filter((shell) => shell.name !== 'inline reply'))(
+  'closing the $name',
+  (shell) => {
+    it('keeps the editor available if its draft write fails', async () => {
+      net.saveDraft.mockRejectedValueOnce(new Error('service unavailable'))
+      setup(shell)
+      await write(shell, 'keep this text')
+      fireEvent.click(screen.getByRole('button', { name: /^Close$/ }))
+      expect(await screen.findByText(/latest changes haven’t been saved/)).toBeVisible()
+      expect((await body()).value).toBe('keep this text')
+    })
+
+    it('keeps edits typed while a close is waiting for the server', async () => {
+      let finish!: (result: { id: number; success: boolean }) => void
+      net.saveDraft.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      setup(shell)
+      await write(shell, 'first version')
+      fireEvent.click(screen.getByRole('button', { name: /^Close$/ }))
+      await waitFor(() => expect(net.saveDraft).toHaveBeenCalledTimes(1))
+      await write(shell, 'second version')
+      await act(async () => finish({ id: 83, success: true }))
+      expect(await screen.findByText(/latest changes haven’t been saved/)).toBeVisible()
+      expect((await body()).value).toBe('second version')
+    })
+  }
+)
+
 describe.each(SHELLS)('the composer in the $name', (shell) => {
   it('sends what was written to whom it was addressed', async () => {
     setup(shell)

@@ -1,6 +1,5 @@
 import type { ComposerStart } from './start'
 import type { DraftFiles } from './use-draft-files'
-import type { StructuredComposeHandle } from '@/components/structured-compose'
 import type { WireDraftAttachment } from '@/wire/schemas/mail'
 
 import { useCallback, useEffect, useRef } from 'react'
@@ -9,13 +8,7 @@ import { useAutosaveStatus } from '@/hooks/use-autosave-status'
 import { useSaveDraftMutation } from '@/hooks/use-drafts'
 import { epochSecondsFromLocalInput } from '@/lib/send-mail'
 
-import {
-  initialAttachments,
-  initialBody,
-  initialDraftId,
-  isPrefilled,
-  replyThreadOf,
-} from './start'
+import { initialAttachments, initialDraftId, isPrefilled, replyThreadOf } from './start'
 import { filesKey } from './use-draft-files'
 
 export type DraftFields = {
@@ -56,7 +49,7 @@ export function draftSnapshot(
  */
 export function useComposerDraft(
   start: ComposerStart,
-  editorRef: React.RefObject<null | StructuredComposeHandle>,
+  readBody: () => string,
   fields: DraftFields,
   files: DraftFiles,
   onSaved: (draftId: null | number) => void,
@@ -74,22 +67,25 @@ export function useComposerDraft(
   const prefilled = isPrefilled(start)
   const threadId = replyThreadOf(start)
 
-  const pendingSave = useRef<null | Promise<void>>(null)
+  const pendingSave = useRef<null | Promise<boolean>>(null)
   const saveNow = useCallback(async () => {
-    if (sentRef.current) return
-    const body = editorRef.current?.getMarkdown() ?? ''
+    if (sentRef.current) return true
+    const body = readBody()
     const draft = latest.current
     const { attachments, bcc, cc, scheduledAt, subject, to } = draft
-    const fieldsTyped = !prefilled && Boolean(to.trim() || subject.trim())
-    if (!body.trim() && !fieldsTyped && attachments.length === 0) return
+    const fieldsTyped =
+      !prefilled && Boolean(to.trim() || cc.trim() || bcc.trim() || subject.trim())
+    if (!body.trim() && !fieldsTyped && attachments.length === 0 && !lastSavedRef.current)
+      return true
     const snapshot = draftSnapshot({ ...draft, body })
     // Each new draft gets its server ID from its first successful write.
     // A close or send can capture newer edits while that write is in flight.
     const persist = async () => {
-      if (sentRef.current || snapshot === lastSavedRef.current) return
+      if (sentRef.current || snapshot === lastSavedRef.current) return true
+      if (!navigator.onLine) return false
       // a failure retries on the next tick, and says so once retrying has
       // stopped being an explanation — see use-autosave-status
-      await autosave.record(async () => {
+      return autosave.record(async () => {
         const from = await draft.resolveSender()
         const res = await saveDraftMut.mutateAsync({
           attachments,
@@ -112,11 +108,24 @@ export function useComposerDraft(
     const pending = pendingSave.current ? pendingSave.current.then(persist) : persist()
     pendingSave.current = pending
     try {
-      await pending
+      return await pending
     } finally {
       if (pendingSave.current === pending) pendingSave.current = null
     }
-  }, [autosave, editorRef, onSaved, prefilled, saveDraftMut, threadId])
+  }, [autosave, onSaved, prefilled, readBody, saveDraftMut, threadId])
+
+  const unsavedFiles = useRef(files.unsaved)
+  unsavedFiles.current = files.unsaved
+  const saveBeforeClose = async () => {
+    const currentSnapshot = () => draftSnapshot({ ...latest.current, body: readBody() })
+    const before = currentSnapshot()
+    return (
+      unsavedFiles.current.length === 0 &&
+      (await saveNow()) &&
+      unsavedFiles.current.length === 0 &&
+      currentSnapshot() === before
+    )
+  }
 
   const saveNowRef = useRef(saveNow)
   saveNowRef.current = saveNow
@@ -132,21 +141,12 @@ export function useComposerDraft(
     }
   }, [])
 
-  // a reopened session's body goes in once the lazy editor has mounted
-  useEffect(() => {
-    const body = initialBody(start)
-    if (!body) return
-    const timer = setTimeout(() => editorRef.current?.setMarkdown(body), 250)
-    return () => clearTimeout(timer)
-    // the start is read once, as the fields' initial state is
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   return {
     autosave,
     draftIdRef,
     lastSavedRef,
     prefilled,
+    saveBeforeClose,
     savedFilesRef,
     saveNow,
     sentRef,

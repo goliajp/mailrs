@@ -194,6 +194,8 @@ export const ja: Record<Key, string> = {
   'compose.tone.professional': 'ビジネス',
   'compose.toRecipients': '宛先: {recipients}',
   'compose.undoTooLate': '取り消せません。すでに送信されました',
+  'compose.unsavedClose':
+    '最新の変更が保存されていません。このメールを開いたまま、少し待ってからもう一度閉じてください。',
   'compose.writeFirst': '先に本文を入力してください',
   'composer.addBlock': 'ブロックを追加',
   'composer.attachment': '添付ファイル',

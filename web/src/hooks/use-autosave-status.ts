@@ -24,7 +24,7 @@ export type AutosaveStatus = {
   /** The last failure's message, for the detail line. */
   readonly lastError: null | string
   /** Call with the save attempt; it settles the counters and rethrows nothing. */
-  readonly record: (attempt: () => Promise<void>) => Promise<void>
+  readonly record: (attempt: () => Promise<void>) => Promise<boolean>
   /** Whether to tell the user the draft is not being saved. */
   readonly shouldWarn: boolean
 }
@@ -45,10 +45,12 @@ export function useAutosaveStatus(): AutosaveStatus {
         setConsecutiveFailures(0)
         setLastError(null)
       }
+      return true
     } catch (err) {
       failures.current += 1
       setConsecutiveFailures(failures.current)
       setLastError(err instanceof Error ? err.message : String(err))
+      return false
     }
   }, [])
 

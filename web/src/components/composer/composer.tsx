@@ -86,14 +86,14 @@ export function ComposerView({
             quotedHeader={quote.header}
             quotedHeaderHtml={quote.headerHtml}
             quotedHtml={quote.html}
-            ref={c.editorRef}
+            ref={c.attachEditor}
             signature={c.signature}
             signatureEnabled={c.signature.trim().length > 0}
           />
         </Suspense>
       </div>
       <DraftFileList files={c.files} />
-      {c.offline && (
+      {c.showOfflineNotice && (
         <p className="bg-warning/10 text-fg shrink-0 px-4 py-2 text-xs" role="status">
           {t('compose.offlineDraft')}
         </p>

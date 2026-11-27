@@ -2,7 +2,7 @@ import type { ComposerStart } from '@/components/composer/start'
 
 import { useAtomValue, useSetAtom } from 'jotai'
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
 import { ComposerView } from '@/components/composer/composer'
 import { useComposer } from '@/components/composer/use-composer'
@@ -38,9 +38,7 @@ export function NewConversation() {
     () => new Set((redraft?.attachments ?? []).map((a) => a.index))
   )
 
-  const close = () => {
-    // what is typed is kept as a draft; the request outlives the unmount
-    void c.saveNow()
+  const dismiss = () => {
     // with our history entry still on top, going back closes through popstate
     const state = window.history.state as null | { composerSentinel?: boolean }
     if (state?.composerSentinel) {
@@ -51,8 +49,20 @@ export function NewConversation() {
     setReplySource(null)
   }
 
-  const c = useComposer(start, { onSent: close, redraftKeep: carriedSelection(redraft, kept) })
+  const c = useComposer(start, { onSent: dismiss, redraftKeep: carriedSelection(redraft, kept) })
   const ai = useComposerAi(c)
+
+  const close = async () => {
+    if (await c.canClose()) dismiss()
+  }
+  const handleBack = useEffectEvent(async () => {
+    if (await c.canClose()) {
+      setComposingNew(false)
+      setReplySource(null)
+    } else if (!window.history.state?.composerSentinel) {
+      window.history.pushState({ composerSentinel: true }, '')
+    }
+  })
 
   // the sources are read once, at the start; the next compose starts clean
   useEffect(() => {
@@ -67,10 +77,7 @@ export function NewConversation() {
   // the composer instead of leaving /mail
   useEffect(() => {
     window.history.pushState({ composerSentinel: true }, '')
-    const onPop = () => {
-      setComposingNew(false)
-      setReplySource(null)
-    }
+    const onPop = () => void handleBack()
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [setComposingNew, setReplySource])

@@ -151,6 +151,7 @@ function MobileReplyView() {
   const { rows: conversations } = useConversationRows()
   const conversation = conversations.find((c) => c.thread_id === selectedId)
 
+  const canCloseRef = useRef<() => Promise<boolean>>(null)
   const [replyMode, setReplyMode] = useState<ReplyMode>('reply')
   const lastMsg = messages[messages.length - 1]
   const subject = conversation?.subject || lastMsg?.subject || '(no subject)'
@@ -180,7 +181,9 @@ function MobileReplyView() {
         <button
           aria-label={t('mobile.backToThread')}
           className="touch-target text-fg-muted hover:text-fg -ml-1 p-1"
-          onClick={() => setMobileView('thread')}
+          onClick={async () => {
+            if (await canCloseRef.current?.()) setMobileView('thread')
+          }}
           type="button"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -198,6 +201,7 @@ function MobileReplyView() {
           shell was shrunk to prevent. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ReplyBox
+          canCloseRef={canCloseRef}
           lastMessageId={lastMsg.message_id ?? ''}
           mode={replyMode}
           onModeChange={setReplyMode}
