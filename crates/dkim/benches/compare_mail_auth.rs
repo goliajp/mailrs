@@ -1,12 +1,11 @@
-//! Head-to-head: `mailrs-dkim` vs `mail-auth` 0.9 (DKIM half).
+//! Head-to-head: `mailrs-dkim` vs the locked `mail-auth` dependency (DKIM header parsing).
 //!
 //! Comparison points (DKIM-Signature header parse only — canonicalization
 //! is harder to compare apples-to-apples because `mail-auth` streams into
 //! a HashContext while we return `Vec<u8>`):
 //!
 //! * `minimal` — bare minimum tags: v, a, d, s, h, bh, b.
-//! * `realistic` — multi-header `h=`, folding whitespace, full RSA-2048-sized
-//!   signature placeholder.
+//! * `realistic` — multi-header `h=`, folding whitespace, a longer signature placeholder.
 //!
 //! Both libraries take the textual value of the DKIM-Signature header (after
 //! "DKIM-Signature: " is stripped) and return a structured value.
