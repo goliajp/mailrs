@@ -3,7 +3,7 @@ import type { AuthInfo } from '@/store/auth'
 import { Alert, Button } from '@goliapkg/gds'
 import { useSetAtom } from 'jotai'
 import { ExternalLink } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 
 import { AuthCard } from '@/components/auth/auth-card'
@@ -73,8 +73,15 @@ export function Login() {
   const [forgotMode, setForgotMode] = useState(false)
   const [forgotAddress, setForgotAddress] = useState('')
   const [forgotRecoveryEmail, setForgotRecoveryEmail] = useState('')
-  const [forgotLoading, setForgotLoading] = useState(false)
-  const [recoveryResult, setRecoveryResult] = useState<'accepted' | 'failed' | null>(null)
+  const recoveryRequest = useRef(0)
+  const [recoveryStatus, setRecoveryStatus] = useState<'accepted' | 'failed' | 'idle' | 'sending'>(
+    'idle'
+  )
+  const forgotLoading = recoveryStatus === 'sending'
+  const clearRecoveryStatus = () => {
+    recoveryRequest.current += 1
+    setRecoveryStatus('idle')
+  }
   // whom to ask for a reset code, from a sign-in to a cleared account
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
@@ -127,15 +134,13 @@ export function Login() {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setForgotLoading(true)
-    setRecoveryResult(null)
+    const request = ++recoveryRequest.current
+    setRecoveryStatus('sending')
     try {
       await wireForgotPassword(forgotAddress, forgotRecoveryEmail)
-      setRecoveryResult('accepted')
+      if (request === recoveryRequest.current) setRecoveryStatus('accepted')
     } catch {
-      setRecoveryResult('failed')
-    } finally {
-      setForgotLoading(false)
+      if (request === recoveryRequest.current) setRecoveryStatus('failed')
     }
   }
 
@@ -212,12 +217,12 @@ export function Login() {
       <AuthCard onSubmit={handleForgotPassword}>
         <BrandHeader subtitle={t('login.resetTitle')} />
 
-        {recoveryResult && (
+        {(recoveryStatus === 'accepted' || recoveryStatus === 'failed') && (
           <Alert
-            role={recoveryResult === 'failed' ? 'alert' : 'status'}
-            variant={recoveryResult === 'failed' ? 'danger' : 'success'}
+            role={recoveryStatus === 'failed' ? 'alert' : 'status'}
+            variant={recoveryStatus === 'failed' ? 'danger' : 'success'}
           >
-            {t(recoveryResult === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
+            {t(recoveryStatus === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
           </Alert>
         )}
 
@@ -226,7 +231,10 @@ export function Login() {
           autoFocus={!forgotAddress}
           id="forgot-email"
           label={t('login.accountEmail')}
-          onChange={setForgotAddress}
+          onChange={(value) => {
+            clearRecoveryStatus()
+            setForgotAddress(value)
+          }}
           placeholder="you@domain.com"
           required
           type="email"
@@ -239,7 +247,10 @@ export function Login() {
           helperText={t('login.recoveryHelp')}
           id="forgot-recovery"
           label={t('login.recoveryEmail')}
-          onChange={setForgotRecoveryEmail}
+          onChange={(value) => {
+            clearRecoveryStatus()
+            setForgotRecoveryEmail(value)
+          }}
           placeholder={t('login.recoveryPlaceholder')}
           required
           type="email"
@@ -261,7 +272,7 @@ export function Login() {
             className="text-accent text-sm hover:underline"
             onClick={() => {
               setForgotMode(false)
-              setRecoveryResult(null)
+              clearRecoveryStatus()
             }}
             type="button"
           >
@@ -368,7 +379,7 @@ export function Login() {
               setForgotRecoveryEmail('')
               setForgotMode(true)
               setError('')
-              setRecoveryResult(null)
+              clearRecoveryStatus()
             }}
             type="button"
           >
