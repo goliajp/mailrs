@@ -1228,7 +1228,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_browser or check_web_mail:
         from self_host_browser import check_web_mailbox
-        check_web_mailbox(restored, ADDRESS, password)
+        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")

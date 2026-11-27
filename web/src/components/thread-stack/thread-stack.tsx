@@ -110,14 +110,16 @@ export function ThreadStack(p: Props) {
           })}
         </div>
         <TeamPanel threadId={p.threadId} />
-        <div className="border-border flex min-h-[280px] flex-col border-t">
-          <ThreadReplyBox
-            ctx={p.replyCtx}
-            mode={p.replyMode}
-            onModeChange={p.onReplyModeChange}
-            onSent={p.onReplySent}
-          />
-        </div>
+        {p.messages.length > 0 && (
+          <div className="border-border flex min-h-[280px] flex-col border-t">
+            <ThreadReplyBox
+              ctx={p.replyCtx}
+              mode={p.replyMode}
+              onModeChange={p.onReplyModeChange}
+              onSent={p.onReplySent}
+            />
+          </div>
+        )}
       </div>
     </MPane>
   )

@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 
+import { makeMessage } from '../src/components/__tests__/thread-view-fixtures'
+
 /**
  * The desktop shell in both themes: the icon rail on a darker band, then
  * the panes edge to edge with a hairline between them, the mail page's
@@ -34,6 +36,8 @@ async function openMail(page: Page, items: unknown[] = []) {
     else if (/categories/.test(path)) json = []
     else if (/conversations$/.test(path)) {
       json = { has_more: false, items, next_cursor: null }
+    } else if (/\/api\/conversations\/t\d+$/.test(path)) {
+      json = [makeMessage()]
     }
     await route.fulfill({ json, status: 200 })
   })
@@ -187,6 +191,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .getByRole('button', { name: /^Send$/ })
         .first()
         .waitFor()
+      await expect(page.getByText('to alice@example.com', { exact: true })).toBeVisible()
       const bottoms = await page.evaluate(() => {
         const row = (el: Element | null | undefined) => {
           if (!el) throw new Error('top row missing')

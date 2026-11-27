@@ -14,11 +14,22 @@ import time
 from pathlib import Path
 
 
-def check_web_mailbox(stack, address, password):
+def check_web_mailbox(stack, address, password, parent_id):
     from self_host_peer import peer_message, verify_dkim
 
     subject = "Web mail check " + secrets.token_hex(8)
-    browser_check(stack, "self-host-mailbox.mjs", dict(address=address, password=password, subject=subject))
+    result = browser_check(stack, "self-host-mailbox.mjs", dict(address=address, password=password, subject=subject),
+                           stdout=subprocess.PIPE)
+    reply_id = json.loads(result.stdout)["replyId"].strip("<>")
+    reply_raw = peer_message(stack, "MessageID", reply_id)
+    reply = BytesParser(policy=policy.default).parsebytes(reply_raw)
+    reply_body = reply.get_body(preferencelist=("plain",))
+    if ([item.addr_spec for item in reply["From"].addresses] != [address]
+            or [item.addr_spec for item in reply["To"].addresses] != ["sender@sender.example.test"]
+            or reply["Subject"] != "Re: Delivery check" or reply["In-Reply-To"] != parent_id
+            or reply_body is None or not reply_body.get_content().startswith("Reply from the restored inbox.")):
+        raise RuntimeError("SMTP peer received a web reply with unexpected addressing, thread or body")
+    verify_dkim(reply_raw, stack.install)
     raw = peer_message(stack, "Subject", subject)
     message = BytesParser(policy=policy.default).parsebytes(raw)
     body = message.get_body(preferencelist=("plain",))
@@ -27,7 +38,7 @@ def check_web_mailbox(stack, address, password):
             or body is None or body.get_content().strip() != "Sent from the web inbox."):
         raise RuntimeError("SMTP peer received unexpected mail from the web inbox")
     verify_dkim(raw, stack.install)
-    print("Web sign-in, incoming mail and DKIM-signed web submission verified.", flush=True)
+    print("Web sign-in, original recipient, reply threading and signed reply and new mail verified.", flush=True)
 
 
 def recover_in_browser(stack, link, address, password):
