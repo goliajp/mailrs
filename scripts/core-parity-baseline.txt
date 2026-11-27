@@ -24,7 +24,6 @@ POST /v1/admin/maintenance:drop-legacy-zsets  # kevy: delete the hand-maintained
 POST /v1/admin/maintenance:drop-stray-usermsg-keys  # kevy: remove per-user message index keys written under the wrong prefix
 POST /v1/admin/maintenance:duplicate-blob-census  # kevy: read-only: maildir files registered under two message rows
 POST /v1/admin/maintenance:duplicate-blob-repair  # kevy: drop the synthetic-id second row of a file registered twice
-POST /v1/admin/maintenance:fraud-rescan  # owed: deploy-fraud-rules.sh activates a rule pack through it
 POST /v1/admin/maintenance:future-dates  # history: re-date stored mail whose Date: header is later than its arrival
 POST /v1/admin/maintenance:group-backfill  # kevy: write the group column onto membership rows that predate it
 POST /v1/admin/maintenance:idx-advice  # kevy: read-only: queries running without a declared path, and declared paths nothing queries

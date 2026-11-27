@@ -312,13 +312,13 @@ async fn historical_rescan_reads_the_senders_stored_site_landing() {
     let mut history = state.net_conn().unwrap();
     let md = mailrs_maildir::Maildir::open(&md_dir);
     let raw = message(
-        "From: Carol <carol@hotel.example>\r\nMessage-ID: <invitation@mail.gmail.com>\r\nSubject: Conference invitation\r\n",
+        "From: Carol <carol@conference-mail.org>\r\nMessage-ID: <invitation@mail.gmail.com>\r\nSubject: Conference invitation\r\n",
     );
     add(&state, &md, "invitation", "inbox", &raw);
-    for (host, score) in [("hotel.example", 0), ("conference.test", 1)] {
+    for (host, score) in [("conference-mail.org", 0), ("conference.test", 1)] {
         mailrs_core_sidestate::families::site_landing::put(
             &mut history,
-            "hotel.example",
+            "conference-mail.org",
             &Landing::At(host.to_owned()),
         )
         .unwrap();

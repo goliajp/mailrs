@@ -7,6 +7,7 @@
 //! on authenticated routes.
 
 mod account_store;
+mod fraud_rescan;
 pub(crate) mod handlers;
 mod hold_store;
 mod intake_store;

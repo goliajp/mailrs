@@ -28,7 +28,8 @@ impl Tally {
         );
         serde_json::json!({
             "done": !stopped_early,
-            "next_skip": q.skip + walked,
+            // Applied deletions disappear from the next request's sorted snapshot.
+            "next_skip": q.skip.saturating_add(walked - self.deleted),
             "dry_run": q.dry_run,
             "threads_walked": walked,
             "found": self.found,

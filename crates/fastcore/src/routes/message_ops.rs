@@ -89,21 +89,6 @@ pub(crate) fn remove_maildir_file(
     mailrs_intake::mail_files::remove_blob(net.as_mut(), &state.maildir_root, user, blob_ref)
 }
 
-/// [`remove_maildir_file`] where a file left behind is only logged.
-pub(crate) fn unlink_maildir_file(
-    state: &crate::FastcoreState,
-    user: &str,
-    blob_ref: &str,
-) -> Option<u64> {
-    remove_maildir_file(state, user, blob_ref).unwrap_or_else(|e| {
-        tracing::warn!(
-            error = %e, %user, %blob_ref,
-            "delete_thread: could not unlink maildir file"
-        );
-        None
-    })
-}
-
 /// `POST /v1/admin/threads:split-message` — move a message out of its
 /// thread into its own conversation (manual fix for topic-change replies
 /// that were glued before the subject gate landed).

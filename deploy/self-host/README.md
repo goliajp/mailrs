@@ -355,6 +355,21 @@ If the response contains `stopped_early: true`, repeat with the returned `next_s
 
 If a request returns HTTP 503, inspect the core logs, the shared Kevy service and the mailbox volume. An unreadable indexed message makes the page incomplete. Once storage is available, retry with the same `skip` and count that page once.
 
+## Review historical fraud holds
+
+On either mailbox backend, preview how the current fraud rules would classify the newest message in each conversation. Run this from the installation directory.
+
+```sh
+docker compose exec -T core sh -ec '
+  curl --fail-with-body -sS -X POST \
+    -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" \
+    "http://localhost:3301/v1/admin/maintenance:fraud-rescan?action=hold&limit=100&skip=0"'
+```
+
+Check `from_stored.would_hold`, `from_stored.would_release` and the samples showing which rules fired. `kept_reported` counts conversations that a reader reported and that stay in Review. Inspect `verdict_failed` and `held_but_unreadable` before acting. If `done` is false, use `next_skip` as the next page’s `skip`.
+
+To apply the current rules to a reviewed page, keep `action=hold`, `limit` and `skip` and add `dry_run=false`. The core reads each conversation again when applying a page. Mail arrivals, reader actions and rule changes between requests can change the result. Held conversations retain their read state.
+
 ## Troubleshoot attachment search
 
 Mailrs queues supported attachments for indexing when a message arrives. If a message is in the mailbox but a word from its attachment is missing from search, open the attachment first to confirm the original is readable. Then inspect the worker in the installation directory:

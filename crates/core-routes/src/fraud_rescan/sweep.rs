@@ -1,6 +1,12 @@
 //! The sweep itself: walk the batch, judge each thread, answer the tally.
 
-use super::*;
+use super::{Action, RescanHost, RescanQuery, sender_whitelisted};
+use mailrs_fraud_lua::stored::{Reading, rescan_verdict};
+use mailrs_intake::fraud_judge::{Disposition, disposition, junks_on_its_own};
+use mailrs_intake::rejudge::{RejudgeStore, facts, holding};
+use std::{collections::HashMap, sync::Arc};
+
+const PAUSE_EVERY: u64 = 25;
 
 mod acting;
 pub(crate) mod from_stored;
@@ -10,8 +16,9 @@ use acting::after_found;
 use from_stored::{FromStored, Position};
 
 /// One walk: what it judges with, and what it has counted so far.
-struct Sweep<'a> {
-    state: &'a Arc<FastcoreState>,
+struct Sweep<'a, H: RescanHost> {
+    state: &'a H,
+    store: Arc<H::Store>,
     q: &'a RescanQuery,
     policy: &'a mailrs_fraud::Policy,
     our_stamp: Option<&'a str>,
@@ -68,27 +75,19 @@ const SHADOW_SAMPLES: usize = 50;
 /// Judge `targets` (or all), blocking: run it off the async runtime. The
 /// background worker supplies an immutable batch and pins its rule version.
 /// `candidate` is a pack's source to judge with instead of the active one.
-pub(crate) fn walk(
-    state: &Arc<FastcoreState>,
+pub fn walk<H: RescanHost>(
+    state: &Arc<H>,
     q: &RescanQuery,
     targets: Option<Vec<(String, String)>>,
     expected_version: Option<&str>,
     candidate: Option<&str>,
-    hangup: &crate::maintenance::hangup::Hangup,
+    hung_up: impl Fn() -> bool,
 ) -> std::io::Result<serde_json::Value> {
     let candidate = candidate
         .map(mailrs_fraud_lua::Rules::compile)
         .transpose()
         .map_err(std::io::Error::other)?;
-    let policy = policy_from_env(state);
-    // This deployment's own `authserv-id`, for telling its stamp from
-    // a forwarder's — `None` when the process was not told, which the
-    // reader logs.
-    let our_stamp = our_authserv_id();
-    // One connection for the whole sweep. The brand check needs to
-    // know how familiar each sender's domain is, and connecting per
-    // thread would be 34,000 connections.
-    let hist = state.net_conn();
+    let (policy, our_stamp, hist) = state.fraud()?.into_parts();
     if hist.is_none() {
         tracing::warn!(
             "fraud rescan: no network kevy — the brand check cannot tell a \
@@ -97,10 +96,11 @@ pub(crate) fn walk(
     }
     let targets = match targets {
         Some(targets) => targets,
-        None => snapshot(state)?,
+        None => state.targets()?,
     };
     let mut sweep = Sweep {
-        state,
+        state: state.as_ref(),
+        store: state.rejudge_store(),
         q,
         policy: &policy,
         our_stamp: our_stamp.as_deref(),
@@ -118,7 +118,7 @@ pub(crate) fn walk(
         if seen <= q.skip {
             continue;
         }
-        if walked >= q.limit || hangup.hung_up() {
+        if walked >= q.limit || hung_up() {
             stopped_early = true;
             break;
         }
@@ -135,7 +135,7 @@ pub(crate) fn walk(
     Ok(answer)
 }
 
-impl Sweep<'_> {
+impl<H: RescanHost> Sweep<'_, H> {
     fn thread(&mut self, user: &str, tid: &str) {
         if let Err(error) = self.try_thread(user, tid) {
             tracing::error!(%error, %user, %tid, "fraud rescan could not read conversation");
@@ -144,13 +144,12 @@ impl Sweep<'_> {
     }
 
     fn try_thread(&mut self, user: &str, tid: &str) -> std::io::Result<()> {
-        use mailrs_core_routes::screening_replay::ReplayMailbox;
         let Some((held, junk)) = self.state.sample(user, tid)? else {
             self.t.no_file += 1;
             return Ok(());
         };
         let before = Position { held, junk };
-        let Some((message_id, raw)) = try_newest_raw(self.state, user, tid)? else {
+        let Some((message_id, raw)) = self.state.newest_raw(user, tid)? else {
             self.t.no_file += 1;
             // A conversation with no file cannot be re-judged, so
             // it can never be released either — it stays hidden
@@ -216,9 +215,11 @@ impl Sweep<'_> {
         // the rules' new view of the message, for the ledger: derived, and
         // written only when the sweep is applied
         if !self.q.dry_run {
-            let v = crate::ledger::judged_verdict(&findings, &scan.version, Vec::new());
-            if let Err(e) = self.state.mailbox.record_verdict(user, &message_id, &v) {
+            let v = mailrs_intake::ledger::judged_verdict(&findings, &scan.version, Vec::new());
+            if let Err(e) = self.store.record_verdict(user, &message_id, &v) {
+                self.t.verdict_failed += 1;
                 tracing::warn!(%user, error = %e, "fraud rescan: the ledger verdict was not recorded");
+                return;
             }
         }
         // The one definition of "this is held", shared with the
@@ -232,7 +233,7 @@ impl Sweep<'_> {
         // A person released this conversation: what was already there
         // then stays released. Only a message that came after may hold
         // it again. A release by a rule change does not count here.
-        match crate::hold_facts::may_hold_again(self.state, user, tid, msg.arrived) {
+        match facts::may_hold_again(&*self.store, user, tid, msg.arrived) {
             Ok(true) => {}
             Ok(false) => {
                 self.t.kept_released += 1;
@@ -265,7 +266,14 @@ impl Sweep<'_> {
         if self.q.dry_run {
             return;
         }
-        self.act(user, tid, &message_id, &raw, &findings, &scan.version);
+        self.act(
+            (user, tid),
+            &message_id,
+            &raw,
+            &findings,
+            &scan.version,
+            before,
+        );
     }
 
     /// A thread the rules do not hold: release it, score it into Junk,
@@ -303,20 +311,18 @@ impl Sweep<'_> {
         // read. A release path resting on "there is only one
         // writer" has to name them.
         match disposition(false, junks_on_its_own(findings), before.held) {
-            Disposition::Release => {
-                match crate::hold_facts::held_by_report(self.state, user, tid) {
-                    Ok(false) => {}
-                    Ok(true) => {
-                        self.t.kept_reported += 1;
-                        return;
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, %user, %tid, "fraud rescan: the holds could not be read; leaving thread unchanged");
-                        self.t.verdict_failed += 1;
-                        return;
-                    }
+            Disposition::Release => match facts::held_by_report(&*self.store, user, tid) {
+                Ok(false) => {}
+                Ok(true) => {
+                    self.t.kept_reported += 1;
+                    return;
                 }
-            }
+                Err(error) => {
+                    tracing::error!(%error, %user, %tid, "fraud rescan: the holds could not be read; leaving thread unchanged");
+                    self.t.verdict_failed += 1;
+                    return;
+                }
+            },
             Disposition::Junk => {
                 self.score_into_junk(before, (user, tid), raw, msg, findings);
                 return;
@@ -343,25 +349,30 @@ impl Sweep<'_> {
         if self.q.dry_run {
             return;
         }
-        match self.state.mailbox.set_quarantined(user, tid, false) {
-            Ok(_) => {
+        match self.store.release(user, tid) {
+            Ok(false) => self.t.verdict_failed += 1,
+            Ok(true) => {
                 self.t.released += 1;
                 // under `system` and with the pack that let it go, so a
                 // pack change that flips a conversation back and forth
                 // can be seen
-                if let Err(error) = crate::hold_facts::record_release(
-                    self.state,
+                if let Err(error) = facts::record_release(
+                    &*self.store,
                     user,
                     tid,
-                    crate::hold_facts::REJUDGE,
-                    crate::hold_facts::SYSTEM,
+                    facts::REJUDGE,
+                    facts::SYSTEM,
                     version,
                     "",
                 ) {
+                    self.t.verdict_failed += 1;
                     tracing::error!(%error, %user, %tid, "fraud rescan: the release was not recorded");
                 }
             }
-            Err(e) => tracing::warn!(err = %e, tid, "release failed"),
+            Err(e) => {
+                self.t.verdict_failed += 1;
+                tracing::warn!(err = %e, tid, "release failed");
+            }
         }
     }
 
@@ -401,10 +412,10 @@ impl Sweep<'_> {
             }));
         }
         if !self.q.dry_run {
-            match move_to_junk(self.state, user, tid) {
-                Some(true) => self.t.scored_already_junk += 1,
-                Some(false) => self.t.scored_moved += 1,
-                None => {}
+            match self.state.file_junk(user, tid) {
+                Ok(true) if before.junk => self.t.scored_already_junk += 1,
+                Ok(true) => self.t.scored_moved += 1,
+                Ok(false) | Err(_) => self.t.verdict_failed += 1,
             }
         }
     }

@@ -58,6 +58,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             "/v1/admin/maintenance:screening-replay",
             post(mailrs_core_routes::screening_replay::route::<CoreRpcState>),
         )
+        .route(
+            "/v1/admin/maintenance:fraud-rescan",
+            post(mailrs_core_routes::fraud_rescan::route::<CoreRpcState>),
+        )
         // read-only: what the re-judge has done and would have done
         .route(
             "/v1/admin/maintenance:rejudge-status",

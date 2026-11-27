@@ -20,7 +20,7 @@ use mailrs_core_api::method::thread::ReleaseFact;
 
 use crate::FastcoreState;
 
-pub(crate) use mailrs_intake::rejudge::facts::{PERSON, REJUDGE, REPORT, SYSTEM, verdict_rules};
+pub(crate) use mailrs_intake::rejudge::facts::{PERSON, REPORT, SYSTEM, verdict_rules};
 
 fn key(user: &str, tid: &str) -> String {
     format!("release:facts:{user}:{tid}")
@@ -84,19 +84,9 @@ pub(crate) fn append_release(
     Ok(())
 }
 
-/// Whether a re-judge may hold `tid` on a message that arrived at
-/// `arrived` (`mailrs_intake::rejudge::facts::may_hold_again`).
-pub(crate) fn may_hold_again(
-    state: &FastcoreState,
-    user: &str,
-    tid: &str,
-    arrived: Option<i64>,
-) -> Result<bool, String> {
-    mailrs_intake::rejudge::facts::may_hold_again(state, user, tid, arrived)
-}
-
 /// Whether a person's report holds `tid` now
 /// (`mailrs_intake::rejudge::facts::held_by_report`).
+#[cfg(test)]
 pub(crate) fn held_by_report(state: &FastcoreState, user: &str, tid: &str) -> Result<bool, String> {
     mailrs_intake::rejudge::facts::held_by_report(state, user, tid)
 }

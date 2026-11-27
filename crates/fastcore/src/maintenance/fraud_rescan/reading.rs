@@ -81,26 +81,3 @@ pub(super) fn try_newest_raw(
     let raw = crate::maildir_scan::try_read_maildir_file_in(&state.maildir_root, user, &blob_ref)?;
     Ok(raw.map(|bytes| (message_id, bytes)))
 }
-
-/// Whether `user` marked this message's sender not junk.
-///
-/// Without a store there is no list, so nothing is on it. A list that
-/// exists but cannot be read counts as naming the sender, the same
-/// direction as [`reply_rotation`]: be wrong towards the answer that
-/// does not hide mail.
-pub(super) fn sender_whitelisted(
-    conn: &mut Option<kevy_client::Connection>,
-    user: &str,
-    raw: &[u8],
-) -> bool {
-    let Some(conn) = conn.as_mut() else {
-        return false;
-    };
-    match mailrs_core_sidestate::families::sender_lists::whitelist(conn, user) {
-        // the envelope sender is not kept with the message
-        Ok(list) => {
-            mailrs_inbound::sender_listed(&list, "", &mailrs_inbound::identity::from_address(raw))
-        }
-        Err(_) => true,
-    }
-}

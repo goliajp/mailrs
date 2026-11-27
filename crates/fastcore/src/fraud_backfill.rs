@@ -300,7 +300,7 @@ fn judge(
         Some(batch),
         Some(current),
         None,
-        hangup,
+        || hangup.hung_up(),
     )
     .map_err(|e| format!("rescan failed: {e}"))?;
     if result["verdict_failed"].as_u64() != Some(0)

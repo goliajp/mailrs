@@ -4334,6 +4334,7 @@ dependencies = [
  "mailrs-attachment-scan",
  "mailrs-core-api",
  "mailrs-core-sidestate",
+ "mailrs-fraud",
  "mailrs-fraud-lua",
  "mailrs-inbound",
  "mailrs-intake",

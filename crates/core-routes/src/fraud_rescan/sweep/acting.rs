@@ -3,7 +3,7 @@
 
 use super::*;
 
-impl Sweep<'_> {
+impl<H: RescanHost> Sweep<'_, H> {
     /// The candidate's verdict when there is one, else the active pack's.
     pub(super) fn scan(
         &mut self,
@@ -26,31 +26,31 @@ impl Sweep<'_> {
     /// Carry out the requested action on a held thread.
     pub(super) fn act(
         &mut self,
-        user: &str,
-        tid: &str,
+        (user, tid): (&str, &str),
         message_id: &str,
         raw: &[u8],
         findings: &mailrs_fraud::Findings,
         rules_version: &str,
+        before: Position,
     ) {
         let state = self.state;
         let t = &mut self.t;
         match self.q.action {
-            Action::Junk => match move_to_junk(state, user, tid) {
-                Some(true) => t.already_junk += 1,
-                Some(false) => t.moved += 1,
-                None => {}
+            Action::Junk => match state.file_junk(user, tid) {
+                Ok(true) if before.junk => t.already_junk += 1,
+                Ok(true) => t.moved += 1,
+                Ok(false) | Err(_) => t.verdict_failed += 1,
             },
             Action::Hold => {
                 let mut verdict = rescan_verdict(raw, findings);
                 verdict.rules_version = rules_version.to_string();
                 match holding::apply(
-                    state,
+                    &*self.store,
                     user,
                     tid,
                     message_id,
                     &verdict,
-                    crate::hold_facts::REJUDGE,
+                    facts::REJUDGE,
                 ) {
                     Ok(changed) => t.held += u64::from(changed),
                     Err(error) => {
@@ -59,14 +59,10 @@ impl Sweep<'_> {
                     }
                 }
             }
-            Action::Delete => match state.mailbox.delete_thread(user, tid) {
-                Ok((_, blobs)) => {
-                    for b in &blobs {
-                        crate::routes::message_ops::unlink_maildir_file(state, user, b);
-                    }
-                    t.deleted += 1;
-                }
+            Action::Delete => match state.delete_conversation(user, tid) {
+                Ok(()) => t.deleted += 1,
                 Err(e) => {
+                    t.verdict_failed += 1;
                     tracing::warn!(err = %e, %user, %tid, "fraud rescan: delete failed");
                 }
             },

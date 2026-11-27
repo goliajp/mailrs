@@ -56,11 +56,22 @@ Progress is stored in `/data/kevy-fastcore/fraud-backfill/progress.json` and log
 as `fraud backfill progress` (cursor, total, held, released, no_file, complete).
 `no_file` reports conversations whose original message cannot be read; they are
 left unchanged. Existing holds unsupported by the new rules are released; hold
-matches enter Review and become read. A conversation nothing holds, whose fraud
+matches enter Review with their existing read state. A conversation nothing holds, whose fraud
 score alone reaches the Junk threshold (5), is moved to Junk — the same sum the
 receive path uses, so a scored rule also reaches mail delivered before it
 existed; `junked` counts them. Replaying a batch only writes differences.
-The manual bounded `maintenance:fraud-rescan` remains available for a dry run.
+On either Kevy or PostgreSQL, an administrator can preview a batch with
+`POST /v1/admin/maintenance:fraud-rescan?action=hold&limit=500` on the core
+API. Check `from_stored` for proposed moves and `verdict_failed` for errors.
+Use `skip=<next_skip>` to request the next page until `done` is true.
+Keep the same rule pack and a stable mailbox when comparing pages or applying
+a preview, since each manual call selects conversations again.
+
+To apply the review, explicitly set `dry_run=false&action=hold`. A reader's
+report keeps its conversation in Review, and a reader's previous release
+applies to messages already present at release time. The default action for
+flagged conversations is `junk`. The `delete` action permanently removes
+them. A candidate pack identified by `candidate=<sha256>` supports preview only.
 
 A verdict stores `lua:<SHA-256>` in its existing `rules_version` field. Compile
 failures keep that worker's current VM. An evaluation failure runs the previous

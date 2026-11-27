@@ -21,6 +21,7 @@ mod deletes;
 mod display;
 mod flag_lists;
 mod forged_results;
+mod fraud_rescan;
 mod group_purge;
 mod harness;
 mod held_read_state;

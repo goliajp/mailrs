@@ -23,26 +23,23 @@
 //! file. The display name has to be decoded before it can be compared —
 //! the names arrive base64'd — and the `X-Mailer` is read raw.
 
-use std::collections::HashMap;
-
 use super::prelude::*;
 
 pub(super) mod reading;
 use config::{our_authserv_id, policy_from_env};
-use holding::move_to_junk;
-use mailrs_fraud_lua::stored::{Reading, rescan_verdict};
-use reading::*;
 
-/// Threads between pauses.
-const PAUSE_EVERY: u64 = 25;
+use mailrs_fraud_lua::stored::Reading;
+#[cfg(test)]
+use mailrs_fraud_lua::stored::rescan_verdict;
 
 pub(crate) use mailrs_core_routes::fraud_rescan::{Action, RescanQuery};
+#[cfg(test)]
 use mailrs_intake::fraud_judge::{Disposition, disposition, junks_on_its_own};
 
 pub(crate) mod config;
+#[cfg(test)]
 pub(crate) mod holding;
-mod sweep;
-pub(crate) use sweep::walk;
+pub(crate) use mailrs_core_routes::fraud_rescan::walk;
 
 pub(crate) fn snapshot(state: &FastcoreState) -> std::io::Result<Vec<(String, String)>> {
     let mut targets = Vec::new();
@@ -91,29 +88,20 @@ pub(crate) fn judge_outgoing(raw: &[u8]) -> Result<mailrs_fraud_lua::Scan, Strin
     mailrs_fraud_lua::scan(&reading.facts(0, 0, Default::default()), &policy)
 }
 
-/// `POST /v1/admin/maintenance:fraud-rescan?dry_run=false`, or
-/// `?candidate=<sha256>` for what activating that pack would change.
-pub(crate) async fn fraud_rescan_route(
-    State(state): State<Arc<FastcoreState>>,
-    Query(mut q): Query<RescanQuery>,
-) -> axum::response::Response {
-    let source = match mailrs_core_routes::fraud_rescan::prepare(&mut q) {
-        Ok(source) => source,
-        Err(e) => return (axum::http::StatusCode::BAD_REQUEST, e).into_response(),
-    };
-    let walked =
-        super::hangup::run_blocking(move |h| walk(&state, &q, None, None, source.as_deref(), h))
-            .await;
-    match walked {
-        Ok(Ok(answer)) => Json(answer).into_response(),
-        Ok(Err(e)) => {
-            tracing::error!(err = %e, "fraud snapshot failed");
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
-        Err(e) => {
-            tracing::error!(err = %e, "fraud rescan task failed");
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+pub(crate) use mailrs_core_routes::fraud_rescan::route as fraud_rescan_route;
+
+impl mailrs_core_routes::fraud_rescan::RescanHost for FastcoreState {
+    fn newest_raw(&self, user: &str, tid: &str) -> std::io::Result<Option<(String, Vec<u8>)>> {
+        reading::try_newest_raw(self, user, tid)
+    }
+    fn file_junk(&self, user: &str, tid: &str) -> std::io::Result<bool> {
+        self.mailbox.set_junk(user, tid, true)
+    }
+    fn delete_conversation(&self, user: &str, tid: &str) -> std::io::Result<()> {
+        crate::routes::thread_actions::delete_for_good(self, user, tid)
+            .map_err(|()| std::io::Error::other("could not delete conversation"))?
+            .ok_or_else(|| std::io::Error::other("conversation disappeared"))?;
+        Ok(())
     }
 }
 

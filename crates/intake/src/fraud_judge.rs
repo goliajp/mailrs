@@ -48,6 +48,11 @@ impl FraudJudge {
         }
     }
 
+    /// Transfer the configured policy and history connection to a batch scanner.
+    pub fn into_parts(self) -> (Policy, Option<String>, Option<kevy_client::Connection>) {
+        (self.policy, self.our_stamp, self.hist)
+    }
+
     /// Judge `raw` as `user`'s copy: the reader's history with the sender
     /// (the BEC rules) and whether the sender's and links' domains were new
     /// when the message arrived are part of what the rules see.

@@ -2,7 +2,8 @@
 //! conversation as it weighs it, the verdict it replaces, and its own
 //! records, kept under the kevy store's key names.
 
-use crate::pg::PgMailboxStore;
+use crate::pg::{Held, PgMailboxStore, ThreadQuery};
+use crate::scope::{Bucket, bucket_of};
 
 impl PgMailboxStore {
     /// `user`'s conversation `thread_id`: whether it is held and whether it
@@ -12,22 +13,19 @@ impl PgMailboxStore {
         user: &str,
         thread_id: &str,
     ) -> Result<Option<(bool, bool)>, sqlx::Error> {
-        let (n, junk): (i64, Option<bool>) = sqlx::query_as(
-            "SELECT COUNT(*), BOOL_OR(mb.name = 'Junk')
-               FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-              WHERE mb.user_address = $1 AND m.thread_id = $2",
-        )
-        .bind(user)
-        .bind(thread_id)
-        .fetch_one(&self.pool)
-        .await?;
-        if n == 0 {
-            return Ok(None);
-        }
-        Ok(Some((
-            self.is_held(user, thread_id).await?,
-            junk.unwrap_or(false),
-        )))
+        let ids = [thread_id.to_owned()];
+        let query = ThreadQuery {
+            held: Held::Include,
+            archived: None,
+            trashed: None,
+            thread_ids: Some(&ids),
+            ..ThreadQuery::all(user)
+        };
+        Ok(self
+            .thread_rows(&query)
+            .await?
+            .first()
+            .map(|row| (row.quarantined, bucket_of(&row.category) == Bucket::Junk)))
     }
 
     /// The Message-IDs of `user`'s conversation `thread_id`.
