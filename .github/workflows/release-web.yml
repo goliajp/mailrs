@@ -119,10 +119,15 @@ jobs:
       # every recent web-v* release ran it as a silent no-op. Removed
       # for clarity in v2 Stage A.
 
-      - name: rsync dist to prod
+      - name: install assets before switching the web entry point
+        env:
+          WEB_DEST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/web
+          RSYNC_RSH: ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no
         run: |
-          rsync -avz --delete -e "ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no" \
-            web-dist/ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/web/"
+          # Open tabs can still request lazy chunks from the preceding build.
+          rsync -az web-dist/assets/ "$WEB_DEST/assets/"
+          rsync -az --checksum --delete-after --exclude=/assets/ --exclude=/index.html web-dist/ "$WEB_DEST/"
+          rsync -az --checksum web-dist/index.html "$WEB_DEST/index.html"
 
       - name: post-deploy bundle check
         run: |
@@ -135,6 +140,8 @@ jobs:
           # SSH_HOST is the deploy target, not the public HTTPS hostname,
           # so we hit the in-container port over loopback rather than
           # public 443 (which has a different cert / SNI).
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            'curl -fsS --max-time 10 http://localhost:3103/' | cmp - web-dist/index.html
           BUNDLE=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' web-dist/index.html | head -1)
           echo "==> verifying $BUNDLE via host localhost:3103 (webapi-fc)"
           CT=$(ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
