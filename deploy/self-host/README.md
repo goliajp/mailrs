@@ -292,7 +292,7 @@ python3 check-client-settings.py example.org mail.example.org
 python3 check-client-settings.py --mail-apps example.org mail.example.org
 ```
 
-The `--mail-apps` check downloads the Apple Mail profile and Outlook settings template, then asks Outlook Autodiscover for a synthetic mailbox on your domain. Both IMAP and SMTP must return that mailbox’s full address as the login.
+The `--mail-apps` check downloads the Apple Mail profile and Outlook settings template, then asks Outlook Autodiscover for a synthetic mailbox on your domain. Both IMAP and SMTP must return that mailbox’s full address as the login. If the checker reports a redirect that loses the mailbox request, configure the HTTPS proxy to forward the POST body. The checker follows HTTPS 307 and 308 redirects with the original XML body.
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 

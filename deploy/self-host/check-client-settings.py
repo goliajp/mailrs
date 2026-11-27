@@ -12,9 +12,18 @@ from xml.parsers.expat import ExpatError
 
 
 class HTTPSRedirects(HTTPRedirectHandler):
+    # Python 3.9 handles 307 through http_error_302 but has no 308 entry.
+    http_error_308 = HTTPRedirectHandler.http_error_302
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
             raise ValueError("discovery redirected away from HTTPS")
+        if req.get_method() == "POST":
+            if code not in (307, 308):
+                raise ValueError(f"HTTP {code} redirect does not preserve the Outlook mailbox request")
+            return Request(newurl, data=req.data, method="POST",
+                           headers={"Content-Type": req.get_header("Content-type")},
+                           origin_req_host=req.origin_req_host, unverifiable=True)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

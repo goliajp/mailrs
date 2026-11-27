@@ -188,6 +188,20 @@ class PublishedSettingsTests(unittest.TestCase):
                 server.shutdown()
                 worker.join()
 
+    def test_outlook_redirect_keeps_the_mailbox_request(self):
+        from urllib.request import Request
+        redirect = checker["HTTPSRedirects"]().redirect_request
+        request = Request("https://example.org/autodiscover/autodiscover.xml", data=b"<Request/>",
+                          headers={"Content-Type": "text/xml; charset=utf-8"})
+        target = "https://mail.example.org/autodiscover/autodiscover.xml"
+        for status in (307, 308):
+            follow = redirect(request, None, status, "", {}, target)
+            self.assertEqual((follow.full_url, follow.get_method(), follow.data), (target, "POST", request.data))
+            self.assertEqual(follow.get_header("Content-type"), request.get_header("Content-type"))
+        for status in (301, 302, 303):
+            with self.assertRaisesRegex(ValueError, "does not preserve"):
+                redirect(request, None, status, "", {}, target)
+
     def test_https_redirect_cannot_downgrade_to_http(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             checker["HTTPSRedirects"]().redirect_request(None, None, 302, "", {}, "http://example.org/config.xml")
