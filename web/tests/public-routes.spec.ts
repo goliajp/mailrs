@@ -7,6 +7,15 @@ test('the component gallery is absent from the public web client', async ({ page
   await expect(page).toHaveURL(/\/login(?:\?|$)/)
 })
 
+test('a new mailbox user can find the provisioning instructions before signing in', async ({ page }) => {
+  await page.goto('/login')
+  const help = page.locator('summary').filter({ hasText: 'Need a mailbox?' })
+  await help.press('Enter')
+  await expect(page.locator('details[open]')).toContainText('manages email for your organization')
+  await expect(page.locator('#login-email')).toBeEmpty()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('signing in resumes the local authorization request with its query intact', async ({ page }) => {
   const profile = { address: 'reader@example.test', display_name: 'Reader' }
   await page.route('**/api/auth/login', (route) => route.fulfill({ json: { ...profile, token: 'fixture' } }))

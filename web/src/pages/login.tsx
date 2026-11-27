@@ -341,6 +341,14 @@ export function Login() {
           ))}
         </>
       )}
+      {!totpRequired && (
+        <details className="text-fg-secondary text-sm">
+          <summary className="cursor-pointer py-3 pointer-fine:py-0">
+            {t('login.needMailbox')}
+          </summary>
+          <p className="mt-2">{t('login.requestMailbox')}</p>
+        </details>
+      )}
     </AuthCard>
   )
 }

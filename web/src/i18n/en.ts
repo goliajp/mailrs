@@ -296,6 +296,7 @@ export const en = {
   'login.failed': 'Login failed',
   'login.forgotPassword': 'Forgot password?',
   'login.haveResetCode': 'I have a reset code',
+  'login.needMailbox': 'Need a mailbox?',
   'login.newPasswordSet': 'Your new password is set. Sign in with it.',
   'login.or': 'or',
   'login.password': 'Password',
@@ -304,6 +305,8 @@ export const en = {
     'Enter the recovery email you configured in Settings. The reset link will be sent there.',
   'login.recoveryPlaceholder': 'your-recovery@gmail.com',
   'login.rememberEmail': 'Remember email',
+  'login.requestMailbox':
+    'Ask the person who manages email for your organization to create a mailbox and give you its address and sign-in details.',
   'login.resetLinkSent': 'If the account and recovery email match, a reset link has been sent.',
   'login.resetRequestFailed': 'Could not request a reset link. Try again.',
   'login.resetTitle': 'Reset your password',

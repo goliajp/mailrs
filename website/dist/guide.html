@@ -13,7 +13,7 @@
   <header class="mast"><a class="wordmark" href="./"><img src="mailrs.svg" width="34" height="34" alt="">Mailrs</a><nav aria-label="Main navigation"><a href="install.html">Self-hosting</a><a href="guide.html" aria-current="page">Setup guide</a></nav></header>
   <main id="main" class="guide wrap">
     <h1>Connect your account</h1>
-    <p class="lead">Your mail administrator supplies your account address, password and server hostname. The hostname can differ from the part of your address after the @ sign.</p>
+    <p class="lead">Ask your organization’s mail administrator for a mailbox address, password and server hostname. If you run your own server, <a href="install.html#first-mailbox">create your first mailbox</a> before signing in.</p>
     <details class="guide-contents">
       <summary>On this page</summary>
       <nav aria-label="Account setup topics">
@@ -26,7 +26,7 @@
         <a href="#administrators">Server administration</a>
       </nav>
     </details>
-    <section id="browser"><h2>In a browser</h2><p>Open <a href="https://mail.golia.ai/">Mailrs webmail</a> or your organization's Mailrs web address and sign in with your full email address. If two-factor authentication is enabled, follow the prompt for your verification code.</p></section>
+    <section id="browser"><h2>In a browser</h2><p>For a hosted mailbox, open <a href="https://mail.golia.ai/">Mailrs webmail</a>. For a self-hosted mailbox, use the web address from your administrator. Sign in with your full email address. If two-factor authentication is enabled, follow the prompt for your verification code.</p></section>
     <section id="authenticator"><h2>Set up two-step verification</h2>
       <p>In webmail, open <strong>Settings → Security → Set up two-step verification</strong>. Use your authenticator app to scan the QR code. If you are already on your phone, choose <strong>Enter a setup key instead</strong> and add that key as a time-based account in your authenticator.</p>
       <p>Save the recovery codes somewhere you can reach if you lose your phone. Enter the current six-digit code from your authenticator and choose <strong>Verify and turn on</strong>. At your next sign-in, you can enter an authenticator code or one of the saved recovery codes. Each recovery code works once.</p>
@@ -39,7 +39,7 @@
     </section>
     <section id="mail-app"><h2>In another mail app</h2>
       <p>Add an account in your mail app using your full email address. If the app asks for manual settings, choose IMAP.</p>
-      <p>For a mailbox hosted at Mailrs, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
+      <p>The mail hostname can differ from the domain in your email address. For a mailbox hosted at Mailrs, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
       <table><caption>Mail connection settings</caption>
         <thead><tr><th scope="col">Service</th><th scope="col">Port</th><th scope="col">Encryption</th></tr></thead>
         <tbody>

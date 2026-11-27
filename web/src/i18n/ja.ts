@@ -294,6 +294,7 @@ export const ja: Record<Key, string> = {
   'login.failed': 'サインインに失敗しました',
   'login.forgotPassword': 'パスワードを忘れた場合',
   'login.haveResetCode': '再設定コードを使う',
+  'login.needMailbox': 'メールアカウントを作るには',
   'login.newPasswordSet': '新しいパスワードを設定しました。それでサインインしてください。',
   'login.or': 'または',
   'login.password': 'パスワード',
@@ -302,6 +303,8 @@ export const ja: Record<Key, string> = {
     '設定で登録した再設定用メールアドレスを入力してください。再設定リンクはそこに送られます。',
   'login.recoveryPlaceholder': 'your-recovery@gmail.com',
   'login.rememberEmail': 'メールアドレスを記憶',
+  'login.requestMailbox':
+    '組織のメール管理者にアカウントの作成を依頼し、メールアドレスとサインインに必要な情報を受け取ってください。',
   'login.resetLinkSent':
     'アカウントと再設定用メールアドレスが一致すれば、再設定リンクを送信しました。',
   'login.resetRequestFailed': '再設定リンクをリクエストできませんでした。もう一度お試しください。',
