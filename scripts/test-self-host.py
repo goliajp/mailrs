@@ -66,6 +66,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
     shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
     shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
+    shutil.copyfile(ROOT / "deploy/self-host/common-passwords.txt", install / "common-passwords.txt")
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
     shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", install / "check-dkim.py")
     configure = [sys.executable, install / "configure.py", "--domain", "example.test", "--hostname", "mail.example.test"]

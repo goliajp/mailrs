@@ -34,6 +34,7 @@ class ConfigureTests(unittest.TestCase):
     def test_mailbox_creation_checks_address_and_domain_before_posting(self):
         script = self.install / "create-mailbox.py"
         shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", script)
+        shutil.copyfile(ROOT / "deploy/self-host/common-passwords.txt", self.install / "common-passwords.txt")
         docker = self.install / "docker"
         docker.write_text('#!/bin/sh\nshift 4\nexec "$@"\n')
         curl = self.install / "curl"
@@ -43,12 +44,16 @@ class ConfigureTests(unittest.TestCase):
         env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"],
                    MAILRS_LOCAL_DOMAINS="example.org, EXAMPLE.NET", RESPONSE="204")
         request = self.install / "request.json"
+        confirmed = "fixture passphrase for setup\n" * 2
         for address, passwords, response, expected, posted in (
+                ("reader@example.org", "short\n" * 2, "204", "12 and 1024", False),
+                ("reader@example.org", ("x" * 1025 + "\n") * 2, "204", "12 and 1024", False),
+                ("reader@example.org", "UnBelievable\n" * 2, "204", "commonly used", False),
                 ("missing-at", "", "204", "enter a mailbox address", False),
                 ("reader@example.org", "a\nb\n", "204", "same nonempty password", False),
-                ("reader@wrongexample.org", "a\na\n", "204", "not served", False),
-                ("reader@Example.NET", "a\na\n", "204", "Created mailbox reader@example.net", True),
-                ("reader@example.org", "a\na\n", "409", "already in use", True)):
+                ("reader@wrongexample.org", confirmed, "204", "not served", False),
+                ("reader@Example.NET", confirmed, "204", "Created mailbox reader@example.net", True),
+                ("reader@example.org", confirmed, "409", "already in use", True)):
             with self.subTest(address=address, response=response):
                 result = subprocess.run([sys.executable, script, address], input=passwords, capture_output=True,
                                         text=True, env=dict(env, RESPONSE=response), start_new_session=True)

@@ -200,7 +200,7 @@ If a mail port still presents the old certificate after two minutes, check the f
 
 ## Create and check a mailbox
 
-Use Python 3 on the Docker host. The command prompts for the password and creates a regular mailbox.
+Use Python 3 on the Docker host. The command prompts twice for a password of 12 to 1024 characters and creates a regular mailbox. It checks the same common-password list as the web app.
 
 ```sh
 python3 create-mailbox.py reader@example.org --name Reader

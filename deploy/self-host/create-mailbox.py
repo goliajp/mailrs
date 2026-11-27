@@ -25,6 +25,14 @@ args = parser.parse_args()
 password = getpass.getpass("New mailbox password: ")
 if not password or password != getpass.getpass("Repeat password: "):
     parser.error("enter the same nonempty password twice")
+if not 12 <= len(password) <= 1024:
+    parser.error("use a password between 12 and 1024 characters")
+try:
+    common = Path(__file__).with_name("common-passwords.txt").read_text(encoding="utf-8").splitlines()
+except OSError:
+    sys.exit("Could not read the common-password list. Run create-mailbox.py from the complete installation kit.")
+if password.lower() in {word for word in common if word and not word.startswith("#")}:
+    parser.error("this password is commonly used; choose another")
 payload = {"address": args.address, "display_name": args.name, "password": password}
 try:
     result = subprocess.run(
