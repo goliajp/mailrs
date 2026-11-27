@@ -21,6 +21,7 @@ import { queryClient } from '@/lib/query-client'
 
 export function useAdminMutation<TVars, TResult = unknown>(opts: {
   errorMsg?: string
+  handlesErrorInline?: (error: Error) => boolean
   invalidateKey: QueryKey | QueryKey[]
   mutationFn: (vars: TVars) => Promise<TResult>
   // Caller can still tack on their own callbacks (e.g. clear form,
@@ -31,6 +32,7 @@ export function useAdminMutation<TVars, TResult = unknown>(opts: {
   return useMutation<TResult, Error, TVars>({
     mutationFn: opts.mutationFn,
     onError: (err) => {
+      if (opts.handlesErrorInline?.(err)) return
       toast.error(errorText(err, opts.errorMsg ?? tNow('admin.opFailed')))
     },
     onSuccess: (result, vars) => {

@@ -3,6 +3,7 @@ import type { AdminKey } from './en'
 export const adminZh: Record<AdminKey, string> = {
   'admin.accounts.add': '添加账号',
   'admin.accounts.added': '已添加账号“{address}”',
+  'admin.accounts.addressReserved': '{address} 已被使用或正在等待删除。请换一个地址。',
   'admin.accounts.compromised': '账号被盗…',
   'admin.accounts.compromisedTitle': '设新密码，结束所有会话，吊销所有 agent key',
   'admin.accounts.delete': '删除账号',

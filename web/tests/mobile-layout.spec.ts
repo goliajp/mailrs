@@ -439,6 +439,41 @@ for (const phone of PHONES) {
       await expect(save).toBeHidden()
     })
 
+    test('a reserved mailbox can be corrected in the open form', async ({ page }, testInfo) => {
+      await stubApi(page, true)
+      await page.goto('/admin/accounts')
+      await page.getByRole('button', { name: 'Add account' }).click()
+      const username = page.getByLabel('Username', { exact: true })
+      const domain = page.getByLabel('Domain', { exact: true })
+      await domain.fill('old.example.test')
+      await username.evaluate((el) => {
+        const data = new DataTransfer()
+        data.setData('text/plain', 'reader@example.test')
+        el.dispatchEvent(
+          new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+        )
+      })
+      await expect(username).toHaveValue('reader')
+      await expect(domain).toHaveValue('example.test')
+      await page.getByLabel('Password', { exact: true }).fill(crypto.randomUUID())
+      await page.route('**/api/admin/accounts', (route) => route.fulfill({ status: 409 }), {
+        times: 1,
+      })
+      const save = page.getByRole('button', { exact: true, name: 'Save' })
+      await save.click()
+      const alert = page.getByRole('alert').filter({ hasText: 'reader@example.test' })
+      await expect(alert).toHaveText(
+        'reader@example.test is already in use or awaiting deletion. Choose another address.'
+      )
+      await expect(username).toHaveAccessibleDescription(await alert.innerText())
+      await expect(domain).toHaveAccessibleDescription(await alert.innerText())
+      await page.screenshot({ path: testInfo.outputPath('reserved-address.png') })
+      await username.fill('another')
+      await expect(alert).toHaveCount(0)
+      await save.click()
+      await expect(save).toBeHidden()
+    })
+
     for (const path of ['/settings', '/admin']) {
       test(`${path} fits the screen`, async ({ page }) => {
         await stubApi(page)

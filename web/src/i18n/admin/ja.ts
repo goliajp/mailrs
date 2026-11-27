@@ -3,6 +3,8 @@ import type { AdminKey } from './en'
 export const adminJa: Record<AdminKey, string> = {
   'admin.accounts.add': 'アカウントを追加',
   'admin.accounts.added': 'アカウント「{address}」を追加しました',
+  'admin.accounts.addressReserved':
+    '{address} は使用中または削除待ちです。別のアドレスを指定してください。',
   'admin.accounts.compromised': '不正アクセス…',
   'admin.accounts.compromisedTitle':
     '新しいパスワードを設定し、すべてのセッションを終了して、すべてのエージェントキーを取り消します',

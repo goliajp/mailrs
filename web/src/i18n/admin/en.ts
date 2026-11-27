@@ -2,6 +2,8 @@
 export const adminEn = {
   'admin.accounts.add': 'Add account',
   'admin.accounts.added': 'Account "{address}" added',
+  'admin.accounts.addressReserved':
+    '{address} is already in use or awaiting deletion. Choose another address.',
   'admin.accounts.compromised': 'Compromised…',
   'admin.accounts.compromisedTitle':
     'New password, every session ended and every agent key revoked',

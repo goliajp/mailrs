@@ -1,21 +1,24 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminPost } from '@/wire/endpoints/admin'
+import { isWireError } from '@/wire/errors'
 
 const EMPTY_FORM = { address: '', displayName: '', domain: '', password: '' }
 
 export function AddAccountForm({ onDone }: { onDone: () => void }) {
   const t = useT()
+  const addressErrorId = useId()
   const [form, setForm] = useState(EMPTY_FORM)
 
   const addAccount = useAdminMutation({
+    handlesErrorInline: addressReserved,
     invalidateKey: adminKeys.accounts(),
     // no `domain`: fastcore derives it from the address
     mutationFn: (vars: { address: string; displayName: string; password: string }) =>
-      adminPost<{ message?: string; success: boolean }>('/admin/accounts', {
+      adminPost('/admin/accounts', {
         address: vars.address,
         display_name: vars.displayName,
         password: vars.password,
@@ -23,13 +26,15 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
     successMsg: (vars) => t('admin.accounts.added', { address: vars.address }),
   })
 
+  const address = `${form.address.trim()}@${form.domain.trim()}`
+  const conflict = addressReserved(addAccount.error) && addAccount.variables?.address === address
+  const incomplete = !form.address.trim() || !form.domain.trim() || !form.password
+
   const handleAdd = () => {
-    const local = form.address.trim().replace(/@.*$/, '')
-    const domain = form.domain.trim()
-    if (addAccount.isPending || !local || !domain || !form.password) return
+    if (addAccount.isPending || incomplete) return
     addAccount.mutate(
       {
-        address: `${local}@${domain}`,
+        address,
         displayName: form.displayName.trim(),
         password: form.password,
       },
@@ -41,8 +46,6 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
       }
     )
   }
-
-  const incomplete = !form.address.trim() || !form.domain.trim() || !form.password
 
   return (
     <form
@@ -56,10 +59,21 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.username')}
           <input
+            aria-describedby={conflict ? addressErrorId : undefined}
+            aria-invalid={conflict || undefined}
             autoCapitalize="none"
             autoFocus
             className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
             onChange={(e) => setForm({ ...form, address: e.target.value })}
+            onPaste={(event) => {
+              const address = event.clipboardData.getData('text').trim()
+              const parts = /^([^@\s]+)@([^@\s]+)$/.exec(address)
+              if (parts) {
+                event.preventDefault()
+                setForm({ ...form, address: parts[1], domain: parts[2] })
+              }
+            }}
+            pattern="[^@\s]+"
             spellCheck={false}
             value={form.address}
           />
@@ -67,6 +81,8 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.col.domain')}
           <input
+            aria-describedby={conflict ? addressErrorId : undefined}
+            aria-invalid={conflict || undefined}
             autoCapitalize="none"
             className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
             onChange={(e) => setForm({ ...form, domain: e.target.value })}
@@ -75,6 +91,15 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
             value={form.domain}
           />
         </label>
+        {conflict && (
+          <p
+            className="border-danger text-fg border-s-2 ps-2 text-sm break-words sm:col-span-2"
+            id={addressErrorId}
+            role="alert"
+          >
+            {t('admin.accounts.addressReserved', { address })}
+          </p>
+        )}
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.displayName')}
           <input
@@ -115,6 +140,10 @@ export function AddAccountForm({ onDone }: { onDone: () => void }) {
       </div>
     </form>
   )
+}
+
+function addressReserved(error: unknown): boolean {
+  return isWireError(error) && error.detail.kind === 'server' && error.detail.status === 409
 }
 
 function saveLabel(pending: boolean): Key {
