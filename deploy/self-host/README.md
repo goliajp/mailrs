@@ -463,10 +463,10 @@ For a separate logical copy of the database, run the following with PostgreSQL r
 (umask 077 && set -C && docker compose exec -T postgres pg_dump -U mailrs -Fc mailrs > mailrs.pgcustom)
 ```
 
-From the kit root, set `version` to your Mailrs image tag and `pg_image` to your SQL core image reference. Exercise the installation using a disposable database and volumes. This also checks a logical restore into a second database and verifies the recovered mailbox contents.
+From the kit root, exercise the bundled PostgreSQL installation using a disposable database and volumes. This also checks a logical restore into a second database and verifies the recovered mailbox contents.
 
 ```sh
-python3 scripts/test-self-host.py "$version" --pg-core-image "$pg_image"
+python3 scripts/test-self-host.py --kit-backend postgres --pull
 ```
 
 To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version and confirms that mail received after the backup is absent.
