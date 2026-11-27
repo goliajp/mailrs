@@ -34,6 +34,7 @@ export function InsightsColumn({
   totalMessages,
 }: InsightsColumnProps) {
   const t = useT()
+  const populatedFolders = folders.filter((folder) => folder.total > 0).slice(0, 8)
   return (
     <div className="space-y-6">
       {securityAlerts.length > 0 && (
@@ -115,28 +116,22 @@ export function InsightsColumn({
         </Section>
       )}
 
-      {folders.length > 0 && (
+      {populatedFolders.length > 0 && (
         <Section icon={Mail} title={t('home.folders')}>
           <div className="space-y-0.5">
-            {folders
-              .filter((f) => f.total > 0)
-              .slice(0, 8)
-              .map((f) => (
-                <div
-                  className="hover:bg-bg-secondary flex items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors"
-                  key={f.name}
-                >
-                  <span className="text-fg-secondary">{f.name}</span>
-                  <div className="flex items-center gap-2">
-                    {f.unseen > 0 && (
-                      <span className="bg-accent/10 text-accent md:text-tiny rounded-full px-1.5 py-0.5 text-xs font-medium">
-                        {f.unseen}
-                      </span>
-                    )}
-                    <span className="text-fg-muted text-xs tabular-nums">{f.total}</span>
-                  </div>
+            {populatedFolders.map((f) => (
+              <div className="flex items-center justify-between px-2 py-1.5 text-sm" key={f.name}>
+                <span className="text-fg-secondary">{f.name}</span>
+                <div className="flex items-center gap-2">
+                  {f.unseen > 0 && (
+                    <span className="bg-accent/10 text-accent md:text-tiny rounded-full px-1.5 py-0.5 text-xs font-medium">
+                      {f.unseen}
+                    </span>
+                  )}
+                  <span className="text-fg-muted text-xs tabular-nums">{f.total}</span>
                 </div>
-              ))}
+              </div>
+            ))}
           </div>
         </Section>
       )}

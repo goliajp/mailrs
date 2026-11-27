@@ -19,6 +19,7 @@ type Row = { participants: string[]; subject: string; thread_id: string }
 function row(r: Row, at: number, category: string) {
   return {
     category,
+    importance_level: r.thread_id === 'old-inbox' ? 'critical' : 'normal',
     last_date: at,
     message_count: 1,
     participants: r.participants,
@@ -172,4 +173,36 @@ test('the inbox can be reloaded after its page download is interrupted', async (
   await page.getByRole('button', { name: 'Reload' }).click()
   await expect(page).toHaveURL(/\/mail$/)
   await expect(rows(page).filter({ hasText: 'older inbox mail' })).toHaveCount(1)
+})
+
+test('Home opens the named list after another folder has been visited', async ({ page }) => {
+  const server = await stub(page)
+  server.deliver('Inbox', {
+    participants: ['home@x.jp'],
+    subject: 'ordinary mail',
+    thread_id: 'regular',
+  })
+  await page.goto('/mail')
+  await openTab(page, 'N & P')
+  for (const [action, tab] of [
+    ['Open inbox', 'Inbox'],
+    [/^\d+ Unread$/, 'Unread'],
+    [/^\d+ Starred$/, 'Starred'],
+    ['1 Important', 'Unread'],
+  ] as const) {
+    await page.getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).click()
+    const button = page.getByRole('button', { name: action, exact: true })
+    if (action === '1 Important') {
+      await expect(button).toBeVisible()
+      await test
+        .info()
+        .attach('home-mail-lists', { body: await page.screenshot(), contentType: 'image/png' })
+    }
+    await button.click()
+    await expect(page.getByRole('tab', { name: tab, exact: true, selected: true })).toBeVisible()
+    if (action === '1 Important') {
+      await expect(rows(page)).toHaveCount(1)
+      await expect(rows(page)).toContainText('older inbox mail')
+    }
+  }
 })

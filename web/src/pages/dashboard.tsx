@@ -21,11 +21,18 @@ import { isMobileScreen } from '@/hooks/use-is-mobile'
 import { useSearchMail } from '@/hooks/use-search-mail'
 import { useLocale, useT } from '@/i18n'
 import { cn } from '@/lib/cn'
+import { isImportantConversation } from '@/lib/list-rows'
 import { dashboardKeys } from '@/lib/query-keys'
 import { authAtom } from '@/store/auth'
 import { openNewMessageAtom } from '@/store/composer-windows'
 import { conversationKeys } from '@/store/query-keys-v21'
-import { openThreadAtom, selectMailListAtom } from '@/store/ui'
+import {
+  categoryFilterAtom,
+  importanceSectionAtom,
+  openThreadAtom,
+  searchQueryAtom,
+  selectMailListAtom,
+} from '@/store/ui'
 import { adminListGet, adminObjectGet } from '@/wire/endpoints/admin'
 
 type DashboardData = {
@@ -55,6 +62,9 @@ export function Dashboard() {
   const openNewMessage = useSetAtom(openNewMessageAtom)
   const searchMail = useSearchMail()
   const selectList = useSetAtom(selectMailListAtom)
+  const setSearch = useSetAtom(searchQueryAtom)
+  const setCategory = useSetAtom(categoryFilterAtom)
+  const setImportance = useSetAtom(importanceSectionAtom)
   const [searchInput, setSearchInput] = useState('')
 
   // no separate `loading` state: the only skeleton the user can see is the
@@ -122,17 +132,16 @@ export function Dashboard() {
     if (isMobileScreen()) navigate('/mail')
   }, [navigate, openNewMessage])
 
-  const handleOpenInbox = useCallback(() => {
-    navigate('/mail')
-  }, [navigate])
-
-  const handleOpenUnreadInbox = useCallback(() => {
-    // Same scope the badge counts. Without the folder reset this lands
-    // on whatever folder was last viewed — in practice Inbox, which is
-    // where two unread promotions went missing.
-    selectList('unread')
-    navigate('/mail')
-  }, [navigate, selectList])
+  const openList = useCallback(
+    (list: 'inbox' | 'starred' | 'unread', section: 'important' | null = null) => {
+      setSearch('')
+      setCategory(null)
+      setImportance(section)
+      selectList(list)
+      navigate('/mail')
+    },
+    [navigate, selectList, setCategory, setImportance, setSearch]
+  )
 
   const handleSearch = useCallback(
     (e: React.FormEvent) => {
@@ -177,7 +186,7 @@ export function Dashboard() {
       .filter(
         (c) =>
           c.unread_count > 0 &&
-          (c.importance_level === 'high' || c.flagged) &&
+          (isImportantConversation(c) || c.flagged) &&
           !pinnedIds.has(c.thread_id)
       )
       .slice(0, 8)
@@ -195,8 +204,7 @@ export function Dashboard() {
     }
 
     return {
-      importantCount: convos.filter((c) => c.importance_level === 'high' && c.unread_count > 0)
-        .length,
+      importantCount: convos.filter((c) => isImportantConversation(c) && c.unread_count > 0).length,
       needsAttention: attentionList,
       pinned: pinnedList,
       recentUnread: convos
@@ -288,28 +296,28 @@ export function Dashboard() {
           color="brand"
           icon={MailOpen}
           label={t('list.unread')}
-          onClick={handleOpenInbox}
+          onClick={() => openList('unread')}
           value={totalUnread}
         />
         <StatCard
           color="info"
           icon={Clock}
           label={t('home.today')}
-          onClick={handleOpenInbox}
+          onClick={() => openList('inbox')}
           value={todayCount}
         />
         <StatCard
           color="warning"
           icon={Star}
           label={t('list.starred')}
-          onClick={handleOpenInbox}
+          onClick={() => openList('starred')}
           value={starredCount}
         />
         <StatCard
           color="danger"
           icon={AlertTriangle}
           label={t('home.important')}
-          onClick={handleOpenInbox}
+          onClick={() => openList('unread', 'important')}
           value={importantCount}
         />
       </div>
@@ -320,7 +328,7 @@ export function Dashboard() {
           conversations={data?.conversations ?? []}
           needsAttention={needsAttention}
           onCompose={handleCompose}
-          onOpenInbox={totalUnread > 0 ? handleOpenUnreadInbox : handleOpenInbox}
+          onOpenInbox={() => openList('inbox')}
           onOpenThread={goToThread}
           pinned={pinned}
           recentUnread={recentUnread}

@@ -1,6 +1,10 @@
 import type { ConversationSummary } from '@/lib/types'
 import type { ImportanceSection, QuickFilter, SortOrder } from '@/store/ui'
 
+export function isImportantConversation(c: ConversationSummary): boolean {
+  return ['critical', 'high', 'important'].includes(c.importance_level ?? '')
+}
+
 /**
  * The client-side narrowing the conversation list applies on top of the
  * page the server returned — the rows it actually draws.
@@ -35,9 +39,7 @@ export function narrowConversations(
   }
 
   if (opts.importanceSection === 'important') {
-    visible = visible.filter(
-      (c) => c.importance_level === 'critical' || c.importance_level === 'important'
-    )
+    visible = visible.filter(isImportantConversation)
   } else if (opts.importanceSection === 'other') {
     visible = visible.filter((c) => c.importance_level === 'low' || c.importance_level === 'noise')
   }
