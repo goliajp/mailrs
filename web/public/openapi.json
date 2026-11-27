@@ -4707,7 +4707,7 @@
     "/autodiscover/autodiscover.xml": {
       "post": {
         "operationId": "autodiscoverOutlook",
-        "summary": "Outlook/ActiveSync autodiscover",
+        "summary": "Outlook mail account discovery",
         "tags": [
           "Autodiscover"
         ],
@@ -4722,10 +4722,19 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The XML request does not contain a valid mailbox address"
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
+          },
+          "413": {
+            "description": "Request body exceeds 65,536 bytes"
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "text/xml": {
               "schema": {
@@ -4734,7 +4743,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Returns IMAP and SMTP settings with the requested mailbox address as both usernames. An empty request returns settings with the placeholder %EMAILADDRESS%."
       },
       "get": {
         "operationId": "autodiscoverOutlookGet",
@@ -4743,7 +4753,7 @@
           "Autodiscover"
         ],
         "security": [],
-        "description": "Same handler as POST: takes no input and returns the same static IMAP (993, SSL) and SMTP (465, SSL) settings for MAILRS_HOSTNAME with LoginName %EMAILADDRESS%.",
+        "description": "Returns the configured incoming mail port and encryption mode, and SMTP over TLS on port 465. Both usernames are the placeholder %EMAILADDRESS%.",
         "responses": {
           "200": {
             "description": "Autodiscover XML response",
@@ -4754,6 +4764,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
           }
         }
       }
@@ -4776,8 +4789,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
           }
-        }
+        },
+        "description": "Advertises the configured incoming mail port with implicit TLS or STARTTLS, and SMTP over TLS on port 465. Clients substitute the full mailbox address for %EMAILADDRESS%."
       }
     },
     "/.well-known/jwks.json": {
@@ -4818,8 +4835,8 @@
     },
     "/Autodiscover/Autodiscover.xml": {
       "post": {
-        "summary": "Create Autodiscover Autodiscover.xml",
-        "description": "Stub — full schema TBD.",
+        "summary": "Outlook mail account discovery",
+        "description": "Returns IMAP and SMTP settings with the requested mailbox address as both usernames. An empty request returns settings with the placeholder %EMAILADDRESS%.",
         "responses": {
           "200": {
             "description": "Success",
@@ -4830,10 +4847,19 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The XML request does not contain a valid mailbox address"
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
+          },
+          "413": {
+            "description": "Request body exceeds 65,536 bytes"
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "text/xml": {
               "schema": {
@@ -4842,7 +4868,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "autodiscoverOutlookPostCapitalized"
       },
       "get": {
         "operationId": "autodiscoverOutlookGetCapitalized",
@@ -4851,7 +4878,7 @@
           "Autodiscover"
         ],
         "security": [],
-        "description": "Same handler as POST: takes no input and returns the same static IMAP (993, SSL) and SMTP (465, SSL) settings for MAILRS_HOSTNAME with LoginName %EMAILADDRESS%.",
+        "description": "Returns the configured incoming mail port and encryption mode, and SMTP over TLS on port 465. Both usernames are the placeholder %EMAILADDRESS%.",
         "responses": {
           "200": {
             "description": "Autodiscover XML response",
@@ -4862,6 +4889,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
           }
         }
       }
@@ -5971,20 +6001,28 @@
     },
     "/mail/config-v1.1.xml": {
       "get": {
-        "summary": "Get mail config v1.1.xml",
-        "description": "Stub — full schema TBD.",
+        "operationId": "autoconfigMozillaSubdomain",
+        "summary": "Mozilla/Thunderbird autoconfig",
+        "tags": [
+          "Autodiscover"
+        ],
+        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Autoconfig XML",
             "content": {
-              "application/json": {
+              "application/xml": {
                 "schema": {
-                  "type": "object"
+                  "type": "string"
                 }
               }
             }
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
           }
-        }
+        },
+        "description": "Advertises the configured incoming mail port with implicit TLS or STARTTLS, and SMTP over TLS on port 465. Clients substitute the full mailbox address for %EMAILADDRESS%."
       }
     },
     "/oauth/authorize": {
@@ -10188,7 +10226,7 @@
           "Autodiscover"
         ],
         "security": [],
-        "description": "Unsigned .mobileconfig plist for an IMAP account (993, SSL) and SMTP (465, SSL) on MAILRS_HOSTNAME. A fresh PayloadUUID is generated per request.",
+        "description": "Unsigned Apple Mail profile for the configured mail hostname. It advertises the configured IMAPS port when enabled, otherwise the configured IMAP port, and SMTP over TLS on port 465. The profile and mail payload UUIDs are stable for the same hostname and email address, ignoring case.",
         "parameters": [
           {
             "name": "emailaddress",
@@ -10212,6 +10250,9 @@
           },
           "400": {
             "description": "emailaddress is not a plain email address; plain-text body"
+          },
+          "404": {
+            "description": "Neither IMAPS nor IMAP is enabled"
           }
         }
       }

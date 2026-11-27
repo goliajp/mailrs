@@ -1802,11 +1802,14 @@ export interface paths {
         };
         /**
          * Outlook autodiscover (GET)
-         * @description Same handler as POST: takes no input and returns the same static IMAP (993, SSL) and SMTP (465, SSL) settings for MAILRS_HOSTNAME with LoginName %EMAILADDRESS%.
+         * @description Returns the configured incoming mail port and encryption mode, and SMTP over TLS on port 465. Both usernames are the placeholder %EMAILADDRESS%.
          */
         get: operations["autodiscoverOutlookGet"];
         put?: never;
-        /** Outlook/ActiveSync autodiscover */
+        /**
+         * Outlook mail account discovery
+         * @description Returns IMAP and SMTP settings with the requested mailbox address as both usernames. An empty request returns settings with the placeholder %EMAILADDRESS%.
+         */
         post: operations["autodiscoverOutlook"];
         delete?: never;
         options?: never;
@@ -1821,7 +1824,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Mozilla/Thunderbird autoconfig */
+        /**
+         * Mozilla/Thunderbird autoconfig
+         * @description Advertises the configured incoming mail port with implicit TLS or STARTTLS, and SMTP over TLS on port 465. Clients substitute the full mailbox address for %EMAILADDRESS%.
+         */
         get: operations["autoconfigMozilla"];
         put?: never;
         post?: never;
@@ -1918,38 +1924,15 @@ export interface paths {
         };
         /**
          * Outlook autodiscover (GET)
-         * @description Same handler as POST: takes no input and returns the same static IMAP (993, SSL) and SMTP (465, SSL) settings for MAILRS_HOSTNAME with LoginName %EMAILADDRESS%.
+         * @description Returns the configured incoming mail port and encryption mode, and SMTP over TLS on port 465. Both usernames are the placeholder %EMAILADDRESS%.
          */
         get: operations["autodiscoverOutlookGetCapitalized"];
         put?: never;
         /**
-         * Create Autodiscover Autodiscover.xml
-         * @description Stub — full schema TBD.
+         * Outlook mail account discovery
+         * @description Returns IMAP and SMTP settings with the requested mailbox address as both usernames. An empty request returns settings with the placeholder %EMAILADDRESS%.
          */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "text/xml": string;
-                };
-            };
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        post: operations["autodiscoverOutlookPostCapitalized"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3663,29 +3646,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get mail config v1.1.xml
-         * @description Stub — full schema TBD.
+         * Mozilla/Thunderbird autoconfig
+         * @description Advertises the configured incoming mail port with implicit TLS or STARTTLS, and SMTP over TLS on port 465. Clients substitute the full mailbox address for %EMAILADDRESS%.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["autoconfigMozillaSubdomain"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5287,7 +5251,7 @@ export interface paths {
         };
         /**
          * Apple Mail configuration profile
-         * @description Unsigned .mobileconfig plist for an IMAP account (993, SSL) and SMTP (465, SSL) on MAILRS_HOSTNAME. A fresh PayloadUUID is generated per request.
+         * @description Unsigned Apple Mail profile for the configured mail hostname. It advertises the configured IMAPS port when enabled, otherwise the configured IMAP port, and SMTP over TLS on port 465. The profile and mail payload UUIDs are stable for the same hostname and email address, ignoring case.
          */
         get: operations["appleMobileconfig"];
         put?: never;
@@ -12376,6 +12340,13 @@ export interface operations {
                     "application/xml": string;
                 };
             };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     autodiscoverOutlook: {
@@ -12385,7 +12356,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "text/xml": string;
             };
@@ -12399,6 +12370,27 @@ export interface operations {
                 content: {
                     "application/xml": string;
                 };
+            };
+            /** @description The XML request does not contain a valid mailbox address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request body exceeds 65,536 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12420,6 +12412,13 @@ export interface operations {
                     "application/xml": string;
                 };
             };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     autodiscoverOutlookGetCapitalized: {
@@ -12439,6 +12438,58 @@ export interface operations {
                 content: {
                     "application/xml": string;
                 };
+            };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    autodiscoverOutlookPostCapitalized: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "text/xml": string;
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description The XML request does not contain a valid mailbox address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request body exceeds 65,536 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12502,6 +12553,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    autoconfigMozillaSubdomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Autoconfig XML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15169,6 +15247,13 @@ export interface operations {
             };
             /** @description emailaddress is not a plain email address; plain-text body */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither IMAPS nor IMAP is enabled */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
