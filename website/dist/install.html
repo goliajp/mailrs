@@ -16,7 +16,30 @@
     <h1>Set up your mail server</h1>
     <p class="lead">Run Mailrs on your own domain with Docker Compose.</p>
     <p id="release-download">Find the archive and checksum for your server version on the <a href="https://github.com/goliajp/mailrs/releases">Mailrs releases page</a>.</p>
-    <section><h2>Prepare your host</h2><p>You need a domain you control, a mail hostname such as <code>mail.example.org</code>, Docker with Compose, Python 3.9 or later, OpenSSL, <code>dig</code> and persistent storage. Check that your provider allows inbound and outbound TCP port 25. Keep your current MX records in place during setup. Configure your hostname's address and reverse DNS records and obtain a TLS certificate covering that name.</p></section>
+    <details class="guide-contents">
+      <summary>On this page</summary>
+      <nav aria-label="Self-hosting topics">
+        <a href="#prepare">Host and DNS</a>
+        <a href="#configure">Configure Mailrs</a>
+        <a href="#verify">Start and verify</a>
+        <a href="#first-mailbox">First mailbox</a>
+        <a href="#administrator">First administrator</a>
+        <a href="#desktop">Desktop clients</a>
+        <a href="#cutover">Delivery and MX</a>
+        <a href="#renewal">Certificate renewal</a>
+        <a href="#recovery">Backup and restore</a>
+        <a href="#upgrade">Upgrade</a>
+        <a href="#postgresql">PostgreSQL</a>
+      </nav>
+    </details>
+    <section id="prepare"><h2>Prepare your host</h2>
+      <ul class="host-requirements">
+        <li>Use a Linux host with persistent storage, Docker Compose, Python 3.9 or later, OpenSSL and <code>dig</code>.</li>
+        <li>Confirm with your provider that TCP port 25 is open for both incoming and outgoing mail.</li>
+        <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. Point its A or AAAA record at the server. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
+        <li>Obtain a TLS certificate for that hostname. Keep your current MX records until you have verified delivery.</li>
+      </ul>
+    </section>
     <section id="configure"><h2>Configure your installation</h2>
       <p>Once you have the installation kit, put its archive and matching checksum in an empty directory. Run the following commands there. If the checksum differs, download both files again from the same release.</p>
 <pre><code id="release-unpack">sha256sum mailrs-self-host-*.tar.gz |
@@ -30,7 +53,7 @@
       <p>After publishing the DKIM record, check it against the signing key on the mail host. Substitute your email domain. This check uses <code>dig</code> and OpenSSL.</p>
 <pre><code>python3 check-dkim.py \
   example.org</code></pre></section>
-    <section><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
+    <section id="verify"><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Keep the Compose project name consistent when upgrading so it reuses your existing volumes.</p>
 <pre><code>docker compose config --quiet
 docker compose up -d --wait
 docker compose ps
@@ -39,13 +62,13 @@ curl -f "$web/api/readiness"</code></pre>
       <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. Check <code>/api/readiness</code> on your public HTTPS hostname. HTTP 503 means the mailbox core is unavailable or its storage is not ready. Copy <code>check-mail-ports.py</code> from the installation kit to another machine with Python 3. Run it with your public mail hostname.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org</code></pre>
       <p>Look for <code>OK</code> on ports 25, 465, 587 and 993 for each address. To test a new address before publishing DNS, add <code>--address</code> followed by its IP. Use a machine with IPv6 connectivity for an IPv6 address. Once the DNS records are live, repeat the check without that option. Resolve any failures before changing your MX record.</p></section>
-    <section><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
+    <section id="first-mailbox"><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
 <pre><code>python3 create-mailbox.py reader@example.org --name Reader</code></pre>
       <p>Sign in at your public HTTPS hostname with the full email address. Follow the setup steps for <a href="guide.html#mobile">Mailrs on iPhone or Android</a> or <a href="guide.html#mail-app">another mail app</a>.</p></section>
     <section id="administrator"><h2>Set up the first administrator</h2><p>Choose an existing mailbox controlled by the person who will manage the server. From the Docker host, follow the maintenance steps in your release kit’s README. Allow time to stop the web, receiver and core services. Keep shared Kevy and, if selected, PostgreSQL running.</p>
       <p>Sign in with the chosen address. Open the administration area and check that you can see the account directory. In the audit log, look for <code>account.permissions_set</code> with actor <code>host</code> and your mailbox address.</p></section>
-    <section><h2>Connect desktop mail clients</h2><p>Give users the public mail hostname and the <a href="guide.html#mail-app">IMAP and SMTP settings</a>. For Thunderbird to discover the settings for an address such as reader@example.org, serve the configuration file at <code>/.well-known/autoconfig/mail/config-v1.1.xml</code> on the email domain’s HTTPS website. Mailrs serves the file at that path on the mail hostname. The installation guide includes a Caddy route and a static-file option. From another machine, run the kit’s <code>check-client-settings.py</code> with the email domain and mail hostname to verify what clients will receive.</p></section>
-    <section><h2>Verify delivery and switch your MX</h2><ol>
+    <section id="desktop"><h2>Connect desktop mail clients</h2><p>Give users the public mail hostname and the <a href="guide.html#mail-app">IMAP and SMTP settings</a>. For Thunderbird to discover the settings for an address such as reader@example.org, serve the configuration file at <code>/.well-known/autoconfig/mail/config-v1.1.xml</code> on the email domain’s HTTPS website. Mailrs serves the file at that path on the mail hostname. The installation guide includes a Caddy route and a static-file option. From another machine, run the kit’s <code>check-client-settings.py</code> with the email domain and mail hostname to verify what clients will receive.</p></section>
+    <section id="cutover"><h2>Verify delivery and switch your MX</h2><ol>
       <li>Send a message from the new mailbox to an address you control at another provider. Check the received message's authentication results for SPF and DKIM.</li>
       <li>While the old MX is active, have a test SMTP peer deliver directly to your new hostname. Confirm the message appears in the new inbox.</li>
       <li>Once both checks pass, point your email domain's MX at the new hostname. Reply from the external account after its provider sees the DNS change and check the new inbox. Monitor the old server for mail during DNS propagation.</li>
