@@ -105,10 +105,19 @@ python3 check-client-settings.py \
       <p>On another machine, place the renewed public chain beside the port checker from the kit. Replace the hostname with yours.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org --expect-cert fullchain.pem</code></pre>
       <p>Each address should report <code>OK</code> for ports 25, 465, 587 and 993. A fingerprint mismatch identifies the address and port still serving a different certificate. Verify the HTTPS proxy on port 443 separately.</p></section>
-    <section id="recovery"><h2>Back up and restore the installation</h2><p>Stop the services for a cold backup. Save the mailbox and shared Kevy volumes, plus the database volume if you use PostgreSQL. Keep the deployment configuration, keys, certificates and exact container images with the backup.</p>
-      <p>Follow “Backup and recovery” in your kit to save the installed images and restore your mail on an isolated host without pulling from a registry. On the recovery host, run the kit’s <code>volume-backup.py preflight</code> command before creating containers. It checks the transferred backup against your local images and mail domains, checks the TLS certificates against the configured hostname and private keys, and checks the DKIM signing key. Check application versions yourself when restoring an older backup that lists only storage services.</p>
-      <p>Confirm you can sign in, open a saved message and its attachment, and exchange mail with a test peer before routing public traffic to the restored server. While public DNS still points to the original server, use the kit’s mail port checker with <code>--address</code> and the recovery host’s IP to test its certificate and ports directly.</p>
-      <p>If the sending IP changes, verify outbound TCP 25 with the new provider, set reverse DNS and check the domain’s SPF policy for the new address. After cutover, send to an external mailbox and inspect its headers for the sending IP and the SPF, DKIM and DMARC results.</p></section>
+    <section id="recovery"><h2>Back up and restore the installation</h2>
+      <p>Follow “Backup and recovery” in your kit for the commands for your backend.</p>
+      <dl>
+        <dt>Back up the stopped installation</dt>
+        <dd>Save the mailbox and shared Kevy volumes. For PostgreSQL, also save the database volume. Keep the deployment configuration, keys, certificates and installed images with the backup.</dd>
+        <dt>Restore on an isolated host</dt>
+        <dd>Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
+        <dt>Verify the recovered mailbox</dt>
+        <dd>Sign in, open a saved attachment and exchange mail with a test peer. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
+        <dt>Move public traffic</dt>
+        <dd>If the sending IP changes, confirm outbound TCP 25 with the provider, set reverse DNS and check SPF for the new address. After cutover, check the sending IP and SPF, DKIM and DMARC results in a message received at an external mailbox.</dd>
+      </dl>
+    </section>
     <section id="upgrade"><h2>Upgrade an installation</h2>
       <p>Unpack the target kit in a separate directory. Follow <span id="release-upgrade-guide">“Upgrade and roll back”</span> in the kit’s <code>deploy/self-host/README.md</code>. Rehearse the change on a recovered copy before scheduling the upgrade.</p>
       <p>Keep the existing Compose project name and take a cold backup before changing images. After startup, verify the running images, open an older message and exchange new mail before reopening traffic. For rollback, restore the saved images, configuration and pre-upgrade volumes in a fresh project.</p></section>
