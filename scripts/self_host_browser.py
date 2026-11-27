@@ -66,7 +66,6 @@ def https_proxy(stack, host):
     admin off
     grace_period 2s
     auto_https disable_redirects
-    persist_config off
 }}
 https://{host}:{port} {{
     bind 127.0.0.1

@@ -980,7 +980,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1226,7 +1226,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_mailbox(restored, password, token, tls, message, delivered)
-    if check_browser:
+    if check_browser or check_web_mail:
         from self_host_browser import check_web_mailbox
         check_web_mailbox(restored, ADDRESS, password)
     if check_pop3:
@@ -1319,6 +1319,7 @@ def main():
     parser.add_argument("--expect-release-version", help="expected embedded version when the candidate uses a local Docker tag")
     parser.add_argument("--check-fraud-rescan", action="store_true", help="verify the target core previews a historical fraud match and preserves its Inbox copy")
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
+    parser.add_argument("--check-web-mail", action="store_true", help="read a restored message and send signed mail from Chromium")
     parser.add_argument("--check-browser", action="store_true", help="check administrator setup, password recovery and mail exchange in Chromium through Caddy")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
@@ -1352,8 +1353,9 @@ def main():
         parser.error("supply an image version or select --kit-backend from a release kit")
     if args.expect_release_version and not args.expect_release_commit:
         parser.error("--expect-release-version requires --expect-release-commit")
-    if args.check_browser and (not shutil.which("caddy") or not (ROOT / "web/node_modules/playwright").is_dir()):
-        parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
+    if args.check_browser or args.check_web_mail:
+        if not (shutil.which("caddy") and shutil.which("node") and (ROOT / "web/node_modules/playwright").is_dir()):
+            parser.error("browser checks require Caddy, Node.js and Playwright Chromium installed under web/")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
         parser.error("--check-android requires Caddy and the source checkout with the Android emulator")
     if args.check_ios and (sys.platform != "darwin" or not shutil.which("caddy") or not (ROOT / "ios/project.yml").is_file()):
@@ -1395,7 +1397,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail)
         except Exception:
             stack.report_failure()
             restored.report_failure()

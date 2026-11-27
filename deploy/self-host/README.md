@@ -786,4 +786,14 @@ For releases with the DMARC failure report, add `--check-reports` to verify that
 
 The test recipient verifies the original outgoing message using the installation's DKIM public key and a local TXT lookup. Public DNS is checked separately by sending to another provider. The recovery exercise checks administrator access, ordinary account restrictions and the audit record again after a cold restore. It also creates a mailbox through the admin API and checks that its password works before and after recovery.
 
-From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise. From a source checkout, use `--check-browser` to follow the emailed HTTPS recovery link in Chromium, set a password and reopen the mailbox. After the cold restore, Chromium opens a delivered message and sends a new one. The isolated SMTP peer checks the sender, recipient, body and DKIM signature. This option includes administrator setup and requires Caddy, Node.js, the web dependencies and Playwright Chromium on the test host. These client checks use the disposable installation. The peer checks the received message and its DKIM signature.
+To verify webmail from the unpacked kit, install Caddy and Node.js on the test host. From the kit root, install Playwright and its Chromium browser, then run the recovery exercise:
+
+```sh
+npm install --prefix web --no-save --no-package-lock playwright
+web/node_modules/.bin/playwright install chromium
+python scripts/test-self-host.py --kit-backend kevy --pull --check-web-mail
+```
+
+On Linux, use `playwright install --with-deps chromium` with the same executable if browser system libraries are missing. Chromium signs in through HTTPS after the cold restore, opens a message delivered before backup and sends a new message. The isolated SMTP recipient verifies its sender, recipient, body and DKIM signature. To also exercise the administrator queue and follow the emailed password recovery link, use `--check-browser` with the default public webmail URL.
+
+From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise.

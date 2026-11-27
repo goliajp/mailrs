@@ -19,6 +19,8 @@ env:
 
 jobs:
   gate:
+    outputs:
+      playwright-version: ${{ steps.browser-version.outputs.version }}
     name: Rust and web release checks
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -83,6 +85,11 @@ jobs:
       - name: bun install
         working-directory: web
         run: bun install --frozen-lockfile
+
+      - name: record the locked browser test version
+        id: browser-version
+        working-directory: web
+        run: echo "version=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
 
       - name: verify API and client contracts
         run: ./scripts/check-client-contracts.sh
@@ -415,9 +422,9 @@ jobs:
 
   install-kit:
     name: Recover the downloadable kit (${{ matrix.arch }}, ${{ matrix.backend }})
-    needs: verify-kit
+    needs: [gate, verify-kit]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -432,17 +439,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: verified-self-host-release
+      - name: install the browser test proxy
+        run: |
+          sudo apt-get update -qq
+          cd "$RUNNER_TEMP"
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb caddy-test
+          echo "$RUNNER_TEMP/caddy-test/usr/bin" >> "$GITHUB_PATH"
       - name: install, exchange signed mail and restore from the final archive
         env:
+          PLAYWRIGHT_VERSION: ${{ needs.gate.outputs.playwright-version }}
           # Exercise a separate public webmail origin on one backend and the default on the other.
           MAILRS_PUBLIC_BASE_URL: ${{ matrix.backend == 'postgres' && 'https://webmail.example.test:8443/team' || '' }}
         run: |
           kit="mailrs-self-host-${GITHUB_REF_NAME#v}"
           sha256sum -c "$kit.tar.gz.sha256"
           tar -xzf "$kit.tar.gz"
+          npm install --prefix "$kit/web" --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          "$kit/web/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
-          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-pop3 --check-imap-subscriptions --check-imap-folder --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
+          "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" --kit-backend "${{ matrix.backend }}" --pull --check-admin --check-web-mail --check-pop3 --check-imap-subscriptions --check-imap-folder --recovery-messages 4 --expect-release-commit "$GITHUB_SHA"
 
   deploy:
     name: deploy to prod
