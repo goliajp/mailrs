@@ -267,14 +267,10 @@ In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV 
 A reverse proxy in front of Mailrs must forward the client's `PROPFIND` requests on `/.well-known/caldav`, `/.well-known/carddav` and `/dav/`. The webmail Caddy configuration above forwards these requests. Check from outside the installation with your public mail hostname.
 
 ```sh
-for path in /.well-known/caldav /.well-known/carddav /dav/; do
-    curl --silent --show-error --max-time 10 --output /dev/null \
-        --write-out '%{http_code} %{redirect_url}\n' --request PROPFIND \
-        --header 'Depth: 0' "https://mail.example.org$path"
-done
+python3 check-dav.py mail.example.org
 ```
 
-Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 because it has no credentials. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
+Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 with a Basic authentication challenge so the client can prompt for the account. A proxy that strips the challenge can prevent sign-in even when the HTTP status looks correct. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
 
 ## Set up the first administrator
 

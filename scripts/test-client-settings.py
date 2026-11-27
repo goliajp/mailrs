@@ -61,6 +61,52 @@ class PublishedSettingsTests(unittest.TestCase):
             self.assertIn(f"{urls[0]}: no DNS", str(failure.exception))
             self.assertIn(f"{urls[1]}: discovery document exceeds 64 KiB", str(failure.exception))
 
+    def test_dav_identifies_broken_redirects_and_missing_authentication_challenges(self):
+        from http.client import HTTPConnection
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        directory = Path(__file__).resolve().parents[1] / "deploy/self-host"
+        import sys
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            check = runpy.run_path(str(directory / "check-dav.py"))["check"]
+        responses = {
+            "/.well-known/caldav": (308, "Location", "/dav/"),
+            "/.well-known/carddav": (308, "Location", "/dav/"),
+            "/dav/": (401, "WWW-Authenticate", 'Digest realm="one,two", Basic realm="mailrs"'),
+        }
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_PROPFIND(self):
+                requests.append((self.path, self.headers["Depth"], self.headers["Authorization"]))
+                status, name, value = responses[self.path]
+                self.send_response(status)
+                self.send_header(name, value)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with patch.dict(check.__globals__, HTTPSConnection=HTTPConnection):
+                    host = f"127.0.0.1:{server.server_port}"
+                    check(host)
+                    self.assertEqual(requests, [(path, "0", None) for path in responses])
+                    responses["/.well-known/caldav"] = (308, "Location", "https://elsewhere.example/dav/")
+                    responses["/.well-known/carddav"] = (405, "Allow", "GET")
+                    responses["/dav/"] = (401, "Content-Type", "text/plain")
+                    with self.assertRaises(ValueError) as failure:
+                        check(host)
+                    for expected in ("elsewhere.example", "HTTP 405", "Basic authentication challenge"):
+                        self.assertIn(expected, str(failure.exception))
+            finally:
+                server.shutdown()
+                worker.join()
+
     def test_https_redirect_cannot_downgrade_to_http(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             checker["HTTPSRedirects"]().redirect_request(None, None, 302, "", {}, "http://example.org/config.xml")
