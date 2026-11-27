@@ -98,6 +98,8 @@ python3 check-tls.py mail.example.org
 
 ## Start the server
 
+From a release kit with bundled image digests, run the check for the storage you selected. For default Kevy, use `python3 check-release.py --expect-backend kevy`. For PostgreSQL 18, use `python3 check-release.py --expect-backend postgres`. Resolve any mismatch before starting the services. If the wrong backend appears, check whether the shell overrides the kit’s `COMPOSE_FILE`.
+
 ```sh
 docker compose config --quiet
 docker compose up -d --wait

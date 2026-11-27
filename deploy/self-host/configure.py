@@ -145,6 +145,9 @@ def main():
     write_new(env, contents.encode())
     backend = "PostgreSQL 18" if pg_image else "Kevy"
     print(f"Configured {args.hostname} for {args.domain} with {backend} mailbox storage.")
+    if image_list == bundled_images and not args.pg_core_image:
+        selected = "postgres" if pg_image else "kevy"
+        print(f"Before starting services, run: python3 check-release.py --expect-backend {selected}")
     print("Install the certificate chain in certs/fullchain.pem and its key in certs/privkey.pem.")
     print(f"Follow the file permissions in README.md, then run: python3 check-tls.py {args.hostname}")
     print(f"After publishing the record below, check it with: python3 check-dkim.py {args.domain}")

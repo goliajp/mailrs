@@ -108,8 +108,12 @@ def main():
         expected = pg if name == "core" and postgres else app_ref
         if services.get(name, {}).get("image") != expected:
             problems.append(f"{name}: Compose configuration must select {expected}")
-        elif args.running:
-            problems.extend(running_problems(name, expected, executable))
+        else:
+            entrypoint = services[name].get("entrypoint")
+            if not isinstance(entrypoint, list) or not entrypoint or Path(entrypoint[0]).name != executable:
+                problems.append(f"{name}: Compose must start {executable}; check the service entrypoint")
+            elif args.running:
+                problems.extend(running_problems(name, expected, executable))
     if args.running:
         for name in storage:
             problems.extend(running_problems(name, services[name]["image"]))

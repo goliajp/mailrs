@@ -206,7 +206,9 @@ class ConfigureTests(unittest.TestCase):
                                        ("mailrs-pg-core", {"kevy": "shared"}, "postgres"),
                                        ("mailrs-pg-core", {"postgres": "sql"}, "kevy"),
                                        ("mailrs-pg-core", {"postgres": "sql", "kevy": "shared"}, "")):
-            services = {name: {"image": app} for name in ("web", "fetch", "sender", "receiver")}
+            roles = {"web": "mailrs-webapi", "fetch": "mailrs-fetch", "sender": "mailrs-fastcore-sender",
+                     "receiver": "mailrs-receiver"}
+            services = {name: {"image": app, "entrypoint": [exe]} for name, exe in roles.items()}
             services["core"] = {"entrypoint": [core], "image": pg if core == "mailrs-pg-core" else app}
             services.update({name: {"image": image} for name, image in storage.items()})
             (self.install / "services.json").write_text(json.dumps({"services": services}))
@@ -221,6 +223,12 @@ class ConfigureTests(unittest.TestCase):
                     if missing:
                         self.assertIn(f"{missing}: missing storage service", result.stderr)
                         self.assertEqual(result.stdout, "")
+
+        services["web"]["entrypoint"] = ["mailrs-receiver"]
+        (self.install / "services.json").write_text(json.dumps({"services": services}))
+        result = subprocess.run([sys.executable, checker], cwd=self.install, env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"web: Compose must start mailrs-webapi", result.stderr)
 
     def test_two_installers_preserve_one_configuration_and_key(self):
         with ThreadPoolExecutor(max_workers=2) as workers:
@@ -362,7 +370,13 @@ class ConfigureTests(unittest.TestCase):
         for args, expected_app, expected_core in (([], app, None), (["--postgres"], app, pg),
                  (["--pg-core-image", custom], app, custom), (["--version", "local"], "local", None)):
             with self.subTest(args=args):
-                self.assertEqual(self.configure(*args).returncode, 0)
+                result = self.configure(*args)
+                self.assertEqual(result.returncode, 0)
+                if not args or args == ["--postgres"]:
+                    expected = b"postgres" if args else b"kevy"
+                    self.assertIn(b"check-release.py --expect-backend " + expected, result.stdout)
+                else:
+                    self.assertNotIn(b"check-release.py --expect-backend", result.stdout)
                 config = dict(line.split("=", 1) for line in self.env.read_text().splitlines())
                 self.assertEqual(config["MAILRS_VERSION"], expected_app)
                 self.assertEqual(config.get("MAILRS_PG_CORE_IMAGE"), expected_core)
