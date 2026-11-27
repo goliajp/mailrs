@@ -373,7 +373,12 @@ for (const phone of PHONES) {
       await page.goto('/mail')
       await openFirstRow(page)
       await page.getByRole('button', { name: /reply/i }).first().click()
-      await expect(page.getByText('to pat@example.org', { exact: true })).toBeVisible()
+      const destination = page.getByText('to pat@example.org', { exact: true })
+      await expect(destination).toBeVisible()
+      expect(
+        await destination.evaluate((element) => element.scrollWidth <= element.clientWidth)
+      ).toBe(true)
+      await expect(page.getByPlaceholder('Type a reply…')).toBeVisible()
     })
 
     /**

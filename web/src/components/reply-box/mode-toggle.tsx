@@ -24,7 +24,7 @@ export function ModeToggle({
 }: ModeToggleProps) {
   const t = useT()
   return (
-    <div className="border-border flex shrink-0 items-center gap-1 border-b px-4 py-2 select-none">
+    <div className="border-border @container flex shrink-0 flex-wrap items-center gap-1 border-b px-4 py-2 select-none">
       {(Object.keys(MODE_LABELS) as ReplyMode[]).map((m) => (
         <button
           aria-pressed={mode === m}
@@ -37,8 +37,8 @@ export function ModeToggle({
         </button>
       ))}
       {mode !== 'forward' && (
-        <>
-          <span className="text-fg-muted ml-auto min-w-0 truncate text-xs" title={recipients}>
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 @max-[24rem]:basis-full @max-[24rem]:justify-between">
+          <span className="text-fg-muted min-w-0 truncate text-xs" title={recipients}>
             {t('compose.toRecipients', { recipients })}
           </span>
           <button
@@ -51,7 +51,7 @@ export function ModeToggle({
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
-        </>
+        </div>
       )}
     </div>
   )
