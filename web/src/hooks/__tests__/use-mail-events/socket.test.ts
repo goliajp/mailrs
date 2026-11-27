@@ -257,12 +257,16 @@ describe('useMailEvents — socket', () => {
     expect(mockSetConnectionStatus).toHaveBeenCalledWith('connecting')
   })
 
-  it('skips initial connect when offline', async () => {
+  it('connects when a mailbox opened offline returns online', async () => {
     vi.stubGlobal('navigator', { onLine: false })
 
     await renderMailEvents('test@example.com')
 
     expect(mockWs).toBeNull()
+    expect(mockSetConnectionStatus).toHaveBeenLastCalledWith('offline')
+    vi.stubGlobal('navigator', { onLine: true })
+    fireWindow('online')
+    expect(wsConstructCount).toBe(1)
   })
 
   it('closes socket on error', async () => {
@@ -317,6 +321,18 @@ describe('useMailEvents — socket', () => {
     fireWindow('offline')
 
     expect(mockSetConnectionStatus).toHaveBeenCalledWith('offline')
+  })
+
+  it('opens a new connection on return from offline and ignores the old close event', async () => {
+    await renderMailEvents('alice@example.com')
+    const previous = mockWs!
+    fireWindow('offline')
+    expect(previous.close).toHaveBeenCalled()
+    fireWindow('online')
+    expect(wsConstructCount).toBe(2)
+    act(() => mockWs!.onopen?.())
+    act(() => previous.onclose?.())
+    expect(mockSetConnectionStatus).toHaveBeenLastCalledWith('connected')
   })
 
   it('reconnects on visibility change when socket is dead', async () => {

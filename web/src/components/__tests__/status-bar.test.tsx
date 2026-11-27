@@ -4,12 +4,24 @@ import { describe, expect, it } from 'vitest'
 import { StatusBarView } from '../status-bar'
 
 const BASE = {
+  diagnostics: true,
   realtime: 'connected' as const,
   section: 'Mail',
   webVersion: '2026.07.07',
 }
 
 describe('<StatusBarView />', () => {
+  it('shows mailbox connection status without implementation details outside diagnostics', () => {
+    const { rerender } = render(
+      <StatusBarView {...BASE} backend={{ kevy: true, status: 'ok' }} diagnostics={false} />
+    )
+    expect(screen.getByText('Connected')).toBeVisible()
+    expect(screen.queryByText(/Kevy|Backend|Realtime/)).toBeNull()
+    expect(screen.queryByTestId('web-version')).toBeNull()
+    rerender(<StatusBarView {...BASE} backend={null} diagnostics={false} realtime="offline" />)
+    expect(screen.getByText('Offline')).toBeVisible()
+  })
+
   it('renders both indicators with their labels visible', () => {
     render(<StatusBarView {...BASE} backend={{ status: 'healthy', version: '2.0.0' }} />)
     expect(screen.getByText('Backend')).toBeInTheDocument()

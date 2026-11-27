@@ -70,6 +70,7 @@ describe('sectionForPath', () => {
     ['/', 'Home'],
     ['/mail', 'Mail'],
     ['/mail/thread/42', 'Mail'],
+    ['/calendar', 'Calendar'],
     ['/admin', 'Admin'],
     ['/admin/overview', 'Admin'],
     ['/protocol', 'Monitor'],

@@ -38,16 +38,31 @@ export function computeBackendState(
     return { dot: DOT_NEUTRAL, label, title: t('status.backendContacting') }
   }
   const status = (health.status ?? '').toLowerCase()
-  if (status === 'healthy' || status === 'ok') {
-    return { dot: DOT_OK, label, title: t('status.backendHealthy') }
-  }
-  if (status === 'degraded' || status === 'warning' || status === 'warn') {
-    return { dot: DOT_WARN, label, title: t('status.backendState', { status }) }
-  }
-  if (status.length === 0) {
-    return { dot: DOT_NEUTRAL, label, title: t('status.backendUnknown') }
-  }
-  return { dot: DOT_BAD, label, title: t('status.backendState', { status }) }
+  const dot = serviceColor(status)
+  const title =
+    dot === DOT_OK
+      ? t('status.backendHealthy')
+      : status
+        ? t('status.backendState', { status })
+        : t('status.backendUnknown')
+  return { dot, label, title }
+}
+
+export function computeMailboxState(
+  health: null | StatusBarHealth,
+  connection: ConnectionState,
+  t: Translate
+): IndicatorState {
+  const state = (dot: string, label: string) => ({ dot, label, title: label })
+  if (connection === 'offline') return state(DOT_BAD, t('status.mailOffline'))
+  if (!health) return state(DOT_NEUTRAL, t('status.mailChecking'))
+  const status = health.status?.toLowerCase()
+  if (!status) return state(DOT_WARN, t('status.mailUnconfirmed'))
+  const dot = serviceColor(status)
+  if (dot === DOT_WARN) return state(dot, t('status.mailLimited'))
+  if (dot === DOT_BAD) return state(dot, t('status.mailUnavailable'))
+  if (connection !== 'connected') return state(DOT_WARN, t('status.mailReconnecting'))
+  return state(DOT_OK, t('status.mailConnected'))
 }
 
 export function computeRealtimeState(state: ConnectionState, t: Translate): IndicatorState {
@@ -69,10 +84,18 @@ export function computeRealtimeState(state: ConnectionState, t: Translate): Indi
  * Kept alongside the indicator helpers so it too gets test coverage.
  */
 export function sectionForPath(pathname: string, t: Translate): string {
+  if (pathname === '/calendar') return t('nav.calendar')
   if (pathname.startsWith('/admin')) return t('nav.admin')
   if (pathname.startsWith('/protocol')) return t('nav.monitor')
   if (pathname.startsWith('/settings')) return t('nav.settings')
   if (pathname.startsWith('/mail')) return t('nav.mail')
   if (pathname.startsWith('/mock')) return t('nav.mock')
   return t('nav.home')
+}
+
+function serviceColor(status: string) {
+  if (!status) return DOT_NEUTRAL
+  if (status === 'healthy' || status === 'ok') return DOT_OK
+  if (['degraded', 'warn', 'warning'].includes(status)) return DOT_WARN
+  return DOT_BAD
 }

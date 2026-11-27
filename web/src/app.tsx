@@ -381,8 +381,9 @@ function StatusBar() {
   return (
     <StatusBarView
       backend={health}
+      diagnostics={/^\/(admin|protocol)(\/|$)/.test(location.pathname)}
       identity={auth?.address}
-      realtime={wsStatus as never}
+      realtime={wsStatus}
       section={sectionForPath(location.pathname, t)}
       webVersion={webVersion}
     />

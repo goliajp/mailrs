@@ -62,15 +62,16 @@ async function openMail(page: Page, items: unknown[] = []) {
 test.use({ viewport: { height: 900, width: 1440 } })
 
 test('an unavailable health check clears the last healthy reading', async ({ page }) => {
+  await page.routeWebSocket('**/api/events**', () => {})
   await page.clock.install()
   await openMail(page)
-  await expect(page.getByTitle('Backend: healthy')).toBeVisible()
+  await expect(page.getByTitle('Connected')).toBeVisible()
   await page.route('**/api/health', (route) => route.fulfill({ status: 502 }), { times: 1 })
   await page.clock.fastForward(31000)
-  await expect(page.getByTitle('Backend: unknown')).toBeVisible()
+  await expect(page.getByTitle('Service status unknown')).toBeVisible()
   await expect(page.getByText('PG ✓', { exact: false })).toHaveCount(0)
   await page.clock.fastForward(31000)
-  await expect(page.getByTitle('Backend: healthy')).toBeVisible()
+  await expect(page.getByTitle('Connected')).toBeVisible()
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {

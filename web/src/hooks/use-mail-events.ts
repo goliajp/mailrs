@@ -97,7 +97,17 @@ export function useMailEvents(user: string, onOpen?: (threadId: string) => void)
 
     function connect() {
       if (closed) return
-      if (!navigator.onLine) return
+      if (!navigator.onLine) {
+        setConnectionStatus('offline')
+        return
+      }
+      if (
+        wsRef.current?.readyState === WebSocket.OPEN ||
+        wsRef.current?.readyState === WebSocket.CONNECTING
+      )
+        return
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
+      setConnectionStatus('connecting')
       if (pingTimer.current) clearInterval(pingTimer.current)
 
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -106,6 +116,7 @@ export function useMailEvents(user: string, onOpen?: (threadId: string) => void)
       wsRef.current = ws
 
       ws.onopen = () => {
+        if (closed || wsRef.current !== ws) return
         reconnectDelay = RECONNECT_BASE
         setConnectionStatus('connected')
         // **Refetch on connect.** Events live in kevy for five minutes
@@ -131,6 +142,7 @@ export function useMailEvents(user: string, onOpen?: (threadId: string) => void)
       }
 
       ws.onmessage = (e) => {
+        if (closed || wsRef.current !== ws) return
         try {
           const parsed: unknown = JSON.parse(e.data)
           if (
@@ -205,9 +217,11 @@ export function useMailEvents(user: string, onOpen?: (threadId: string) => void)
       }
 
       ws.onclose = () => {
+        if (closed || wsRef.current !== ws) return
+        wsRef.current = null
         if (pingTimer.current) clearInterval(pingTimer.current)
         setConnectionStatus(navigator.onLine ? 'connecting' : 'offline')
-        if (!closed) {
+        if (navigator.onLine) {
           reconnectTimer.current = setTimeout(connect, reconnectDelay)
           reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX)
         }
@@ -234,30 +248,22 @@ export function useMailEvents(user: string, onOpen?: (threadId: string) => void)
     function onVisibilityChange() {
       if (document.visibilityState === 'visible') {
         invalidateAllMail()
-        if (
-          wsRef.current &&
-          wsRef.current.readyState !== WebSocket.OPEN &&
-          wsRef.current.readyState !== WebSocket.CONNECTING
-        ) {
-          connect()
-        }
+        connect()
       }
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
 
     function onOnline() {
       reconnectDelay = RECONNECT_BASE
-      if (
-        wsRef.current &&
-        wsRef.current.readyState !== WebSocket.OPEN &&
-        wsRef.current.readyState !== WebSocket.CONNECTING
-      ) {
-        connect()
-      }
+      connect()
       invalidateAllMail()
     }
 
     function onOffline() {
+      if (pingTimer.current) clearInterval(pingTimer.current)
+      const ws = wsRef.current
+      wsRef.current = null
+      ws?.close()
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
       setConnectionStatus('offline')
     }

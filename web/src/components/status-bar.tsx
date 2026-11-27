@@ -1,28 +1,11 @@
 import { useT } from '@/i18n'
-/**
- * Bottom status bar — the fixed 40 px strip below the AppShell.
- *
- * Design contract, so future-me (or a linter agent) doesn't erode it:
- *
- * 1. **Everything fits on one line.** The `[data-component='status-bar']`
- *    element is a rigid 40 px tall band; content that overflows wraps and
- *    reads as broken. The status bar is decorative furniture, not a
- *    content region — if a value can't fit, its dot survives, its label
- *    hides behind a tooltip (`title` attribute).
- * 2. **Every dot has a text label right next to it.** Users can't remember
- *    which colour dot means "backend" vs "realtime" — 2026-07-07 UX bug
- *    report reproduced from a shipped release. Labels are mandatory.
- * 3. Only published versions appear in the version cluster.
- * 4. **Left cluster = live signals (route, health, live connection).**
- *    **Right cluster = identity + versions.** The two clusters flex to
- *    opposite edges and never share space visually.
- *
- * Everything the pure render depends on (backend health, realtime status,
- * webapp/api version strings, section label) is derived at the caller so
- * the component itself is trivially unit-testable.
- */
 
-import { computeBackendState, computeRealtimeState, type ConnectionState } from './status-bar-model'
+import {
+  computeBackendState,
+  computeMailboxState,
+  computeRealtimeState,
+  type ConnectionState,
+} from './status-bar-model'
 
 export type StatusBarHealth = {
   kevy?: boolean
@@ -33,6 +16,7 @@ export type StatusBarHealth = {
 
 export type StatusBarViewProps = {
   backend: null | StatusBarHealth
+  diagnostics?: boolean
   identity?: string
   realtime: ConnectionState
   section: string
@@ -46,6 +30,7 @@ export type StatusBarViewProps = {
  */
 export function StatusBarView({
   backend,
+  diagnostics = false,
   identity,
   realtime,
   section,
@@ -54,8 +39,9 @@ export function StatusBarView({
   const t = useT()
   const backendState = computeBackendState(backend, t)
   const realtimeState = computeRealtimeState(realtime, t)
-  const apiVersion = releaseVersion(backend?.version)
-  const webRelease = releaseVersion(webVersion)
+  const mailboxState = computeMailboxState(backend, realtime, t)
+  const apiVersion = diagnostics && releaseVersion(backend?.version)
+  const webRelease = diagnostics && releaseVersion(webVersion)
   return (
     <div
       aria-label={t('status.label')}
@@ -63,23 +49,27 @@ export function StatusBarView({
       role="status"
     >
       <div className="flex min-w-0 items-center gap-3 overflow-hidden">
-        <Indicator dot={backendState.dot} label={backendState.label} title={backendState.title} />
-        <Divider />
-        <Indicator
-          dot={realtimeState.dot}
-          label={realtimeState.label}
-          title={realtimeState.title}
-        />
-        {backend && (typeof backend.pg === 'boolean' || typeof backend.kevy === 'boolean') && (
+        {diagnostics ? (
           <>
+            <Indicator {...backendState} />
             <Divider />
-            <span className="text-fg-muted hidden shrink-0 md:inline">
-              {typeof backend.pg === 'boolean' && <>PG {backend.pg ? '✓' : '✗'}</>}
-              {typeof backend.pg === 'boolean' && typeof backend.kevy === 'boolean' && ' · '}
-              {typeof backend.kevy === 'boolean' && <>Kevy {backend.kevy ? '✓' : '✗'}</>}
-            </span>
+            <Indicator {...realtimeState} />
           </>
+        ) : (
+          <Indicator {...mailboxState} />
         )}
+        {diagnostics &&
+          backend &&
+          (typeof backend.pg === 'boolean' || typeof backend.kevy === 'boolean') && (
+            <>
+              <Divider />
+              <span className="text-fg-muted hidden shrink-0 md:inline">
+                {typeof backend.pg === 'boolean' && <>PG {backend.pg ? '✓' : '✗'}</>}
+                {typeof backend.pg === 'boolean' && typeof backend.kevy === 'boolean' && ' · '}
+                {typeof backend.kevy === 'boolean' && <>Kevy {backend.kevy ? '✓' : '✗'}</>}
+              </span>
+            </>
+          )}
         <Divider />
         <span className="shrink-0">{section}</span>
       </div>
