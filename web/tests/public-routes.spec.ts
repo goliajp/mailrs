@@ -19,6 +19,23 @@ test('signing in resumes the local authorization request with its query intact',
   await expect(page).toHaveURL((url) => url.pathname + url.search === destination)
 })
 
+test('the verification step identifies the mailbox and can return to a fresh sign-in', async ({ page }) => {
+  await page.route('**/api/auth/login', (route) => route.fulfill({ json: { requires_totp: true } }))
+  await page.goto('/login')
+  const address = 'reader@example.test'
+  await page.locator('#login-email').fill(address)
+  await page.locator('#login-password').fill('fixture-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(page.getByText(address, { exact: true })).toBeVisible()
+  await page.locator('#login-totp').fill('unused-recovery-code')
+  await page.getByRole('button', { name: 'Back to login' }).click()
+  await expect(page.locator('#login-email')).toHaveValue(address)
+  await expect(page.locator('#login-password')).toBeEmpty()
+  await page.locator('#login-password').fill('new-fixture-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(page.locator('#login-totp')).toBeEmpty()
+})
+
 test('a recovery request can be retried after a lost connection', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('button', { name: 'Forgot password?' }).click()

@@ -313,7 +313,6 @@ export const ja: Record<Key, string> = {
   'login.title': 'アカウントにサインイン',
   'login.totpHelp': '認証アプリのコード、またはリカバリーコードを入力してください',
   'login.totpLabel': '2 段階認証コード',
-  'login.totpPlaceholder': '認証コードまたはリカバリーコード',
   'login.verify': '確認',
   'mobile.backToInbox': '受信トレイに戻る',
   'mobile.backToThread': '会話に戻る',

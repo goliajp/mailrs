@@ -273,7 +273,7 @@ export function Login() {
 
   return (
     <AuthCard onSubmit={handleSubmit}>
-      <BrandHeader subtitle={t('login.title')} />
+      <BrandHeader subtitle={totpRequired ? address : t('login.title')} />
 
       {notice && (
         <Alert role="status" variant="success">
@@ -323,7 +323,6 @@ export function Login() {
           inputMode="text"
           label={t('login.totpLabel')}
           onChange={setTotpCode}
-          placeholder={t('login.totpPlaceholder')}
           required
           value={totpCode}
         />
@@ -345,22 +344,38 @@ export function Login() {
         {t(submitLabel(loading, totpRequired))}
       </Button>
 
-      <div className="flex justify-center gap-4">
+      {totpRequired ? (
         <button
           className="text-accent text-sm hover:underline"
+          disabled={loading}
           onClick={() => {
-            setForgotMode(true)
+            setTotpRequired(false)
+            setTotpCode('')
+            setPassword('')
             setError('')
-            setRecoveryResult(null)
           }}
           type="button"
         >
-          {t('login.forgotPassword')}
+          {t('login.backToLogin')}
         </button>
-        <button className="text-accent text-sm hover:underline" onClick={openReset} type="button">
-          {t('login.haveResetCode')}
-        </button>
-      </div>
+      ) : (
+        <div className="flex justify-center gap-4">
+          <button
+            className="text-accent text-sm hover:underline"
+            onClick={() => {
+              setForgotMode(true)
+              setError('')
+              setRecoveryResult(null)
+            }}
+            type="button"
+          >
+            {t('login.forgotPassword')}
+          </button>
+          <button className="text-accent text-sm hover:underline" onClick={openReset} type="button">
+            {t('login.haveResetCode')}
+          </button>
+        </div>
+      )}
 
       {externalResult && EXTERNAL_MESSAGES[externalResult] && (
         <Alert
@@ -371,7 +386,7 @@ export function Login() {
         </Alert>
       )}
 
-      {(oidcConfig?.enabled || externalProviders.length > 0) && (
+      {!totpRequired && (oidcConfig?.enabled || externalProviders.length > 0) && (
         <>
           <div className="flex items-center gap-3">
             <div className="bg-border h-px flex-1" />

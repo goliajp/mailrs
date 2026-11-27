@@ -12,7 +12,11 @@ export function BrandHeader({ subtitle }: BrandHeaderProps) {
         src="/icon.svg"
       />
       <h1 className="text-fg text-xl font-semibold tracking-tight">mailrs</h1>
-      {subtitle && <p className="text-fg-muted mt-1 text-sm">{subtitle}</p>}
+      {subtitle && (
+        <p className="text-fg-muted mt-1 max-w-full text-center text-sm wrap-anywhere">
+          {subtitle}
+        </p>
+      )}
     </div>
   )
 }
