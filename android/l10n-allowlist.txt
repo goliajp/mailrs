@@ -243,8 +243,11 @@ wire/MailAppearance.kt	url(\"http
 wire/MailAppearance.kt	url(//
 wire/MailAppearance.kt	url('//
 wire/MailAppearance.kt	url(\"//
-wire/MailCache.kt	conversations-${safe(list)}.json
-wire/MailCache.kt	thread-${safe(threadId)}.json
+wire/MailCache.kt	Label-
+wire/MailCache.kt	SHA-256
+wire/MailCache.kt	conversations-$name.json
+wire/MailCache.kt	label.${digest(list)}.json
+wire/MailCache.kt	thread.v2-${digest(threadId)}.json
 wire/MailList.kt	archived=$archived
 wire/MailList.kt	folder=$it
 wire/MailList.kt	unread=$it

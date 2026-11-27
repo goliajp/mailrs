@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Last-known mail, on disk, so a cold launch opens on the mailbox
@@ -28,17 +29,17 @@ class MailCache(context: Context, directory: File? = null) {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun readConversations(list: String): List<Wire.Conversation>? =
-        read(ListSerializer(Wire.Conversation.serializer()), "conversations-${safe(list)}.json")
+        read(ListSerializer(Wire.Conversation.serializer()), listFile(list))
 
     fun writeConversations(rows: List<Wire.Conversation>, list: String) {
-        write(ListSerializer(Wire.Conversation.serializer()), rows, "conversations-${safe(list)}.json")
+        write(ListSerializer(Wire.Conversation.serializer()), rows, listFile(list))
     }
 
     fun readMessages(threadId: String): List<Wire.Message>? =
-        read(ListSerializer(Wire.Message.serializer()), "thread-${safe(threadId)}.json")
+        read(ListSerializer(Wire.Message.serializer()), "thread.v2-${digest(threadId)}.json")
 
     fun writeMessages(messages: List<Wire.Message>, threadId: String) {
-        write(ListSerializer(Wire.Message.serializer()), messages, "thread-${safe(threadId)}.json")
+        write(ListSerializer(Wire.Message.serializer()), messages, "thread.v2-${digest(threadId)}.json")
     }
 
     /** Signing out takes the mailbox with it. */
@@ -65,10 +66,13 @@ class MailCache(context: Context, directory: File? = null) {
         }
     }
 
-    /**
-     * A thread id is the server's and a list name is ours, but both end
-     * up as a file name — so a slash in either would write outside this
-     * directory.
-     */
-    private fun safe(name: String): String = name.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
+    private fun listFile(list: String): String {
+        if (list.startsWith("Label-")) return "label.${digest(list)}.json"
+        // Preserve the existing offline copies of built-in folders and inbox sections.
+        val name = list.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
+        return "conversations-$name.json"
+    }
+
+    private fun digest(key: String): String =
+        MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8)).toHexString()
 }
