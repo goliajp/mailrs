@@ -59,10 +59,14 @@ def main():
     # and a private .env in their deployment directory.
     entries = {path: (ROOT / path).read_bytes() for path in FILES}
     entries["deploy/self-host/VERSION"] = (args.version + "\n").encode()
-    entries["README.md"] = (f"# Mailrs {args.version}\n\n"
-                            "Follow the [installation guide](deploy/self-host/README.md) to configure your domain, "
-                            "start the server and create a mailbox. Run its setup commands from "
-                            "`deploy/self-host`.\n").encode()
+    guide = "deploy/self-host/README.md"
+    entries["README.md"] = (f"# Mailrs {args.version} installation kit\n\n"
+                            f"For a new server, [prepare your host and domain]({guide}#prepare-the-host). "
+                            "Run setup from `deploy/self-host`. The default mailbox storage is Kevy. "
+                            f"To use [PostgreSQL 18]({guide}#optional-postgresql-18-mailbox-storage), "
+                            "choose it when configuring the installation.\n\n"
+                            f"For an existing server, follow [Upgrade and roll back]({guide}#upgrade-and-roll-back). "
+                            f"To restore a saved installation, see [Backup and recovery]({guide}#backup-and-recovery).\n").encode()
     if args.release_images:
         validate = runpy.run_path(str(ROOT / "deploy/self-host/configure.py"))["release_images"]
         try:

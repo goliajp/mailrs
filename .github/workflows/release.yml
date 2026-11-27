@@ -405,7 +405,11 @@ jobs:
               options=()
               if [[ $backend == postgres ]]; then options+=(--postgres); fi
               cmp "$images" release-images.txt
-              python3 configure.py --domain example.test --hostname mail.example.test "${options[@]}"
+              python3 configure.py --domain example.test --hostname mail.example.test "${options[@]}" > "$dest/setup.txt"
+              python3 check-dkim.py example.test --print-record > "$dest/dkim.txt"
+              grep -Fxf "$dest/dkim.txt" "$dest/setup.txt" > /dev/null
+              test "$(stat -c %a .env)" = 600
+              test "$(stat -c %a dkim/mail.key)" = 600
               python3 check-release.py
               if MAILRS_VERSION="$version" python3 check-release.py; then
                 echo "The upgrade check accepted an unpinned application image" >&2
