@@ -351,6 +351,19 @@ Ask a test mailbox owner to add a recovery email under **Settings → Account**,
 
 By default the kit builds recovery links from `https://` and `MAILRS_HOSTNAME`. If the public web address differs from the mail hostname, set `MAILRS_PUBLIC_BASE_URL` in the installation’s `.env` (for example, `https://webmail.example.org:8443`). Use the HTTPS address users actually open, including any path prefix served by your proxy. Apply the setting with `docker compose up -d --wait`. It also sets the URLs advertised to JMAP clients and the security-settings link shown when a mail client needs an app password.
 
+The packaged web client serves its pages and assets from the root of its hostname. A dedicated webmail hostname is the simplest setup. If your advertised address includes a prefix such as `https://webmail.example.org:8443/team`, configure that host to serve the web client at its root as well. In the Caddy site for that host, use the following handlers. The browser redirect preserves the recovery token or settings tab in the query string. API requests under the prefix keep their method and body.
+
+```caddyfile
+handle_path /team/* {
+    @webpage path /reset-password /settings
+    redir @webpage {uri} 307
+    reverse_proxy 127.0.0.1:3100
+}
+handle {
+    reverse_proxy 127.0.0.1:3100
+}
+```
+
 ### Connect calendars and address books
 
 In your calendar app, add a CalDAV account. In your contacts app, add a CardDAV account. Enter the public webmail hostname, your full email address and the password your account uses for mail apps. If the client asks for a server URL, use `https://mail.example.org/dav/` with your own hostname.
