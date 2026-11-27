@@ -196,7 +196,7 @@ export const zh: Record<Key, string> = {
   'composer.continue': '继续写…',
   'composer.drop': '拖到这里添加附件',
   'composer.hideOriginal': '收起原文',
-  'composer.markdownHint': 'Markdown · Cmd+Enter 发送',
+  'composer.markdownHint': 'Markdown · {shortcut} 发送',
   'composer.markdownPlaceholder': '用 Markdown 写邮件…',
   'composer.nothingToPreview': '还没有可以预览的内容。',
   'composer.removeBlock': '移除区块',

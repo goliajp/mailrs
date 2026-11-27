@@ -202,7 +202,7 @@ export const ja: Record<Key, string> = {
   'composer.continue': '続きを書く…',
   'composer.drop': 'ドロップして添付',
   'composer.hideOriginal': '元のメールを隠す',
-  'composer.markdownHint': 'Markdown · Cmd+Enter で送信',
+  'composer.markdownHint': 'Markdown · {shortcut} で送信',
   'composer.markdownPlaceholder': 'Markdown でメッセージを入力…',
   'composer.nothingToPreview': 'プレビューする内容はまだありません。',
   'composer.removeBlock': 'ブロックを削除',

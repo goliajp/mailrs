@@ -7,8 +7,6 @@ import { FormatToolbar } from '@/components/composer/format-toolbar'
 import { useT } from '@/i18n'
 import { applyFormat, formatForKey, type FormatKind } from '@/lib/markdown-format'
 
-// path lean.
-
 type Props = {
   data: TextBlockData
   disabled?: boolean
@@ -21,6 +19,7 @@ const MIN_HEIGHT_PX = 240
 
 export function TextBlock({ data, disabled, onChange, onSubmit, placeholder }: Props) {
   const t = useT()
+  const sendShortcut = /Mac|iPhone|iPad|iPod/i.test(navigator.platform) ? 'Cmd+Enter' : 'Ctrl+Enter'
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const onSubmitRef = useRef(onSubmit)
@@ -173,7 +172,7 @@ export function TextBlock({ data, disabled, onChange, onSubmit, placeholder }: P
       <div className="border-border flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
         <FormatToolbar disabled={disabled} onFormat={format} />
         <span className="text-fg-muted text-mini ml-auto min-w-0 truncate whitespace-nowrap">
-          {t('composer.markdownHint')}
+          {t('composer.markdownHint', { shortcut: sendShortcut })}
         </span>
       </div>
 

@@ -205,7 +205,7 @@ export const en = {
   'composer.continue': 'Continue writing…',
   'composer.drop': 'Drop files to attach',
   'composer.hideOriginal': 'Hide original',
-  'composer.markdownHint': 'Markdown · Cmd+Enter to send',
+  'composer.markdownHint': 'Markdown · {shortcut} to send',
   'composer.markdownPlaceholder': 'Write your message in markdown…',
   'composer.nothingToPreview': 'Nothing to preview yet.',
   'composer.removeBlock': 'Remove block',
