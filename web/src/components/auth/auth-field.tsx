@@ -77,9 +77,8 @@ export function AuthField({
         {passwordToggle && (
           <button
             aria-label={t(either(revealed, 'auth.hidePassword', 'auth.showPassword'))}
-            className="text-fg-muted hover:text-fg-secondary absolute top-1/2 right-2 -translate-y-1/2"
+            className="auth-password-toggle text-fg-muted hover:text-fg-secondary absolute top-1/2 right-2 -translate-y-1/2"
             onClick={() => setRevealed((v) => !v)}
-            tabIndex={-1}
             type="button"
           >
             {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

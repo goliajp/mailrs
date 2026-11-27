@@ -296,6 +296,29 @@ label,
   }
 }
 
+@media (pointer: coarse) {
+  .auth-card :is(button, a, input:not([type='checkbox'])) {
+    min-height: 44px;
+  }
+
+  .auth-card a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .auth-card .auth-password-toggle {
+    right: 0;
+    width: 44px;
+    display: grid;
+    place-items: center;
+  }
+
+  .auth-card input:has(+ .auth-password-toggle) {
+    padding-right: 48px;
+  }
+}
+
 /* reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,
