@@ -331,6 +331,7 @@
     <string name="error_unreachable">无法连接服务器：%1$s</string>
     <string name="error_bad_server">这个服务器地址这个 App 用不了：%1$s</string>
     <string name="error_wrong_password">地址和密码不匹配</string>
+    <string name="signin_code_refused">请检查验证码或恢复码，然后重试</string>
     <string name="error_code_needed">请输入验证器 App 里的代码</string>
     <string name="error_confirm_one_left">密码或代码不对，再错 1 次就会退出登录</string>
     <string name="error_confirm_left">密码或代码不对，再错 %1$s 次就会退出登录</string>

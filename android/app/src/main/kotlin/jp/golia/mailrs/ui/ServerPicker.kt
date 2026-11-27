@@ -58,7 +58,7 @@ import jp.golia.mailrs.wire.Texts
  * like things; it opens a list instead of a keyboard.
  */
 @Composable
-fun ServerField(chosen: SavedServer, onClick: () -> Unit) {
+fun ServerField(chosen: SavedServer, enabled: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val where = ServerAddress.display(chosen.address)
     Box(Modifier.fillMaxWidth()) {
@@ -85,7 +85,7 @@ fun ServerField(chosen: SavedServer, onClick: () -> Unit) {
         Box(
             Modifier
                 .matchParentSize()
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics {
                     contentDescription = Texts.get(R.string.servers_field, chosen.name, where)
                 }

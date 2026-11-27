@@ -610,12 +610,14 @@ def check_ios_mailbox(stack, password):
 
 
 def check_android_mailbox(stack, password):
-    # The emulator reaches host loopback at 10.0.2.2. Only the debug app permits HTTP here.
-    env = dict(os.environ)
-    prefix = "ORG_GRADLE_PROJECT_android.testInstrumentationRunnerArguments."
-    env[prefix + "mailrsBaseURL"] = f"http://10.0.2.2:{stack.port('web', 3100)}"
-    env[prefix + "mailrsInstallPassword"] = password
-    run([ROOT / "scripts/android-build.sh", "test", "jp.golia.mailrs.SelfHostedMailTest"], cwd=ROOT, env=env)
+    from self_host_browser import https_proxy
+    with https_proxy(stack, "localhost") as port:
+        env = dict(os.environ, MAILRS_ANDROID_TEST_CA=str(stack.install / "ca.pem"),
+                   MAILRS_ANDROID_HTTPS_PORT=str(port))
+        prefix = "ORG_GRADLE_PROJECT_android.testInstrumentationRunnerArguments."
+        env[prefix + "mailrsInstallURL"] = f"https://localhost:{port}"
+        env[prefix + "mailrsInstallPassword"] = password
+        run([ROOT / "scripts/android-build.sh", "test", "jp.golia.mailrs.SelfHostedMailTest"], cwd=ROOT, env=env)
     verify_mobile_submission(stack, "Android", ADDRESS)
 
 
@@ -950,8 +952,8 @@ def main():
     args = parser.parse_args()
     if args.check_browser and (not shutil.which("caddy") or not (ROOT / "web/node_modules/playwright").is_dir()):
         parser.error("--check-browser requires Caddy and the source checkout with web dependencies installed")
-    if args.check_android and not (ROOT / "android/gradlew").is_file():
-        parser.error("--check-android requires the source checkout with the Android emulator")
+    if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
+        parser.error("--check-android requires Caddy and the source checkout with the Android emulator")
     if args.check_ios and (sys.platform != "darwin" or not (ROOT / "ios/project.yml").is_file()):
         parser.error("--check-ios requires the source checkout on a Mac with the iOS simulator")
     try:

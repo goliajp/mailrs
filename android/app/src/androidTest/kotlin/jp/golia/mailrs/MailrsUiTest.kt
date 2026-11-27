@@ -92,7 +92,10 @@ abstract class MailrsUiTest : GrantsNotifications() {
         val stub = InstrumentationRegistry.getArguments().getString("mailrsBaseURL")
             ?: DEFAULT_STUB
         compose.activityRule.scenario.onActivity { it.useStubServer(stub) }
+        signInToSelectedServer(address, password)
+    }
 
+    protected fun signInToSelectedServer(address: String, password: String) {
         compose.onNodeWithTag("field.address").performTextInput(address)
         compose.onNodeWithTag("field.password").performTextInput(password)
         compose.onNodeWithTag("button.signIn").performClick()

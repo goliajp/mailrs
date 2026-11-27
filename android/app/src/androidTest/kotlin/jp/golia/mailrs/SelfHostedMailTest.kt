@@ -20,7 +20,17 @@ class SelfHostedMailTest : MailrsUiTest() {
     fun signInReadAndSend() {
         val password = InstrumentationRegistry.getArguments().getString("mailrsInstallPassword")
         assumeNotNull(password)
-        signIn("reader@example.test", requireNotNull(password))
+        val url = requireNotNull(InstrumentationRegistry.getArguments().getString("mailrsInstallURL"))
+        compose.activityRule.scenario.onActivity { it.resetServersForTest() }
+        compose.onNodeWithTag("field.server").performClick()
+        compose.onNodeWithTag("server.add").performClick()
+        compose.onNodeWithTag("server.field.name").performTextInput("My mail server")
+        compose.onNodeWithTag("server.field.address").performTextInput(url)
+        compose.onNodeWithTag("server.save").performClick()
+        waitForTag("server.row.My mail server", "the installation was not added")
+        compose.onNodeWithTag("server.row.My mail server").performClick()
+        saveScreenshot("self-hosted-sign-in")
+        signInToSelectedServer("reader@example.test", requireNotNull(password))
 
         val delivery = hasTestTag("row.conversation") and hasText("Delivery check", substring = true)
         waitForTag("row.conversation", "the SMTP delivery never reached the inbox")

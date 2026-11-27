@@ -167,6 +167,10 @@ class MailViewModel(
         }
     }
 
+    fun cancelSignInCode() {
+        _state.update { it.copy(needsTotp = false, error = null) }
+    }
+
     fun signIn(server: String, username: String, password: String, totpCode: String? = null) {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {

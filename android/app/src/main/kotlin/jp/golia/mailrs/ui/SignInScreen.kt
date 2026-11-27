@@ -4,7 +4,9 @@ import jp.golia.mailrs.MailViewModel
 import jp.golia.mailrs.R
 import jp.golia.mailrs.UiState
 import jp.golia.mailrs.openReset
+import jp.golia.mailrs.wire.ServerAddress
 import jp.golia.mailrs.wire.ServerList
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.golia.mailrs.wire.Texts
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,7 @@ fun SignInScreen(state: UiState, vm: MailViewModel) {
         state.needsTotp,
         servers = servers,
         onServers = { vm.servers.change(it) },
+        onCancelCode = vm::cancelSignInCode,
         onSignIn = { s, u, p, c -> vm.signIn(s, u, p, c) },
         notice = state.notice,
         onHaveCode = { s, a -> vm.openReset(s, a) },
@@ -78,6 +82,7 @@ fun SignInScreen(
     needsCode: Boolean,
     servers: ServerList,
     onServers: ((ServerList) -> ServerList) -> Unit,
+    onCancelCode: () -> Unit,
     onSignIn: (server: String, address: String, password: String, totpCode: String?) -> Unit,
     /** Said once a reset code set a new password. */
     notice: String? = null,
@@ -98,9 +103,19 @@ fun SignInScreen(
     // goes to disk in the saved instance state; a password that
     // survives a rotation by being written there is a password on the
     // device. Retyping it is the cheaper cost.
-    var password by remember { mutableStateOf("") }
+    var password by remember(server) { mutableStateOf("") }
     // Short-lived and a second factor, so kept like the password.
-    var code by remember { mutableStateOf("") }
+    var code by remember(server, needsCode) { mutableStateOf("") }
+
+    fun leaveCodePrompt() {
+        password = ""
+        code = ""
+        onCancelCode()
+    }
+    LaunchedEffect(needsCode, password.isEmpty()) {
+        if (needsCode && password.isEmpty()) onCancelCode()
+    }
+    BackHandler(enabled = needsCode && !busy) { leaveCodePrompt() }
 
     val addressOk = looksLikeAddress(username.trim())
     val codeOk = (code.length == 6 && code.all { it in '0'..'9' }) ||
@@ -123,7 +138,7 @@ fun SignInScreen(
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(horizontal = 24.dp)
-            .padding(top = 72.dp, bottom = 24.dp),
+            .padding(top = if (needsCode) 32.dp else 72.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppMark(size = 64.dp)
@@ -135,50 +150,60 @@ fun SignInScreen(
             modifier = Modifier.padding(top = 14.dp, bottom = 28.dp),
         )
 
-        ServerField(chosen, onClick = { picking = true })
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text(Texts.get(R.string.common_address)) },
-            singleLine = true,
-            keyboardOptions = addressKeyboard(),
-            // said once something is typed, not while the field is empty
-            isError = username.isNotBlank() && !addressOk,
-            supportingText = if (username.isNotBlank() && !addressOk) {
-                { Text(Texts.get(R.string.signin_address_hint)) }
-            } else {
-                null
-            },
-            // Named to the autofill service, so a password manager can
-            // offer the saved account rather than the reader retyping an
-            // address into a phone keyboard.
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
-                .semantics { contentType = ContentType.EmailAddress }
-                .testTag("field.address"),
-        )
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(Texts.get(R.string.common_password)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                // The last field, so the keyboard offers Go rather than
-                // a newline — and it does what the button does.
-                imeAction = ImeAction.Go,
-            ),
-            keyboardActions = KeyboardActions(onGo = { submit() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-                .semantics { contentType = ContentType.Password }
-                .testTag("field.password"),
-        )
+        if (needsCode) {
+            Text(username.trim(), color = theme.fg, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("text.challengeAddress"))
+            Text(ServerAddress.display(server), color = theme.fgSecondary, fontSize = 14.sp,
+                modifier = Modifier.padding(bottom = 12.dp))
+        } else {
+            ServerField(chosen, enabled = !busy, onClick = { picking = true })
+            OutlinedTextField(
+                enabled = !busy,
+                value = username,
+                onValueChange = { username = it },
+                label = { Text(Texts.get(R.string.common_address)) },
+                singleLine = true,
+                keyboardOptions = addressKeyboard(),
+                // said once something is typed, not while the field is empty
+                isError = username.isNotBlank() && !addressOk,
+                supportingText = if (username.isNotBlank() && !addressOk) {
+                    { Text(Texts.get(R.string.signin_address_hint)) }
+                } else {
+                    null
+                },
+                // Named to the autofill service, so a password manager can
+                // offer the saved account rather than the reader retyping an
+                // address into a phone keyboard.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .semantics { contentType = ContentType.EmailAddress }
+                    .testTag("field.address"),
+            )
+            OutlinedTextField(
+                enabled = !busy,
+                value = password,
+                onValueChange = { password = it },
+                label = { Text(Texts.get(R.string.common_password)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    // The last field, so the keyboard offers Go rather than
+                    // a newline — and it does what the button does.
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .semantics { contentType = ContentType.Password }
+                    .testTag("field.password"),
+            )
+        }
         if (needsCode) {
             OutlinedTextField(
+                enabled = !busy,
                 value = code,
                 onValueChange = { code = it.trim() },
                 label = { Text(Texts.get(R.string.signin_code)) },
@@ -231,11 +256,22 @@ fun SignInScreen(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        TextButton(
-            onClick = { onHaveCode(server, username.trim()) },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("button.haveResetCode"),
-        ) {
-            Text(Texts.get(R.string.signin_have_reset_code), color = theme.accent)
+        if (needsCode) {
+            TextButton(
+                onClick = { leaveCodePrompt() },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().testTag("button.backFromCode"),
+            ) {
+                Text(Texts.get(R.string.common_back), color = theme.accent)
+            }
+        } else {
+            TextButton(
+                onClick = { onHaveCode(server, username.trim()) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("button.haveResetCode"),
+            ) {
+                Text(Texts.get(R.string.signin_have_reset_code), color = theme.accent)
+            }
         }
     }
     if (picking) {

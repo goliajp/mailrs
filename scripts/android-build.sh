@@ -140,6 +140,10 @@ start_stub() {
     ios/Testing/make-test-ca.sh "$CERT_DIR" >/dev/null
     mkdir -p android/app/src/debug/res/raw
     cp "$CERT_DIR/ca.pem" android/app/src/debug/res/raw/mailrs_test_ca.pem
+    if [ -n "${MAILRS_ANDROID_TEST_CA:-}" ]; then
+        cat "$MAILRS_ANDROID_TEST_CA" >> android/app/src/debug/res/raw/mailrs_test_ca.pem
+        adb -s "$EMULATOR_SERIAL" reverse "tcp:$MAILRS_ANDROID_HTTPS_PORT" "tcp:$MAILRS_ANDROID_HTTPS_PORT" >/dev/null
+    fi
     stop_recorded "$MAIL_STUB_PIDFILE"
     python3 ios/Testing/tls-mail-stub.py "$CERT_DIR" \
         --imaps "$MAIL_STUB_IMAPS" --submission "$MAIL_STUB_SUBMISSION" \
@@ -165,6 +169,10 @@ stop_stub() {
     release_stub_lock
 }
 finish_run() {
+    if [ -n "${STUB_PID:-}" ] && [ -n "${MAILRS_ANDROID_TEST_CA:-}" ]; then
+        adb -s "$EMULATOR_SERIAL" reverse --remove "tcp:$MAILRS_ANDROID_HTTPS_PORT" >/dev/null 2>&1 || true
+        cp "$CERT_DIR/ca.pem" android/app/src/debug/res/raw/mailrs_test_ca.pem
+    fi
     if [ -n "$EMULATOR_PID" ]; then
         say "stopping sim-mailrs-android (pid $EMULATOR_PID)"
         kill "$EMULATOR_PID" 2>/dev/null || true

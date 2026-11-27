@@ -62,7 +62,7 @@ class SignInTotpTest : MailrsUiTest() {
         assertEquals("no hint once the code is six digits", 0, hintsShown())
         compose.onNodeWithTag("button.signIn").performScrollTo().assertIsEnabled().performClick()
         scrollToTag("text.signInError", "a wrong code was not refused on screen")
-        compose.onNodeWithTag("text.signInError").assertTextContains("invalid TOTP code", substring = true)
+        compose.onNodeWithTag("text.signInError").assertTextContains("Check your authenticator or recovery code and try again.")
         assertTrue(
             "a wrong code took the code field away",
             compose.onAllNodes(hasTestTag("field.totp")).fetchSemanticsNodes().isNotEmpty(),
@@ -71,6 +71,37 @@ class SignInTotpTest : MailrsUiTest() {
         enterCode("123456")
         compose.onNodeWithTag("button.signIn").performScrollTo().performClick()
         waitForTag("list.conversations", "the right code did not sign in")
+    }
+
+    @Test
+    fun return_from_a_challenge_to_sign_in_with_another_address() {
+        openCodePrompt()
+        compose.onNodeWithTag("text.challengeAddress").assertTextContains("totp@golia.jp")
+        assertTrue(compose.onAllNodes(hasTestTag("field.server")).fetchSemanticsNodes().isEmpty())
+        enterCode("000000")
+        compose.onNodeWithTag("button.signIn").performScrollTo().performClick()
+        scrollToTag("text.signInError", "the incorrect code was not refused")
+        saveScreenshot("sign-in-challenge")
+        compose.onNodeWithTag("button.backFromCode").performScrollTo().performClick()
+        compose.onNodeWithTag("field.server").assertIsEnabled()
+        compose.onNodeWithTag("field.address").assertTextContains("totp@golia.jp")
+        compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
+        assertTrue(compose.onAllNodes(hasTestTag("field.totp")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasTestTag("text.signInError")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("field.address").performTextClearance()
+        compose.onNodeWithTag("field.address").performTextInput("me@golia.jp")
+        compose.onNodeWithTag("field.password").performTextInput("anything")
+        compose.onNodeWithTag("button.signIn").performScrollTo().performClick()
+        waitForTag("list.conversations", "the other account could not sign in")
+    }
+
+    @Test
+    fun system_back_leaves_the_code_prompt() {
+        openCodePrompt()
+        pressBack()
+        compose.onNodeWithTag("field.server").assertIsEnabled()
+        compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
+        assertTrue(compose.onAllNodes(hasTestTag("field.totp")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

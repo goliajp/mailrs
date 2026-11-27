@@ -97,6 +97,19 @@ class ServerPickerFlowTest : MailrsUiTest() {
     }
 
     @Test
+    fun changing_server_requires_reentering_the_password() {
+        compose.onNodeWithTag("field.address").performTextInput("reader@example.test")
+        compose.onNodeWithTag("field.password").performTextInput("example-password")
+        compose.onNodeWithTag("button.signIn").assertIsEnabled()
+        openServers()
+        addServer("Office", "mail.example.test")
+        compose.onNodeWithTag("server.row.Office").performClick()
+        waitUntilGone("sheet.servers", "the server list stayed open")
+        compose.onNodeWithTag("field.address").assertTextContains("reader@example.test")
+        compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
+    }
+
+    @Test
     fun a_bad_or_repeated_address_cannot_be_saved() {
         openServers()
         compose.onNodeWithTag("server.add").performClick()

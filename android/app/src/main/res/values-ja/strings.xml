@@ -331,6 +331,7 @@
     <string name="error_unreachable">サーバーに接続できませんでした：%1$s</string>
     <string name="error_bad_server">このサーバーアドレスはこのアプリでは使えません：%1$s</string>
     <string name="error_wrong_password">アドレスとパスワードが一致しません</string>
+    <string name="signin_code_refused">認証コードまたはリカバリーコードを確認して、もう一度入力してください</string>
     <string name="error_code_needed">認証アプリのコードを入力してください</string>
     <string name="error_confirm_one_left">パスワードかコードが違います。あと 1 回でサインアウトされます</string>
     <string name="error_confirm_left">パスワードかコードが違います。あと %1$s 回でサインアウトされます</string>

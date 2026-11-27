@@ -264,6 +264,7 @@ wire/MailrsClient.kt	$base/api/auth/login
 wire/MailrsClient.kt	&limit=$SEARCH_LIMIT&
 wire/MailrsClient.kt	Authorization
 wire/MailrsClient.kt	Bearer ${s.token}
+wire/MailrsClient.kt	invalid TOTP code
 wire/MailrsClient.kt	Retry-After
 wire/MailrsClient.kt	UTF-8
 wire/MailrsClientCompose.kt	${s.server}/api/mail/send-multipart

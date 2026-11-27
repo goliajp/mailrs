@@ -1,5 +1,6 @@
 """Run browser installation checks through a local HTTPS reverse proxy."""
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -23,6 +24,20 @@ def release_in_browser(stack, admin, password, address, choice):
 
 def browser_check(stack, script_name, data, stdout=None):
     host = stack.env["MAILRS_HOSTNAME"]
+    with https_proxy(stack, host) as port:
+        public_key = subprocess.check_output(["openssl", "x509", "-in", stack.install / "certs/fullchain.pem",
+                                              "-pubkey", "-noout"])
+        der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key,
+                             capture_output=True, check=True).stdout
+        pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
+        data.update(host=host, port=port, pin=pin)
+        script = Path(__file__).resolve().parents[1] / "web/tests" / script_name
+        return subprocess.run(["node", script], input=json.dumps(data), stdout=stdout, text=True,
+                              check=True, timeout=90)
+
+
+@contextmanager
+def https_proxy(stack, host):
     web_port = stack.port("web", 3100)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -39,11 +54,6 @@ https://{host}:{port} {{
     reverse_proxy 127.0.0.1:{web_port}
 }}
 """)
-    public_key = subprocess.check_output(["openssl", "x509", "-in", stack.install / "certs/fullchain.pem",
-                                          "-pubkey", "-noout"])
-    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key,
-                         capture_output=True, check=True).stdout
-    pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     proc = subprocess.Popen(["caddy", "run", "--config", str(config), "--adapter", "caddyfile"],
                             cwd=stack.install, env=dict(os.environ, XDG_DATA_HOME=str(stack.install / "caddy-data"),
@@ -62,10 +72,7 @@ https://{host}:{port} {{
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(.1)
-        data.update(host=host, port=port, pin=pin)
-        script = Path(__file__).resolve().parents[1] / "web/tests" / script_name
-        return subprocess.run(["node", script], input=json.dumps(data), stdout=stdout, text=True,
-                              check=True, timeout=90)
+        yield port
     finally:
         proc.terminate()
         proc.wait(timeout=10)

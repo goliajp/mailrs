@@ -324,7 +324,11 @@ class MailrsClient(private val store: TokenStore) {
     private fun refusal(request: Request, text: String): String? {
         if (request.header("Authorization") != null) return null
         val reason = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-        return reason ?: Texts.get(R.string.error_wrong_password)
+        return when (reason) {
+            "invalid TOTP code" -> Texts.get(R.string.signin_code_refused)
+            null -> Texts.get(R.string.error_wrong_password)
+            else -> reason
+        }
     }
 
     /**
