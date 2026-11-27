@@ -51,14 +51,9 @@ pub(crate) fn heal_membership_rows(
             .collect();
         let is_sender_thread = !sent_here.is_empty();
         let thread_key = mailrs_mailbox_kevy::keys::thread(root);
-        // Whether the thread is there, asked of the field that says so.
-        //
-        // This probed `count` until 2026-08-15, which made a counter
-        // decide something that has nothing to do with counting — and
-        // this is the worst place for it. A thread whose `count` went
-        // missing reads as new, so the branch below rebuilds it from
-        // every message it holds, and this loop runs every 30 seconds
-        // (`ingest.rs:42-47`). Not a stale row: an unbounded rebuild.
+        let tu_key = mailrs_mailbox_kevy::keys::thread_user(user, root);
+        // A shared thread may already exist when this mailbox is rebuilt.
+        // Both the shared record and the owner's membership must exist.
         let exists = state
             .mailbox
             .store_ref()
@@ -66,7 +61,20 @@ pub(crate) fn heal_membership_rows(
                 thread_key.as_bytes(),
                 mailrs_mailbox_kevy::keys::THREAD_EXISTS_FIELD,
             )
-            .unwrap_or(false);
+            .and_then(|shared| {
+                if shared {
+                    state.mailbox.store_ref().hexists(tu_key.as_bytes(), b"tid")
+                } else {
+                    Ok(false)
+                }
+            });
+        let exists = match exists {
+            Ok(exists) => exists,
+            Err(error) => {
+                tracing::warn!(%user, %root, %error, "self-heal: cannot read thread membership");
+                continue;
+            }
+        };
         if !exists {
             create_thread(state, user, root, bucket, &mailbox);
             created += 1;
@@ -110,7 +118,6 @@ pub(crate) fn heal_membership_rows(
             .map(|m| m.date)
             .max();
         let window_max = bucket.iter().map(|m| m.date).max().unwrap_or(0);
-        let tu_key = mailrs_mailbox_kevy::keys::thread_user(user, root);
         // Every write below is conditional, and the closure reports
         // whether it actually changed anything. A self-heal that
         // re-does its work every cycle is a busy-wait, not a heal: this
