@@ -21,12 +21,14 @@ the test does not start failing on a fixed date.
 """
 
 import copy
+import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
 ALL_DAY = [False]
 RECURRING = [False]
+REFUSE_REPLY = [False]
 
 FIRST_DAY = "2026-11-03"
 DAY_AFTER_LAST = "2026-11-05"
@@ -40,7 +42,19 @@ def arm(handler):
     (each with `?on=0`); True when this was one of them."""
     path = handler.path.split("?")[0]
     on = parse_qs(urlparse(handler.path).query).get("on", ["1"])[0] != "0"
-    if path == "/debug/invite-all-day":
+    if path == "/api/invites/2/rsvp":
+        body = json.loads(handler.rfile.read(int(handler.headers.get("Content-Length", 0))))
+        if body.get("partstat") not in ("ACCEPTED", "DECLINED", "TENTATIVE"):
+            handler._send({"success": False, "message": "Invalid answer"}, 400)
+        elif REFUSE_REPLY[0]:
+            REFUSE_REPLY[0] = False
+            handler._send({"success": False, "message": "Reply could not be queued"}, 202)
+        else:
+            handler._send({"success": True})
+        return True
+    if path == "/debug/invite-refuse-reply":
+        REFUSE_REPLY[0] = on
+    elif path == "/debug/invite-all-day":
         ALL_DAY[0] = on
     elif path == "/debug/invite-recurring":
         RECURRING[0] = on
@@ -112,5 +126,6 @@ def _recurring(timed, now):
 
 
 def reset():
+    REFUSE_REPLY[0] = False
     ALL_DAY[0] = False
     RECURRING[0] = False

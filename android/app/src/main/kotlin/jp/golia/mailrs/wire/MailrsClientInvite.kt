@@ -1,5 +1,10 @@
 package jp.golia.mailrs.wire
 
+import jp.golia.mailrs.R
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
  * A meeting invitation, and the answer to it.
  *
@@ -18,6 +23,13 @@ package jp.golia.mailrs.wire
 suspend fun MailrsClient.invite(uid: Int): MailrsClient.Outcome<Wire.MessageDetail> =
     one(get("/api/mail/messages/$uid"), Wire.MessageDetail.serializer())
 
+@Serializable
+internal data class InviteReply(val success: Boolean, val message: String? = null) {
+    fun outcome(): MailrsClient.Outcome<Unit> =
+        if (success) MailrsClient.Outcome.Ok(Unit)
+        else MailrsClient.Outcome.Err(message?.takeIf { it.isNotBlank() } ?: Texts.get(R.string.reply_notify_not_sent))
+}
+
 /**
  * `POST /api/invites/{uid}/rsvp` — answer it.
  *
@@ -27,5 +39,10 @@ suspend fun MailrsClient.invite(uid: Int): MailrsClient.Outcome<Wire.MessageDeta
  * still waiting, and a card that says "accepted" anyway is the failure
  * this whole change is about.
  */
-suspend fun MailrsClient.rsvp(uid: Int, partstat: String): MailrsClient.Outcome<String> =
-    post("/api/invites/$uid/rsvp", """{"partstat":"$partstat"}""")
+suspend fun MailrsClient.rsvp(uid: Int, partstat: String): MailrsClient.Outcome<Unit> {
+    val body = buildJsonObject { put("partstat", partstat) }
+    return when (val reply = one(post("/api/invites/$uid/rsvp", body.toString()), InviteReply.serializer())) {
+        is MailrsClient.Outcome.Ok -> reply.value.outcome()
+        is MailrsClient.Outcome.Err -> reply
+    }
+}

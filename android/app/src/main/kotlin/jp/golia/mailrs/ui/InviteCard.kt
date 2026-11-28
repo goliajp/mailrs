@@ -59,6 +59,7 @@ fun InviteCard(uid: Int, method: String, vm: MailViewModel) {
     val theme = LocalTheme.current
     var detail by remember(uid) { mutableStateOf<Wire.MessageDetail?>(null) }
     var failure by remember(uid) { mutableStateOf<String?>(null) }
+    var sending by remember(uid) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(uid) {
@@ -164,19 +165,20 @@ fun InviteCard(uid: Int, method: String, vm: MailViewModel) {
                         Texts.get(R.string.invite_no) to "DECLINED",
                     )) {
                         OutlinedButton(
+                            enabled = !sending,
                             onClick = {
-                                scope.launch {
+                                if (!sending) {
+                                    sending = true
                                     failure = null
-                                    when (val r = vm.client.rsvp(uid, partstat)) {
-                                        is MailrsClient.Outcome.Ok ->
-                                            detail = (vm.client.invite(uid)
-                                                as? MailrsClient.Outcome.Ok)
-                                                ?.value
-                                        // Said, not swallowed: an answer
-                                        // that did not reach the
-                                        // organiser leaves them waiting.
-                                        is MailrsClient.Outcome.Err ->
-                                            failure = r.message
+                                    scope.launch {
+                                        try {
+                                            when (val reply = vm.client.rsvp(uid, partstat)) {
+                                                is MailrsClient.Outcome.Ok -> detail = detail?.copy(rsvpStatus = partstat)
+                                                is MailrsClient.Outcome.Err -> failure = reply.message
+                                            }
+                                        } finally {
+                                            sending = false
+                                        }
                                     }
                                 }
                             },

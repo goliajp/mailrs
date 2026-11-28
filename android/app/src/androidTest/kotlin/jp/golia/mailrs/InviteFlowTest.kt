@@ -61,6 +61,27 @@ class InviteFlowTest : MailrsUiTest() {
         compose.onNodeWithTag("invite.accepted").assertIsDisplayed()
     }
 
+    @Test
+    fun an_unsent_reply_keeps_the_invitation_open_for_retry() {
+        signIn()
+        val connection = java.net.URL(stubBase() + "/debug/invite-refuse-reply")
+            .openConnection() as java.net.HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.inputStream.use { it.readBytes() }
+        waitForTag("list.conversations", "the inbox never listed")
+        compose.onAllNodesWithTag("row.conversation").onFirst().performClick()
+        waitForTag("invite.accepted", "the invitation did not open")
+        val accept = compose.onNodeWithTag("invite.accepted")
+        accept.performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Reply could not be queued").fetchSemanticsNodes().isNotEmpty()
+        }
+        saveScreenshot("invite-reply-retry")
+        accept.performClick()
+        waitForTag("invite.answered", "the confirmed reply did not appear")
+        compose.onNodeWithTag("invite.summary").assertIsDisplayed()
+    }
+
     /**
      * An all-day invitation has no instant, only its days; the card says
      * them, and no time of day. The stub's all-day form runs 3 to 4
