@@ -460,15 +460,18 @@ echo "==> [4/6] verify prod"
 runtime_ready=false
 for i in $(seq 1 45); do
     if ssh -n "$PROD" 'curl -fsS -m5 localhost:3103/api/health && echo && curl -fsS -m5 localhost:3103/api/readiness' 2>/dev/null |
-        jq -es --arg version "$VERSION" 'length == 2 and .[0].version == $version and .[0].ok == true and .[1].status == "ready"' >/dev/null; then
+        jq -es --arg version "$VERSION" --arg commit "$HEAD_AT_START" '
+          length == 2 and (.[0] | .version == $version and .commit == $commit and
+            .ok == true and .kevy == true and has("pg") and .pg == null) and
+          .[1].status == "ready"' >/dev/null; then
         runtime_ready=true
-        echo "    webapi-fc and core ready on $VERSION (attempt $i/45)"
+        echo "    webapi-fc reports $VERSION at $HEAD_AT_START with healthy Kevy and a ready core (attempt $i/45)"
         break
     fi
     sleep 2
 done
 if [ "$runtime_ready" != true ]; then
-    echo "!! webapi-fc on :3103 did not report a healthy $VERSION with a ready core"
+    echo "!! webapi-fc on :3103 did not report $VERSION at $HEAD_AT_START with healthy Kevy storage and a ready core"
     echo "!! docker logs mailrs-webapi-fc | tail -30   (a route-table panic prints here)"
     ssh "$PROD" "docker ps --format '{{.Names}}\t{{.Status}}' | grep webapi" || true
     exit 1
@@ -556,7 +559,7 @@ else
     # Keep recent build artifacts warm for the next deploy.
     ./scripts/prune-target.sh
     # Verify the listeners advertised to mail clients through public DNS.
-    python3 deploy/self-host/check-mail-ports.py mail.golia.ai
+    python3 deploy/self-host/check-mail-ports.py mail.golia.ai --check-pop3 --check-https
 fi
 
 bash scripts/check-hosted-discovery.sh
