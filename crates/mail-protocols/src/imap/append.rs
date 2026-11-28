@@ -7,6 +7,7 @@ use mailrs_imap_proto::{format_bad, format_no, format_ok};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::flags::parse_imap_flags;
+use super::mailbox_name;
 use super::session::{Io, State, no};
 use crate::backend::{Account, Filed};
 
@@ -25,7 +26,7 @@ where
     let Some(account) = session.account().cloned() else {
         return vec![format_no(tag, "not authenticated")];
     };
-    let dest = match account.mailbox(mailbox).await {
+    let dest = match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(d)) => d,
         Ok(None) => return vec![format_no(tag, "no such mailbox")],
         Err(e) => return vec![no(tag, "APPEND", &e)],

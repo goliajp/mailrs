@@ -539,6 +539,26 @@ def verify_standard_folders(stack, address, password, tls):
                 raise RuntimeError(f"could not open the {role} folder")
 
 
+def verify_international_folder(stack, password, token, tls):
+    # RFC 3501 rev1 mailbox spelling of 收据 & Receipts.
+    wire = '"&ZTZjbg- &- Receipts"'
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
+        imap.login(ADDRESS, password)
+        if imap.create(wire)[0] != "OK":
+            raise RuntimeError("could not create the international IMAP folder")
+        status, rows = imap.list('""', wire)
+        if status != "OK" or not any(row and row.endswith(wire.encode("ascii")) for row in rows):
+            raise RuntimeError("IMAP LIST did not return the international folder")
+        api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail/folders"
+        with urlopen(Request(api, headers={"Authorization": f"Bearer {token}"}), timeout=15) as response:
+            names = {folder["name"] for folder in json.load(response)}
+        if "收据 & Receipts" not in names or wire.strip('"') in names:
+            raise RuntimeError("the Web folder list did not preserve the IMAP folder's Unicode name")
+        if imap.delete(wire)[0] != "OK":
+            raise RuntimeError("could not delete the international IMAP folder")
+    print("The same folder name was visible in IMAP and on the Web.", flush=True)
+
+
 def verify_dashboard_total(stack, token, expected):
     api = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail/stats"
     with urlopen(Request(api, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
@@ -1256,6 +1276,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         edit_native_draft(stack, token, *saved_draft)
     if expected_commit and not upgrade_to:
         verify_standard_folders(stack, ADDRESS, password, tls)
+        verify_international_folder(stack, password, token, tls)
     if not upgrade_to:
         verify_client_settings(stack, ADDRESS, password, tls)
     saved_dav = check_dav(stack, ADDRESS, password) if check_dav_upgrade or (check_calendar and not upgrade_to) else None
@@ -1426,6 +1447,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_duplicate_mailbox(stack, password, tls, delivered)
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token, release_version)
+            verify_international_folder(stack, password, token, tls)
             check_app_password(stack, tls)
         if saved_draft:
             verify_draft(stack, token, *saved_draft, WEB_FIELDS)

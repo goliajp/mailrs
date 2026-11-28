@@ -174,6 +174,37 @@ pub(super) async fn create<D: mailrs_mail_protocols::backend::Directory>(dir: st
             .await
             .contains("cf8 OK")
     );
+    use mailrs_mail_protocols::backend::{Account, Protocol};
+    let account = dir
+        .open(super::harness::USER, Protocol::Imap)
+        .await
+        .unwrap()
+        .unwrap();
+    let names = account.mailbox_names().await.unwrap();
+    assert!(names.iter().any(|n| n == r#"收据 "2026""#), "{names:?}");
+    assert!(!names.iter().any(|n| n.contains("&ZTZjbg-")), "{names:?}");
+
+    // Pre-upgrade stores used the wire spelling as the folder key. Keep its
+    // UIDVALIDITY through a client rename into the Unicode namespace.
+    assert!(account.create_folder("&ZTZjbg- 2025").await.unwrap());
+    let old = client.cmd("legacy1", r#"EXAMINE "&ZTZjbg- 2025""#).await;
+    let validity = code(&old, "UIDVALIDITY ").expect("old folder");
+    assert!(
+        client
+            .cmd("legacy2", r#"RENAME "&ZTZjbg- 2025" "&ZTZjbg- 2024""#)
+            .await
+            .contains("legacy2 OK")
+    );
+    let new = client.cmd("legacy3", r#"EXAMINE "&ZTZjbg- 2024""#).await;
+    assert_eq!(code(&new, "UIDVALIDITY ").unwrap(), validity);
+    assert!(
+        account
+            .mailbox_names()
+            .await
+            .unwrap()
+            .iter()
+            .any(|n| n == "收据 2024")
+    );
     let quota = client
         .cmd("cf9", &format!("GETQUOTAROOT {international}"))
         .await;

@@ -2,6 +2,7 @@
 
 use mailrs_imap_proto::{SearchKey, format_bad, format_no, format_ok};
 
+use super::mailbox_name;
 use super::search_eval::{self, MsgView};
 use super::session::{State, no};
 use crate::backend::{Account, Error, Message};
@@ -151,9 +152,9 @@ pub(super) async fn quota_response<A: Account>(
     };
     let mut lines = Vec::new();
     if let Some(name) = mailbox {
-        match account.mailbox(name).await {
+        match mailbox_name::lookup(account.as_ref(), name).await {
             Ok(Some(folder)) => lines.push(mailrs_imap_proto::format_quotaroot(
-                account.mailbox_name(&folder),
+                &mailbox_name::response_name(account.mailbox_name(&folder), name),
                 "",
             )),
             Ok(None) => return vec![format_no(tag, "[NONEXISTENT] no such mailbox")],

@@ -2,6 +2,7 @@
 
 use mailrs_imap_proto::{format_no, format_ok};
 
+use super::mailbox_name;
 use super::session::{State, no};
 use crate::backend::Account;
 
@@ -10,12 +11,13 @@ pub(super) async fn create<A: Account>(session: &State<A>, tag: &str, name: &str
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
-    if invalid_name(name) {
+    let decoded = mailbox_name::decode(name);
+    if invalid_name(&decoded) {
         return vec![format_no(tag, "[CANNOT] invalid mailbox name")];
     }
     // The visible namespace also includes labels and virtual folders.
-    let result = match account.mailbox(name).await {
-        Ok(None) => account.create_folder(name).await,
+    let result = match mailbox_name::lookup(account.as_ref(), name).await {
+        Ok(None) => account.create_folder(&decoded).await,
         Ok(Some(_)) => Ok(false),
         Err(e) => Err(e),
     };
@@ -51,7 +53,7 @@ pub(super) async fn delete<A: Account>(session: &State<A>, tag: &str, name: &str
     if fixed_name(name) {
         return fixed(session, tag);
     }
-    let result = match account.mailbox(name).await {
+    let result = match mailbox_name::lookup(account.as_ref(), name).await {
         Ok(Some(folder)) => account.delete_folder(&folder).await,
         Ok(None) => Ok(false),
         Err(e) => Err(e),
@@ -77,10 +79,17 @@ pub(super) async fn rename<A: Account>(
     if fixed_name(from) || fixed_name(to) {
         return fixed(session, tag);
     }
-    if invalid_name(to) || from.is_empty() {
+    let to = mailbox_name::decode(to);
+    if invalid_name(&to) || from.is_empty() {
         return vec![format_no(tag, "[CANNOT] invalid mailbox name")];
     }
-    vec![match account.rename_folder(from, to).await {
+    // The store can rename an implicit parent with only descendant rows.
+    let decoded_from = mailbox_name::decode(from);
+    let result = match account.rename_folder(&decoded_from, &to).await {
+        Ok(false) if decoded_from != from => account.rename_folder(from, &to).await,
+        result => result,
+    };
+    vec![match result {
         Ok(true) => format_ok(tag, "RENAME completed"),
         Ok(false) => format_no(tag, "[NONEXISTENT] no such mailbox"),
         Err(e) => no(tag, "RENAME", &e),
@@ -108,7 +117,7 @@ pub(super) async fn subscription<A: Account>(
     let Some(account) = session.account() else {
         return vec![format_no(tag, "not authenticated")];
     };
-    match account.mailbox(mailbox).await {
+    match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(folder)) => match account
             .set_subscribed(account.mailbox_name(&folder), verb == "SUBSCRIBE")
             .await

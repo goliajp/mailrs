@@ -8,6 +8,7 @@ use mailrs_imap_proto::{
 };
 
 use super::flags::flags_to_imap;
+use super::mailbox_name;
 use super::session::{State, no};
 use super::store::{announce, deleted, refresh};
 use crate::backend::{Account, Selected};
@@ -41,9 +42,28 @@ pub(super) async fn list_response<A: Account>(
     } else {
         HashSet::new()
     };
-    let mut out = list_entries(&names, reference, pattern, word, &hidden);
+    // Keep legacy keys reachable at their old rev1 spelling. When both keys
+    // exist, give each a distinct name on the wire.
+    let keys: HashSet<_> = names.iter().map(String::as_str).collect();
+    let wire = |key: &str| {
+        let decoded = mailbox_name::decode(key);
+        if decoded != key && !keys.contains(decoded.as_ref()) {
+            key.to_owned()
+        } else {
+            mailbox_name::encode(key).into_owned()
+        }
+    };
+    let wire_names = names.iter().map(|n| wire(n)).collect::<Vec<_>>();
+    let hidden = hidden.into_iter().map(|n| wire(&n)).collect();
+    let mut out = list_entries(&wire_names, reference, pattern, word, &hidden);
     out.push(format_ok(tag, &format!("{word} completed")));
     out
+}
+
+// The Base64 alphabet in a rev1 shift is case-sensitive, even when the
+// printable ASCII portions of mailbox names are matched without case.
+fn comparison_key(wire: &str) -> String {
+    mailbox_name::decode(wire).to_ascii_lowercase()
 }
 
 fn list_entries(
@@ -62,22 +82,23 @@ fn list_entries(
             if index > 0 {
                 let parent = &name[..index];
                 let entry = parents
-                    .entry(parent.to_ascii_lowercase())
+                    .entry(comparison_key(parent))
                     .or_insert((parent, false));
                 entry.1 |= subscribed;
             }
         }
     }
-    let reference = reference.to_lowercase();
+    let reference = comparison_key(reference);
+    let pattern_key = comparison_key(pattern);
     let matches = |name: &str| {
-        name.to_lowercase()
+        comparison_key(name)
             .strip_prefix(&reference)
-            .is_some_and(|suffix| match_wildcard(suffix, pattern))
+            .is_some_and(|suffix| match_wildcard(suffix, &pattern_key))
     };
     let mut out = Vec::new();
     let visible = names.iter().filter(|name| !hidden.contains(*name));
     for name in visible.clone().filter(|name| matches(name)) {
-        let children = if parents.contains_key(&name.to_ascii_lowercase()) {
+        let children = if parents.contains_key(&comparison_key(name)) {
             "\\HasChildren"
         } else {
             "\\HasNoChildren"
@@ -94,7 +115,7 @@ fn list_entries(
     // LIST includes matching hierarchy nodes even when the parent itself cannot
     // be selected. LSUB synthesizes unsubscribed parents only for a % listing.
     if word == "LIST" || pattern.ends_with('%') {
-        let selectable: HashSet<_> = visible.map(|name| name.to_ascii_lowercase()).collect();
+        let selectable: HashSet<_> = visible.map(|name| comparison_key(name)).collect();
         for (key, (parent, has_subscribed_descendant)) in parents {
             if has_subscribed_descendant && !selectable.contains(&key) && matches(parent) {
                 out.push(
@@ -108,11 +129,11 @@ fn list_entries(
 
 /// A star spans hierarchy delimiters; a percent wildcard stays on one level.
 pub(super) fn match_wildcard(name: &str, pattern: &str) -> bool {
-    let name: Vec<_> = name.to_lowercase().chars().collect();
+    let name: Vec<_> = name.to_ascii_lowercase().chars().collect();
     // reachable[i] means the pattern so far matches the first i characters.
     let mut reachable = vec![false; name.len() + 1];
     reachable[0] = true;
-    for pattern_char in pattern.to_lowercase().chars() {
+    for pattern_char in pattern.to_ascii_lowercase().chars() {
         match pattern_char {
             '*' | '%' => {
                 for (i, &ch) in name.iter().enumerate() {
@@ -198,7 +219,7 @@ pub(super) async fn select<A: Account>(
         account: account.clone(),
     };
     let verb = if examine { "EXAMINE" } else { "SELECT" };
-    let mb = match account.mailbox(mailbox).await {
+    let mb = match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(mb)) => mb,
         Ok(None) => return vec![format_no(tag, "no such mailbox")],
         Err(e) => return vec![no(tag, verb, &e)],
@@ -316,6 +337,18 @@ mod tests {
 #[cfg(test)]
 mod listing_tests {
     use super::list_entries;
+
+    #[test]
+    fn international_parent_names_preserve_shift_case() {
+        // &ZeU- and &zeU- differ in just one Base64 letter.
+        let names = ["&ZeU-/First", "&zeU-/Other"].map(String::from);
+        let hidden = Default::default();
+        let parents = list_entries(&names, "", "%", "LIST", &hidden);
+        assert_eq!(parents.len(), 2);
+        let children = list_entries(&names, "&ZeU-/", "%", "LIST", &hidden);
+        assert_eq!(children.len(), 1);
+        assert!(children[0].contains("First"));
+    }
 
     #[test]
     fn browse_nested_mailboxes_relative_to_a_literal_reference() {

@@ -2,6 +2,7 @@
 
 use mailrs_imap_proto::{format_bad, format_no, format_ok};
 
+use super::mailbox_name;
 use super::session::{State, no};
 use crate::backend::{Account, Selected};
 
@@ -63,7 +64,7 @@ pub(super) async fn status_response<A: Account>(
         Ok(_) => return vec![format_bad(tag, "STATUS needs at least one item")],
         Err(word) => return vec![format_bad(tag, &format!("unknown STATUS item {word}"))],
     };
-    let mb = match account.mailbox(mailbox).await {
+    let mb = match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(mb)) => mb,
         Ok(None) => return vec![format_no(tag, "[NONEXISTENT] no such mailbox")],
         Err(e) => return vec![no(tag, "STATUS", &e)],
@@ -76,7 +77,10 @@ pub(super) async fn status_response<A: Account>(
     vec![
         format!(
             "* STATUS {} ({})\r\n",
-            mailrs_imap_proto::astring(account.mailbox_name(&mb)),
+            mailrs_imap_proto::astring(&mailbox_name::response_name(
+                account.mailbox_name(&mb),
+                mailbox
+            )),
             answers.join(" ")
         ),
         format_ok(tag, "STATUS completed"),

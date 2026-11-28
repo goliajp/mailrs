@@ -3,6 +3,7 @@
 
 use mailrs_imap_proto::{format_no, format_ok};
 
+use super::mailbox_name;
 use super::query::expand_sequence;
 use super::session::{State, no};
 use super::store::{announce, refresh};
@@ -24,7 +25,7 @@ pub(super) async fn copy_response<A: Account>(
     else {
         return vec![format_no(tag, "not in SELECTED state")];
     };
-    let dest = match account.mailbox(mailbox).await {
+    let dest = match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(d)) => d,
         Ok(None) => return vec![format_no(tag, "no such destination")],
         Err(e) => return vec![no(tag, "COPY", &e)],
@@ -83,7 +84,7 @@ pub(super) async fn move_response<A: Account>(
     else {
         return vec![format_no(tag, "not in SELECTED state")];
     };
-    let dest = match account.mailbox(mailbox).await {
+    let dest = match mailbox_name::lookup(account.as_ref(), mailbox).await {
         Ok(Some(d)) => d,
         Ok(None) => return vec![format_no(tag, "no such destination")],
         Err(e) => return vec![no(tag, "MOVE", &e)],
