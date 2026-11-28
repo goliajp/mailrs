@@ -9602,6 +9602,22 @@
         }
       }
     },
+    "Your password could not be saved on this device. Try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスにパスワードを保存できませんでした。もう一度お試しください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在此设备上保存密码。请重试。"
+          }
+        }
+      }
+    },
     "Your draft could not be saved. You can keep editing and try again.": {
       "localizations": {
         "ja": {

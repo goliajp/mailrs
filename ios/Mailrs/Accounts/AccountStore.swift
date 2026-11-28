@@ -287,18 +287,23 @@ enum AccountStore {
 
     // MARK: - secrets
 
-    static func saveSecret(_ secret: String, for id: String) {
-        deleteSecret(for: id)
-        let query: [String: Any] = [
+    @discardableResult
+    static func saveSecret(_ secret: String, for id: String) -> Bool {
+        let identity: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: id,
+        ]
+        let attributes: [String: Any] = [
             kSecValueData as String: Data(secret.utf8),
-            // Available after the first unlock, and never synced to
-            // another device: a mail password is this phone's.
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        SecItemAdd(query as CFDictionary, nil)
+        let item = identity.merging(attributes) { _, value in value }
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            return SecItemUpdate(identity as CFDictionary, attributes as CFDictionary) == errSecSuccess
+        }
+        return status == errSecSuccess
     }
 
     static func secret(for id: String) -> String? {

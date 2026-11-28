@@ -52,7 +52,8 @@ final class MailAccountsModel {
     }
 
     /// Add the account being drafted, after proving it works.
-    func add(verifying verify: (MailAccount, String) async -> AccountConnection.Failure? = AccountConnection.verify) async {
+    func add(savingSecret saveSecret: (String, String) -> Bool = AccountStore.saveSecret,
+             verifying verify: (MailAccount, String) async -> AccountConnection.Failure? = AccountConnection.verify) async {
         guard !busy else { return }
         failure = nil
         guard draft.addressLooksComplete else {
@@ -94,7 +95,12 @@ final class MailAccountsModel {
             }
             return
         }
-        AccountStore.saveSecret(submitted.secret, for: account.id)
+        guard saveSecret(submitted.secret, account.id) else {
+            if draft == submitted {
+                failure = AppText.string("Your password could not be saved on this device. Try again.")
+            }
+            return
+        }
         AccountStore.upsert(account)
         if draft == submitted { draft = Draft() }
         load()

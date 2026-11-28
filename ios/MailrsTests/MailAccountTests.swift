@@ -130,16 +130,41 @@ import Testing
         defer { AccountStore.remove(id: id) }
         model.draft.address = address
         model.draft.secret = "first-fixture"
-        await model.add { account, secret in
+        await model.add(verifying: { account, secret in
             #expect(account.id == id)
             #expect(secret == "first-fixture")
             model.draft.address = "next@example.test"
             model.draft.secret = "second-fixture"
             return nil
-        }
+        })
         #expect(AccountStore.secret(for: id) == "first-fixture")
         #expect(model.draft.address == "next@example.test")
         #expect(model.draft.secret == "second-fixture")
+    }
+
+    @Test func failedCredentialWriteKeepsDraftAndExistingAccount() async {
+        let model = MailAccountsModel()
+        let address = "save-\(UUID().uuidString)@example.test"
+        let id = MailAccount.id(for: address)
+        defer { AccountStore.remove(id: id) }
+        model.draft.address = address
+        model.draft.secret = "first-fixture"
+        await model.add(verifying: { _, _ in nil })
+        model.draft.address = address
+        model.draft.name = "Replacement"
+        model.draft.secret = "replacement-fixture"
+        let submitted = model.draft
+
+        await model.add(savingSecret: { _, _ in false }, verifying: { _, _ in nil })
+        #expect(model.failure != nil)
+        #expect(model.draft == submitted)
+        #expect(AccountStore.load().first { $0.id == id }?.displayName != "Replacement")
+        #expect(AccountStore.secret(for: id) == "first-fixture")
+
+        await model.add(verifying: { _, _ in nil })
+        #expect(model.failure == nil)
+        #expect(AccountStore.load().first { $0.id == id }?.displayName == "Replacement")
+        #expect(AccountStore.secret(for: id) == "replacement-fixture")
     }
 
     @Test func bothServersGoOutWhenBothAreComplete() {
