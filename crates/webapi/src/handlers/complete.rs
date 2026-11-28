@@ -172,7 +172,22 @@ pub async fn get_message_single(
     // `handlers::invites` into the *network* store under
     // `rsvp:{user}:{uid}` — keyed by uid because that is what the route
     // takes and what the client sends.
-    let (rsvp_status, rsvp_at) = if w.invite_method.is_empty() {
+    // Older servers saved a local answer before checking the guest list.
+    // Suppress it when the stored invitation identifies a different audience.
+    let forwarded_request = w.invite_method.eq_ignore_ascii_case("REQUEST")
+        && invite_payload
+            .as_ref()
+            .and_then(|invite| invite.get("attendees"))
+            .and_then(|attendees| attendees.as_array())
+            .is_some_and(|attendees| {
+                !attendees.iter().any(|guest| {
+                    guest
+                        .get("email")
+                        .and_then(|email| email.as_str())
+                        .is_some_and(|address| address.eq_ignore_ascii_case(&user))
+                })
+            });
+    let (rsvp_status, rsvp_at) = if w.invite_method.is_empty() || forwarded_request {
         (None, None)
     } else {
         let key = format!("rsvp:{user}:{}", w.uid);

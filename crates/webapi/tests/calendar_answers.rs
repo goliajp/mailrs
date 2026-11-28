@@ -172,6 +172,17 @@ async fn an_answer_is_on_the_calendar_and_a_decline_is_no_conflict() {
         .await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(body["success"], false);
+    // An older server could have returned 202 and left this answer behind.
+    let rsvp_key = format!("rsvp:{ALICE}:9");
+    assert_eq!(kv.hget(rsvp_key.as_bytes(), b"partstat").unwrap(), None);
+    kv.hset(
+        rsvp_key.as_bytes(),
+        &[
+            (b"partstat".as_slice(), b"ACCEPTED".as_slice()),
+            (b"replied_at", b"1786000100"),
+        ],
+    )
+    .unwrap();
     let reopened = get(
         &live,
         "/api/mail/messages/9",
@@ -196,6 +207,9 @@ async fn an_answer_is_on_the_calendar_and_a_decline_is_no_conflict() {
         .store_ref()
         .hset(invite_key.as_bytes(), &[(b"payload", payload.as_bytes())])
         .expect("original invite");
+    let invited = get(&live, "/api/mail/messages/9", &alice).await;
+    assert_eq!(invited["rsvp_status"], "ACCEPTED");
+    assert_eq!(invited["rsvp_at"], "1786000100");
     answer(&live, &alice, "ACCEPTED").await;
     // the answer is a webhook event, with the message, the event and the answer
     let queued = webhook_outbox::claim_due(&mut kv, i64::MAX, 10).expect("claim");
