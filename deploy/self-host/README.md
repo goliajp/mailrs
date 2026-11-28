@@ -681,6 +681,12 @@ python3 volume-backup.py save-images /mnt/backups/mailrs-recovery-images
 
 Run `save-images` while the installation is running or stopped. Choose a new output directory each time. The tool saves the images used by the installed containers and records the identifiers of each archived platform image alongside the checksums. Copy the entire directory, including every image tar file, the identity file and the checksums. Refresh this archive when any installed image changes. When you supply this directory to the data backup with `--images`, the tool reads and checks each image archive before copying the data volumes. Include that read time in the maintenance window.
 
+Record the source Compose project in your backup inventory while the core is running. The domain alone can match both production and rehearsal installations.
+
+```sh
+docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$(docker compose ps -q core)"
+```
+
 From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time. Run the tool on the Docker host with access to the sender’s signing key. The manifest records its public-key fingerprint. For a custom sender configuration, backup and recovery use the same key selection order as the sender: `MAILRS_DKIM_PRIVATE_KEY`, `MAILRS_DKIM_PRIVATE_KEY_PEM_FILE`, then `MAILRS_DKIM_PRIVATE_KEY_PEM`. Keep a protected copy of the private key for recovery. Keep the installation kit with the backup for recovery.
 
 Each archive contains the entire named Docker volume, including sibling directories when a service mounts a subdirectory. Use volumes dedicated to this installation. Recovery can use new volume names. Preserve the original mount subdirectory for each store so the restored services can find their data. Format 5 backups record these subdirectories and the recovery tool compares them before writing. For an older backup, compare the destination mounts with the original deployment configuration yourself.
@@ -702,16 +708,14 @@ docker compose up -d --wait &&
 
 During an upgrade window, leave the source stopped after a successful backup and continue with “Upgrade and roll back”.
 
-After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed.
+After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed. Replace `SOURCE_PROJECT` in the recovery commands with the original Compose project from your backup inventory. For older manifests without a recorded project, confirm their origin from the inventory and omit `--expect-project`.
 
 ```sh
-python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org \
+python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org --expect-project SOURCE_PROJECT \
   --images /mnt/backups/mailrs-recovery-images
 ```
 
 The `--images` check reads the transferred image archives and compares the service image IDs with the data backup. If the backup recorded platform image identities, it checks those as well. Omit this option for a data-only check. Replace `example.org` with the email domain you intend to recover. For an internationalized domain, you can use its Unicode spelling or the corresponding ASCII DNS name. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
-
-If production and a rehearsal serve the same domain, record the source Compose project before taking the backup. From the running source installation, use `docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$(docker compose ps -q core)"`. Supply that exact name with `--expect-project` on verify, preflight and restore. A recovery project can have a different name. For an older manifest that does not record a project, confirm its origin from your backup inventory.
 
 On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. The recovery override selects the archived CPU architecture for each service. Choose a Docker host that can run those architectures. A recovery onto a different CPU architecture requires working emulation for the archived images. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The command writes the Compose override in the restored installation directory. The image archive can stay on read-only media.
 
@@ -737,7 +741,7 @@ Keep any site-specific Compose overrides ahead of `compose.images.json`. Use thi
 For an older image archive, load it with `docker image load -i mailrs-images.tar` and retain its original Compose configuration. Backups without archived platform identities require a destination Docker image store that preserves the recorded image IDs. Run the preflight with access to the local Docker daemon and read access to the deployment files. It verifies the backup archives, compares the destination domains and locally loaded images with the manifest, confirms that the core, receiver, sender and web service share the mailbox volume and that each data store has a distinct, writable volume, checks the Kevy configuration file, checks that each mail service’s TLS certificate is valid for the configured mail hostname and current time, checks that the TLS chain loads with its matching unencrypted private key, and compares the installed DKIM public key with its SHA-256 fingerprint in the backup. Older backups and backups made while the sender key was unreadable have no fingerprint. It also compares configured service platforms against the image archive and runs a filesystem command in the core image to check CPU support on the recovery host. This temporary container has networking disabled and uses no installation volumes. You can run preflight while the source is serving mail and before creating the destination Compose project. If an archived TLS certificate has expired, install a renewed certificate and its matching private key in the recovery configuration, then repeat the preflight. Check the recovery host clock if the certificate is not yet valid. For a hostname mismatch, check that a DNS subject alternative name on the certificate covers `MAILRS_HOSTNAME`. If preflight reports a missing certificate or signing key that you can read on the host, check each symlink target inside the service’s bind mounts. Copy the files into the mounted directory or restore the mounts that made the targets available. If preflight reports a read-only store, check the volume mount on the service named in the error. Correct the destination Compose override and rerun preflight before restoring. Compare the DKIM public key with the domain’s published TXT record as described under “Prepare the host”.
 
 ```sh
-python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
+python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org --expect-project SOURCE_PROJECT
 ```
 
 If the signing key differs, recover the original `dkim/mail.key` from your protected installation files. For an intentional rotation, install the replacement key before creating the destination containers. Publish its TXT record and verify it with `check-dkim.py`. Add `--allow-dkim-rotation` to both `preflight` and `restore` for that recovery. Both commands check that the replacement key supports the sender’s RSA-SHA256 signing algorithm before restoring mail. Keep outbound delivery stopped until the replacement record is available to recipients.
@@ -747,7 +751,7 @@ After `preflight complete`, choose a fresh Compose project name and run:
 ```sh
 export COMPOSE_PROJECT_NAME=mailrs-recovery
 docker compose create --pull never &&
-  python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org &&
+  python3 volume-backup.py restore /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org --expect-project SOURCE_PROJECT &&
   docker compose up -d --pull never --wait
 ```
 
