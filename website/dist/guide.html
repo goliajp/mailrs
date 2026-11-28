@@ -66,14 +66,14 @@
       <p>To delete a personal folder, first copy any messages you want to keep to another folder. Deletion removes messages held only in that folder. Subfolders and copies elsewhere stay available. If your server declines deletion, you can still hide the folder through subscriptions.</p>
     </section>
     <section id="apple-mail"><h2>Apple Mail</h2>
-      <p>If your mailbox is hosted at <strong>mail.golia.ai</strong>, download a configuration profile for your address. It sets up incoming and outgoing mail on your iPhone, iPad or Mac.</p>
+      <p>For your first <strong>mail.golia.ai</strong> mailbox on an iPhone, iPad or Mac, download a profile to set up incoming and outgoing mail.</p>
+      <p>If you already have a Mailrs profile on this device, add a second hosted mailbox using the <a href="#mail-app">manual IMAP and SMTP settings</a>. This keeps the first mailbox’s profile in place.</p>
       <form class="profile-download" method="get" action="https://mail.golia.ai/.well-known/apple-mobileconfig">
         <label for="profile-address">Hosted mailbox address</label>
         <input id="profile-address" type="email" name="emailaddress" autocomplete="email" autocapitalize="none" spellcheck="false" required>
         <button class="button" type="submit">Download mail profile</button>
       </form>
       <p>Review the unsigned profile in your device’s settings. Check your email address and that both mail servers are <code>mail.golia.ai</code> before installing. Enter your app password when Apple Mail asks for it.</p>
-      <p>If you already have a Mailrs profile on this device, add a second hosted mailbox using the <a href="#mail-app">manual IMAP and SMTP settings</a>. This keeps the first mailbox’s profile in place.</p>
       <p>For a self-hosted account, ask your administrator for your server’s profile or use the <a href="#mail-app">manual mail settings</a>.</p>
     </section>
     <section id="dav"><h2>Calendar and contacts</h2><p>Add a CalDAV account for your calendar or a CardDAV account for contacts. For a hosted account, enter <code>https://mail.golia.ai/dav/</code> as the server URL. For a self-hosted account, use the same path on your own webmail host. Sign in with your full email address. Use a device-specific app password if your account requires one.</p><p>To check sync, save an event in the Mailrs calendar and a contact in the Mailrs address book. Open the same account on another device, refresh and look for both entries. If your app cannot find a self-hosted server, ask the administrator to <a href="install.html#dav">check calendar and contact discovery</a>.</p></section>

@@ -43,6 +43,10 @@ test('the hosted Apple Mail form submits only the full mailbox address', async (
     const endpoint = 'https://mail.golia.ai/.well-known/apple-mobileconfig'
     await page.route(endpoint + '*', route => route.fulfill({ body: 'Profile response' }))
     await page.goto(guide)
+    const manual = page.locator('#apple-mail').getByRole('link', { name: 'manual IMAP and SMTP settings' })
+    assert.equal(await manual.getAttribute('href'), '#mail-app')
+    assert.ok(await manual.evaluate(link =>
+      Boolean(link.compareDocumentPosition(document.querySelector('.profile-download')) & Node.DOCUMENT_POSITION_FOLLOWING)))
     const address = page.getByLabel('Hosted mailbox address')
     await page.getByRole('button', { name: 'Download mail profile' }).click()
     assert.equal(page.url(), guide)
