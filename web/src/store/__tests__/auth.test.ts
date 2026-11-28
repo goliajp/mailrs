@@ -3,7 +3,7 @@ import type { AuthInfo } from '../auth'
 import { createStore } from 'jotai/vanilla'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { authAtom, isSignedIn } from '../auth'
+import { authAtom, signedInAtom } from '../auth'
 
 const STORAGE_KEY = 'mailrs_auth'
 
@@ -54,14 +54,12 @@ describe('authAtom', () => {
     expect(store.get(authAtom)).toBeNull()
   })
 
-  it('reads AuthInfo from localStorage via isSignedIn after set', () => {
-    // baseAuthAtom initializes at module load time, so we verify round-trip:
-    // set via authAtom → data persists in mockStorage → isSignedIn reads it back
+  it('makes the signed-in state available after login', () => {
     const store = createStore()
     store.set(authAtom, sampleAuth)
     const stored = JSON.parse(mockStorage.getItem(STORAGE_KEY) ?? 'null')
     expect(stored).toEqual(sampleAuth)
-    expect(isSignedIn()).toBe(true)
+    expect(store.get(signedInAtom)).toBe(true)
   })
 
   it('writes AuthInfo to localStorage when set', () => {
@@ -92,10 +90,11 @@ describe('authAtom', () => {
   })
 })
 
-describe('isSignedIn', () => {
+describe('restoring a stored profile', () => {
   let mockStorage: Storage
 
   beforeEach(() => {
+    vi.resetModules()
     mockStorage = makeLocalStorageMock()
     vi.stubGlobal('localStorage', mockStorage)
   })
@@ -104,20 +103,20 @@ describe('isSignedIn', () => {
     vi.unstubAllGlobals()
   })
 
-  it('is false when no profile is stored', () => {
-    expect(isSignedIn()).toBe(false)
+  it('is false when no profile is stored', async () => {
+    expect(createStore().get((await import('../auth')).signedInAtom)).toBe(false)
   })
 
-  it('is true when a profile is stored', () => {
+  it('is true when a profile is stored', async () => {
     mockStorage.setItem(STORAGE_KEY, JSON.stringify(sampleAuth))
-    expect(isSignedIn()).toBe(true)
+    expect(createStore().get((await import('../auth')).signedInAtom)).toBe(true)
   })
 
   // the session moved to an HttpOnly cookie; a token an older build
   // stored must not stay readable by scripts
-  it('drops a token an older build stored, keeping the profile', () => {
+  it('drops a token an older build stored, keeping the profile', async () => {
     mockStorage.setItem(STORAGE_KEY, JSON.stringify({ ...sampleAuth, token: 'old-token' }))
-    expect(isSignedIn()).toBe(true)
+    expect(createStore().get((await import('../auth')).signedInAtom)).toBe(true)
     const stored = JSON.parse(mockStorage.getItem(STORAGE_KEY) ?? 'null')
     expect(stored).toEqual(sampleAuth)
     expect(mockStorage.getItem(STORAGE_KEY)).not.toContain('old-token')

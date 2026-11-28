@@ -86,11 +86,7 @@ function saveAuth(info: AuthInfo | null) {
 
 const baseAuthAtom = atom<AuthInfo | null>(loadAuth())
 
-/** Whether a profile is stored. The session itself is the HttpOnly cookie;
- *  a stale profile is cleared by the first 401. */
-export function isSignedIn(): boolean {
-  return loadAuth() !== null
-}
+export const signedInAtom = atom((get) => get(baseAuthAtom) !== null)
 
 export const authAtom = atom(
   (get) => get(baseAuthAtom),

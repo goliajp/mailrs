@@ -1,10 +1,11 @@
 import { cx } from '@goliapkg/gds'
+import { useAtomValue } from 'jotai'
 import { memo, useEffect, useState } from 'react'
 
 import { avatarColor, avatarInitial } from '@/lib/avatar'
 import { finishedIconUrl } from '@/lib/finish-icon-image'
 import { http } from '@/lib/http'
-import { isSignedIn } from '@/store/auth'
+import { signedInAtom } from '@/store/auth'
 
 function extractDomain(sender: string): null | string {
   const match = sender.match(/@([a-zA-Z0-9.-]+)/)
@@ -24,6 +25,7 @@ export const SenderAvatar = memo(function SenderAvatar({
   sender: string
   size?: number
 }) {
+  const signedIn = useAtomValue(signedInAtom)
   const domain = extractDomain(sender)
   const [icon, setIcon] = useState<null | string>(() => {
     if (domain && iconCache.has(domain)) return iconCache.get(domain)!
@@ -47,7 +49,7 @@ export const SenderAvatar = memo(function SenderAvatar({
     // The same held for any sender whose icon was not yet cached: the
     // old logo stayed on screen until the fetch resolved.
     setIcon(domain ? (iconCache.get(domain) ?? null) : null)
-    if (!domain || iconCache.has(domain)) return
+    if (!signedIn || !domain || iconCache.has(domain)) return
     let cancelled = false
     resolveIcon(domain).then((resolved) => {
       if (!cancelled) setIcon(resolved)
@@ -55,7 +57,7 @@ export const SenderAvatar = memo(function SenderAvatar({
     return () => {
       cancelled = true
     }
-  }, [domain])
+  }, [domain, signedIn])
 
   // verified icon (BIMI or apple-touch-icon)
   if (icon) {
@@ -111,11 +113,6 @@ function resolveIcon(domain: string): Promise<null | string> {
   if (existing) return existing
 
   const p = (async () => {
-    if (!isSignedIn()) {
-      iconCache.set(domain, null)
-      iconInflight.delete(domain)
-      return null
-    }
     try {
       const r = await http(`/api/icon/${encodeURIComponent(domain)}`)
       if (r.status === 200) {

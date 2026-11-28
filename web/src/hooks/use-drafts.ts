@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAtomValue } from 'jotai'
 
 import { deleteDraft, listDrafts, saveDraft, type SaveDraftRequest } from '@/lib/api'
 import { mailKeys } from '@/lib/query-keys'
-import { isSignedIn } from '@/store/auth'
+import { signedInAtom } from '@/store/auth'
 
 // server-backed drafts (both lanes serve /api/mail/drafts — fastcore over
 // kevy, monolith over the PG `drafts` table). saveDraft upserts when the
@@ -19,8 +20,9 @@ export function useDeleteDraftMutation() {
 }
 
 export function useDraftsQuery(enabled: boolean = true) {
+  const signedIn = useAtomValue(signedInAtom)
   return useQuery({
-    enabled: enabled && isSignedIn(),
+    enabled: enabled && signedIn,
     queryFn: listDrafts,
     queryKey: mailKeys.drafts(),
     refetchOnMount: 'always',

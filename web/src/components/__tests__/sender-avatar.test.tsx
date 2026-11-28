@@ -1,5 +1,8 @@
 import { render, waitFor } from '@testing-library/react'
+import { getDefaultStore } from 'jotai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { authAtom } from '@/store/auth'
 
 import { SenderAvatar } from '../sender-avatar'
 
@@ -13,24 +16,26 @@ import { SenderAvatar } from '../sender-avatar'
  * fetch, because that regresses the whole 401-spam issue we just fixed.
  */
 
-// The auth store's `isSignedIn()` reads this profile from localStorage;
-// see `src/store/auth.ts::STORAGE_KEY`.
-function stubAuthStorage(signedIn: boolean) {
-  vi.stubGlobal('localStorage', {
-    length: 0,
-    clear: () => undefined,
-    getItem: (k: string) =>
-      k === 'mailrs_auth' && signedIn ? JSON.stringify({ address: 'a@b.c' }) : null,
-    key: () => null,
-    removeItem: () => undefined,
-    setItem: () => undefined,
-  })
+function setSignedIn(signedIn: boolean) {
+  getDefaultStore().set(
+    authAtom,
+    signedIn
+      ? {
+          accessible_domains: [],
+          address: 'a@b.c',
+          display_name: '',
+          is_admin: false,
+          is_super: false,
+          permissions: [],
+        }
+      : null
+  )
 }
 
 const FINISHED = new Blob(['finished icon bytes'])
 
 beforeEach(() => {
-  stubAuthStorage(true)
+  setSignedIn(true)
   // URL.createObjectURL isn't in jsdom.
   Object.defineProperty(globalThis.URL, 'createObjectURL', {
     configurable: true,
@@ -110,7 +115,7 @@ describe('<SenderAvatar />', () => {
   })
 
   it('never fires an anonymous fetch when no auth token is present', async () => {
-    stubAuthStorage(false)
+    setSignedIn(false)
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
 

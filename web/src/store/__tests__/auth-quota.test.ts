@@ -66,6 +66,23 @@ describe('the session must not lose to a cache', () => {
     expect(storage.getItem('mailrs:rq:v1:old-build')).toBeNull()
   })
 
+  it('keeps mailbox queries enabled when no space can be reclaimed', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      removeItem: () => {},
+      setItem: () => {
+        throw new DOMException('Full', 'QuotaExceededError')
+      },
+    })
+    const { authAtom, signedInAtom } = await import('../auth')
+    const { createStore } = await import('jotai')
+    const store = createStore()
+    store.set(authAtom, AUTH)
+    expect(store.get(signedInAtom)).toBe(true)
+    store.set(authAtom, null)
+    expect(store.get(signedInAtom)).toBe(false)
+  })
+
   /**
    * `loadAuth` runs at module scope. Throwing there takes the whole
    * app down before it renders, and a blob that will not parse is not
@@ -81,7 +98,8 @@ describe('the session must not lose to a cache', () => {
       removeItem: (k: string) => void map.delete(k),
       setItem: (k: string, v: string) => void map.set(k, v),
     })
-    const { isSignedIn } = await import('../auth')
-    expect(isSignedIn()).toBe(false)
+    const { signedInAtom } = await import('../auth')
+    const { createStore } = await import('jotai')
+    expect(createStore().get(signedInAtom)).toBe(false)
   })
 })

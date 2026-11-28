@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAtomValue } from 'jotai'
 
 import { mailKeys } from '@/lib/query-keys'
-import { isSignedIn } from '@/store/auth'
+import { signedInAtom } from '@/store/auth'
 import {
   wireCancelSend,
   wireDeleteSend,
@@ -44,8 +45,9 @@ export function useDeleteSendMutation() {
 
 /** A failed send's compose fields, fetched when re-edit is opened. */
 export function useRedraftQuery(sendId: null | string) {
+  const signedIn = useAtomValue(signedInAtom)
   return useQuery({
-    enabled: isSignedIn() && Boolean(sendId),
+    enabled: signedIn && Boolean(sendId),
     queryKey: mailKeys.redraft(sendId ?? ''),
     // `Infinity`, and this one earns it: the handler reads the bytes
     // of the envelope that was submitted
@@ -89,8 +91,9 @@ export function useResendMutation() {
  * stuck send.
  */
 export function useSendsQuery(status?: null | string, enabled: boolean = true) {
+  const signedIn = useAtomValue(signedInAtom)
   return useQuery({
-    enabled: enabled && isSignedIn(),
+    enabled: enabled && signedIn,
     queryKey: mailKeys.sends(status),
     refetchInterval: 15_000,
     staleTime: 5_000,
