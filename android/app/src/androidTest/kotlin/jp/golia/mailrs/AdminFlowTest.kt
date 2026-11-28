@@ -331,7 +331,21 @@ class AdminFlowTest : MailrsUiTest() {
             jp.golia.mailrs.wire.Prefs(context).appearance == jp.golia.mailrs.wire.Prefs.Appearance.Dark
         }
 
-        // And back, so the next test does not inherit a dark phone.
+        fun assertSystemBars(light: Boolean) {
+            compose.runOnIdle {
+                val window = compose.activity.window
+                val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                assertEquals(light, bars.isAppearanceLightStatusBars)
+                assertEquals(light, bars.isAppearanceLightNavigationBars)
+            }
+        }
+        assertSystemBars(light = false)
+        saveScreenshot("settings-dark-system-bars")
+        compose.onNodeWithTag("appearance.Light").performClick()
+        assertSystemBars(light = true)
+        saveScreenshot("settings-light-system-bars")
+
+        // Restore the phone’s appearance for the next launch.
         compose.onNodeWithTag("appearance.System").performClick()
         compose.waitUntil(TIMEOUT_MS) {
             jp.golia.mailrs.wire.Prefs(context).appearance == jp.golia.mailrs.wire.Prefs.Appearance.System

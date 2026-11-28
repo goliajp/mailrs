@@ -1,6 +1,8 @@
 package jp.golia.mailrs
 
+import android.content.res.Configuration
 import androidx.test.platform.app.InstrumentationRegistry
+import jp.golia.mailrs.wire.Prefs
 import org.junit.rules.ExternalResource
 
 /**
@@ -47,12 +49,23 @@ class SystemConfiguration : ExternalResource() {
     /** Dark mode on (`yes`) or off (`no`), as the system's own switch sets it. */
     var night: String? = null
 
+    private var previousAppearance: Prefs.Appearance? = null
+
     private fun locales(): android.app.LocaleManager =
         InstrumentationRegistry.getInstrumentation().targetContext
             .getSystemService(android.app.LocaleManager::class.java)
 
     override fun before() {
-        night?.let { shell("cmd uimode night $it") }
+        night?.let { mode ->
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val prefs = Prefs(context)
+            previousAppearance = prefs.appearance
+            prefs.appearance = Prefs.Appearance.System
+            val expected = if (mode == "yes") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            settle("night mode $mode", "cmd uimode night $mode") {
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == expected
+            }
+        }
         appLocale?.let { tag ->
             val wanted = android.os.LocaleList.forLanguageTags(tag)
             locales().applicationLocales = wanted
@@ -149,7 +162,10 @@ class SystemConfiguration : ExternalResource() {
             settle("density reset", "wm density reset") { !shell("wm density").contains("Override density") }
         }
         if (appLocale != null) locales().applicationLocales = android.os.LocaleList.getEmptyLocaleList()
-        if (night != null) shell("cmd uimode night no")
+        previousAppearance?.let {
+            Prefs(InstrumentationRegistry.getInstrumentation().targetContext).appearance = it
+            shell("cmd uimode night no")
+        }
     }
 
     /**

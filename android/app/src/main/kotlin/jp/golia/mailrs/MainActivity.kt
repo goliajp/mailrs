@@ -14,6 +14,7 @@ import android.os.Parcelable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.core.content.ContextCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -220,6 +221,11 @@ class MainActivity : ComponentActivity() {
                 Prefs.Appearance.System -> isSystemInDarkTheme()
                 Prefs.Appearance.Light -> false
                 Prefs.Appearance.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightNavigationBars = !dark
             }
             MailrsTheme(dark = dark) {
                 // Set once, here, so an avatar anywhere below can ask
