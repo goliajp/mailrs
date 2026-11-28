@@ -46,7 +46,7 @@ struct Theme: Equatable, Sendable {
     static let dark = Theme(
         bg: .hex(0x09090B), bgSecondary: .hex(0x0A0A0A), bgTertiary: .hex(0x18181B),
         surface: .hex(0x18181B), surfaceRaised: .hex(0x27272A),
-        fg: .hex(0xFAFAFA), fgSecondary: .hex(0xA1A1AA), fgMuted: .hex(0x71717A),
+        fg: .hex(0xFAFAFA), fgSecondary: .hex(0xA1A1AA), fgMuted: .hex(0x9696A1),
         border: .hex(0x27272A), borderStrong: .hex(0x3F3F46),
         accent: .hex(0x3B82F6), accentFg: .hex(0xFFFFFF),
         success: .hex(0x22C55E), warning: .hex(0xF59E0B),

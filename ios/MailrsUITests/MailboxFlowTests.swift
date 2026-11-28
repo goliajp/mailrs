@@ -61,7 +61,7 @@ final class MailboxFlowTests: MailrsUITestCase {
     /// Said at the start, rather than discovered at the end of a
     /// sign-in that could not have finished.
     func testAProviderThatRefusesPasswordsSaysSo() {
-        let app = launch(signedIn: true)
+        let app = launch(signedIn: true, appearance: "dark")
         openMailboxes(app)
         let address = app.textFields["account.address"]
         address.tap()
