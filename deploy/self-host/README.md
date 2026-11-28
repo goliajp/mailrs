@@ -109,7 +109,9 @@ python3 check-tls.py mail.example.org
 
 ## Start the server
 
-From a release kit with bundled image digests, run the check for the storage you selected. For default Kevy, use `python3 check-release.py --expect-backend kevy`. For PostgreSQL 18, use `python3 check-release.py --expect-backend postgres`. Resolve any mismatch before starting the services. If the wrong backend appears, check whether the shell overrides the kit’s `COMPOSE_FILE`.
+From a release kit with bundled image digests, run the check for the storage you selected. For default Kevy, use `python3 check-release.py --expect-backend kevy --check-configured-volumes`. For PostgreSQL 18, use `python3 check-release.py --expect-backend postgres --check-configured-volumes`. Resolve any mismatch before starting the services. If the wrong backend appears, check whether the shell overrides the kit’s `COMPOSE_FILE`.
+
+The pre-start release check printed by setup verifies the configured data volumes. If it reports a mount mismatch, check the named service in your Compose overrides. The core, receiver, sender and web services must use the same writable mailbox volume and subdirectory. Shared Kevy and PostgreSQL each need their own writable volume. Run the check again before creating containers.
 
 ```sh
 docker compose config --quiet
@@ -890,7 +892,7 @@ python3 configure.py --domain example.org --hostname mail.example.org --postgres
 docker compose config --quiet
 ```
 
-For a kit with bundled image digests, run `python3 check-release.py --expect-backend postgres` before starting the services. If Compose selects Kevy, check whether your shell exports a `COMPOSE_FILE` that overrides the installation’s `.env`. The equivalent check for a default installation uses `--expect-backend kevy`.
+For a kit with bundled image digests, run `python3 check-release.py --expect-backend postgres --check-configured-volumes` before starting the services. If Compose selects Kevy, check whether your shell exports a `COMPOSE_FILE` that overrides the installation’s `.env`. The equivalent check for a default installation uses `--expect-backend kevy`.
 
 The release asset `mailrs-images-VERSION.txt` lists the immutable multi-architecture references for both images. Release kits with a bundled image list pin both automatically when you select `--postgres`. For a custom SQL core, pass `--pg-core-image` with the full `mailrs-pg-core` reference from that file in place of `--postgres`.
 

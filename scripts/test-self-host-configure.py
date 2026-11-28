@@ -269,6 +269,11 @@ class ConfigureTests(unittest.TestCase):
                         self.assertIn(f"{missing}: missing storage service", result.stderr)
                         self.assertEqual(result.stdout, "")
 
+        result = subprocess.run([sys.executable, checker, "--check-configured-volumes"], cwd=self.install,
+                                env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected a named volume mounted at /data on core", result.stderr)
+
         services["web"]["entrypoint"] = ["mailrs-receiver"]
         (self.install / "services.json").write_text(json.dumps({"services": services}))
         result = subprocess.run([sys.executable, checker], cwd=self.install, env=env, capture_output=True)
@@ -437,7 +442,7 @@ class ConfigureTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0)
                 if not args or args == ["--postgres"]:
                     expected = b"postgres" if args else b"kevy"
-                    self.assertIn(b"check-release.py --expect-backend " + expected, result.stdout)
+                    self.assertIn(b"check-release.py --expect-backend " + expected + b" --check-configured-volumes", result.stdout)
                     self.assertIn(b"check-release.py --running --expect-backend " + expected, result.stdout)
                 else:
                     self.assertNotIn(b"check-release.py --expect-backend", result.stdout)

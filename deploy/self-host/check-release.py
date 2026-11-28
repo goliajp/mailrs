@@ -60,8 +60,8 @@ def verify_web_build(version, commit, postgres):
               file=sys.stderr)
 
 
-def check_installed_volumes(config, postgres):
-    for service, (destination, expected, subpath) in data_volumes(config, postgres).items():
+def check_installed_volumes(mounts_by_service):
+    for service, (destination, expected, subpath) in mounts_by_service.items():
         ids = docker("compose", "ps", "--all", "--quiet", service).splitlines()
         if not ids:
             raise ValueError(f"{service}: no existing container to verify; check the Compose project name")
@@ -86,6 +86,8 @@ def main():
     mode.add_argument("--running", action="store_true", help="also verify each Mailrs container is running the expected image and healthy")
     parser.add_argument("--check-installed-backend", action="store_true",
                         help="compare the selected backend with the existing core container before an upgrade")
+    parser.add_argument("--check-configured-volumes", action="store_true",
+                        help="verify writable named volumes for the bundled storage layout before startup")
     parser.add_argument("--check-installed-volumes", action="store_true",
                         help="compare configured data volumes with mounts on the existing containers")
     parser.add_argument("--expect-backend", choices=("kevy", "postgres"),
@@ -120,8 +122,10 @@ def main():
         if not services.get(name, {}).get("image"):
             raise ValueError(f"{name}: missing storage service or image in the Compose installation; check COMPOSE_FILE")
 
-    if args.check_installed_volumes:
-        check_installed_volumes(config, postgres)
+    if args.check_configured_volumes or args.check_installed_volumes:
+        mounts = data_volumes(config, postgres)
+        if args.check_installed_volumes:
+            check_installed_volumes(mounts)
 
     if args.show_settings:
         print(f"MAILRS_VERSION={app}")

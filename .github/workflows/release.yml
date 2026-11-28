@@ -424,7 +424,7 @@ jobs:
               grep -Fxf "$dest/dkim.txt" "$dest/setup.txt" > /dev/null
               test "$(stat -c %a .env)" = 600
               test "$(stat -c %a dkim/mail.key)" = 600
-              python3 check-release.py --expect-backend "$backend"
+              python3 check-release.py --expect-backend "$backend" --check-configured-volumes
               if [[ $backend == postgres ]] && COMPOSE_FILE=compose.yml python3 check-release.py --expect-backend postgres; then
                 echo "The backend check accepted a Kevy-only configuration for a PostgreSQL installation" >&2
                 exit 1
