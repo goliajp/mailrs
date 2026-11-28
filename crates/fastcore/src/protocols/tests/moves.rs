@@ -200,7 +200,7 @@ async fn deleting_a_parent_preserves_children_and_other_indexed_copies() {
 #[tokio::test]
 async fn login_finishes_a_detached_folder_after_copy_storage_recovers() {
     let tmp = tempfile::tempdir().unwrap();
-    let home = inbox(tmp.path(), &[]);
+    let home = inbox(tmp.path(), &["new/1700000001.M1P1.h"]);
     let dir = directory(state(), tmp.path());
     let mut c = Imap::connect(&dir).await;
     c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
@@ -218,6 +218,18 @@ async fn login_finishes_a_detached_folder_after_copy_storage_recovers() {
     assert!(!home.join(".Old").exists());
     let catalog = crate::imap::backend::catalog::Catalog::load(&home).unwrap();
     let staging = home.join(catalog.deleting.unwrap().staging);
+    assert!(staging.join("maildir/new/file").is_file());
+    let mut unaffected = Imap::connect(&dir).await;
+    let login = unaffected
+        .cmd(&format!("LOGIN {USER} \"{PASSWORD}\""))
+        .await;
+    assert!(tagged(&login).contains(" OK "), "{login}");
+    let inbox = unaffected.cmd("SELECT INBOX").await;
+    assert!(tagged(&inbox).contains(" OK "), "{inbox}");
+    let read = unaffected.cmd("FETCH 1 BODY.PEEK[TEXT]").await;
+    assert!(read.contains("body 0"), "{read}");
+    let reuse = unaffected.cmd("CREATE Old").await;
+    assert!(tagged(&reuse).contains(" NO "), "{reuse}");
     assert!(staging.join("maildir/new/file").is_file());
     std::fs::rename(offline, keep).unwrap();
     drop(c);

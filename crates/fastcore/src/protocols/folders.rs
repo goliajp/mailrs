@@ -25,7 +25,7 @@ impl RealAccount {
         Ok(self.maildir_root.join(relative))
     }
 
-    pub(super) fn lock_home(&self) -> Result<(PathBuf, File)> {
+    fn lock_account_directory(&self) -> Result<(PathBuf, File)> {
         let home = self.mailbox_path()?;
         let established = backend::has_maildir_history(&self.state, &self.user)?;
         if !established && !home.try_exists()? {
@@ -45,6 +45,11 @@ impl RealAccount {
         } else {
             mailrs_maildir::Maildir::create(&home)?;
         }
+        Ok((home, lock))
+    }
+
+    pub(super) fn lock_home(&self) -> Result<(PathBuf, File)> {
+        let (home, lock) = self.lock_account_directory()?;
         self.finish_folder_deletion(&home)?;
         Ok((home, lock))
     }
@@ -64,7 +69,8 @@ impl RealAccount {
     /// Provision the physical destinations advertised to mail clients, preserving
     /// existing folder names, contents and UID generations.
     pub(super) fn ensure_default_folders(&self) -> Result<()> {
-        let (home, lock) = self.lock_home()?;
+        let (home, lock) = self.lock_account_directory()?;
+        let cleanup = self.finish_folder_deletion(&home);
         let marker = backend::standard_folder_marker(&self.user);
         let store = self.state.mailbox.store_ref();
         let initialized = store
@@ -79,6 +85,12 @@ impl RealAccount {
             .collect();
         if initialized {
             if missing.is_empty() {
+                // A detached personal folder may be waiting for another copy's
+                // storage. Existing folders can still be read; namespace writes
+                // take lock_home and must finish the pending deletion first.
+                if let Err(error) = cleanup {
+                    tracing::warn!(user = %self.user, %error, "folder deletion still pending at login");
+                }
                 return Ok(());
             }
             return Err(Error::Store(format!(
@@ -87,6 +99,7 @@ impl RealAccount {
             )));
         }
 
+        cleanup?;
         for name in missing {
             self.create_folder_locked(name, &home, &lock)?;
         }
