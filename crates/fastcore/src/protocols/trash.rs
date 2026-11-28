@@ -246,13 +246,10 @@ impl RealAccount {
         if let Some(tid) = thread_of(by_uid) {
             return Ok(Some(tid));
         }
-        let Ok(bytes) = std::fs::read(&m.key) else {
+        let name = m.key.file_name().and_then(|f| f.to_str()).unwrap_or("");
+        let Ok(mid) = crate::file_message_id::read(&m.key, name) else {
             return Ok(None);
         };
-        let head = &bytes[..bytes.len().min(16 * 1024)];
-        let (header_id, ..) = mailrs_intake::headers::extract_headers(head);
-        let name = m.key.file_name().and_then(|f| f.to_str()).unwrap_or("");
-        let mid = mailrs_intake::headers::message_id_or_file_id(header_id, name);
         let view = store
             .user_message_view(&self.user, &mid)
             .map_err(Error::Io)?;

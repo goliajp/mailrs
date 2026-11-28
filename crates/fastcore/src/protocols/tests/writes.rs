@@ -54,3 +54,27 @@ async fn an_expunge_of_a_file_already_gone_is_announced() {
 
     assert_eq!(r, "* 1 EXPUNGE\r\na3 OK EXPUNGE completed\r\n");
 }
+
+#[tokio::test]
+async fn an_expunge_cannot_announce_mail_hidden_by_an_outage_or_flag_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let name = "1700000001.M1P1.h";
+    let dir = inbox(tmp.path(), &[&format!("cur/{name}:2,T")]);
+    let mut c = selected(tmp.path()).await;
+    let detached = tmp.path().join("detached");
+    std::fs::rename(dir.join("cur"), &detached).unwrap();
+    let r = c.cmd("EXPUNGE").await;
+    assert!(tagged(&r).contains(" NO "), "{r}");
+    assert!(!r.contains("* 1 EXPUNGE"), "{r}");
+
+    std::fs::rename(&detached, dir.join("cur")).unwrap();
+    let original = dir.join(format!("cur/{name}:2,T"));
+    let changed = dir.join(format!("cur/{name}:2,S"));
+    std::fs::rename(&original, &changed).unwrap();
+    let r = c.cmd("EXPUNGE").await;
+    assert!(tagged(&r).contains(" NO "), "{r}");
+    assert!(!r.contains("* 1 EXPUNGE"), "{r}");
+    assert!(changed.is_file());
+    let r = c.cmd("SELECT INBOX").await;
+    assert!(r.contains("* 1 EXISTS"), "{r}");
+}

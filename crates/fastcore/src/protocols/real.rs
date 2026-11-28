@@ -189,9 +189,12 @@ impl RealAccount {
     fn expunge_files(&self, mailbox: &FcMailbox, doomed: &[Message<PathBuf>]) -> Expunged {
         let mut out = Expunged::default();
         for m in doomed {
-            let known = super::forget::Doomed::read(mailbox, &m.key);
-            match backend::remove_message(&self.state, &self.user, &to_imap(m)) {
-                Ok(()) => {
+            let removed = super::forget::Doomed::read(mailbox, &m.key).and_then(|known| {
+                backend::remove_message(&self.state, &self.user, &to_imap(m))?;
+                Ok(known)
+            });
+            match removed {
+                Ok(known) => {
                     let ms = backend::bump_modseq(&self.state, &self.user);
                     backend::record_vanished(
                         &self.state,
@@ -200,12 +203,15 @@ impl RealAccount {
                         m.uid,
                         ms,
                     );
-                    if let Some(d) = &known {
-                        self.forget(d);
-                    }
+                    self.forget(&known);
                 }
                 // removed by someone else in the meantime: gone all the same
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if let Err(error) = confirm_message_absent(mailbox, &m.key) {
+                        out.failed = Some(error.into());
+                        break;
+                    }
+                }
                 Err(e) => {
                     out.failed = Some(e.into());
                     break;
@@ -241,6 +247,21 @@ impl RealAccount {
     pub(crate) fn vanished_since(&self, mailbox: &FcMailbox, modseq: u64) -> Vec<u32> {
         backend::vanished_since(&self.state, &self.user, &mailbox.state_name, modseq)
     }
+}
+
+/// A stale path can mean a flag rename or a detached volume.
+fn confirm_message_absent(mailbox: &FcMailbox, path: &Path) -> std::io::Result<()> {
+    let base = base_name(path).ok_or_else(|| std::io::Error::other("invalid message filename"))?;
+    let dir = mailrs_maildir::Maildir::open(&mailbox.path);
+    if dir
+        .path_of(&mailrs_maildir::MessageId(base.to_owned()))?
+        .is_some()
+    {
+        return Err(std::io::Error::other(
+            "message changed since selection; reopen the mailbox",
+        ));
+    }
+    dir.check_delivery_directories()
 }
 
 /// Carry an IMAP `STORE` through to the index, using the same code the

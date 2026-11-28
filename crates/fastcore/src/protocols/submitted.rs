@@ -66,7 +66,7 @@ impl RealAccount {
             .copy_in(mailbox, &message_id)?
             .filter(|m| m.uid == old.uid)
             .ok_or_else(|| Error::Store(format!("the copy of {message_id} to replace is gone")))?;
-        let doomed = Doomed::read(mailbox, &gone.key);
+        let doomed = Doomed::read(mailbox, &gone.key)?;
         let filed = self.append(mailbox, bytes, flags, internal_date)?;
         backend::remove_message(&self.state, &self.user, &to_imap(&gone))?;
         let modseq = backend::bump_modseq(&self.state, &self.user);
@@ -79,9 +79,7 @@ impl RealAccount {
                 modseq,
             );
         }
-        if let Some(d) = &doomed {
-            self.forget(d);
-        }
+        self.forget(&doomed);
         if let Some(mut c) = self.state.net_conn() {
             submitted::clear(&mut c, &self.user, &message_id)?;
         }

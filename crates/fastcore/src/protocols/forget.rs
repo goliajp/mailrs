@@ -3,6 +3,7 @@
 //! went on listing a message nobody could open, as the SQL core, which
 //! deletes the row, never did.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use mailrs_mailbox_kevy::Forgotten;
@@ -19,14 +20,11 @@ pub(super) struct Doomed {
 }
 
 impl Doomed {
-    pub(super) fn read(mailbox: &FcMailbox, path: &Path) -> Option<Self> {
-        let base = base_name(path)?;
+    pub(super) fn read(mailbox: &FcMailbox, path: &Path) -> io::Result<Self> {
+        let base = base_name(path).ok_or_else(|| io::Error::other("invalid message filename"))?;
         let blob_ref = backend::blob_ref_for(mailbox, base);
-        let bytes = std::fs::read(path).ok()?;
-        let head = &bytes[..bytes.len().min(16 * 1024)];
-        let (header_id, ..) = mailrs_intake::headers::extract_headers(head);
-        let message_id = mailrs_intake::headers::message_id_or_file_id(header_id, &blob_ref);
-        Some(Self {
+        let message_id = crate::file_message_id::read(path, &blob_ref)?;
+        Ok(Self {
             message_id,
             blob_ref,
         })
