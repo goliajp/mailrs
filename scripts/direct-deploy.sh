@@ -564,6 +564,8 @@ else
     echo "==> [6/6] prune target/"
     # Keep recent build artifacts warm for the next deploy.
     ./scripts/prune-target.sh
+    # Verify the listeners advertised to mail clients through public DNS.
+    python3 deploy/self-host/check-mail-ports.py mail.golia.ai
 fi
 
 bash scripts/check-hosted-discovery.sh
