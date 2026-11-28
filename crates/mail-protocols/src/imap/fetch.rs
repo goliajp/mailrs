@@ -52,7 +52,7 @@ pub(super) async fn fetch_response<A: Account>(
         }
         let wanted = requested(attributes, by_uid);
         let bytes = match needs_bytes(&wanted) {
-            true => match account.read(&msg).await {
+            true => match account.read_from(&mailbox, &msg).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     out.push(no(tag, "FETCH", &e));

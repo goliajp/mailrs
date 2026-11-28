@@ -252,6 +252,16 @@ pub trait Account: Send + Sync + 'static {
         message: &Message<Self::Key>,
     ) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send;
 
+    /// Read through the mailbox selected by the session. Stores with reusable
+    /// mailbox names can reject a message from an earlier UIDVALIDITY.
+    fn read_from(
+        &self,
+        _mailbox: &Self::Mailbox,
+        message: &Message<Self::Key>,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>>> + Send {
+        self.read(message)
+    }
+
     /// Replace the message's flags with `flags`.
     fn store_flags(
         &self,

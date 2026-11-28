@@ -10,6 +10,7 @@ use crate::backend::{Account, Error, Message};
 /// mailbox's MIME bodies. Metadata-only queries skip the read entirely.
 async fn matching<A: Account, T>(
     account: &A,
+    mailbox: &A::Mailbox,
     messages: &[Message<A::Key>],
     keys: &[SearchKey],
     content: bool,
@@ -19,7 +20,7 @@ async fn matching<A: Account, T>(
     let mut found = Vec::new();
     for m in messages {
         let bytes = if content {
-            account.read(m).await?.unwrap_or_default()
+            account.read_from(mailbox, m).await?.unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -49,7 +50,10 @@ pub(super) async fn search_response<A: Account>(
     by_uid: bool,
 ) -> Vec<String> {
     let State::Selected {
-        account, messages, ..
+        account,
+        mailbox,
+        messages,
+        ..
     } = session
     else {
         return vec![format_no(tag, "not in SELECTED state")];
@@ -58,7 +62,7 @@ pub(super) async fn search_response<A: Account>(
     // groups, HEADER / LARGER / SMALLER, dates, UID sets
     let keys = mailrs_imap_proto::parse_search_criteria(criteria);
     let content = search_eval::reads_content(&keys);
-    let found = matching(&**account, messages, &keys, content, |v| {
+    let found = matching(&**account, mailbox, messages, &keys, content, |v| {
         if by_uid { v.msg().uid } else { v.msg().seqno }
     })
     .await;
@@ -81,7 +85,10 @@ pub(super) async fn sort_response<A: Account>(
     by_uid: bool,
 ) -> Vec<String> {
     let State::Selected {
-        account, messages, ..
+        account,
+        mailbox,
+        messages,
+        ..
     } = session
     else {
         return vec![format_no(tag, "not in SELECTED state")];
@@ -91,7 +98,7 @@ pub(super) async fn sort_response<A: Account>(
         return vec![format_bad(tag, "invalid SORT criteria")];
     };
     let content = search_eval::reads_content(&keys) || search_eval::sorts_on_headers(&crits);
-    let found = matching(&**account, messages, &keys, content, |v| {
+    let found = matching(&**account, mailbox, messages, &keys, content, |v| {
         let number = if by_uid { v.msg().uid } else { v.msg().seqno };
         (search_eval::sort_key(v, &crits), v.msg().seqno, number)
     })

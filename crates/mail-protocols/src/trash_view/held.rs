@@ -245,6 +245,17 @@ impl<A: Account> Account for HeldView<A> {
         self.inner.read(&unwrap(message).0).await
     }
 
+    async fn read_from(
+        &self,
+        mailbox: &Self::Mailbox,
+        message: &Message<Self::Key>,
+    ) -> Result<Option<Vec<u8>>> {
+        let (msg, filed) = unwrap(message);
+        let from = Self::filed_in(mailbox, &filed)
+            .ok_or_else(|| Error::Store("not a message shown here".into()))?;
+        self.inner.read_from(from, &msg).await
+    }
+
     async fn store_flags(
         &self,
         mailbox: &Self::Mailbox,

@@ -28,6 +28,8 @@ pub(crate) use modseq::*;
 pub struct MailboxInfo {
     /// IMAP mailbox name (`INBOX`, `Sent`, `Drafts`, etc — no leading dot).
     pub name: String,
+    /// UIDVALIDITY captured when a protocol session resolved a personal mailbox.
+    pub(crate) selected_generation: Option<u32>,
     /// Original key for the folder’s UIDVALIDITY and vanished history.
     pub state_name: String,
     /// Absolute disk path to the Maildir root for this mailbox.
@@ -160,6 +162,7 @@ fn discover_mailboxes(
     let base = root.join(domain).join(local);
     let mut out = vec![MailboxInfo {
         name: "INBOX".into(),
+        selected_generation: None,
         state_name: "INBOX".into(),
         path: base.clone(),
     }];
@@ -229,6 +232,7 @@ fn discover_mailboxes(
         if let Some(entry) = catalog.folders.remove(&name) {
             subs.push(MailboxInfo {
                 name: entry.name,
+                selected_generation: None,
                 state_name: entry.state_name,
                 path: sub_path,
             });
@@ -253,6 +257,7 @@ fn discover_mailboxes(
             }
         };
         subs.push(MailboxInfo {
+            selected_generation: None,
             state_name: imap_name.clone(),
             name: imap_name,
             path: sub_path,

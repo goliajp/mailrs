@@ -302,3 +302,63 @@ async fn first_imap_sessions_share_standard_folders_and_keep_an_existing_sent_fo
     let subscribed = a.cmd("LSUB \"\" *").await;
     assert!(!subscribed.contains("\\Junk)"), "{subscribed}");
 }
+
+#[tokio::test]
+async fn a_selected_session_cannot_change_files_in_a_recreated_mailbox() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let mut stale = Imap::connect(&dir).await;
+    let login = format!("LOGIN {USER} \"{PASSWORD}\"");
+    stale.cmd(&login).await;
+    assert!(stale.cmd("CREATE Work").await.contains("OK CREATE"));
+    let old_file = "new/1700000000.same";
+    let old_body = b"From: reader@example.test\r\nMessage-ID: <before@example.test>\r\nSubject: old\r\n\r\nold";
+    std::fs::write(home.join(".Work").join(old_file), old_body).unwrap();
+    crate::ingest_delivered_file(
+        &dir.state,
+        USER,
+        ".Work/1700000000.same",
+        old_body,
+        "Work",
+        None,
+    );
+    assert!(stale.cmd("SELECT Work").await.contains("1 EXISTS"));
+    let mut all_mail = Imap::connect(&dir).await;
+    all_mail.cmd(&login).await;
+    let selected = all_mail.cmd("SELECT \"All Mail\"").await;
+    assert!(selected.contains("1 EXISTS"), "{selected}");
+
+    // Keep the old directory intact, as when an operator moves a damaged Maildir aside.
+    std::fs::rename(home.join(".Work"), tmp.path().join("saved-work")).unwrap();
+    let mut current = Imap::connect(&dir).await;
+    current.cmd(&login).await;
+    assert!(current.cmd("CREATE Work").await.contains("OK CREATE"));
+    std::fs::write(
+        home.join(".Work").join(old_file),
+        b"Subject: new\r\n\r\nnew",
+    )
+    .unwrap();
+    for cmd in [
+        "FETCH 1 BODY.PEEK[TEXT]",
+        "SEARCH BODY new",
+        "STORE 1 +FLAGS (\\Deleted)",
+        "COPY 1 Drafts",
+        "MOVE 1 Drafts",
+    ] {
+        let response = stale.cmd(cmd).await;
+        assert!(
+            super::tagged(&response).contains(" NO "),
+            "{cmd}: {response}"
+        );
+    }
+    let stale_view = all_mail.cmd("FETCH 1 BODY.PEEK[TEXT]").await;
+    assert!(super::tagged(&stale_view).contains(" NO "), "{stale_view}");
+    assert!(current.cmd("SELECT Work").await.contains("1 EXISTS"));
+    let fetched = current.cmd("FETCH 1 (FLAGS BODY.PEEK[TEXT])").await;
+    assert!(
+        fetched.contains("new") && !fetched.contains("\\Deleted"),
+        "{fetched}"
+    );
+    assert!(current.cmd("SELECT Drafts").await.contains("0 EXISTS"));
+}

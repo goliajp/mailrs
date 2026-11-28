@@ -133,7 +133,7 @@ impl Account for FastcoreAccount {
 
     async fn mailbox(&self, name: &str) -> Result<Option<FcMailbox>> {
         match self {
-            Self::Real(a) => a.mailbox(name),
+            Self::Real(a) => a.session_mailbox(name),
             Self::Mock(a) => a.mailbox(name).map(Some),
         }
     }
@@ -144,14 +144,14 @@ impl Account for FastcoreAccount {
 
     async fn select(&self, mailbox: &FcMailbox) -> Result<Selected<PathBuf>> {
         match self {
-            Self::Real(a) => a.select(mailbox),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.select(mailbox)),
             Self::Mock(a) => a.select().await,
         }
     }
 
     async fn messages(&self, mailbox: &FcMailbox) -> Result<Vec<Message<PathBuf>>> {
         match self {
-            Self::Real(a) => a.messages(mailbox),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.messages(mailbox)),
             Self::Mock(a) => Ok(a.select().await?.messages),
         }
     }
@@ -160,16 +160,32 @@ impl Account for FastcoreAccount {
         read_file(message)
     }
 
-    async fn store_flags(&self, _: &FcMailbox, m: &Message<PathBuf>, flags: &[Flag]) -> Result<()> {
+    async fn read_from(
+        &self,
+        mailbox: &FcMailbox,
+        m: &Message<PathBuf>,
+    ) -> Result<Option<Vec<u8>>> {
         match self {
-            Self::Real(a) => a.store_flags(m, flags),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || read_file(m)),
+            Self::Mock(_) => read_file(m),
+        }
+    }
+
+    async fn store_flags(
+        &self,
+        mailbox: &FcMailbox,
+        m: &Message<PathBuf>,
+        flags: &[Flag],
+    ) -> Result<()> {
+        match self {
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.store_flags(m, flags)),
             Self::Mock(_) => refused(),
         }
     }
 
-    async fn copy(&self, _: &FcMailbox, m: &Message<PathBuf>, to: &FcMailbox) -> Result<Filed> {
+    async fn copy(&self, from: &FcMailbox, m: &Message<PathBuf>, to: &FcMailbox) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.copy(m, to),
+            Self::Real(a) => a.with_current_mailboxes(&[from, to], || a.copy(m, to)),
             Self::Mock(_) => refused(),
         }
     }
@@ -181,14 +197,19 @@ impl Account for FastcoreAccount {
         to: &FcMailbox,
     ) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.move_to(from, m, to),
+            Self::Real(a) => a.with_current_mailboxes(&[from, to], || a.move_to(from, m, to)),
             Self::Mock(_) => refused(),
         }
     }
 
     async fn expunge(&self, mailbox: &FcMailbox, doomed: &[Message<PathBuf>]) -> Expunged {
         match self {
-            Self::Real(a) => a.expunge(mailbox, doomed),
+            Self::Real(a) => a
+                .with_current_mailboxes(&[mailbox], || Ok(a.expunge(mailbox, doomed)))
+                .unwrap_or_else(|error| Expunged {
+                    removed: Vec::new(),
+                    failed: Some(error),
+                }),
             Self::Mock(_) => Expunged {
                 removed: Vec::new(),
                 failed: refused::<()>().err(),
@@ -233,7 +254,7 @@ impl Account for FastcoreAccount {
 
     async fn filed_copy(&self, mailbox: &FcMailbox, bytes: &[u8]) -> Result<Option<FiledCopy>> {
         match self {
-            Self::Real(a) => a.filed_copy(mailbox, bytes),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.filed_copy(mailbox, bytes)),
             Self::Mock(_) => Ok(None),
         }
     }
@@ -247,7 +268,9 @@ impl Account for FastcoreAccount {
         internal_date: Option<i64>,
     ) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.replace_submitted(mailbox, old, &bytes, &flags, internal_date),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || {
+                a.replace_submitted(mailbox, old, &bytes, &flags, internal_date)
+            }),
             Self::Mock(_) => refused(),
         }
     }
@@ -260,7 +283,9 @@ impl Account for FastcoreAccount {
         internal_date: Option<i64>,
     ) -> Result<Filed> {
         match self {
-            Self::Real(a) => a.append(mailbox, &bytes, &flags, internal_date),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || {
+                a.append(mailbox, &bytes, &flags, internal_date)
+            }),
             Self::Mock(_) => refused(),
         }
     }
@@ -330,24 +355,24 @@ impl Account for FastcoreAccount {
 
     async fn set_archived(
         &self,
-        _: &FcMailbox,
+        mailbox: &FcMailbox,
         m: &Message<PathBuf>,
         archived: bool,
     ) -> Result<bool> {
         match self {
-            Self::Real(a) => a.set_archived(m, archived),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.set_archived(m, archived)),
             Self::Mock(_) => refused(),
         }
     }
 
     async fn set_trashed(
         &self,
-        _: &FcMailbox,
+        mailbox: &FcMailbox,
         m: &Message<PathBuf>,
         trashed: bool,
     ) -> Result<bool> {
         match self {
-            Self::Real(a) => a.set_trashed(m, trashed),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.set_trashed(m, trashed)),
             Self::Mock(_) => refused(),
         }
     }
@@ -361,13 +386,13 @@ impl Account for FastcoreAccount {
 
     async fn set_label(
         &self,
-        _: &FcMailbox,
+        mailbox: &FcMailbox,
         m: &Message<PathBuf>,
         id: &str,
         on: bool,
     ) -> Result<bool> {
         match self {
-            Self::Real(a) => a.set_label(m, id, on),
+            Self::Real(a) => a.with_current_mailboxes(&[mailbox], || a.set_label(m, id, on)),
             Self::Mock(_) => refused(),
         }
     }

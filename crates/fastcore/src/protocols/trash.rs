@@ -171,7 +171,7 @@ impl RealAccount {
         if folders.is_empty() && whole.is_none() {
             return Ok(messages);
         }
-        for mb in self.mailboxes()? {
+        for mut mb in self.mailboxes()? {
             let all = whole.is_some_and(|w| mb.name.eq_ignore_ascii_case(w));
             let physical = if mb.name == "INBOX" {
                 "INBOX"
@@ -185,6 +185,15 @@ impl RealAccount {
             if !all && !folders.contains(physical) {
                 continue;
             }
+            // A message shown through a label, Trash or All Mail retains the
+            // generation of its physical mailbox just as a direct SELECT does.
+            let _lock = if mb.name == "INBOX" {
+                None
+            } else {
+                let lock = self.shared_namespace()?;
+                mb.selected_generation = Some(self.uidvalidity(&mb)?);
+                Some(lock)
+            };
             for m in self.messages(&mb)? {
                 let Some(base) = base_name(&m.key) else {
                     continue;

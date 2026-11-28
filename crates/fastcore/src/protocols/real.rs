@@ -53,6 +53,46 @@ impl RealAccount {
             .find(|m| m.name.eq_ignore_ascii_case(name)))
     }
 
+    pub(super) fn shared_namespace(&self) -> Result<std::fs::File> {
+        let lock = std::fs::File::open(self.mailbox_path()?)?;
+        lock.lock_shared()?;
+        Ok(lock)
+    }
+
+    pub(super) fn session_mailbox(&self, name: &str) -> Result<Option<FcMailbox>> {
+        if name.eq_ignore_ascii_case("INBOX") {
+            return self.mailbox(name);
+        }
+        let _lock = self.shared_namespace()?;
+        let mut found = self.mailbox(name)?;
+        if let Some(mailbox) = &mut found {
+            mailbox.selected_generation = Some(self.uidvalidity(mailbox)?);
+        }
+        Ok(found)
+    }
+
+    /// Keep CREATE and RENAME outside the check and the operation it protects.
+    pub(super) fn with_current_mailboxes<T>(
+        &self,
+        mailboxes: &[&FcMailbox],
+        operation: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        if mailboxes.iter().all(|m| m.selected_generation.is_none()) {
+            return operation();
+        }
+        let _lock = self.shared_namespace()?;
+        for mailbox in mailboxes {
+            if let Some(generation) = mailbox.selected_generation
+                && self.uidvalidity(mailbox)? != generation
+            {
+                return Err(mailrs_mail_protocols::backend::Error::Refused(
+                    "[NONEXISTENT] mailbox was replaced; select it again".into(),
+                ));
+            }
+        }
+        operation()
+    }
+
     pub(crate) fn messages(&self, mailbox: &FcMailbox) -> Result<Vec<Message<PathBuf>>> {
         let entries = match backend::try_list_messages(&self.state, &self.user, mailbox) {
             Ok(entries) => entries,

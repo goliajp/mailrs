@@ -260,6 +260,20 @@ impl<A: Account> Account for TrashView<A> {
         self.inner.read(&unwrap(message).0).await
     }
 
+    async fn read_from(
+        &self,
+        mailbox: &Self::Mailbox,
+        message: &Message<Self::Key>,
+    ) -> Result<Option<Vec<u8>>> {
+        let (msg, filed) = unwrap(message);
+        match (mailbox, filed.as_ref()) {
+            (_, Some(from)) | (ViewMailbox::Filed(from), None) => {
+                self.inner.read_from(from, &msg).await
+            }
+            _ => Err(Error::Store("not a message shown here".into())),
+        }
+    }
+
     async fn store_flags(
         &self,
         mailbox: &Self::Mailbox,
