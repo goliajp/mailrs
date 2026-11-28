@@ -379,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Serve a previously uploaded inline image */
+        /** Preview an inline image uploaded by the signed-in mailbox */
         get: operations["serveInlineImage"];
         put?: never;
         post?: never;
@@ -9358,7 +9358,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Message sent successfully */
+            /** @description Message accepted for delivery */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9381,7 +9381,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `already_replied`: another team member answered the conversation after the composer opened; `by`, `at` and `seq` say who and when. Send again with shared.force to reply anyway. */
+            /** @description When error is already_replied, another team member has answered. The by, at and seq fields identify that reply. Send with shared.force to confirm another reply. When code is inline_image_unavailable, remove or replace the unavailable pasted image before sending. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9390,6 +9390,13 @@ export interface operations {
             };
             /** @description `outbound_paused`: the account's outbound mail is paused; `message` says whom to ask */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Temporary failure while reading a pasted image. Retry when storage is available. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9418,7 +9425,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Message sent successfully */
+            /** @description Message accepted for delivery */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9434,7 +9441,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `already_replied`: another team member answered the conversation after the composer opened; `by`, `at` and `seq` say who and when. Send again with shared.force to reply anyway. */
+            /** @description When error is already_replied, another team member has answered. The by, at and seq fields identify that reply. Send with shared.force to confirm another reply. When code is inline_image_unavailable, remove or replace the unavailable pasted image before sending. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9476,6 +9483,13 @@ export interface operations {
                         error: string;
                     };
                 };
+            };
+            /** @description Temporary failure while reading a pasted image. Retry when storage is available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -9535,7 +9549,7 @@ export interface operations {
                     "image/*": string;
                 };
             };
-            /** @description Image not found */
+            /** @description No image with this ID is available to the signed-in mailbox */
             404: {
                 headers: {
                     [name: string]: unknown;

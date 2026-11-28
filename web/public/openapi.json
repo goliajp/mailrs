@@ -686,7 +686,7 @@
         },
         "responses": {
           "200": {
-            "description": "Message sent successfully",
+            "description": "Message accepted for delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -705,7 +705,10 @@
             "description": "`outbound_paused`: the account's outbound mail is paused; `message` says whom to ask"
           },
           "409": {
-            "description": "`already_replied`: another team member answered the conversation after the composer opened; `by`, `at` and `seq` say who and when. Send again with shared.force to reply anyway."
+            "description": "When error is already_replied, another team member has answered. The by, at and seq fields identify that reply. Send with shared.force to confirm another reply. When code is inline_image_unavailable, remove or replace the unavailable pasted image before sending."
+          },
+          "503": {
+            "description": "Temporary failure while reading a pasted image. Retry when storage is available."
           }
         }
       }
@@ -755,7 +758,7 @@
         },
         "responses": {
           "200": {
-            "description": "Message sent successfully",
+            "description": "Message accepted for delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -828,7 +831,10 @@
             }
           },
           "409": {
-            "description": "`already_replied`: another team member answered the conversation after the composer opened; `by`, `at` and `seq` say who and when. Send again with shared.force to reply anyway."
+            "description": "When error is already_replied, another team member has answered. The by, at and seq fields identify that reply. Send with shared.force to confirm another reply. When code is inline_image_unavailable, remove or replace the unavailable pasted image before sending."
+          },
+          "503": {
+            "description": "Temporary failure while reading a pasted image. Retry when storage is available."
           },
           "404": {
             "description": "The draft named by draft_id is gone"
@@ -888,7 +894,7 @@
     "/api/mail/inline/{id}": {
       "get": {
         "operationId": "serveInlineImage",
-        "summary": "Serve a previously uploaded inline image",
+        "summary": "Preview an inline image uploaded by the signed-in mailbox",
         "tags": [
           "Mail"
         ],
@@ -915,7 +921,7 @@
             }
           },
           "404": {
-            "description": "Image not found"
+            "description": "No image with this ID is available to the signed-in mailbox"
           }
         }
       }
