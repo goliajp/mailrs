@@ -48,10 +48,10 @@
   tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
   cd mailrs-self-host-*/deploy/self-host</code></pre>
       <p>If you are replacing a mail server, check the <code>d=</code> domain and <code>s=</code> selector in a recent outgoing message’s <code>DKIM-Signature</code> header. If it already signs for your domain with <code>s=mail</code>, follow the kit’s key migration instructions before running setup. Replacing that DNS key while the old server still uses it can break verification for mail in transit.</p>
-      <p>Choose your mailbox storage before running setup. The default uses embedded Kevy for mailbox metadata and Maildir for message bodies. Shared Kevy stores sessions and delivery queues. For <a href="#postgresql">PostgreSQL</a>, add <code class="flag">--postgres</code>. Substitute your email domain and public mail hostname.</p>
+      <p>Choose your mailbox storage before running setup. The default uses embedded Kevy for mailbox metadata and Maildir for message bodies. Shared Kevy stores sessions and delivery queues. For PostgreSQL 18, use the <a href="#postgresql">PostgreSQL setup command</a>. For Kevy, run the command below with your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
-      <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. If you have an older kit, follow its installation guide to select the matching images.</p>
-      <h3>Publish the DKIM signing key</h3>
+      <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. To check platform support before startup, run <code>xargs -n 1 docker buildx imagetools inspect &lt; release-images.txt</code>. Look for your Linux platform in the application image and, if selected, the PostgreSQL core image. If you have an older kit, follow its installation guide to select the matching images.</p>
+      <h3 id="dkim">Publish the DKIM signing key</h3>
       <p>Setup creates a private <code>.env</code> file and prints a TXT record for your email domain. If your DNS editor adds the domain to each record name, enter <code>mail._domainkey</code> as the name. For a single value field, paste the output of this command. Replace <code>example.org</code> with your email domain.</p>
 <pre><code>python3 check-dkim.py example.org --print-value</code></pre>
       <p>With older kits, join the contents of the quoted pieces printed by setup into one TXT value. After publishing, run the following check on the mail host. An <code>OK</code> confirms that DNS matches the installed key.</p>
@@ -89,8 +89,8 @@
     <section id="first-mailbox"><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
 <pre><code>python3 create-mailbox.py reader@example.org --name Reader</code></pre>
       <p>Sign in at your public HTTPS hostname with the full email address. Follow the setup steps for <a href="guide.html#mobile">Mailrs on iPhone or Android</a> or <a href="guide.html#mail-app">another mail app</a>.</p></section>
-    <section id="administrator"><h2>Set up the first administrator</h2><p>Choose an existing mailbox controlled by the person who will manage the server. From <code>deploy/self-host</code> on the Docker host, run the following command with that mailbox address. Schedule a brief maintenance window. The helper stops the affected mail services and starts them again.</p>
-<pre><code>python3 setup-admin.py admin@example.org</code></pre>
+    <section id="administrator"><h2>Set up the first administrator</h2><p>Use the address of an existing mailbox controlled by the person who will manage the server. The example uses the mailbox created above. From <code>deploy/self-host</code> on the Docker host, run the following command with that mailbox address. Schedule a brief maintenance window. The helper stops the affected mail services and starts them again.</p>
+<pre><code>python3 setup-admin.py reader@example.org</code></pre>
       <p>For older kits without this helper, follow “Set up the first administrator” in the kit’s README.</p>
       <p>Sign in with the chosen address. Open the administration area and check that you can see the account directory. In the audit log, look for <code>account.permissions_set</code> with actor <code>host</code> and your mailbox address.</p></section>
     <section id="desktop"><h2>Connect desktop mail clients</h2>
@@ -144,7 +144,9 @@ python3 check-client-settings.py \
     <section id="upgrade"><h2>Upgrade an installation</h2>
       <p>Unpack the target kit in a separate directory. Follow <span id="release-upgrade-guide">“Upgrade and roll back”</span> in the kit’s <code>deploy/self-host/README.md</code>. Rehearse the change on a recovered copy before scheduling the upgrade.</p>
       <p>Keep the existing Compose project name and take a cold backup before changing images. After startup, verify the running images, open an older message and exchange new mail before reopening traffic. For rollback, restore the saved images, configuration and pre-upgrade volumes in a fresh project.</p></section>
-    <section id="postgresql"><h2>Optional PostgreSQL mailbox core</h2><p>For releases that include a PostgreSQL image, add <code class="flag">--postgres</code> to the setup command. The kit selects the PostgreSQL 18 core for the same Mailrs version. Use <code>--pg-core-image</code> to pin an image digest or supply your own build. The installation kit starts PostgreSQL on the private Compose network and generates its database password.</p><p>Maildir holds message bodies and attachments. Shared Kevy holds sessions and queue state. The kit’s backup tool saves those two volumes along with the PostgreSQL data volume. See “Optional PostgreSQL 18 mailbox storage” in the kit’s README for installation and recovery.</p></section>
+    <section id="postgresql"><h2>Optional PostgreSQL mailbox core</h2><p>For a new installation, run this command from <code>deploy/self-host</code> with your email domain and public mail hostname.</p>
+<pre><code>python3 configure.py --domain example.org --hostname mail.example.org --postgres</code></pre>
+      <p>Continue with <a href="#dkim">publishing your DKIM key</a>. The kit selects the PostgreSQL 18 core for the same Mailrs version. Use <code>--pg-core-image</code> to pin an image digest or supply your own build. The installation kit starts PostgreSQL on the private Compose network and generates its database password.</p><p>Maildir holds message bodies and attachments. Shared Kevy holds sessions and queue state. The kit’s backup tool saves those two volumes along with the PostgreSQL data volume. See “Optional PostgreSQL 18 mailbox storage” in the kit’s README for installation and recovery.</p></section>
   </main>
   <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><a href="https://github.com/goliajp/mailrs">Source code</a></footer>
 </body>
