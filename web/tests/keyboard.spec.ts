@@ -214,3 +214,22 @@ for (const autosaveInFlight of [false, true]) {
     expect(sent[0].body).toContain('Reply before the draft finishes saving.')
   })
 }
+
+test('an unconfirmed reply keeps its draft and asks the sender to check Sent', async ({ page }) => {
+  await app(page)
+  let attempts = 0
+  await page.route('**/api/mail/drafts', (route) => route.fulfill({ json: { id: 37 } }))
+  await page.route('**/api/mail/send', (route) => {
+    attempts++
+    return route.abort('connectionreset')
+  })
+  await page.locator('article[id^="msg-"]').getByRole('button', { name: 'Reply', exact: true }).click()
+  const body = page.locator('textarea:visible').first()
+  await body.fill('See you on Tuesday.')
+  await body.press('ControlOrMeta+Enter')
+  await expect(page.getByText('Mailrs could not confirm this send. Check Sent before sending again.', { exact: true })).toBeVisible()
+  await expect(body).toHaveValue('See you on Tuesday.')
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0)
+  expect(attempts).toBe(1)
+  await test.info().attach('unconfirmed-reply', { body: await page.screenshot(), contentType: 'image/png' })
+})

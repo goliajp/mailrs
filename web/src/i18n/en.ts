@@ -180,6 +180,7 @@ export const en = {
   'compose.scheduleTime': 'Schedule send time',
   'compose.send': 'Send',
   'compose.sendCancelled': 'Send cancelled',
+  'compose.sendUnconfirmed': 'Mailrs could not confirm this send. Check Sent before sending again.',
   'compose.sendFailed': 'Send failed',
   'compose.sendFailedStatus': 'Send failed ({status})',
   'compose.sending': 'Sending…',

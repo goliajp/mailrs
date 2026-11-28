@@ -150,8 +150,8 @@ export async function sendMail(p: SendMailParams): Promise<SendResult> {
     try {
       return await wireSendMailJson(payload)
     } catch (e) {
-      const refused = repliedFirst(e)
-      if (refused) return refused
+      const result = sendErrorResult(e)
+      if (result) return result
       if (
         e instanceof WireErrorException &&
         e.detail.kind === 'server' &&
@@ -195,8 +195,8 @@ export async function sendMail(p: SendMailParams): Promise<SendResult> {
   try {
     return await wireSendMailMultipart(fd)
   } catch (e) {
-    const refused = repliedFirst(e)
-    if (refused) return refused
+    const result = sendErrorResult(e)
+    if (result) return result
     if (e instanceof WireErrorException && e.detail.kind === 'server') {
       return {
         message: e.detail.message ?? tNow('compose.sendFailedStatus', { status: e.detail.status }),
@@ -207,9 +207,18 @@ export async function sendMail(p: SendMailParams): Promise<SendResult> {
   }
 }
 
-function repliedFirst(e: unknown): null | SendResult {
-  if (!(e instanceof WireErrorException) || e.detail.kind !== 'already-replied') return null
-  return { alreadyReplied: { at: e.detail.at, by: e.detail.by }, success: false }
+function sendErrorResult(e: unknown): null | SendResult {
+  if (!(e instanceof WireErrorException)) return null
+  switch (e.detail.kind) {
+    case 'already-replied':
+      return { alreadyReplied: { at: e.detail.at, by: e.detail.by }, success: false }
+    case 'network':
+    case 'aborted':
+    case 'validation':
+      return { message: tNow('compose.sendUnconfirmed'), success: false }
+    default:
+      return null
+  }
 }
 
 function sharedBody(s: SharedReply) {

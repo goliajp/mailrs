@@ -34,7 +34,10 @@ async function send(label, action) {
   }
   const sent = (request) => record(request, 'started')
   const answered = (response) => record(response.request(), response.status())
-  const failed = (request) => record(request, 'network failure')
+  const failed = (request) => {
+    const reason = request.failure()?.errorText.match(/net::ERR_[A-Z0-9_]+/)?.[0]
+    record(request, reason ?? 'network failure')
+  }
   page.on('request', sent).on('response', answered).on('requestfailed', failed)
   try {
     const [response] = await Promise.all([

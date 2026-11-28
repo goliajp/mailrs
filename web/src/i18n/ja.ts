@@ -177,6 +177,8 @@ export const ja: Record<Key, string> = {
   'compose.scheduleTime': '予約送信の日時',
   'compose.send': '送信',
   'compose.sendCancelled': '送信を取り消しました',
+  'compose.sendUnconfirmed':
+    '送信結果を確認できませんでした。再送する前に「送信済み」を確認してください。',
   'compose.sendFailed': '送信できませんでした',
   'compose.sendFailedStatus': '送信に失敗しました（{status}）',
   'compose.sending': '送信中…',

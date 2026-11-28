@@ -121,3 +121,22 @@ describe('a reply keeps its threading on both transports', () => {
     expect(form().get('draft_id')).toBe('7')
   })
 })
+
+describe('sending without a confirmation', () => {
+  for (const mode of ['json', 'multipart']) {
+    it.each(['lost response', 'incomplete response'])('%s on ' + mode, async (failure) => {
+      const fetch = vi.fn(async () => {
+        if (failure === 'lost response') throw new TypeError('Failed to fetch')
+        return new Response('{', { status: 200 })
+      })
+      vi.stubGlobal('fetch', fetch)
+      const attachments = mode === 'multipart' ? [new File(['receipt'], 'receipt.txt')] : []
+      const result = await sendMail({ ...REPLY, attachments })
+      expect(result).toEqual({
+        message: 'Mailrs could not confirm this send. Check Sent before sending again.',
+        success: false,
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+  }
+})
