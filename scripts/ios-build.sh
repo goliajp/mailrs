@@ -311,7 +311,7 @@ fi
 # shellcheck disable=SC2086 # ONLY and REPEAT are flags or nothing, not word lists
 xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" $ONLY $REPEAT test \
   > "$TEST_LOG" 2>&1 || TEST_STATUS=$?
-grep -E "✔|✘|error:|\*\* TEST" "$TEST_LOG" || true
+grep -E '✔|✘|error:|\*\* TEST|Test skipped -|Test Case .* failed \(|Test Suite .* (passed|failed) at |Executed [0-9]+ tests?,' "$TEST_LOG" || true
 if [ "$TEST_STATUS" -ne 0 ]; then
     echo "!! tests failed (xcodebuild exit $TEST_STATUS)"
     # The crash list, which no ✔/✘ line carries.
