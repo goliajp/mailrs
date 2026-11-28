@@ -89,6 +89,45 @@ pub async fn submit_rsvp(
         }
     };
 
+    let refuse = |status, message: &str| {
+        (
+            status,
+            Json(RsvpResponse {
+                success: false,
+                message: Some(message.to_owned()),
+            }),
+        )
+    };
+    let Ok(uid) = message_id.parse::<u32>() else {
+        return refuse(StatusCode::BAD_REQUEST, "Invalid message UID");
+    };
+    let payload = match state.core.get_invite(&user, uid).await {
+        Ok(payload) => payload,
+        Err(mailrs_core_api::error::CoreApiError::NotFound(_)) => {
+            return refuse(StatusCode::NOT_FOUND, "Invitation not found");
+        }
+        Err(error) => {
+            tracing::warn!(%error, %uid, "could not load invitation");
+            return refuse(StatusCode::BAD_GATEWAY, "Could not load the invitation");
+        }
+    };
+    let Ok(invite) = mailrs_ical::ParsedInvite::deserialize(&payload) else {
+        return refuse(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not read the invitation",
+        );
+    };
+    if !invite
+        .attendees
+        .iter()
+        .any(|guest| guest.email.eq_ignore_ascii_case(&user))
+    {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "Only a listed attendee can respond to this invitation",
+        );
+    }
+    let message_id = uid.to_string();
     let key = format!("rsvp:{user}:{message_id}");
     let answer = partstat.clone();
     let comment = req.comment.unwrap_or_default();
@@ -115,7 +154,7 @@ pub async fn submit_rsvp(
             }),
         );
     }
-    let event_uid = match file_answer(&state, &user, &message_id, &answer).await {
+    let event_uid = match file_answer(&state, &user, uid, &payload, &answer).await {
         Ok(uid) => Some(uid),
         Err(why) => {
             tracing::warn!(%user, %message_id, %why, "rsvp: the answer is not on the calendar");
@@ -123,7 +162,7 @@ pub async fn submit_rsvp(
         }
     };
     announce_answer(&user, &message_id, event_uid.as_deref(), &answer);
-    match send_reply(&state, &user, &message_id, &answer).await {
+    match send_reply(&invite, &user, uid, &answer) {
         Ok(()) => (
             StatusCode::OK,
             Json(RsvpResponse {
@@ -178,19 +217,12 @@ fn announce_answer(user: &str, message_uid: &str, event_uid: Option<&str>, parts
 async fn file_answer(
     state: &Arc<WebState>,
     user: &str,
-    message_uid: &str,
+    uid: u32,
+    invite: &serde_json::Value,
     partstat: &str,
 ) -> Result<String, String> {
     use mailrs_core_sidestate::families::calendar_events as ev;
 
-    let uid: u32 = message_uid
-        .parse()
-        .map_err(|_| "this message has no uid".to_string())?;
-    let invite = state
-        .core
-        .get_invite(user, uid)
-        .await
-        .map_err(|_| "the invitation is no longer stored".to_string())?;
     let text = |field: &str| {
         invite
             .get(field)
@@ -203,7 +235,7 @@ async fn file_answer(
     }
     let method = text("method").to_uppercase();
     let sequence = invite.get("sequence").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let mut row = ev::from_invite(&event_uid, &method, sequence, &invite);
+    let mut row = ev::from_invite(&event_uid, &method, sequence, invite);
     // the mail the answer came from, so the calendar can open it
     row.message_id = state
         .core
@@ -233,34 +265,24 @@ async fn file_answer(
 /// a thing the reader can act on ("this invitation names no organiser")
 /// or a thing an operator must see, and swallowing them is how the
 /// silence this replaces lasted a year.
-async fn send_reply(
-    state: &Arc<WebState>,
+fn send_reply(
+    request: &mailrs_ical::ParsedInvite,
     user: &str,
-    message_uid: &str,
+    uid: u32,
     partstat: &str,
 ) -> Result<(), String> {
     use base64::Engine as _;
 
-    let uid: u32 = message_uid
-        .parse()
-        .map_err(|_| "this message has no uid to reply about".to_string())?;
     let answer = mailrs_ical::reply::partstat_from_wire(partstat)
         .ok_or_else(|| format!("{partstat} is not an answer"))?;
-    let payload = state
-        .core
-        .get_invite(user, uid)
-        .await
-        .map_err(|_| "the invitation is no longer stored".to_string())?;
-    let request: mailrs_ical::ParsedInvite = serde_json::from_value(payload)
-        .map_err(|e| format!("the stored invitation did not read back: {e}"))?;
-    let organizer = mailrs_ical::reply::organizer_of(&request)
+    let organizer = mailrs_ical::reply::organizer_of(request)
         .map(|o| o.email.clone())
         .ok_or_else(|| "this invitation names no organizer to reply to".to_string())?;
 
     let now = chrono::Utc::now();
     let message_id = format!("<rsvp-{}-{uid}@{}>", now.timestamp(), domain_of(user));
     let email =
-        mailrs_ical::reply::reply_message(&request, user, answer, &now.to_rfc2822(), &message_id)
+        mailrs_ical::reply::reply_message(request, user, answer, &now.to_rfc2822(), &message_id)
             .map_err(|e| format!("the reply could not be built: {e:?}"))?;
 
     let b64 = base64::engine::general_purpose::STANDARD.encode(&email);

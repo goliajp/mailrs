@@ -51,7 +51,7 @@ fn deliver_invite(live: &live::Live) {
         "uid": 9, "sender": "chair@partner.example", "recipients": ALICE,
         "subject": "Board meeting", "date": 1_786_000_100, "internal_date": 1_786_000_100,
         "size": 900, "flags": 0, "message_id": MID, "in_reply_to": "",
-        "thread_id": TID, "modseq": 1,
+        "thread_id": TID, "modseq": 1, "invite_method": "REQUEST",
     });
     live.mailbox
         .upsert_user_message(
@@ -155,6 +155,47 @@ async fn an_answer_is_on_the_calendar_and_a_decline_is_no_conflict() {
         },
     )
     .expect("subscribe");
+    let invite_key = format!("mailrs:invite:{MID}");
+    let payload = stored_invite();
+    let forwarded = payload.replace(ALICE, "another@example.test");
+    live.mailbox
+        .store_ref()
+        .hset(invite_key.as_bytes(), &[(b"payload", forwarded.as_bytes())])
+        .expect("forwarded invite");
+    let (status, body) = live
+        .call(
+            Method::POST,
+            "/api/invites/9/rsvp",
+            &alice,
+            Some(serde_json::json!({"partstat": "ACCEPTED"})),
+        )
+        .await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(body["success"], false);
+    let reopened = get(
+        &live,
+        "/api/mail/messages/9",
+        &live.login(ALICE, "pw").await,
+    )
+    .await;
+    assert_eq!(reopened["invite_method"], "REQUEST");
+    assert!(
+        reopened["rsvp_status"].is_null() && reopened["rsvp_at"].is_null(),
+        "{reopened}"
+    );
+    assert_eq!(
+        uids(&get(&live, SEPTEMBER_FIRST, &alice).await),
+        ["standup"]
+    );
+    assert!(
+        webhook_outbox::claim_due(&mut kv, i64::MAX, 10)
+            .expect("claim")
+            .is_empty()
+    );
+    live.mailbox
+        .store_ref()
+        .hset(invite_key.as_bytes(), &[(b"payload", payload.as_bytes())])
+        .expect("original invite");
     answer(&live, &alice, "ACCEPTED").await;
     // the answer is a webhook event, with the message, the event and the answer
     let queued = webhook_outbox::claim_due(&mut kv, i64::MAX, 10).expect("claim");
