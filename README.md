@@ -112,6 +112,13 @@ The host provides:
 - `/apps/mailrs/web` — the built web client (`cd web && bun run build`);
 - `/apps/mailrs/kevy.toml` — the `kevy-server` configuration (`deploy/kevy.toml`).
 
+For iOS notifications, the core defaults to the APNs sandbox used by Xcode
+development builds. For TestFlight or App Store builds, set
+`MAILRS_APNS_ENDPOINT=https://api.push.apple.com` in the host’s `.env`
+and recreate the core during the deployment window. Each core uses one
+gateway. Verify delivery on a device running the distributed build by
+sending a new message while Mailrs is in the background.
+
 The HTTPS proxy for `mail.golia.ai` connects to `127.0.0.1:3103`. The
 websites serving `golia.ai` and `golia.jp` also participate in mail client
 setup. On each email domain, forward these two requests to `https://mail.golia.ai`:

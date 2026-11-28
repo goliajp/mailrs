@@ -256,14 +256,8 @@ services:
       MAILRS_APNS_KEY_ID: XMYSNWTV4B
       MAILRS_APNS_TEAM_ID: KF79DRC524
       MAILRS_APNS_TOPIC: jp.golia.mailrs
-      # Sandbox, deliberately, and not set here: the app is installed
-      # from Xcode, which signs it with `aps-environment: development`,
-      # and a development token pushed at the production gateway comes
-      # back `BadDeviceToken` — which the sender reads as "unregistered"
-      # and prunes, so every device would silently unsubscribe itself.
-      # Set this to https://api.push.apple.com the day the app ships
-      # through TestFlight or the App Store.
-      # MAILRS_APNS_ENDPOINT: https://api.push.apple.com
+      # Select the gateway for the installed iOS build in the host .env.
+      MAILRS_APNS_ENDPOINT: ${MAILRS_APNS_ENDPOINT:-https://api.sandbox.push.apple.com}
       MAILRS_ALIAS_STORE_BACKEND: network
       # The audit hash chain, sealed by this core (the SQL core too, which
       # replaces this service): checked daily at this UTC time, and the

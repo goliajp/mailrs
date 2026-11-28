@@ -12,14 +12,7 @@
 	     therefore NOT regenerated on every build — which is the whole
 	     reason the first one kept losing its contents.
 
-	     The server must agree. `MAILRS_APNS_ENDPOINT` is unset in
-	     deploy/docker-compose.prod.yml, which means sandbox, which is
-	     right while the only install is from Xcode. The day a
-	     TestFlight build exists, set it to
-	     https://api.push.apple.com — one gateway serves one kind of
-	     token, so the two cannot overlap, and a development token
-	     pushed at production answers BadDeviceToken, which the sender
-	     reads as unregistered and prunes. -->
+	     The hosted core selects its APNs gateway with MAILRS_APNS_ENDPOINT. -->
 	<key>aps-environment</key>
 	<string>production</string>
 </dict>
