@@ -15,7 +15,7 @@ for (const { file, menu, link, hash } of guides) {
       await page.route('https://api.github.com/**', route => route.abort())
       const guide = new URL(`../../website/dist/${file}`, import.meta.url).href
       await page.goto(guide)
-      await page.locator('summary').focus()
+      await page.locator('summary').filter({ hasText: 'On this page' }).focus()
       await page.keyboard.press('Enter')
       const topics = page.getByRole('navigation', { name: menu })
       for (const topic of await topics.getByRole('link').all()) {

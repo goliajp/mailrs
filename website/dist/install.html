@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Set up Mailrs with kevy, Docker Compose and your own domain.">
+  <meta name="description" content="Set up Mailrs with Kevy, Docker Compose and your own domain.">
   <title>Set up your mail server · Mailrs</title>
   <link rel="icon" href="mailrs.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -69,7 +69,14 @@
 <pre><code>curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
       <p>Look for <code>"status":"ready"</code> in the JSON response. To check the storage services, run the health check on the mail host.</p>
 <pre><code>curl -fsS http://127.0.0.1:3100/api/health</code></pre>
-      <p>Both installations should report <code>"ok":true</code> and <code>"kevy":true</code>. With the default Kevy mailbox, expect <code>"pg":null</code>. With PostgreSQL 18, expect <code>"pg":true</code>. If PostgreSQL was selected but <code>pg</code> is null, run <code>docker compose config --services</code> in the installation directory and check that it lists <code>postgres</code>. If <code>pg</code> is false, inspect <code>docker compose logs postgres</code>. If readiness returns HTTP 503, inspect <code>docker compose logs core</code>.</p>
+      <p>Look for <code>"ok":true</code> and <code>"kevy":true</code>. A healthy default installation reports <code>"pg":null</code>. A healthy PostgreSQL 18 installation reports <code>"pg":true</code>.</p>
+      <details><summary>Troubleshoot storage and sign-in</summary>
+        <ul class="host-requirements">
+          <li>If readiness returns HTTP 503, inspect <code>docker compose logs core</code>. While the core is unreachable, the web service can report <code>"pg":null</code> on either backend.</li>
+          <li>If you selected PostgreSQL and <code>pg</code> stays null after the core is ready, check that <code>docker compose config --services</code> lists <code>postgres</code>. If <code>pg</code> is false, inspect <code>docker compose logs postgres</code>.</li>
+          <li>If web sign-in fails and health reports <code>"kevy":false</code>, check <code>docker compose ps --all kevy</code> and <code>docker compose logs --since 10m kevy web</code>. If shared Kevy has stopped, run <code>docker compose up -d --wait kevy</code> with its existing volume. Check health again, then confirm a fresh sign-in with an enrolled mailbox and its authenticator code.</li>
+        </ul>
+      </details>
       <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
 <pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
       <p>If public DNS still points to the current server, test the replacement directly first. Substitute its IP and the hostname on its certificate. After cutover, repeat the command above through public DNS.</p>
