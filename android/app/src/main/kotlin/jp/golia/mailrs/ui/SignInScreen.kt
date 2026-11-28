@@ -120,12 +120,12 @@ fun SignInScreen(
 
     val addressOk = looksLikeAddress(username.trim())
     val codeOk = (code.length == 6 && code.all { it in '0'..'9' }) ||
-        (code.length == 8 && code.all { it in '0'..'9' || it in 'a'..'f' })
+        (code.length == 8 && code.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
     val ready = !busy && addressOk && password.isNotBlank() && (codeOk || !needsCode)
     fun submit() {
         // Absent rather than empty until the server asks for it: "I have
         // no code" and "this code" are different claims.
-        if (ready) onSignIn(server, username.trim(), password, code.takeIf { needsCode })
+        if (ready) onSignIn(server, username.trim(), password, code.lowercase().takeIf { needsCode })
     }
 
     Column(

@@ -46,7 +46,7 @@ enum MailrsError: Error, LocalizedError, Equatable {
         case .badCredentials: AppText.string("That address and password did not match")
         case .signInUnavailable: AppText.string("Sign-in is temporarily unavailable. Try again in a moment.")
         case .invalidSignInCode: AppText.string("Check your authenticator or recovery code and try again")
-        case .needsTotp: AppText.string("Enter the six-digit code from your authenticator")
+        case .needsTotp: AppText.string("Enter a six-digit authenticator code or an eight-character recovery code")
         case let .server(status): AppText.string("The server answered \(status)")
         case let .decoding(what): AppText.string("The server sent something unexpected: \(what)")
         // Mostly the server's own words, which pass through as they are;

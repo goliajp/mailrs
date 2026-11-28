@@ -2946,18 +2946,18 @@
         }
       }
     },
-    "Enter the six-digit code from your authenticator": {
+    "Enter a six-digit authenticator code or an eight-character recovery code": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "認証アプリの 6 桁のコードを入力してください"
+            "value": "認証アプリの6桁のコード、または8文字のリカバリーコードを入力してください"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入验证器中的 6 位验证码"
+            "value": "请输入验证器中的 6 位数字，或 8 个字符的恢复码"
           }
         }
       }

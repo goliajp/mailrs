@@ -24,14 +24,22 @@ final class SignInAddressTests: MailrsUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Sign in"].isEnabled)
         field.tap()
-        field.typeText("000000")
+        field.typeText("00000")
+        XCTAssertTrue(app.staticTexts["sign-in-code-hint"].exists)
+        XCTAssertFalse(app.buttons["Sign in"].isEnabled)
+        let hintShot = XCTAttachment(screenshot: app.screenshot())
+        hintShot.name = "sign-in-code-format"
+        hintShot.lifetime = .keepAlways
+        add(hintShot)
+        field.typeText("0")
+        XCTAssertFalse(app.staticTexts["sign-in-code-hint"].exists)
         app.buttons["Sign in"].tap()
         let error = app.staticTexts["Check your authenticator or recovery code and try again"]
         XCTAssertTrue(error.waitForExistence(timeout: 10))
         XCTAssertTrue(field.exists, "a rejected code must remain editable")
         field.tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
-        field.typeText("abcd1234")
+        field.typeText("ABCD1234")
         app.buttons["Sign in"].tap()
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Quarterly report")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))

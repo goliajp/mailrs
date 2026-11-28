@@ -283,9 +283,11 @@ Mailrs groups Trash by conversation. In an IMAP client, moving a reply to Trash 
 
 ### Connect the Mailrs app on iPhone or Android
 
+For a mailbox hosted at `mail.golia.ai`, choose **GoliaMail** on the sign-in screen and continue at step 3. For your own installation, start at step 1.
+
 1. Open your public webmail address in the phone’s browser, for example `https://mail.example.org`. Check that the sign-in page opens and that the phone trusts its certificate.
 2. On the app’s sign-in screen, open the server selector and choose **Add server**. Enter the same HTTPS address and an optional name, then save. Check that your server is selected on the sign-in screen.
-3. Enter the full mailbox address (for example, `reader@example.org`) and password. If the mailbox has two-step verification enabled, enter an authenticator or recovery code when prompted.
+3. Enter the full mailbox address (for example, `reader@example.org`) and password. If the mailbox has two-step verification enabled, enter the six digits from your authenticator or one unused eight-character recovery code when prompted. A recovery code works once.
 4. Open a message, send a reply and check it in the recipient’s mailbox. Close and reopen the app to confirm it returns to your mailbox.
 
 ### Bring existing mail into a mailbox

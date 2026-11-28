@@ -107,7 +107,7 @@ class SignInTotpTest : MailrsUiTest() {
     @Test
     fun a_saved_recovery_code_signs_in() {
         openCodePrompt()
-        enterCode("abcd1234")
+        enterCode("  ABCD1234  ")
         compose.onNodeWithTag("button.signIn").performScrollTo().assertIsEnabled().performClick()
         waitForTag("list.conversations", "the recovery code did not sign in")
     }

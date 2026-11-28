@@ -41,8 +41,16 @@ struct SignInView: View {
     /// Absent rather than empty: the server reads an empty code as a
     /// wrong one, and "I have no code" is a different claim.
     private var submittedTotp: String? {
-        if !session.needsTotp || totpCode.isEmpty { return nil }
-        return totpCode
+        guard session.needsTotp else { return nil }
+        let code = totpCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch code.count {
+        case 6 where code.allSatisfy({ $0.isASCII && $0.isNumber }):
+            return code
+        case 8 where code.allSatisfy({ $0.isASCII && $0.isHexDigit }):
+            return code.lowercased()
+        default:
+            return nil
+        }
     }
 
     private var trimmedAddress: String {
@@ -103,6 +111,11 @@ struct SignInView: View {
                             .textContentType(.oneTimeCode)
                             .neverCapitalised()
                             .autocorrectionDisabled()
+                        if !totpCode.isEmpty && submittedTotp == nil {
+                            Text("Enter a six-digit authenticator code or an eight-character recovery code")
+                                .font(.footnote)
+                                .accessibilityIdentifier("sign-in-code-hint")
+                        }
                     }
                 }
 
