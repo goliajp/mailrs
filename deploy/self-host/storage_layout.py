@@ -1,5 +1,14 @@
 """Resolve the persistent data mounts of a bundled Compose installation."""
 
+from posixpath import normpath
+from typing import NamedTuple
+
+
+class VolumeMount(NamedTuple):
+    destination: str
+    name: str
+    subpath: str
+
 
 def data_volumes(config, postgres):
     services = config["services"]
@@ -12,18 +21,20 @@ def data_volumes(config, postgres):
                     raise ValueError(f"{service} needs a writable volume at {target}")
                 source = mount.get("source")
                 if source and source in declarations:
-                    return declarations[source].get("name") or source
+                    name = declarations[source].get("name") or source
+                    subpath = (mount.get("volume") or {}).get("subpath") or ""
+                    return VolumeMount(target, name, normpath(subpath or "."))
         raise ValueError(f"expected a named volume mounted at {target} on {service}")
 
     destinations = {name: "/data" for name in ("core", "receiver", "sender", "web", "kevy")}
     if postgres:
         destinations["postgres"] = "/var/lib/postgresql"
-    mounts = {name: (path, volume_at(name, path)) for name, path in destinations.items()}
-    mailbox = mounts["core"][1]
+    mounts = {name: volume_at(name, path) for name, path in destinations.items()}
+    mailbox = mounts["core"]
     for name in ("receiver", "sender", "web"):
-        if mounts[name][1] != mailbox:
+        if mounts[name] != mailbox:
             raise ValueError(f"{name} must mount the core mailbox volume at /data")
-    stores = [mounts[name][1] for name in ("core", "kevy", "postgres") if name in mounts]
+    stores = [mounts[name].name for name in ("core", "kevy", "postgres") if name in mounts]
     if len(set(stores)) != len(stores):
         raise ValueError("each store must use a separate volume")
     return mounts

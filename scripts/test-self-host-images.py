@@ -256,6 +256,7 @@ class RecoveryVolumeTests(unittest.TestCase):
             ("postgres", mount("alias", "/var/lib/postgresql"), "separate volume"),
             ("kevy", mount("alias"), "separate volume"),
             ("web", mount("shared"), "web must mount"),
+            ("web", dict(mount("mailbox"), volume={"subpath": "different"}), "web must mount"),
             ("postgres", dict(mount("pg", "/var/lib/postgresql"), read_only=True), "writable volume"),
             ("receiver", {"type": "bind", "target": "/data", "source": "/srv/mail"}, "named volume"),
             ("core", {"type": "volume", "target": "/data"}, "named volume"),

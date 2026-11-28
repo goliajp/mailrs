@@ -859,6 +859,18 @@ def verify_release_storage(stack):
                                 capture_output=True, text=True)
         if result.returncode == 0 or f"Compose selects {changed_name}" not in result.stderr or result.stdout:
             raise RuntimeError(f"upgrade check did not identify a replaced {source} volume")
+    override.write_text("""services:
+  kevy:
+    volumes:
+      - type: volume
+        source: shared
+        target: /data
+        volume: {subpath: other}
+""")
+    result = subprocess.run([*release_check, "--show-settings"], cwd=stack.install, env=changed,
+                            capture_output=True, text=True)
+    if result.returncode == 0 or "Compose selects subpath other" not in result.stderr or result.stdout:
+        raise RuntimeError("upgrade check missed the changed shared volume subdirectory")
     # Same image and entrypoint, but the running web service still uses the old settings.
     override.write_text("services:\n  web:\n    environment:\n      MAILRS_COMPOSE_DRIFT_TEST: changed\n")
     result = subprocess.run(checker, cwd=stack.install, env=changed, capture_output=True, text=True)

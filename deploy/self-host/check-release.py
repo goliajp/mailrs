@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from posixpath import normpath
 import subprocess
 import sys
 
@@ -61,17 +62,24 @@ def verify_web_build(version, commit, postgres):
 
 
 def check_installed_volumes(config, postgres):
-    for service, (destination, expected) in data_volumes(config, postgres).items():
+    for service, (destination, expected, subpath) in data_volumes(config, postgres).items():
         ids = docker("compose", "ps", "--all", "--quiet", service).splitlines()
         if not ids:
             raise ValueError(f"{service}: no existing container to verify; check the Compose project name")
         for container in ids:
-            mounts = json.loads(docker("inspect", "--format", "{{json .Mounts}}", container))
+            mounts, options = json.loads(docker("inspect", "--format",
+                                               "[{{json .Mounts}},{{json .HostConfig.Mounts}}]", container))
             current = next((m for m in mounts if m["Destination"] == destination), {})
             if current.get("Type") != "volume" or current.get("Name") != expected:
                 installed = current.get("Name") or current.get("Type") or "no mount"
                 raise ValueError(f"{service}: {destination} uses {installed}, but Compose selects {expected}; "
                                  "restore the installed volume mapping before upgrading")
+            # Docker reports the volume name in Mounts and its subdirectory in HostConfig.Mounts.
+            source = next((m for m in (options or []) if m["Target"] == destination), {})
+            installed_subpath = (source.get("VolumeOptions") or {}).get("Subpath") or "."
+            if normpath(installed_subpath) != subpath:
+                raise ValueError(f"{service}: {destination} uses volume {expected} subpath {installed_subpath}, "
+                                 f"but Compose selects subpath {subpath}; restore the installed volume mapping")
 
 
 def main():
