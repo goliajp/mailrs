@@ -3,8 +3,9 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { chromium } from 'playwright'
+import { checkRestoredDraft } from './self-host-draft.mjs'
 
-const { address, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
+const { address, checkDrafts, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
   readFileSync(0, 'utf8')
 )
 const browser = await chromium.launch({
@@ -57,6 +58,11 @@ try {
   await page.getByLabel('Subject', { exact: true }).fill(subject)
   await page.locator('textarea:visible').first().fill('Sent from the web inbox.')
   await send(() => page.getByRole('button', { exact: true, name: 'Send' }).click())
+  if (checkDrafts) {
+    await page.goto(`https://${host}/mail`)
+    await checkRestoredDraft(page)
+    await capture('web-restored-draft')
+  }
   if (expectedVersion) {
     await page.goto(`https://${host}/protocol`)
     await page.waitForURL((url) => url.pathname === '/mail')

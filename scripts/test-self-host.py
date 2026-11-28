@@ -34,6 +34,7 @@ from urllib.request import Request, urlopen
 
 import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
+from self_host_drafts import check_draft_handoff, verify_draft
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -1066,7 +1067,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1106,6 +1107,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
+    saved_draft = check_draft_handoff(stack, token) if check_drafts and not upgrade_to else None
     if expected_commit and not upgrade_to:
         verify_standard_folders(stack, ADDRESS, password, tls)
     if not upgrade_to:
@@ -1274,6 +1276,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token, release_version)
             check_app_password(stack, tls)
+        if check_drafts:
+            check_draft_handoff(stack, token)
         if check_reports:
             check_spoof_report(stack, password, tls)
         if check_fraud:
@@ -1366,6 +1370,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup, expected_domain="example.test")
     volumes_restored = time.monotonic()
     restored.start()
+    if saved_draft:
+        verify_draft(restored, token, *saved_draft)
+        print("Cold recovery preserved the edited draft and its attachment bytes.", flush=True)
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
         verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")
@@ -1376,7 +1383,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit and not upgrade_to:
             expected_web = release_version or restored.env["MAILRS_VERSION"].split("@", 1)[0]
         operator = {"address": ADMIN_ADDRESS, "password": admin_password} if check_admin and expected_web else None
-        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator)
+        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, check_drafts=bool(saved_draft))
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")
@@ -1461,6 +1468,7 @@ def main():
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
+    parser.add_argument("--check-drafts", action="store_true", help="verify a native-format edit of a web draft with a binary attachment on the target release and after fresh-install recovery")
     parser.add_argument("--check-imap-delete", action="store_true", help="delete a populated parent before backup and verify its child and mail export after restore")
     parser.add_argument("--check-imap-rename", action="store_true", help="rename the nested sample before backup, reuse the old name and verify all three folders after recovery")
     parser.add_argument("--check-imap-hierarchy", action="store_true", help="restore matching dotted and nested folders and verify their independent message inventories")
@@ -1549,7 +1557,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts)
         except Exception:
             stack.report_failure()
             restored.report_failure()
