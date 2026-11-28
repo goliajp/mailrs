@@ -127,6 +127,8 @@ data class UiState(
     val scheduled: List<Wire.ScheduledSend> = emptyList(),
     /** A draft was just saved; the list screen says so once. */
     val draftSaved: Boolean = false,
+    val savingDraftId: Int? = null,
+    val unsavedDraftId: Int? = null,
     /** The operator list showing, if any, and what it holds. */
     val adminOpen: AdminSection? = null,
     /**

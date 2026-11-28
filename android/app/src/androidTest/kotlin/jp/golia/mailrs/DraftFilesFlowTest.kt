@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -137,6 +139,40 @@ class DraftFilesFlowTest : MailrsUiTest() {
         }.isSuccess
         assertTrue("the composer did not say the files were not saved", said)
         assertFalse("the message went anyway", readStub("/debug/sent").contains("Not yet"))
+    }
+
+    @Test
+    fun leaving_a_draft_after_a_failed_save_keeps_it_editable_for_retry() {
+        signIn()
+        waitForTag("list.conversations", "the inbox never listed")
+        compose.onNodeWithTag("button.compose").performClick()
+        compose.onNodeWithTag("field.subject").performTextInput("Delivery")
+        postStub("/debug/refuse-draft-save")
+        compose.onNodeWithTag("button.cancel").performClick()
+        waitForTag("text.sendError", "the failed save was not shown")
+        compose.onNodeWithTag("field.subject").performTextInput(" notes")
+        saveScreenshot("draft-close-retry")
+        resetStub()
+        compose.onNodeWithTag("button.cancel").performClick()
+        waitForTag("list.conversations", "retry did not close the saved draft")
+        openDrafts()
+        compose.onNodeWithText("Delivery notes").assertIsDisplayed()
+    }
+
+    @Test
+    fun leaving_with_an_unsaved_file_requires_confirming_discard() {
+        signIn()
+        waitForTag("list.conversations", "the inbox never listed")
+        compose.onNodeWithTag("button.compose").performClick()
+        attach("refuse-huge.bin", "too much")
+        compose.onNodeWithTag("button.cancel").performClick()
+        compose.onNodeWithText(Texts.get(R.string.compose_draft_pending_files)).assertIsDisplayed()
+        compose.onNodeWithText(Texts.get(R.string.common_discard)).performClick()
+        compose.onNodeWithText(Texts.get(R.string.common_cancel)).performClick()
+        compose.onNodeWithText("refuse-huge.bin").assertIsDisplayed()
+        compose.onNodeWithText(Texts.get(R.string.common_discard)).performClick()
+        compose.onAllNodesWithText(Texts.get(R.string.common_discard)).onLast().performClick()
+        waitForTag("list.conversations", "confirmed discard did not close the composer")
     }
 
     private fun attach(name: String, text: String) {

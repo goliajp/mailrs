@@ -58,6 +58,7 @@ import jp.golia.mailrs.wire.RecipientAutocomplete
 import jp.golia.mailrs.RecipientField
 import jp.golia.mailrs.UiState
 import jp.golia.mailrs.attach
+import jp.golia.mailrs.leaveUnsavedDraft
 import jp.golia.mailrs.cancelCompose
 import jp.golia.mailrs.clearSuggestions
 import jp.golia.mailrs.editDraft
@@ -90,6 +91,7 @@ import jp.golia.mailrs.MailViewModel
 fun ComposeScreen(state: UiState, vm: MailViewModel) {
     val theme = LocalTheme.current
     val draft = state.composing ?: return
+    val saving = state.savingDraftId == draft.id
     OpenFileEffect(state, vm)
 
     // **No local copy of the text.** It lives on the draft in the view
@@ -142,8 +144,9 @@ fun ComposeScreen(state: UiState, vm: MailViewModel) {
                 titleContentColor = theme.fg,
             ),
             navigationIcon = {
-                TextButton(onClick = { vm.cancelCompose() }, modifier = Modifier.testTag("button.cancel")) {
-                    Text(Texts.get(R.string.common_cancel), color = theme.accent, fontSize = 14.sp)
+                TextButton(onClick = { vm.cancelCompose() }, enabled = !saving && !state.sending, modifier = Modifier.testTag("button.cancel")) {
+                    val label = if (state.unsavedDraftId == draft.id) R.string.compose_retry_save else R.string.compose_save_close
+                    Text(Texts.get(label), color = theme.accent, fontSize = 14.sp)
                 }
             },
             actions = {
@@ -154,7 +157,7 @@ fun ComposeScreen(state: UiState, vm: MailViewModel) {
                     Icon(Icons.Filled.AttachFile, contentDescription = Texts.get(R.string.compose_attach), tint = theme.fgSecondary)
                 }
                 TemplateMenu(draft.templates) { vm.applyTemplate(it) }
-                if (state.sending) {
+                if (state.sending || saving) {
                     CircularProgressIndicator(Modifier.padding(end = 16.dp).size(20.dp), color = theme.accent)
                 } else {
                     // A button of its own for when, as the iPhone and the
@@ -311,10 +314,27 @@ fun ComposeScreen(state: UiState, vm: MailViewModel) {
         if (state.error != null) {
             Text(
                 state.error,
-                color = theme.danger,
+                color = theme.dangerText,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("text.sendError"),
             )
+        }
+
+        if (state.unsavedDraftId == draft.id && !state.sending && !saving) {
+            var confirmDiscard by remember(draft.id) { mutableStateOf(false) }
+            TextButton(onClick = { confirmDiscard = true }) { Text(Texts.get(R.string.common_discard)) }
+            if (confirmDiscard) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmDiscard = false },
+                    title = { Text(Texts.get(R.string.compose_discard_changes)) },
+                    confirmButton = {
+                        TextButton(onClick = { vm.leaveUnsavedDraft(draft.id) }) { Text(Texts.get(R.string.common_discard)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDiscard = false }) { Text(Texts.get(R.string.common_cancel)) }
+                    },
+                )
+            }
         }
 
         MessageBodyEditor(body, { vm.editDraft(body = it) }, Modifier.weight(1f).fillMaxWidth())

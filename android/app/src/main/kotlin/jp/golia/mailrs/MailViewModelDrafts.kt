@@ -2,6 +2,7 @@ package jp.golia.mailrs
 
 import androidx.lifecycle.viewModelScope
 import jp.golia.mailrs.wire.MailrsClient
+import jp.golia.mailrs.wire.Texts
 import jp.golia.mailrs.wire.ServerDraft
 import jp.golia.mailrs.wire.deleteDraft
 import jp.golia.mailrs.wire.drafts
@@ -18,14 +19,46 @@ import kotlinx.coroutines.launch
  * fills with blanks from every mis-tapped compose button.
  */
 fun MailViewModel.cancelCompose() {
-    val draft = _state.value.composing
-    _state.update { it.copy(composing = null, error = null) }
-    if (draft == null || draft.isEmpty) return
+    val state = _state.value
+    val draft = state.composing ?: return
+    if (state.savingDraftId == draft.id || state.sending) return
+    if (draft.attachments.isNotEmpty()) {
+        _state.update { it.copy(unsavedDraftId = draft.id, error = Texts.get(R.string.compose_draft_pending_files)) }
+        return
+    }
+    if (draft.isEmpty && draft.serverId == null) {
+        _state.update { it.copy(composing = null, error = null, unsavedDraftId = null) }
+        return
+    }
+    val request = draft.saveRequest()
+    _state.update { it.copy(savingDraftId = draft.id, unsavedDraftId = null, error = null) }
     viewModelScope.launch {
-        val saved = client.saveDraft(draft.saveRequest())
-        if (saved is MailrsClient.Outcome.Ok) {
-            _state.update { it.copy(draftSaved = true) }
+        val result = client.saveDraft(request)
+        _state.update { latest ->
+            val current = latest.composing
+            if (latest.savingDraftId != draft.id) return@update latest
+            if (current?.id != draft.id) return@update latest.copy(savingDraftId = null)
+            when (result) {
+                is MailrsClient.Outcome.Err -> latest.copy(
+                    savingDraftId = null, unsavedDraftId = draft.id, error = Texts.get(R.string.compose_draft_retry),
+                )
+                is MailrsClient.Outcome.Ok -> {
+                    if (current.saveRequest() == request && current.attachments.isEmpty()) {
+                        latest.copy(composing = null, savingDraftId = null, draftSaved = true)
+                    } else {
+                        latest.copy(composing = current.copy(serverId = result.value), savingDraftId = null)
+                    }
+                }
+            }
         }
+    }
+}
+
+fun MailViewModel.leaveUnsavedDraft(id: Int) {
+    _state.update {
+        if (it.composing?.id == id && it.unsavedDraftId == id && it.savingDraftId != id && !it.sending)
+            it.copy(composing = null, unsavedDraftId = null, error = null)
+        else it
     }
 }
 

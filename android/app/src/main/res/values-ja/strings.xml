@@ -319,6 +319,11 @@
     <string name="compose_many_lost">%1$s 件のファイルを読み込めず、添付できませんでした</string>
     <string name="compose_no_recipient">宛先を入力してください</string>
     <string name="compose_could_not_save">%1$s を保存できませんでした：%2$s</string>
+    <string name="compose_retry_save">再試行</string>
+    <string name="compose_save_close">閉じる</string>
+    <string name="compose_draft_retry">下書きを保存できませんでした</string>
+    <string name="compose_draft_pending_files">未アップロードの添付ファイルがあります。完了を待つか、取り除いてから閉じてください</string>
+    <string name="compose_discard_changes">未保存の変更を破棄しますか？</string>
     <string name="compose_files_not_saved">下書きの添付ファイルを保存できなかったため、送信していません。少し待ってからもう一度お試しください</string>
     <string name="compose_uploading">アップロード中…</string>
     <string name="compose_file_refused">下書きに保存されていません：%1$s</string>

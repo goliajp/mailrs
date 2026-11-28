@@ -158,6 +158,7 @@ fun MailViewModel.editDraft(
  */
 fun MailViewModel.send(schedule: SendSchedule = SendSchedule.Now) {
     val draft = _state.value.composing ?: return
+    if (_state.value.savingDraftId == draft.id || _state.value.sending) return
     val recipients = recipientsIn(draft.to)
     if (recipients.isEmpty()) {
         _state.update { it.copy(error = Texts.get(R.string.compose_no_recipient)) }

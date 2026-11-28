@@ -319,6 +319,11 @@
     <string name="compose_many_lost">有 %1$s 个文件无法读取，没有附上</string>
     <string name="compose_no_recipient">请填写收件人</string>
     <string name="compose_could_not_save">无法保存 %1$s：%2$s</string>
+    <string name="compose_retry_save">重试</string>
+    <string name="compose_save_close">关闭</string>
+    <string name="compose_draft_retry">草稿未能保存</string>
+    <string name="compose_draft_pending_files">有附件尚未上传。请等待上传完毕或移除附件后再关闭</string>
+    <string name="compose_discard_changes">放弃未保存的更改？</string>
     <string name="compose_files_not_saved">草稿的附件没能保存，邮件没有发出，请稍后再试</string>
     <string name="compose_uploading">上传中…</string>
     <string name="compose_file_refused">没有存进草稿：%1$s</string>
