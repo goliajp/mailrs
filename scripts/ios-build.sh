@@ -94,9 +94,27 @@ print(here[0]['hardwareProperties']['udid'] if here else '')
     exit 0
 fi
 
+# Costs milliseconds and compiles nothing, so it runs before the build
+# rather than after a ten-minute suite.
+../scripts/check-ios-l10n.sh
+
+echo "==> [1/3] xcodegen"
+xcodegen generate --spec project.yml
+
 # The device is created on demand so a fresh checkout needs no setup step.
-UDID=$(xcrun simctl list devices -j \
-  | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'),''))")
+UDID=""
+disposable_simulator=0
+if [ "${1:-}" = "self-host" ]; then
+    : "${MAILRS_INSTALL_CA:?missing installation CA}"
+    : "${TEST_RUNNER_MAILRS_INSTALL_ORIGIN:?missing installation URL}"
+    : "${TEST_RUNNER_MAILRS_INSTALL_PASSWORD:?missing installation test password}"
+    # Installing a private CA changes the simulator's trust store.
+    SIM_NAME="sim-mailrs-install-$$"
+    disposable_simulator=1
+else
+    UDID=$(xcrun simctl list devices -j \
+      | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'),''))")
+fi
 if [ -z "$UDID" ]; then
     RUNTIME=$(xcrun simctl list runtimes -j \
       | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and 'iOS' in x['name']];print(r[-1]['identifier'] if r else '')")
@@ -105,13 +123,6 @@ if [ -z "$UDID" ]; then
     echo "==> created $SIM_NAME ($UDID)"
 fi
 echo "==> $SIM_NAME = $UDID"
-
-# Costs milliseconds and compiles nothing, so it runs before the build
-# rather than after a ten-minute suite.
-../scripts/check-ios-l10n.sh
-
-echo "==> [1/3] xcodegen"
-xcodegen generate --spec project.yml
 
 simulator_started=0
 boot_simulator() {
@@ -124,6 +135,9 @@ stop_owned_simulator() {
     if [ "$simulator_started" = 1 ]; then
         xcrun simctl shutdown "$UDID" || echo "!! could not shut down $SIM_NAME ($UDID)" >&2
     fi
+    if [ "$disposable_simulator" = 1 ]; then
+        xcrun simctl delete "$UDID" || echo "!! could not remove $SIM_NAME ($UDID)" >&2
+    fi
 }
 trap stop_owned_simulator EXIT
 trap 'exit 130' INT
@@ -131,9 +145,6 @@ trap 'exit 143' TERM
 
 # This lane talks to a disposable installation through its HTTPS proxy.
 if [ "${1:-}" = "self-host" ]; then
-    : "${MAILRS_INSTALL_CA:?missing installation CA}"
-    : "${TEST_RUNNER_MAILRS_INSTALL_ORIGIN:?missing installation URL}"
-    : "${TEST_RUNNER_MAILRS_INSTALL_PASSWORD:?missing installation test password}"
     boot_simulator
     xcrun simctl keychain "$UDID" add-root-cert "$MAILRS_INSTALL_CA"
     xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" \
