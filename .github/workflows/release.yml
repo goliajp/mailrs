@@ -469,14 +469,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/mailrs-check"
           "$RUNNER_TEMP/mailrs-check/bin/pip" install -r "$kit/scripts/self-host-requirements.txt"
           browser_checks=(--check-browser)
-          folder_check=--check-imap-rename
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             browser_checks=(--check-admin --check-web-mail)
-            folder_check=--check-imap-delete
           fi
           "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" \
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
-            --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions "$folder_check" --recovery-messages 4 \
+            --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --recovery-messages 4 \
             --expect-release-commit "$GITHUB_SHA"
 
   deploy:

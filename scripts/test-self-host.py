@@ -1320,12 +1320,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if check_subscriptions and sample.folder != "INBOX":
             change_subscription(stack, sample_address, sample_password, tls, sample.folder, subscribe=False)
         samples = [group for group in (sample, dotted_sample, reused_sample) if group]
+        if check_delete:
+            recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
         if expected_commit and not upgrade_to:
             sample_token = stack.login(sample_password, sample_address)
             verify_dashboard_total(stack, sample_token, sum(len(group.uids) for group in samples))
             verify_dashboard_folders(stack, sample_token, samples)
-        if check_delete:
-            recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         seed_pg_inventory(stack, tls)
     if check_admin:
