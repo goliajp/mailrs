@@ -161,7 +161,7 @@ pub fn save(
         Some(list) => Some(checked(root, user, list, now)?),
         None => None,
     };
-    let old = match req.id {
+    let mut old = match req.id {
         Some(id) => get(conn, user, id)?,
         None => None,
     };
@@ -169,6 +169,12 @@ pub fn save(
         Some(id) => id,
         None => conn.incr(drafts_counter_key(user).as_bytes())?,
     };
+    let body_layout = req.body_layout.unwrap_or_else(|| {
+        old.as_mut()
+            .filter(|draft| draft.body == req.body)
+            .map(|draft| std::mem::take(&mut draft.body_layout))
+            .unwrap_or_default()
+    });
     // what no client sends back: the first save's time, the files, and what
     // an account restore noted on a draft it returned
     let (created_at, kept, withheld_send_at, attachments_not_included) = match old {
@@ -189,7 +195,7 @@ pub fn save(
         bcc: req.bcc,
         subject: req.subject,
         body: req.body,
-        body_layout: req.body_layout,
+        body_layout,
         reply_to_thread_id: req.reply_to_thread_id,
         from: req.from,
         scheduled_at: req.scheduled_at,

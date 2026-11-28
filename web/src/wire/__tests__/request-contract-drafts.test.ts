@@ -4,7 +4,18 @@ import { bodyOf, fixture } from './request-contract-harness'
 
 describe('draft request bodies match the shared contract', () => {
   /** A draft with files names each by the id its upload answered. */
-  it('draft save with attachments', async () => {
+  it.each([
+    { body: 'The quote is attached.', fixtureName: 'draft-save-attachments', layout: undefined },
+    {
+      body: 'The quote is attached.\n\n\n---\n\n\n📬',
+      fixtureName: 'draft-save-layout',
+      layout: [
+        { type: 'text' as const, utf16_length: 22 },
+        { type: 'divider' as const },
+        { type: 'text' as const, utf16_length: 2 },
+      ],
+    },
+  ])('saves $fixtureName', async ({ body: markdown, fixtureName, layout }) => {
     const { wireSaveDraft } = await import('../endpoints/mail')
     const body = await bodyOf(() =>
       wireSaveDraft({
@@ -17,12 +28,8 @@ describe('draft request bodies match the shared contract', () => {
           },
         ],
         bcc: '',
-        body: 'The quote is attached.\n\n\n---\n\n\n📬',
-        body_layout: [
-          { type: 'text', utf16_length: 22 },
-          { type: 'divider' },
-          { type: 'text', utf16_length: 2 },
-        ],
+        body: markdown,
+        body_layout: layout,
         cc: '',
         from: '',
         id: 42,
@@ -30,6 +37,6 @@ describe('draft request bodies match the shared contract', () => {
         to: 'nagata@nagatax.tokyo.jp',
       })
     )
-    expect(body).toEqual(fixture('draft-save-attachments'))
+    expect(body).toEqual(fixture(fixtureName))
   })
 })

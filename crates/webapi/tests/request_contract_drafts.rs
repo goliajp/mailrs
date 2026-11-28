@@ -10,14 +10,7 @@ use mailrs_core_api::method::admin::{DraftBodyBlock, SaveDraftRequest};
 #[test]
 fn draft_save_with_attachments_body_matches() {
     let v: SaveDraftRequest = parse("draft-save-attachments");
-    assert_eq!(
-        v.body_layout,
-        vec![
-            DraftBodyBlock::Text { utf16_length: 22 },
-            DraftBodyBlock::Divider,
-            DraftBodyBlock::Text { utf16_length: 2 }
-        ]
-    );
+    assert!(v.body_layout.is_none());
     let files = v.attachments.expect("attachments");
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name, "quote.pdf");
@@ -27,6 +20,19 @@ fn draft_save_with_attachments_body_matches() {
         mailrs_core_sidestate::families::uploads::sha_of(&files[0].blob_id).is_some(),
         "{}",
         files[0].blob_id
+    );
+}
+
+#[test]
+fn draft_save_with_layout_body_matches() {
+    let v: SaveDraftRequest = parse("draft-save-layout");
+    assert_eq!(
+        v.body_layout.expect("layout"),
+        vec![
+            DraftBodyBlock::Text { utf16_length: 22 },
+            DraftBodyBlock::Divider,
+            DraftBodyBlock::Text { utf16_length: 2 }
+        ]
     );
 }
 

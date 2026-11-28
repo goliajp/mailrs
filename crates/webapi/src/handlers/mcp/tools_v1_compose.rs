@@ -49,7 +49,7 @@ impl MailrsMcpService {
             bcc: params.bcc,
             subject: params.subject.clone(),
             body: params.body,
-            body_layout: Vec::new(),
+            body_layout: None,
             reply_to_thread_id: params.reply_to_thread_id,
             from: String::new(),
             scheduled_at: None,

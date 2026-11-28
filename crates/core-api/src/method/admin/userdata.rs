@@ -122,8 +122,10 @@ pub struct SaveDraftRequest {
     pub subject: String,
     #[serde(default)]
     pub body: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub body_layout: Vec<DraftBodyBlock>,
+    /// Omission keeps the existing layout if the body is unchanged.
+    /// An explicit empty array clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_layout: Option<Vec<DraftBodyBlock>>,
     #[serde(default)]
     pub reply_to_thread_id: Option<String>,
     /// The address chosen to send from; empty is the account's own.

@@ -8081,7 +8081,7 @@ export interface components {
             cc?: string;
             bcc?: string;
             subject?: string;
-            /** @description Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units. */
+            /** @description Editor boundaries in the Markdown body. Text lengths count UTF-16 code units. Omit to keep existing boundaries when the body is unchanged. An empty array clears them. */
             body_layout?: ({
                 /** @enum {string} */
                 type: "text";
