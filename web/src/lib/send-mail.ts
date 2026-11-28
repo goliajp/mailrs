@@ -210,12 +210,12 @@ export async function sendMail(p: SendMailParams): Promise<SendResult> {
 function sendErrorResult(e: unknown): null | SendResult {
   if (!(e instanceof WireErrorException)) return null
   switch (e.detail.kind) {
-    case 'already-replied':
-      return { alreadyReplied: { at: e.detail.at, by: e.detail.by }, success: false }
-    case 'network':
     case 'aborted':
+    case 'network':
     case 'validation':
       return { message: tNow('compose.sendUnconfirmed'), success: false }
+    case 'already-replied':
+      return { alreadyReplied: { at: e.detail.at, by: e.detail.by }, success: false }
     default:
       return null
   }

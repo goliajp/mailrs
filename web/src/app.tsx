@@ -29,6 +29,7 @@ import { ShortcutsHost } from '@/components/keyboard-shortcuts-dialog'
 import { LiveAnnouncer } from '@/components/live-announcer'
 import { LoadingFallback } from '@/components/loading-fallback'
 import { MobileShell } from '@/components/mobile-shell'
+import { PageComposerHost } from '@/components/new-conversation/page-composer-host'
 import { RequireAuth } from '@/components/require-auth'
 import { RouteErrorFallback } from '@/components/route-error-fallback'
 import { type StatusBarHealth, StatusBarView } from '@/components/status-bar'
@@ -156,7 +157,9 @@ function AuthShellLayout() {
           <ResponsiveShell />
         </AccountDraftProvider>
       ) : (
-        <ResponsiveShell />
+        <PageComposerHost key={auth?.address}>
+          <ResponsiveShell />
+        </PageComposerHost>
       )}
     </RequireAuth>
   )

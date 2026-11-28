@@ -233,3 +233,51 @@ test('an unconfirmed reply keeps its draft and asks the sender to check Sent', a
   expect(attempts).toBe(1)
   await test.info().attach('unconfirmed-reply', { body: await page.screenshot(), contentType: 'image/png' })
 })
+
+test('typed reply survives moving from desktop to phone width', async ({ page }) => {
+  await app(page)
+  await page.route('**/api/mail/drafts', (route) => route.fulfill({ json: { id: 37 } }))
+  await page.locator('article[id^="msg-"]').getByRole('button', { name: 'Reply', exact: true }).click()
+  const body = page.locator('textarea:visible').first()
+  await body.fill('Reply written before resize.')
+  await expect(body).toHaveValue('Reply written before resize.')
+  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 13))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Settings' }).filter({ visible: true })).toBeVisible()
+  await expect(body).toHaveValue('Reply written before resize.')
+  await expect(body).toBeFocused()
+  expect(await body.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([6, 13])
+  await test.info().attach('resized-reply', { body: await page.screenshot(), contentType: 'image/png' })
+  await body.fill('Edited on my phone.')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('button', { name: 'Hide folders' })).toBeVisible()
+  await expect(body).toHaveValue('Edited on my phone.')
+})
+
+test('a reply awaiting its receipt stays in flight across a layout change', async ({ page }) => {
+  await app(page)
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => { finish = resolve })
+  let attempts = 0
+  await page.route('**/api/mail/drafts', (route) => route.fulfill({ json: { id: 37 } }))
+  await page.route('**/api/mail/send', async (route) => {
+    attempts++
+    await pending
+    await route.fulfill({ json: { success: true, message_id: 'reply@example.com' } })
+  })
+  await page.locator('article[id^="msg-"]').getByRole('button', { name: 'Reply', exact: true }).click()
+  const body = page.locator('textarea:visible').first()
+  await body.fill('This reply should arrive once.')
+  await body.press('ControlOrMeta+Enter')
+  try {
+    await expect.poll(() => attempts).toBe(1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Settings' }).filter({ visible: true })).toBeVisible()
+    await expect(body).toHaveValue('This reply should arrive once.')
+    await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled()
+  } finally {
+    finish()
+  }
+  await expect(body).toBeHidden()
+  expect(attempts).toBe(1)
+})

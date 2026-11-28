@@ -7,7 +7,7 @@ import { DraftsList } from '@/components/drafts-list'
 import { LabelPicker } from '@/components/label-picker'
 import { MailFolders } from '@/components/mail-folders'
 import { MobileMail } from '@/components/mobile-mail'
-import { NewConversation } from '@/components/new-conversation'
+import { PageComposerSlot } from '@/components/new-conversation/page-composer-host'
 import { SendList } from '@/components/send-list/send-list'
 import { SnoozePicker } from '@/components/snooze-picker'
 import { ThreadView } from '@/components/thread-view'
@@ -131,7 +131,7 @@ export function Chat() {
     // "New conversation", the compose shortcut, the command palette
     // and **every draft row** set the atom and painted nothing —
     // writing mail was simply absent below 768px.
-    if (composingNew) return <NewConversation />
+    if (composingNew) return <PageComposerSlot />
     if (mobileView === 'list') return renderList()
     return <MobileMail />
   }
@@ -140,7 +140,7 @@ export function Chat() {
     if (composingNew) {
       return (
         <MPane>
-          <NewConversation />
+          <PageComposerSlot />
         </MPane>
       )
     }

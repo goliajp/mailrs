@@ -15,8 +15,8 @@ import { composingNewAtom } from '@/store/ui'
 // atom and rendered nothing.
 let mobile = true
 vi.mock('@/hooks/use-is-mobile', () => ({ useIsMobile: () => mobile }))
-vi.mock('@/components/new-conversation', () => ({
-  NewConversation: () => <div data-testid="composer">composer</div>,
+vi.mock('@/components/new-conversation/page-composer-host', () => ({
+  PageComposerSlot: () => <div data-testid="composer">composer</div>,
 }))
 vi.mock('@/components/mobile-mail', () => ({ MobileMail: () => <div>reading</div> }))
 vi.mock('@/components/conversation-list', () => ({
