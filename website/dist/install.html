@@ -165,7 +165,20 @@ python3 check-client-settings.py \
       <p>Use the instructions that came with your installed version. See “Backup and recovery” in <code>deploy/self-host/README.md</code>.<span id="release-recovery-guide"></span></p>
       <dl>
         <dt>Back up the stopped installation</dt>
-        <dd>Save the mailbox and shared Kevy volumes. For PostgreSQL, also save the database volume. Keep the deployment configuration, keys, certificates and installed images with the backup.</dd>
+        <dd>Save the mailbox and shared Kevy volumes. For PostgreSQL, also save the database volume. Keep the deployment configuration (including <code>.env</code> and <code>../kevy.toml</code>), proxy settings, keys and certificates with the backup.
+          <details><summary>Take a cold backup on the Docker host</summary>
+            <p>From the installation directory, choose new directories on private, encrypted backup storage with room for the images and all volumes. Save the running installation’s images before the maintenance window.</p>
+<pre><code>images=/mnt/backups/mailrs-images-$(date -u +%Y%m%dT%H%M%SZ)
+python3 volume-backup.py save-images "$images"</code></pre>
+            <p>After the image archive succeeds, schedule downtime. In the same shell, stop the installation and back up its volumes. Wait for <code>backup complete</code>.</p>
+<pre><code>backup=/mnt/backups/mailrs-data-$(date -u +%Y%m%dT%H%M%SZ)
+docker compose stop &amp;&amp;
+  python3 volume-backup.py backup "$backup" --images "$images"</code></pre>
+            <p>For a planned cutover or upgrade, keep the source stopped after a successful final backup. For a routine backup, run the following commands to resume service, even if the backup failed.</p>
+<pre><code>docker compose up -d --wait &amp;&amp;
+  curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
+            <p>Copy both completed directories and the protected configuration off the mail host. If the backup failed, retry in a new directory.</p>
+          </details></dd>
         <dt>Verify the off-host copy</dt>
         <dd>On the backup host, run the checker from your kit’s <code>deploy/self-host</code> directory. Substitute the paths to the copied data backup and image archive directory, and the domain you intend to recover. This check needs Python and read access to the files. It can run before Docker is installed.
 <pre><code>python3 volume-backup.py verify /mnt/backups/mailrs-data \
