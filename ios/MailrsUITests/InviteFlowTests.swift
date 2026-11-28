@@ -84,18 +84,25 @@ final class InviteFlowTests: MailrsUITestCase {
     /// A weekly series, as the server annotates it: the card says how it
     /// repeats, and the next occurrence from its start to its end, as the
     /// web does.
-    func testARecurringInvitationShowsItsRepeatAndNextOccurrence() {
+    func testARecurringInvitationShowsItsRepeatAndNextOccurrence() throws {
         let app = openRecurringInvite(language: "en")
         defer { resetStub() }
         let when = app.staticTexts["invite.when"]
         XCTAssertTrue(when.waitForExistence(timeout: 5), "the card says no time")
         XCTAssertTrue(when.label.hasPrefix("Next:"), "not the next occurrence: \(when.label)")
         XCTAssertTrue(when.label.contains(" → "), "the occurrence has no end: \(when.label)")
-        // 15:00 Pacific is 07:00 or 08:00 the next morning in Tokyo
-        // (the formatter puts a narrow no-break space before PM)
-        let organiser = when.label.split(separator: " · ").last.map(String.init) ?? ""
-        XCTAssertTrue(organiser.hasPrefix("3:00") && (organiser.hasSuffix("PST") || organiser.hasSuffix("PDT")),
-                      "the organiser's clock is missing: \(when.label)")
+        // Thursday afternoon in California is Friday morning in Tokyo.
+        let dates = DateFormatter()
+        dates.locale = Locale(identifier: "en_US_POSIX")
+        dates.timeZone = TimeZone(secondsFromGMT: 0)
+        dates.dateFormat = "MMM d, yyyy"
+        let readerDayText = when.label.dropFirst("Next: ".count).components(separatedBy: " at ")[0]
+        let readerDay = try XCTUnwrap(dates.date(from: readerDayText))
+        let previousDay = try XCTUnwrap(dates.calendar.date(byAdding: .day, value: -1, to: readerDay))
+        let organiser = try XCTUnwrap(when.label.components(separatedBy: " · ").last)
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+        let expected = "\(dates.string(from: previousDay)) at 3:00 PM"
+        XCTAssertTrue([expected + " PST", expected + " PDT"].contains(organiser), when.label)
         let repeats = app.staticTexts["invite.repeat"]
         XCTAssertTrue(repeats.exists, "the card does not say it repeats")
         XCTAssertTrue(repeats.label.hasPrefix("Weekly on Thursday · until "), "\(repeats.label)")
