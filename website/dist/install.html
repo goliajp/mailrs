@@ -218,6 +218,6 @@ python3 volume-backup.py preflight "$backup" --expect-domain example.org &amp;&a
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org --postgres</code></pre>
       <p>Continue with <a href="#dkim">publishing your DKIM key</a>. The kit selects the PostgreSQL 18 core for the same Mailrs version. Use <code>--pg-core-image</code> to pin an image digest or supply your own build. The installation kit starts PostgreSQL on the private Compose network and generates its database password.</p><p>Maildir holds message bodies and attachments. Shared Kevy holds sessions and queue state. The kit’s backup tool saves those two volumes along with the PostgreSQL data volume. See “Optional PostgreSQL 18 mailbox storage” in the kit’s README for installation and recovery.</p></section>
   </main>
-  <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><a href="https://github.com/goliajp/mailrs">Source code</a></footer>
+  <footer class="wrap"><a class="wordmark" href="./"><img src="mailrs.svg" width="24" height="24" alt="">Mailrs</a><nav aria-label="Footer"><a href="guide.html#help">Get help</a><a href="https://github.com/goliajp/mailrs">Source code</a></nav></footer>
 </body>
 </html>
