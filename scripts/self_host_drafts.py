@@ -9,6 +9,10 @@ BODY = "Delivery notes\n\n\n---\n\n\n📬"
 LAYOUT = [{"type": "text", "utf16_length": 14}, {"type": "divider"}, {"type": "text", "utf16_length": 2}]
 
 
+WEB_FIELDS = {"subject": "Delivery notes", "to": "reader@example.test"}
+NATIVE_FIELDS = {"subject": "Updated delivery notes", "to": "dispatch@example.test"}
+
+
 def api(base, token, path, data=None, content_type="application/json"):
     headers = {"Authorization": f"Bearer {token}"}
     if data is not None:
@@ -25,18 +29,19 @@ def read_draft(base, token, draft_id):
     return matches[0]
 
 
-def verify_draft(stack, token, draft_id, attachment):
+def verify_draft(stack, token, draft_id, attachment, fields):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail"
     draft = read_draft(base, token, draft_id)
-    expected = {"subject": "Updated delivery notes", "to": "dispatch@example.test", "body": BODY,
+    expected = {**fields, "body": BODY,
                 "body_layout": LAYOUT, "attachments": [attachment]}
-    if any(draft.get(key) != value for key, value in expected.items()):
-        raise RuntimeError("the reopened draft lost its recipient, subject, blocks or attachment")
+    changed = [key for key, value in expected.items() if draft.get(key) != value]
+    if changed:
+        raise RuntimeError(f"reopened draft {draft_id} differs in {', '.join(changed)}")
     if api(base, token, "/draft-attachments/" + attachment["blob_id"]) != FILE:
         raise RuntimeError("the reopened draft attachment changed")
 
 
-def check_draft_handoff(stack, token):
+def create_web_draft(stack, token):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail"
     boundary = secrets.token_hex(24)
     part = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="notes.bin"\r\n'
@@ -47,16 +52,21 @@ def check_draft_handoff(stack, token):
     if (attachment["name"], attachment["content_type"], attachment["size"]) != (
             "notes.bin", "application/octet-stream", len(FILE)):
         raise RuntimeError("the uploaded file has unexpected metadata")
-    web = {"subject": "Delivery notes", "to": "reader@example.test", "body": BODY,
+    web = {**WEB_FIELDS, "body": BODY,
            "body_layout": LAYOUT, "attachments": [attachment]}
     draft_id = json.loads(api(base, token, "/drafts", json.dumps(web).encode()))["id"]
+    verify_draft(stack, token, draft_id, attachment, WEB_FIELDS)
+    return draft_id, attachment
+
+
+def edit_native_draft(stack, token, draft_id, attachment):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api/mail"
     # Native editors read the server body and attachment list but send no editor boundaries.
     saved = read_draft(base, token, draft_id)
-    native = {"id": draft_id, "subject": "Updated delivery notes", "to": "dispatch@example.test",
+    native = {"id": draft_id, **NATIVE_FIELDS,
               "body": saved["body"], "attachments": saved["attachments"]}
     updated = json.loads(api(base, token, "/drafts", json.dumps(native).encode()))
     if updated["id"] != draft_id:
         raise RuntimeError("editing the draft created a second draft")
-    verify_draft(stack, token, draft_id, attachment)
+    verify_draft(stack, token, draft_id, attachment, NATIVE_FIELDS)
     print("Verified a web draft after a native-format edit, including layout and attachment bytes.", flush=True)
-    return draft_id, attachment

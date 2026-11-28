@@ -1,7 +1,7 @@
-// Reopen the same draft that the native-format request updated before backup.
-export async function checkRestoredDraft(page) {
+// Reopen the draft as saved in the backup.
+export async function checkRestoredDraft(page, subject) {
   await page.getByText('Drafts', { exact: true }).first().click()
-  await page.getByText('Updated delivery notes', { exact: true }).click()
+  await page.getByText(subject, { exact: true }).click()
   await page.getByLabel('Subject', { exact: true }).waitFor()
   await page.waitForFunction(() => {
     const editors = [...document.querySelectorAll('textarea')].filter((el) => el.offsetHeight > 0)

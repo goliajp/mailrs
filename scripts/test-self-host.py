@@ -34,7 +34,7 @@ from urllib.request import Request, urlopen
 
 import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
-from self_host_drafts import check_draft_handoff, verify_draft
+from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -1160,7 +1160,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
-    saved_draft = check_draft_handoff(stack, token) if check_drafts and not upgrade_to else None
+    saved_draft = create_web_draft(stack, token) if check_drafts else None
+    if saved_draft and not upgrade_to:
+        edit_native_draft(stack, token, *saved_draft)
     if expected_commit and not upgrade_to:
         verify_standard_folders(stack, ADDRESS, password, tls)
     if not upgrade_to:
@@ -1334,8 +1336,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token, release_version)
             check_app_password(stack, tls)
-        if check_drafts:
-            check_draft_handoff(stack, token)
+        if saved_draft:
+            verify_draft(stack, token, *saved_draft, WEB_FIELDS)
+            edit_native_draft(stack, token, *saved_draft)
+            print("Edited the pre-upgrade draft on the new release.", flush=True)
         if check_reports:
             check_spoof_report(stack, password, tls)
         if check_fraud:
@@ -1429,9 +1433,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volumes_restored = time.monotonic()
     restored.start()
     verify_recovered_project(restored)
+    backup_draft_fields = WEB_FIELDS if upgrade_to else NATIVE_FIELDS
     if saved_draft:
-        verify_draft(restored, token, *saved_draft)
-        print("Cold recovery preserved the edited draft and its attachment bytes.", flush=True)
+        verify_draft(restored, token, *saved_draft, backup_draft_fields)
+        print("Restored the original draft ID, recipient, subject, layout and attachment bytes.", flush=True)
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
         verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")
@@ -1442,7 +1447,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit and not upgrade_to:
             expected_web = release_version or restored.env["MAILRS_VERSION"].split("@", 1)[0]
         operator = {"address": ADMIN_ADDRESS, "password": admin_password} if check_admin and expected_web else None
-        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, check_drafts=bool(saved_draft))
+        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, draft_subject=backup_draft_fields["subject"] if saved_draft else None)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")
@@ -1533,7 +1538,7 @@ def main():
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
     parser.add_argument("--check-invite-reply", action="store_true", help="receive a meeting invitation after restore and verify the signed calendar reply at the organizer")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
-    parser.add_argument("--check-drafts", action="store_true", help="verify a native-format edit of a web draft with a binary attachment on the target release and after fresh-install recovery")
+    parser.add_argument("--check-drafts", action="store_true", help="save a web draft with an attachment, edit it on the target release, and check the backup version after restore")
     parser.add_argument("--check-imap-delete", action="store_true", help="delete a populated parent before backup and verify its child and mail export after restore")
     parser.add_argument("--check-imap-rename", action="store_true", help="rename the nested sample before backup, reuse the old name and verify all three folders after recovery")
     parser.add_argument("--check-imap-hierarchy", action="store_true", help="restore matching dotted and nested folders and verify their independent message inventories")
