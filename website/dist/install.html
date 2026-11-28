@@ -47,6 +47,7 @@
   cmp - mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
   tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
   cd mailrs-self-host-*/deploy/self-host</code></pre>
+      <p>If you are replacing a mail server, check the <code>d=</code> domain and <code>s=</code> selector in a recent outgoing message’s <code>DKIM-Signature</code> header. If it already signs for your domain with <code>s=mail</code>, follow the kit’s key migration instructions before running setup. Replacing that DNS key while the old server still uses it can break verification for mail in transit.</p>
       <p>Choose your mailbox storage before running setup. The default uses embedded Kevy for mailbox metadata and Maildir for message bodies. Shared Kevy stores sessions and delivery queues. For <a href="#postgresql">PostgreSQL</a>, add <code class="flag">--postgres</code>. Substitute your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
       <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. If you have an older kit, follow its installation guide to select the matching images.</p>

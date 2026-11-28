@@ -32,6 +32,10 @@ The kit’s `release-images.txt` lists the application image first and the optio
 xargs -n 1 docker buildx imagetools inspect < release-images.txt
 ```
 
+When replacing a mail server, check a message it recently sent to an external mailbox. In its `DKIM-Signature` header, find the signing domain (`d=`) and selector (`s=`). The installation kit signs with your email domain and selector `mail`. If the old server uses a different selector, keep its DNS record and use the new selector alongside it. Check whether `mail._domainkey` already points to a TXT record or a provider’s CNAME before publishing.
+
+If the old server already uses `mail` for this domain, replacing that record with a different key can invalidate mail still in transit. To keep signing with the same key, install a private copy of the existing key at `dkim/mail.key` **before** running setup. If the old provider manages the key and you cannot export it, coordinate a selector change with that provider. Keep the old DNS record until messages signed with the old key have cleared its delivery queue and have had time to reach recipients. Verify a message from each active sender at an external mailbox during the transition.
+
 Work in `deploy/self-host` and keep the adjacent `../kevy.toml` in place. Run the setup command with your email domain and the public mail hostname. The kit reads the image tag from its `VERSION` file. From a source checkout, add `--version` with the image tag you intend to run.
 
 ```sh
