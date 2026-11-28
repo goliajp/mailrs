@@ -107,7 +107,7 @@ export function ComposerActions({
         </button>
         <select
           aria-label={t('compose.polishTone')}
-          className="text-accent hover:bg-accent/10 text-tiny h-8 appearance-none rounded-md bg-transparent px-1 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          className="text-accent hover:bg-accent/10 h-8 rounded-md bg-transparent px-1 text-xs focus-visible:outline disabled:cursor-not-allowed disabled:opacity-50"
           disabled={ai.polishing || busy}
           onChange={(e) => ai.setTone(e.target.value)}
           value={ai.tone}
@@ -157,27 +157,28 @@ export function ComposerActions({
         </select>
       )}
 
-      <div className="flex-1" />
-      <button
-        className="border-border text-fg hover:bg-bg-tertiary flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={busy}
-        onClick={onPreview}
-        title={t('compose.previewTitle')}
-        type="button"
-      >
-        <Eye className="h-3.5 w-3.5" />
-        {t('compose.preview')}
-      </button>
-      {onCancel && (
+      <div className="ml-auto flex items-center gap-1">
         <button
-          className="text-fg-muted hover:bg-bg-secondary flex h-8 shrink-0 items-center rounded-md px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          className="border-border text-fg hover:bg-bg-tertiary flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           disabled={busy}
-          onClick={onCancel}
+          onClick={onPreview}
+          title={t('compose.previewTitle')}
           type="button"
         >
-          {t('common.cancel')}
+          <Eye className="h-3.5 w-3.5" />
+          {t('compose.preview')}
         </button>
-      )}
+        {onCancel && (
+          <button
+            className="text-fg-muted hover:bg-bg-secondary flex h-8 shrink-0 items-center rounded-md px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={busy}
+            onClick={onCancel}
+            type="button"
+          >
+            {t('common.cancel')}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -187,7 +188,7 @@ function barClass(compact: boolean | undefined): string {
   // wraps in every shell: a row that scrolled sideways hid Preview and
   // Cancel past the floating window's edge with no sign they were there
   if (compact) return `${base} flex-wrap px-3`
-  return `${base} flex-wrap px-4`
+  return `${base} flex-wrap px-2 min-[360px]:px-4`
 }
 
 function localDatetimeMin(): string {

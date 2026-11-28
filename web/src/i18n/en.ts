@@ -196,7 +196,7 @@ export const en = {
   'compose.tone.concise': 'Concise',
   'compose.tone.formal': 'Formal',
   'compose.tone.friendly': 'Friendly',
-  'compose.tone.professional': 'Pro',
+  'compose.tone.professional': 'Professional',
   'compose.toRecipients': 'to {recipients}',
   'compose.undoTooLate': 'Too late to undo — already sent',
   'compose.unsavedClose':
