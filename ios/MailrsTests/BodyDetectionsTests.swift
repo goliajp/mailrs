@@ -52,6 +52,23 @@ struct BodyDetectionsTests {
         #expect(found.first?.hasPrefix("https://maps.apple.com/?q=") == true)
     }
 
+    @Test("a postal mark alone does not make the rest of a sentence an address")
+    func postcodeInProse() {
+        #expect(urls("〒100-0005 に変更しました。").allSatisfy { !$0.hasPrefix("https://maps.apple.com/") })
+    }
+
+    @Test("two marked street addresses remain distinct after emoji")
+    func separateAddresses() {
+        let text = "📬 〒100-0005 東京都千代田区丸の内1-8-1 ／ 〒530-0001 大阪府大阪市北区梅田１丁目２番３号"
+        let maps = BodyDetections.hits(in: text).filter { $0.url.host == "maps.apple.com" }
+        #expect(maps.count == 2)
+        #expect(maps.map(\.range.location) == maps.map(\.range.location).sorted())
+        for hit in maps {
+            let slice = (text as NSString).substring(with: hit.range)
+            #expect(!slice.contains("／"))
+        }
+    }
+
     /// Dates are the most common thing in the corpus and deliberately
     /// not detected: `NSDataDetector` calls the single character 今 a
     /// date, so ordinary prose would come back speckled with tappable

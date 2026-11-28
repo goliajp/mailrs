@@ -39,17 +39,25 @@ enum BodyDetections {
         types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue
             | NSTextCheckingResult.CheckingType.address.rawValue)
 
+    // Some system locales skip Japanese addresses. With an explicit postal
+    // mark, postcode, prefecture and street number the range is unambiguous.
+    private static let markedJapaneseAddress = try! NSRegularExpression(
+        pattern: #"〒[ \t　]*[0-9０-９]{3}[-‐－]?[0-9０-９]{4}[ \t　]*(?:北海道|東京都|京都府|大阪府|\p{Han}{2,3}県)[\p{Han}\p{Hiragana}\p{Katakana}々ヶー]{1,64}[市区町村][\p{Han}\p{Hiragana}\p{Katakana}々ヶー]{1,64}[0-9０-９]+(?:(?:丁目|番地の|番地|番|[-‐－−])[0-9０-９]+){1,4}(?:番地|番|号)?"#
+    )
+
     /// Every dialable number and postal address in `text`.
     static func hits(in text: String) -> [Hit] {
-        guard let detector, !text.isEmpty else { return [] }
+        guard !text.isEmpty else { return [] }
         let whole = NSRange(text.startIndex..<text.endIndex, in: text)
+        let marked = markedJapaneseAddress.matches(in: text, range: whole)
         var out: [Hit] = []
-        for match in detector.matches(in: text, range: whole) {
+        for match in detector?.matches(in: text, range: whole) ?? [] {
             guard let found = Range(match.range, in: text) else { continue }
             let matched = String(text[found])
             switch match.resultType {
             case .phoneNumber:
-                guard dialable(matched), let url = telURL(matched) else { continue }
+                guard !marked.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }),
+                      dialable(matched), let url = telURL(matched) else { continue }
                 out.append(Hit(range: match.range, url: url))
             case .address:
                 guard let url = mapsURL(matched) else { continue }
@@ -58,7 +66,12 @@ enum BodyDetections {
                 continue
             }
         }
-        return out
+        for match in marked where !out.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) {
+            if let found = Range(match.range, in: text), let url = mapsURL(String(text[found])) {
+                out.append(Hit(range: match.range, url: url))
+            }
+        }
+        return out.sorted { $0.range.location < $1.range.location }
     }
 
     /// A number someone could dial, as written.
