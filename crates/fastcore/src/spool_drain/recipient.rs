@@ -23,8 +23,16 @@ impl Core for Fastcore {
         }
     }
     fn fileinto_subfolder(&self, addr: &str, name: &str) -> std::io::Result<String> {
+        self.fileinto_delivery(addr, name).map(|(folder, _)| folder)
+    }
+    fn fileinto_delivery(
+        &self,
+        addr: &str,
+        name: &str,
+    ) -> std::io::Result<(String, Option<std::fs::File>)> {
         crate::protocols::real::RealAccount::new(&self.state, addr, &self.maildir_root)
             .fileinto_folder(name)
+            .map(|(folder, lock)| (folder, Some(lock)))
             .map_err(std::io::Error::other)
     }
 

@@ -132,7 +132,7 @@ impl RealAccount {
 
     /// Resolve a Sieve destination under the same namespace lock as IMAP CREATE
     /// and RENAME. Two spellings of a newly filed folder share its first Maildir.
-    pub(crate) fn fileinto_folder(&self, name: &str) -> Result<String> {
+    pub(crate) fn fileinto_folder(&self, name: &str) -> Result<(String, File)> {
         use mailrs_intake::maildir::{imap_subfolder, maildir_subfolder};
         let (home, lock) = self.lock_home()?;
         let boxes = backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?;
@@ -149,7 +149,7 @@ impl RealAccount {
             .and_then(physical)
         {
             check_maildir(&home.join(&dir))?;
-            return Ok(dir);
+            return Ok((dir, lock));
         }
 
         let legacy = maildir_subfolder(name);
@@ -172,11 +172,12 @@ impl RealAccount {
         {
             // The old physical name now belongs to a renamed mailbox.
             self.create_folder_locked(name, &home, &lock)?;
-            return self
+            let dir = self
                 .mailbox(name)?
                 .as_ref()
                 .and_then(physical)
-                .ok_or_else(|| Error::Store("missing newly created delivery folder".into()));
+                .ok_or_else(|| Error::Store("missing newly created delivery folder".into()))?;
+            return Ok((dir, lock));
         }
 
         // Older Sieve rules store Work/Client in .Work.Client until an
@@ -188,7 +189,7 @@ impl RealAccount {
             .find(|dir| dir.eq_ignore_ascii_case(&legacy))
         {
             check_maildir(&home.join(&dir))?;
-            return Ok(dir);
+            return Ok((dir, lock));
         }
         // An existing directory without new/ is absent from LIST. A standard
         // folder provisioned at login may also be missing entirely.
@@ -214,7 +215,7 @@ impl RealAccount {
             }
         }
         mailrs_maildir::Maildir::create(home.join(&legacy))?;
-        Ok(legacy)
+        Ok((legacy, lock))
     }
 
     pub(crate) fn create_folder(&self, name: &str) -> Result<bool> {

@@ -117,6 +117,16 @@ async fn sieve_uses_one_maildir_for_concurrent_case_variants_and_imap_rename() {
         (first.join().unwrap(), second.join().unwrap())
     });
     assert_eq!(first, second);
+    let (folder, guard) = core.fileinto_delivery(USER, "Receipts").unwrap();
+    assert_eq!(folder, first);
+    let contender = std::fs::File::open(&home).unwrap();
+    assert!(matches!(
+        contender.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    drop(guard);
+    contender.try_lock().unwrap();
+    drop(contender);
     assert!(
         mailrs_intake::maildir::deliver(root, USER, &first, "first", b"receipt", false).unwrap()
     );

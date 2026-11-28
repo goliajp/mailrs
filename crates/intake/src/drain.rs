@@ -37,6 +37,14 @@ pub trait Core: Directory {
     fn fileinto_subfolder(&self, _addr: &str, folder: &str) -> std::io::Result<String> {
         Ok(crate::maildir::maildir_subfolder(folder))
     }
+    /// Keep a mutable folder namespace stable while the drain writes and indexes its copy.
+    fn fileinto_delivery(
+        &self,
+        addr: &str,
+        folder: &str,
+    ) -> std::io::Result<(String, Option<std::fs::File>)> {
+        Ok((self.fileinto_subfolder(addr, folder)?, None))
+    }
     /// Index `body`, just written to `addr`'s maildir as `blob_ref` (the
     /// file name, with its subfolder when filed into `folder`). `folder`
     /// is where the receiver's verdict or sieve filed it. False when the

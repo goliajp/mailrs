@@ -41,6 +41,7 @@ impl SentStore for Store {
     fn sent_subfolder(&self, user: &str) -> io::Result<String> {
         crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root())
             .fileinto_folder("Sent")
+            .map(|(folder, _)| folder)
             .map_err(io::Error::other)
     }
     fn open_sent(&self, user: &str) -> io::Result<(String, mailrs_maildir::Maildir)> {

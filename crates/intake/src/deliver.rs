@@ -153,8 +153,8 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
         if legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
             return self.keep(addr);
         }
-        let subfolder = match self.core.fileinto_subfolder(addr, folder) {
-            Ok(subfolder) => subfolder,
+        let (subfolder, _namespace_lock) = match self.core.fileinto_delivery(addr, folder) {
+            Ok(destination) => destination,
             Err(error) => {
                 tracing::warn!(%error, recipient = %addr, "cannot resolve delivery folder");
                 return false;
