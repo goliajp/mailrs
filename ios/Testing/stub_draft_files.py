@@ -144,12 +144,14 @@ def sent(handler, record, drafts):
     if draft is None:
         handler._send({"error": "the draft is gone; it may have been sent already"}, 404)
         return False
-    record["draft_attachments"] = [
-        {"name": a["name"], "filename": a["name"],
-         "content_type": a.get("content_type", "application/octet-stream"),
-         "bytes": len(BLOBS.get(a["blob_id"], b""))}
-        for a in draft.get("attachments", [])
-    ]
+    record["draft_attachments"] = []
+    for attachment in draft.get("attachments", []):
+        payload = BLOBS.get(attachment["blob_id"], b"")
+        record["draft_attachments"].append({
+            "name": attachment["name"], "filename": attachment["name"],
+            "content_type": attachment.get("content_type", "application/octet-stream"),
+            "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        })
     return True
 
 

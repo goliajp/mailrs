@@ -15,6 +15,7 @@ failed as "inbox never listed" the first time it was not running, which
 is a confusing way to be told a dependency is missing.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -1488,6 +1489,7 @@ class H(BaseHTTPRequestHandler):
                         "filename": filename,
                         "content_type": part.get_content_type(),
                         "bytes": len(payload),
+                        "sha256": hashlib.sha256(payload).hexdigest(),
                     })
                 elif name == "to":
                     record["to"].append(payload.decode())

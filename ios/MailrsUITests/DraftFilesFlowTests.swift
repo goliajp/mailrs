@@ -63,7 +63,7 @@ final class DraftFilesFlowTests: MailrsUITestCase {
                        "the send did not name its draft: \(sent)")
         let fromDraft = sent["draft_attachments"] as? [[String: Any]] ?? []
         XCTAssertEqual(fromDraft.first?["name"] as? String, "sample.txt", "\(sent)")
-        XCTAssertEqual(fromDraft.first?["bytes"] as? Int, "sample attachment".utf8.count,
+        XCTAssertEqual(fromDraft.first?["sha256"] as? String, sampleFileDigest,
                        "the stored file's bytes did not survive the upload")
         XCTAssertNil(sent["attachments"].flatMap { ($0 as? [Any])?.first },
                      "a file the server already had was uploaded again: \(sent)")

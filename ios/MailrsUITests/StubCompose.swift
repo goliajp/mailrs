@@ -1,6 +1,9 @@
 import XCTest
 
 extension MailrsUITestCase {
+    // SHA-256 of the sample.txt supplied by the UI test file picker.
+    var sampleFileDigest: String { "0c83cfe7f0a85da91dcc97c725929a48f32bf1254335014f0a1a07866fda6c83" }
+
     /// Give the stub account other addresses to send as (`stub_role.py`).
     /// `launch` resets the stub, so call it after.
     func setSendAs(_ addresses: [String]) {
@@ -26,16 +29,16 @@ extension MailrsUITestCase {
         return result
     }
 
-    /// The files a recorded send carried, by name and byte count: the
+    /// The files a recorded send carried, including the digest of the received bytes: the
     /// form's own, and the ones the stub attached from the draft it named.
     /// A file uploaded when added goes the second way; one the send beat
     /// to the server goes the first.
-    func sentFiles(_ sent: [String: Any]) -> [(name: String, bytes: Int)] {
+    func sentFiles(_ sent: [String: Any]) -> [(name: String, sha256: String)] {
         let form = (sent["attachments"] as? [[String: Any]] ?? []).map {
-            (name: $0["filename"] as? String ?? "", bytes: $0["bytes"] as? Int ?? -1)
+            (name: $0["filename"] as? String ?? "", sha256: $0["sha256"] as? String ?? "")
         }
         let kept = (sent["draft_attachments"] as? [[String: Any]] ?? []).map {
-            (name: $0["name"] as? String ?? "", bytes: $0["bytes"] as? Int ?? -1)
+            (name: $0["name"] as? String ?? "", sha256: $0["sha256"] as? String ?? "")
         }
         return kept + form
     }

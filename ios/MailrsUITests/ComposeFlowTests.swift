@@ -137,7 +137,7 @@ final class ComposeFlowTests: MailrsUITestCase {
         let files = sentFiles(sent)
         XCTAssertEqual(files.count, 1, "expected one file: \(sent)")
         XCTAssertEqual(files.first?.name, "sample.txt")
-        XCTAssertEqual(files.first?.bytes, "sample attachment".utf8.count,
+        XCTAssertEqual(files.first?.sha256, sampleFileDigest,
                        "the file's bytes did not survive the form encoding")
     }
 
