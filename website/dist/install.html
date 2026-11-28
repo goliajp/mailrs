@@ -82,7 +82,19 @@
           <li>If web sign-in fails and health reports <code>"kevy":false</code>, check <code>docker compose ps --all kevy</code> and <code>docker compose logs --since 10m kevy web</code>. If shared Kevy has stopped, run <code>docker compose up -d --wait kevy</code> with its existing volume. Check health again, then confirm a fresh sign-in with an enrolled mailbox and its authenticator code.</li>
         </ul>
       </details>
-      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
+      <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>.</p>
+      <details><summary>Set up Caddy on the Docker host</summary>
+        <p>Add this site to your Caddyfile. Replace the hostname and use absolute paths to certificate files that Caddy can read. Validate and reload Caddy.</p>
+<pre><code>mail.example.org {
+    tls /srv/mailrs/certs/fullchain.pem /srv/mailrs/certs/privkey.pem
+    reverse_proxy 127.0.0.1:3100
+}</code></pre>
+        <p>Mailrs uses the proxy address to recognize HTTPS for JMAP password sign-in and to record the client IP. A proxy running on the Docker host usually connects through the Compose network gateway. Find the gateway for the web service:</p>
+<pre><code>docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{println $name $net.Gateway}}{{end}}' "$(docker compose ps -q web)"</code></pre>
+        <p>In the installation’s <code>.env</code>, set <code>MAILRS_TRUSTED_PROXIES</code> to the address Mailrs sees for your proxy, with <code>/32</code> for IPv4 or <code>/128</code> for IPv6. Trust only the proxy’s address. Apply the change and recheck the address if you recreate the network.</p>
+<pre><code>docker compose up -d --wait web</code></pre>
+      </details>
+      <p>From another machine, check readiness with your public hostname.</p>
 <pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
       <p>If public DNS still points to the current server, test the replacement directly first. Substitute its IP and the hostname on its certificate. After cutover, repeat the command above through public DNS.</p>
 <pre><code>curl --disable --noproxy '*' --resolve mail.example.org:443:192.0.2.25 \
