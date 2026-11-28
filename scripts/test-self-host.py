@@ -719,6 +719,41 @@ def check_cold_imap_index(stack, tls):
     print("Recovered both filed IMAP UIDs and copied above the historical high-water mark.", flush=True)
 
 
+def check_header_search(imap):
+    folder = "SearchReceipts-" + secrets.token_hex(4)
+    if imap.create(folder)[0] != "OK":
+        raise RuntimeError("could not create the IMAP search test folder")
+    headers = (
+        b"Received: from first-hop.example.test\r\nReceived: from second-hop.example.test\r\n"
+        b" by relay.example.test\r\nSubject: Transit",
+        (b"X-Padding: " + b"p" * 750 + b"\r\n") * 24 + b"List-Id: <billing.example.test>\r\nSubject: Newsletter",
+        b"Subject: =?utf-8?B?RGVsaXZlcnkgcmVjZWlwdA==?=",
+    )
+    for index, header in enumerate(headers):
+        envelope = f"From: reader@example.test\r\nMessage-ID: <{folder}-{index}@example.test>\r\n".encode()
+        if imap.append(folder, None, None, envelope + header + b"\r\n\r\nBody only.\r\n")[0] != "OK":
+            raise RuntimeError("could not append the IMAP header search fixture")
+    if imap.select(folder, readonly=True)[0] != "OK":
+        raise RuntimeError("could not open the IMAP search test folder")
+    status, result = imap.uid("SEARCH", None, "ALL")
+    uids = result[0].split() if status == "OK" else []
+    if len(set(uids)) != len(headers) or len(uids) != len(headers):
+        raise RuntimeError(f"unexpected IMAP search test folder contents: {result!r}")
+    for query, expected in (
+        ("HEADER Received first-hop.example.test", uids[:1]),
+        ("HEADER Received second-hop.example.test", uids[:1]),
+        ('HEADER Received "by relay.example.test"', uids[:1]),
+        ("HEADER List-Id billing.example.test", uids[1:2]),
+        ("HEADER List-Id marketing.example.test", []),
+        ('SUBJECT "delivery receipt"', uids[2:]),
+        ('SUBJECT "body only"', []),
+    ):
+        status, result = imap.uid("SEARCH", None, query)
+        if status != "OK" or result != [b" ".join(expected)]:
+            raise RuntimeError(f"UID SEARCH {query} expected {expected!r}, got {result!r}")
+    print("IMAPS verified repeated, folded, late and encoded mail headers.", flush=True)
+
+
 def check_imap_ranges(stack, password, tls):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
@@ -765,6 +800,7 @@ def check_imap_ranges(stack, password, tls):
             expected = " ".join(map(str, expected_order)).encode()
             if status != "OK" or result != [expected]:
                 raise RuntimeError(f"body-filtered SORT {criteria} expected {expected!r}, got {result!r}")
+        check_header_search(imap)
     print("IMAPS verified wildcard and overlapping UID ranges and sorted body matches by subject.", flush=True)
 
 

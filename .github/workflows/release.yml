@@ -501,7 +501,7 @@ jobs:
           fi
           "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" \
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
-            --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --recovery-messages 4 \
+            --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --check-imap-ranges --recovery-messages 4 \
             --expect-release-commit "$GITHUB_SHA"
 
       - name: upgrade from the preceding pinned release and roll back its mailbox
@@ -530,7 +530,7 @@ jobs:
           if commit != os.environ["GITHUB_SHA"]:
               sys.exit("The upgrade target differs from the release commit")
           command = [sys.executable, "scripts/test-self-host.py", old_app, "--upgrade-to", new_app,
-                     "--pull", "--check-admin", "--check-drafts", "--recovery-messages", "4",
+                     "--pull", "--check-admin", "--check-drafts", "--check-imap-ranges", "--recovery-messages", "4",
                      "--expect-release-version", version, "--expect-release-commit", commit]
           if os.environ["BACKEND"] == "postgres":
               command.extend(["--pg-core-image", old_pg, "--upgrade-pg-core-image", new_pg])
