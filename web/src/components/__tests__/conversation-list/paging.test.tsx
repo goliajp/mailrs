@@ -1,7 +1,7 @@
 import type { ConversationSummary } from '@/lib/types'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Provider } from 'jotai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -40,13 +40,18 @@ function conversations(n: number): ConversationSummary[] {
   )
 }
 
-function renderList(opts: { hasMore: boolean; loadingMore?: boolean; onNearEnd: () => void }) {
+function renderList(opts: {
+  hasMore: boolean
+  loadingMore?: boolean
+  nextPageFailed?: boolean
+  onNearEnd: () => void
+}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <Provider>
         <VirtualConversationList
           batchMode={false}
-          conversations={conversations(50)}
+          conversations={conversations(opts.nextPageFailed ? 5 : 50)}
           dateLabel={() => 'Today'}
           error={null}
           folder={null}
@@ -57,6 +62,7 @@ function renderList(opts: { hasMore: boolean; loadingMore?: boolean; onNearEnd: 
           isSearching={false}
           loadingMore={opts.loadingMore ?? false}
           myEmail="me@example.com"
+          nextPageFailed={opts.nextPageFailed ?? false}
           onContextAction={() => {}}
           onNearEnd={opts.onNearEnd}
           onSelect={() => {}}
@@ -90,6 +96,16 @@ describe('the next page is asked for before the end of the rows', () => {
     visible.end = 51 - LOAD_AHEAD_ROWS
     renderList({ hasMore: true, onNearEnd })
     expect(onNearEnd).toHaveBeenCalled()
+  })
+
+  it('keeps loaded rows and waits for a manual retry after the next page fails', () => {
+    visible.end = 6
+    const onNearEnd = vi.fn()
+    const list = renderList({ hasMore: true, nextPageFailed: true, onNearEnd })
+    expect(list.getByText('s0')).toBeTruthy()
+    expect(onNearEnd).not.toHaveBeenCalled()
+    fireEvent.click(list.getByRole('button', { name: 'Retry' }))
+    expect(onNearEnd).toHaveBeenCalledTimes(1)
   })
 
   it('does not ask from the top of a long page', () => {

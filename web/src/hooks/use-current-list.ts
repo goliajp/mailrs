@@ -54,6 +54,7 @@ export function useConversationRows(): {
   isError: boolean
   loadingMore: boolean
   loadMore: () => Promise<void>
+  nextPageFailed: boolean
   refresh: () => Promise<void>
   rows: ConversationSummary[]
 } {
@@ -62,8 +63,17 @@ export function useConversationRows(): {
   const importanceSection = useAtomValue(importanceSectionAtom)
   const sortOrder = useAtomValue(sortOrderAtom)
   const stickyUnread = useAtomValue(stickyUnreadIdsAtom)
-  const { conversations, error, hasMore, initialLoading, isError, loadingMore, loadMore, refresh } =
-    useFlatConversations(filters)
+  const {
+    conversations,
+    error,
+    hasMore,
+    initialLoading,
+    isError,
+    loadingMore,
+    loadMore,
+    nextPageFailed,
+    refresh,
+  } = useFlatConversations(filters)
 
   const rows = useMemo(
     () =>
@@ -75,7 +85,17 @@ export function useConversationRows(): {
       }),
     [conversations, importanceSection, quickFilter, sortOrder, stickyUnread]
   )
-  return { error, hasMore, initialLoading, isError, loadingMore, loadMore, refresh, rows }
+  return {
+    error,
+    hasMore,
+    initialLoading,
+    isError,
+    loadingMore,
+    loadMore,
+    nextPageFailed,
+    refresh,
+    rows,
+  }
 }
 
 /**

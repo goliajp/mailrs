@@ -229,3 +229,46 @@ test('Home shows the unread and total counts of a custom folder', async ({ page 
     .info()
     .attach('home-folders', { body: await page.screenshot(), contentType: 'image/png' })
 })
+
+test('older mail stays available when paging fails and a retry recovers', async ({ page }) => {
+  await stub(page)
+  const items = Array.from({ length: 51 }, (_, i) => ({
+    ...row(
+      { participants: ['sender@example.org'], subject: 'Message ' + i, thread_id: 'm' + i },
+      NOW - i,
+      'inbox'
+    ),
+    cursor: String(i),
+  }))
+  let restored = false
+  let requests = 0
+  await page.route(/\/api\/conversations(?:\?|$)/, async (route) => {
+    if (new URL(route.request().url()).searchParams.has('cursor')) {
+      requests++
+      if (!restored)
+        return route.fulfill({
+          status: 503,
+          headers: { 'Retry-After': '1' },
+          json: { error: 'Unavailable' },
+        })
+      return route.fulfill({ json: { items: items.slice(50), has_more: false, next_cursor: null } })
+    }
+    return route.fulfill({ json: { items: items.slice(0, 50), has_more: true, next_cursor: '49' } })
+  })
+  await page.goto('/mail')
+  await expect(rows(page).first()).toBeVisible()
+  const list = page.locator('[role="list"][aria-label]')
+  await list.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  const retry = list.getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible()
+  await expect(rows(page).filter({ hasText: 'Message 49' })).toBeVisible()
+  await test
+    .info()
+    .attach('paging-retry', { body: await page.screenshot(), contentType: 'image/png' })
+  const failedRequests = requests
+  restored = true
+  await retry.click()
+  await list.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  await expect(rows(page).filter({ hasText: 'Message 50' })).toBeVisible()
+  expect(requests).toBe(failedRequests + 1)
+})

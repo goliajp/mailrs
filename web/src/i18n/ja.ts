@@ -284,6 +284,7 @@ export const ja: Record<Key, string> = {
   'list.loading': '会話を読み込んでいます',
   'list.markAllRead': 'すべて既読にする',
   'list.markedRead': '{count} 件を既読にしました',
+  'list.moreFailed': '続きのメールを読み込めませんでした',
   'list.newConversation': word('ja', 'list.newConversation'),
   'list.noAnswer': 'サーバーから応答がありませんでした。',
   'list.pinned': word('ja', 'list.pinned'),

@@ -59,6 +59,7 @@ function show(convo: ConversationSummary, onContextAction: (id: string, a: Singl
           isSearching={false}
           loadingMore={false}
           myEmail="me@example.com"
+          nextPageFailed={false}
           onContextAction={onContextAction}
           onNearEnd={() => {}}
           onSelect={() => {}}

@@ -50,6 +50,7 @@ export function useFlatConversations(
   isError: boolean
   loadingMore: boolean
   loadMore: () => Promise<void>
+  nextPageFailed: boolean
   refresh: () => Promise<void>
 } {
   const query = useConversationsQuery(filters ?? {}, enabled && filters !== null)
@@ -112,6 +113,7 @@ export function useFlatConversations(
     isError: query.isError,
     loadingMore,
     loadMore,
+    nextPageFailed: query.isFetchNextPageError,
     refresh,
   }
 }

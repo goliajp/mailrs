@@ -272,6 +272,7 @@ export const zh: Record<Key, string> = {
   'list.loading': '正在加载会话',
   'list.markAllRead': '全部标记为已读',
   'list.markedRead': '已将 {count} 个标记为已读',
+  'list.moreFailed': '更多邮件加载失败',
   'list.newConversation': word('zh', 'list.newConversation'),
   'list.noAnswer': '服务器没有响应。',
   'list.pinned': word('zh', 'list.pinned'),

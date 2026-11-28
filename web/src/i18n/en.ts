@@ -285,6 +285,7 @@ export const en = {
   'list.loading': 'Loading conversations',
   'list.markAllRead': 'Mark all as read',
   'list.markedRead': 'Marked {count} as read',
+  'list.moreFailed': 'Couldn’t load more mail',
   'list.newConversation': word('en', 'list.newConversation'),
   'list.noAnswer': 'The server did not answer.',
   'list.pinned': word('en', 'list.pinned'),

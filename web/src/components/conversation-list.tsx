@@ -58,6 +58,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
     isError,
     loadingMore,
     loadMore,
+    nextPageFailed,
     refresh,
     rows: sortedConversations,
   } = useConversationRows()
@@ -282,6 +283,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
         isSearching={isSearching}
         loadingMore={loadingMore}
         myEmail={myEmail}
+        nextPageFailed={nextPageFailed}
         onContextAction={actions.act}
         onNearEnd={loadNextPage}
         onRefresh={refresh}

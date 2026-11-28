@@ -61,6 +61,7 @@ export function VirtualConversationList({
   isSearching,
   loadingMore,
   myEmail,
+  nextPageFailed,
   onContextAction,
   onNearEnd,
   onRefresh,
@@ -82,6 +83,7 @@ export function VirtualConversationList({
   isSearching: boolean
   loadingMore: boolean
   myEmail: string
+  nextPageFailed: boolean
   onContextAction: (threadId: string, action: SingleAction) => void
   onNearEnd: () => void
   onRefresh?: () => Promise<void> | void
@@ -166,9 +168,9 @@ export function VirtualConversationList({
   // the next page, asked for while there are still rows to scroll through
   const visibleEnd = virtualizer.range?.endIndex ?? -1
   useEffect(() => {
-    if (!hasMore || loadingMore) return
+    if (!hasMore || loadingMore || nextPageFailed) return
     if (nearEnd(visibleEnd, items.length)) onNearEnd()
-  }, [visibleEnd, items.length, hasMore, loadingMore, onNearEnd])
+  }, [visibleEnd, items.length, hasMore, loadingMore, nextPageFailed, onNearEnd])
 
   // pull-to-refresh state (must be before early returns)
   const [pullDistance, setPullDistance] = useState(0)
@@ -355,7 +357,21 @@ export function VirtualConversationList({
                 </SwipeableRow>
               )}
               {item.type === 'sentinel' && (
-                <div className="flex justify-center py-4">
+                <div className="flex min-h-12 items-center justify-center gap-2">
+                  {nextPageFailed && !loadingMore && (
+                    <>
+                      <span className="text-fg-muted text-xs" role="status">
+                        {t('list.moreFailed')}
+                      </span>
+                      <button
+                        className="text-accent min-h-11 px-2 text-sm"
+                        onClick={onNearEnd}
+                        type="button"
+                      >
+                        {t('common.retry')}
+                      </button>
+                    </>
+                  )}
                   {loadingMore && (
                     <div className="border-border border-t-fg-secondary h-5 w-5 animate-spin rounded-full border-2" />
                   )}
