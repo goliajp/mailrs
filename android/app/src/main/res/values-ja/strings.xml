@@ -411,6 +411,7 @@
     <string name="acct_no_delete">このアカウントではまだ削除できません</string>
     <string name="acct_no_trash">このアカウントにはゴミ箱がありません</string>
     <string name="acct_sign_in_to_change">このアカウントを変更するには、もう一度サインインしてください</string>
+    <string name="acct_certificate_rejected">サーバーの証明書を確認できません。サーバー名を確認するか、メール管理者にお問い合わせください</string>
     <string name="acct_unreachable">サーバーに接続できませんでした</string>
     <string name="acct_sign_in_to_read">このアカウントを読むには、もう一度サインインしてください</string>
     <string name="acct_no_older">このアカウントの以前のメールはまだ取得できません</string>

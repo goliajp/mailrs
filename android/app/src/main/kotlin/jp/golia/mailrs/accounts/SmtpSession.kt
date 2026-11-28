@@ -105,7 +105,7 @@ class SmtpSession(private val host: String, private val port: Int) : AutoCloseab
             reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.UTF_8))
             writer = s.outputStream.writer(Charsets.UTF_8)
         } catch (e: Exception) {
-            throw Failure.Unreachable(e.message ?: e.toString())
+            throw Failure.Unreachable(connectionError(e))
         }
         readReply()
         command("EHLO $helo")
@@ -121,7 +121,7 @@ class SmtpSession(private val host: String, private val port: Int) : AutoCloseab
             reader = BufferedReader(InputStreamReader(plain.inputStream, Charsets.ISO_8859_1))
             writer = plain.outputStream.writer(Charsets.UTF_8)
         } catch (e: Exception) {
-            throw Failure.Unreachable(e.message ?: e.toString())
+            throw Failure.Unreachable(connectionError(e))
         }
         readReply()
         val greeted = command("EHLO $helo")
@@ -141,7 +141,7 @@ class SmtpSession(private val host: String, private val port: Int) : AutoCloseab
             writer = s.outputStream.writer(Charsets.UTF_8)
         } catch (e: Exception) {
             runCatching { plain.close() }
-            throw Failure.Unreachable(e.message ?: e.toString())
+            throw Failure.Unreachable(connectionError(e))
         }
         // Again, because everything the server said before the upgrade
         // was said by whoever was on the wire at the time.

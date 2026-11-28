@@ -416,6 +416,7 @@
     <string name="acct_no_delete">Deleting is not supported for this account yet</string>
     <string name="acct_no_trash">This account has no trash folder</string>
     <string name="acct_sign_in_to_change">Sign in again to change this account</string>
+    <string name="acct_certificate_rejected">The server certificate could not be verified. Check the server name or contact your mail administrator.</string>
     <string name="acct_unreachable">Could not reach the server</string>
     <string name="acct_sign_in_to_read">Sign in again to read this account</string>
     <string name="acct_no_older">Older mail is not available for this account yet</string>

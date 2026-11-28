@@ -69,7 +69,7 @@ class Pop3Session(private val host: String, private val port: Int) : AutoCloseab
                 reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.ISO_8859_1))
                 writer = s.outputStream.writer(Charsets.UTF_8)
             } catch (e: Exception) {
-                throw Failure.Unreachable(e.message ?: e.toString())
+                throw Failure.Unreachable(connectionError(e))
             }
         }
         expect(readReply())

@@ -1,5 +1,6 @@
 package jp.golia.mailrs
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -63,9 +64,7 @@ class RealMailFlowTest : MailrsUiTest() {
         compose.onNodeWithTag(tag).performTextInput(text)
     }
 
-    @Test
-    fun a_mailbox_is_added_against_a_real_tls_server() {
-        assumeTrue("the TLS mail stub is not listening", listening(IMAPS))
+    private fun submitMailbox(incomingPort: Int) {
         openMailboxes()
 
         compose.onNodeWithTag("account.address").performTextInput("me@example.com")
@@ -77,12 +76,28 @@ class RealMailFlowTest : MailrsUiTest() {
         scrollToTag("account.incoming.host", "the server boxes never opened")
 
         retype("account.incoming.host", "127.0.0.1")
-        retype("account.incoming.port", "$IMAPS")
+        retype("account.incoming.port", "$incomingPort")
         retype("account.outgoing.host", "127.0.0.1")
         retype("account.outgoing.port", "$SUBMISSION")
 
         scrollToTag("account.add", "the Add button never appeared")
         compose.onNodeWithTag("account.add").performClick()
+    }
+
+    @Test
+    fun a_rejected_certificate_explains_what_to_check() {
+        assumeTrue("the untrusted TLS mail stub is not listening", listening(9994))
+        submitMailbox(9994)
+        waitForTag("account.failure", "no certificate error was shown")
+        val message = compose.activity.getString(R.string.acct_certificate_rejected)
+        compose.onNodeWithTag("account.failure").assertTextContains(message, substring = true)
+        saveScreenshot("untrusted-mail-server")
+    }
+
+    @Test
+    fun a_mailbox_is_added_against_a_real_tls_server() {
+        assumeTrue("the TLS mail stub is not listening", listening(IMAPS))
+        submitMailbox(IMAPS)
 
         // The row appears only when the server accepted the
         // credential. Asserting on it rather than on the form having

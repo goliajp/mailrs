@@ -112,7 +112,7 @@ class JmapSession(private val host: String) {
             connection.disconnect()
             status to text
         } catch (e: Exception) {
-            throw Failure.Unreachable(e.message ?: e.toString())
+            throw Failure.Unreachable(connectionError(e))
         }
     }
 }

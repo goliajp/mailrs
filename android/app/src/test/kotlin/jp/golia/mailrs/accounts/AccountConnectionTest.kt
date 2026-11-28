@@ -5,6 +5,18 @@ import org.junit.Test
 
 /** The words somebody reads when connecting fails. */
 class AccountConnectionTest {
+    @Test
+    fun `certificate failures explain the remedy without Java exception names`() {
+        jp.golia.mailrs.wire.TestTexts.install()
+        val handshake = javax.net.ssl.SSLHandshakeException("TLS handshake failed").apply {
+            initCause(java.security.cert.CertPathValidatorException("Trust anchor not found"))
+        }
+        val expected = "The server certificate could not be verified. Check the server name or contact your mail administrator."
+        assertEquals(expected, connectionError(handshake))
+        assertEquals(expected, connectionError(javax.net.ssl.SSLPeerUnverifiedException("Hostname mismatch")))
+        assertEquals("Timed out", connectionError(java.net.SocketTimeoutException("Timed out")))
+    }
+
     // The bracket is for programs.
     @Test
     fun `the response code is not shown to a person`() {

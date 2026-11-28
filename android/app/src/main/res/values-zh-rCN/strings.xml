@@ -411,6 +411,7 @@
     <string name="acct_no_delete">这个账号暂时不支持删除</string>
     <string name="acct_no_trash">这个账号没有「已删除邮件」文件夹</string>
     <string name="acct_sign_in_to_change">请重新登录这个账号后再修改</string>
+    <string name="acct_certificate_rejected">无法验证服务器证书。请检查服务器名称，或联系邮箱管理员</string>
     <string name="acct_unreachable">无法连接服务器</string>
     <string name="acct_sign_in_to_read">请重新登录这个账号后再阅读</string>
     <string name="acct_no_older">这个账号暂时无法收取更早的邮件</string>
