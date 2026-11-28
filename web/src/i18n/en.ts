@@ -93,6 +93,8 @@ export const en = {
   'appPasswords.revokeAll': 'Revoke all app passwords',
   'appPasswords.revoked': 'Revoked',
   'appPasswords.revokedAll': 'Revoked {n} app passwords',
+  'appPasswords.revokeDevice': 'Revoke app password for {name}',
+  'appPasswords.revokeFailed': 'Could not confirm revocation. Try again.',
   'appPasswords.shownOnce': 'App password for {name}. It is shown only now',
   'appPasswords.title': word('en', 'appPasswords.title'),
   'attachment.closePreview': 'Close preview',

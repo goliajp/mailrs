@@ -53,10 +53,8 @@ export function AppPasswordsCard() {
       await wireRevokeAppPassword(id)
       setMade((current) => (current?.id === id ? null : current))
       toast.success(t('appPasswords.revoked'))
-    } catch (e) {
-      toast.error(errorText(e))
     } finally {
-      void refresh()
+      await refresh()
     }
   }
   return (
@@ -108,6 +106,7 @@ export function AppPasswordsCard() {
  */
 export function RevokeAllAppPasswords() {
   const t = useT()
+  const [revoking, setRevoking] = useState(false)
   const { data } = useQuery({
     queryKey: appPasswordsKey,
     queryFn: ({ signal }) => wireListAppPasswords(signal),
@@ -115,27 +114,50 @@ export function RevokeAllAppPasswords() {
   const n = data?.length ?? 0
   if (n === 0) return null
   const revokeAll = async () => {
+    if (revoking) return
+    setRevoking(true)
     try {
       const { revoked } = await wireRevokeAllAppPasswords()
       toast.success(t('appPasswords.revokedAll', { n: revoked }))
     } catch (e) {
       toast.error(errorText(e))
     } finally {
-      void queryClient.invalidateQueries({ queryKey: appPasswordsKey })
+      await queryClient.invalidateQueries({ queryKey: appPasswordsKey })
+      setRevoking(false)
     }
   }
   return (
     <div className="text-fg-muted flex items-center justify-between gap-3 text-sm">
       <span>{t('appPasswords.changeNote', { n })}</span>
-      <button className={btnSecondary} onClick={revokeAll} type="button">
+      <button className={btnSecondary} disabled={revoking} onClick={revokeAll} type="button">
         {t('appPasswords.revokeAll')}
       </button>
     </div>
   )
 }
 
-function AppPasswordRow({ item, onRevoke }: { item: WireAppPassword; onRevoke: () => void }) {
+function AppPasswordRow({
+  item,
+  onRevoke,
+}: {
+  item: WireAppPassword
+  onRevoke: () => Promise<void>
+}) {
   const t = useT()
+  const [revoking, setRevoking] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const revoke = async () => {
+    if (revoking) return
+    setFailed(false)
+    setRevoking(true)
+    try {
+      await onRevoke()
+    } catch {
+      setFailed(true)
+    } finally {
+      setRevoking(false)
+    }
+  }
   const dateTime = useDateTime()
   const date = useDate()
   let used = t('appPasswords.neverUsed')
@@ -145,12 +167,19 @@ function AppPasswordRow({ item, onRevoke }: { item: WireAppPassword; onRevoke: (
   return (
     <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
       <div className="min-w-0">
-        <p className="truncate font-medium">{item.name}</p>
+        <p className="font-medium break-words">{item.name}</p>
         <p className="text-fg-muted truncate text-xs">
           {t('appPasswords.made', { when: date(item.created_at) })} · {used}
         </p>
+        {failed && <p role="alert">{t('appPasswords.revokeFailed')}</p>}
       </div>
-      <button className={btnSecondary} onClick={onRevoke} type="button">
+      <button
+        aria-label={t('appPasswords.revokeDevice', { name: item.name })}
+        className={btnSecondary}
+        disabled={revoking}
+        onClick={revoke}
+        type="button"
+      >
         {t('appPasswords.revoke')}
       </button>
     </li>

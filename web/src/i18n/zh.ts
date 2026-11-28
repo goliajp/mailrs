@@ -88,6 +88,8 @@ export const zh: Record<Key, string> = {
   'appPasswords.revokeAll': '吊销全部应用专用密码',
   'appPasswords.revoked': '已吊销',
   'appPasswords.revokedAll': '已吊销 {n} 个应用专用密码',
+  'appPasswords.revokeDevice': '吊销 {name} 的应用专用密码',
+  'appPasswords.revokeFailed': '无法确认是否已吊销，请重试',
   'appPasswords.shownOnce': '这是「{name}」的应用专用密码，只显示这一次',
   'appPasswords.title': word('zh', 'appPasswords.title'),
   'attachment.closePreview': '关闭预览',

@@ -90,6 +90,8 @@ export const ja: Record<Key, string> = {
   'appPasswords.revokeAll': 'すべてのアプリパスワードを取り消す',
   'appPasswords.revoked': '取り消しました',
   'appPasswords.revokedAll': '{n} 個のアプリパスワードを取り消しました',
+  'appPasswords.revokeDevice': '{name} のアプリパスワードを取り消す',
+  'appPasswords.revokeFailed': '取り消しを確認できませんでした。もう一度お試しください',
   'appPasswords.shownOnce': '「{name}」のアプリパスワードです。表示されるのは今回だけです',
   'appPasswords.title': word('ja', 'appPasswords.title'),
   'attachment.closePreview': 'プレビューを閉じる',

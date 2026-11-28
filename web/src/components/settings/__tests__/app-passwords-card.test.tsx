@@ -82,6 +82,28 @@ describe('app passwords', () => {
     expect(create).toBeEnabled()
   })
 
+  it('identifies each device and allows retry after a failed revocation', async () => {
+    const response = Promise.withResolvers<void>()
+    vi.mocked(wireListAppPasswords).mockResolvedValue([
+      PHONE,
+      { ...PHONE, id: 'k2', name: 'Tablet' },
+    ])
+    vi.mocked(wireRevokeAppPassword).mockReturnValueOnce(response.promise).mockResolvedValue()
+    wrap(<AppPasswordsCard />)
+    const phone = await screen.findByRole('button', { name: 'Revoke app password for iPhone Mail' })
+    const tablet = screen.getByRole('button', { name: 'Revoke app password for Tablet' })
+    fireEvent.click(tablet)
+    expect(tablet).toBeDisabled()
+    expect(phone).toBeEnabled()
+    fireEvent.click(tablet)
+    expect(vi.mocked(wireRevokeAppPassword).mock.calls).toEqual([['k2']])
+    response.reject(new Error('Offline'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm revocation')
+    await vi.waitFor(() => expect(tablet).toBeEnabled())
+    fireEvent.click(tablet)
+    await vi.waitFor(() => expect(wireRevokeAppPassword).toHaveBeenCalledTimes(2))
+  })
+
   it('offers to revoke all where the password is changed, only when there are some', async () => {
     vi.mocked(wireListAppPasswords).mockResolvedValue([PHONE])
     vi.mocked(wireRevokeAllAppPasswords).mockResolvedValue({ revoked: 1 })
