@@ -9,6 +9,7 @@ import re
 import socket
 import ssl
 import sys
+import uuid
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, parse_http_list
@@ -198,10 +199,23 @@ def verify_apple(document, mailhost, address):
             actual = mail.get(direction + "MailServer" + field)
             if type(actual) is not type(expected) or actual != expected:
                 raise ValueError(f"Apple {direction} mail {field} must be {expected}")
-    identifier = profile.get("PayloadIdentifier")
-    if not isinstance(identifier, str) or not identifier.strip():
-        raise ValueError("Apple configuration profile has no PayloadIdentifier")
-    return identifier
+    identities = {"PayloadIdentifier": [], "PayloadUUID": []}
+    for payload in (profile, mail):
+        identifier = payload.get("PayloadIdentifier")
+        value = payload.get("PayloadUUID")
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError("Apple profile or mail payload has no PayloadIdentifier")
+        try:
+            parsed = uuid.UUID(value) if isinstance(value, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None or str(parsed) != value.lower():
+            raise ValueError("Apple profile or mail payload has an invalid PayloadUUID")
+        identities["PayloadIdentifier"].append(identifier)
+        identities["PayloadUUID"].append(parsed)
+    if any(outer == inner for outer, inner in identities.values()):
+        raise ValueError("Apple configuration and mail payload must have distinct identifiers and UUIDs")
+    return identities
 
 
 def check_mail_apps(base, mailhost, domain, *, opener=None):
@@ -227,12 +241,15 @@ def check_mail_apps(base, mailhost, domain, *, opener=None):
     for address in (first, second, first):
         url = base + "/.well-known/apple-mobileconfig?" + urlencode({"emailaddress": address})
         try:
-            identifier = verify_apple(download(url, "application/x-apple-aspen-config"), mailhost, address)
-            if address in identifiers and identifiers[address] != identifier:
+            identity = verify_apple(download(url, "application/x-apple-aspen-config"), mailhost, address)
+            if address in identifiers and identifiers[address] != identity:
                 raise ValueError("Apple profile identifier changed when downloading the same mailbox again")
-            if address not in identifiers and identifier in identifiers.values():
-                raise ValueError("Apple profiles for different mailboxes share a PayloadIdentifier")
-            identifiers[address] = identifier
+            if address not in identifiers:
+                for previous in identifiers.values():
+                    for field, values in identity.items():
+                        if set(values).intersection(previous[field]):
+                            raise ValueError(f"Apple profiles for different mailboxes share a {field}")
+            identifiers[address] = identity
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
             break

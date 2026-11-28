@@ -9,6 +9,7 @@ from pathlib import Path
 import runpy
 import sys
 import unittest
+import uuid
 
 
 SELF_HOST = Path(__file__).resolve().parents[1] / "deploy/self-host"
@@ -23,6 +24,13 @@ DOCUMENT = """<clientConfig version="1.1"><emailProvider id="mail.example.org">
 <outgoingServer type="smtp"><hostname>mail.example.org</hostname><port>465</port>
 <socketType>SSL</socketType><username>%EMAILADDRESS%</username><authentication>password-cleartext</authentication></outgoingServer>
 </emailProvider></clientConfig>"""
+
+
+def apple_profile(identifier, mail):
+    profile_id = uuid.uuid5(uuid.NAMESPACE_URL, identifier)
+    return {"PayloadType": "Configuration", "PayloadIdentifier": identifier, "PayloadUUID": str(profile_id),
+            "PayloadContent": [dict(mail, PayloadIdentifier=identifier + ".mail",
+                                    PayloadUUID=str(uuid.uuid5(profile_id, "mail")))]}
 
 
 class PublishedSettingsTests(unittest.TestCase):
@@ -60,10 +68,15 @@ class PublishedSettingsTests(unittest.TestCase):
             fields = {"HostName": "mail.example.org", "PortNumber": port, "UseSSL": True,
                       "Username": mail["EmailAddress"], "Authentication": "EmailAuthPassword"}
             mail.update({direction + "MailServer" + field: value for field, value in fields.items()})
-        profile = {"PayloadType": "Configuration", "PayloadIdentifier": "test.mail", "PayloadContent": [mail]}
+        profile = apple_profile("test.mail", mail)
+        mail = profile["PayloadContent"][0]
         def check():
             checker["verify_apple"](plistlib.dumps(profile), "mail.example.org", "reader@example.org")
         check()
+        for payload in (profile, mail):
+            for value in (123, "", "invalid", profile["PayloadUUID"] if payload is mail else mail["PayloadUUID"]):
+                with self.subTest(value=value), patch.dict(payload, PayloadUUID=value), self.assertRaises(ValueError):
+                    check()
         for field, value in (("IncomingMailServerUseSSL", False), ("OutgoingMailServerPortNumber", 25),
                              ("OutgoingMailServerUsername", "reader"), ("IncomingMailServerUseSSL", 1)):
             with self.subTest(field=field), patch.dict(mail, {field: value}), self.assertRaises(ValueError):
@@ -77,7 +90,7 @@ class PublishedSettingsTests(unittest.TestCase):
             for field, value in (("HostName", "mail.example.org"), ("PortNumber", port),
                                  ("Username", first), ("Authentication", "EmailAuthPassword"), ("UseSSL", True)):
                 mail[direction + "MailServer" + field] = value
-        profile = plistlib.dumps({"PayloadType": "Configuration", "PayloadIdentifier": "test.mail", "PayloadContent": [mail]})
+        profile = plistlib.dumps(apple_profile("test.mail", mail))
 
         def cached_response(url, timeout):
             response = BytesIO(profile)
@@ -96,8 +109,10 @@ class PublishedSettingsTests(unittest.TestCase):
             for address, identifier in zip((first, second, first), ids):
                 values = dict(mail, EmailAddress=address, IncomingMailServerUsername=address,
                               OutgoingMailServerUsername=address)
-                response = BytesIO(plistlib.dumps({"PayloadType": "Configuration",
-                                   "PayloadIdentifier": identifier, "PayloadContent": [values]}))
+                document = apple_profile(identifier, values)
+                if identifier == "duplicate-mail-uuid":
+                    document["PayloadContent"][0]["PayloadUUID"] = apple_profile("a", mail)["PayloadContent"][0]["PayloadUUID"]
+                response = BytesIO(plistlib.dumps(document))
                 response.headers = Message()
                 response.headers["Content-Type"] = "application/x-apple-aspen-config"
                 yield response
@@ -105,6 +120,7 @@ class PublishedSettingsTests(unittest.TestCase):
         with patch.dict(check.__globals__, verify_outlook=Mock(), check_outlook_discovery=Mock()):
             for ids, failure in [(("a", "a"), "share a PayloadIdentifier"),
                                  (("a", "b", "c"), "changed when downloading"),
+                                 (("a", "duplicate-mail-uuid"), "share a PayloadUUID"),
                                  (("a", "b", "a"), None)]:
                 opener.open.side_effect = [BytesIO(b""), *profiles(ids)]
                 with self.subTest(ids=ids):
