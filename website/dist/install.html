@@ -155,7 +155,7 @@ python3 check-client-settings.py \
         <dt>Restore on an isolated host</dt>
         <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
         <dt>Verify the recovered mailbox</dt>
-        <dd>Sign in, open a saved attachment and exchange mail with a test peer. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
+        <dd>Point the webmail hostname at the recovery IP on your test workstation. Sign in, open a saved attachment and exchange mail with a test peer. In a separate browser profile, sign in as the installation’s super administrator and check that the SMTP live monitor at <code>/protocol</code> shows <strong>connected</strong>. Remove the workstation override after testing. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
         <dt>Move public traffic</dt>
         <dd>If the sending IP changes, confirm outbound TCP 25 with the provider, set reverse DNS and check SPF for the new address. After cutover, check the sending IP and SPF, DKIM and DMARC results in a message received at an external mailbox.</dd>
       </dl>

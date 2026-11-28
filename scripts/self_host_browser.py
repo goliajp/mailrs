@@ -113,8 +113,8 @@ https://{host}:{port} {{
             # Sample both hops while this install and its temporary proxy still exist.
             # Use a credential-free readiness request and discard the response body.
             for label, url, options in (
-                ("web", f"http://127.0.0.1:{web_port}/api/health", ["-H", f"Host: {host}"]),
-                ("proxy", f"https://{host}:{port}/api/health",
+                ("web", f"http://127.0.0.1:{web_port}/api/readiness", ["-H", f"Host: {host}"]),
+                ("proxy", f"https://{host}:{port}/api/readiness",
                  ["--resolve", f"{host}:{port}:127.0.0.1", "--cacert", str(stack.install / "ca.pem")]),
             ):
                 try:

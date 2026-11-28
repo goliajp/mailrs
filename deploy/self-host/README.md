@@ -741,6 +741,22 @@ docker compose exec -T core sh -ec 'curl -fsS -X POST -H "Authorization: Bearer 
 
 An HTTP 503 means the comparison could not read the storage. Check the mounted volumes and core logs, then repeat. A nonzero `missing_message_facts` or `blob_ref_names_no_file` calls for investigation in the recovered copy. `unread_count_unavailable` counts conversations whose unread total could not be verified. If `still` is false, the index changed during the scan. A null value means the core could not measure changes. Use the two-mailbox UID and message digest check above to confirm delivery to the intended recipients.
 
+### Verify recovered web access before switching traffic
+
+On the recovery host, check that the restored mailbox core and shared Kevy store both answer:
+
+```sh
+curl -fsS http://127.0.0.1:3100/api/health |
+  python3 -c 'import json, sys; h = json.load(sys.stdin); sys.exit(0 if h.get("ok") is True else "Recovered storage is unavailable")'
+```
+
+From a test workstation, follow the [HTTPS readiness check for a replacement proxy](#start-the-server) using the recovery IP. For the browser checks, point the webmail hostname at that same IP on the test workstation only. Confirm the browser connects to the recovery address and accepts the certificate before entering credentials.
+
+1. Open a fresh browser profile and sign in as a test mailbox user. Open a message saved before the backup and verify its contents.
+2. Open a second, separate browser profile. Sign in as the installation’s super administrator, complete any authenticator challenge, open `/protocol`, and wait for the SMTP live monitor to show **connected**.
+3. If sign-in fails, note the time and check `docker compose logs --since 5m web core kevy` on the recovery host. If the browser reaches the proxy but the web service does not receive the request, check the recovery proxy logs for the same time. Keep public traffic on the source until both sign-ins work.
+4. Remove the workstation’s hostname override when the checks finish.
+
 ### Move public traffic to the recovered host
 
 Keep the recovered project selected after you leave the recovery shell. In that shell, record the running core container and the two Compose settings:
