@@ -101,15 +101,12 @@ async function swipeRow(page: Page, index: number, dx: number) {
       ([type, x, y, index]) => {
         const row = document.querySelectorAll('[role="listitem"]')[index as number]
         const target = row.parentElement as HTMLElement
-        const t = new Touch({ clientX: x as number, clientY: y as number, identifier: 1, target })
+        // Desktop WebKit exposes touch events but cannot construct a Touch.
+        const touch = { clientX: x, clientY: y, identifier: 1, target }
+        const active = type === 'touchend' ? [] : [touch]
+        const event = new Event(type as string, { bubbles: true, cancelable: true })
         target.dispatchEvent(
-          new TouchEvent(type as string, {
-            bubbles: true,
-            cancelable: true,
-            changedTouches: [t],
-            targetTouches: type === 'touchend' ? [] : [t],
-            touches: type === 'touchend' ? [] : [t],
-          })
+          Object.assign(event, { changedTouches: [touch], targetTouches: active, touches: active })
         )
       },
       [type, x, y0, index] as const
