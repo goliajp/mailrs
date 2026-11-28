@@ -24,23 +24,29 @@ fun MailViewModel.closeReset() {
  */
 fun MailViewModel.submitReset(address: String, code: String, password: String, repeated: String) {
     val prompt = state.value.reset ?: return
+    if (prompt.busy) return
     if (password != repeated) {
         _state.update { it.copy(reset = prompt.copy(failure = Texts.get(R.string.reset_mismatch))) }
         return
     }
-    _state.update { it.copy(reset = prompt.copy(busy = true, failure = null)) }
+    val submitted = prompt.copy(busy = true, failure = null)
+    _state.update { it.copy(reset = submitted) }
     viewModelScope.launch {
-        when (val r = client.resetPassword(prompt.server, address.trim(), code, password)) {
-            is MailrsClient.Outcome.Ok -> _state.update {
-                it.copy(reset = null, notice = Texts.get(R.string.reset_done), error = null)
-            }
-            is MailrsClient.Outcome.Err -> {
-                val whom = prompt.contact ?: contactText("", "")
-                val text = when (r.code) {
-                    jp.golia.mailrs.wire.INVALID_RESET_CODE -> Texts.get(R.string.reset_ask_new_code, r.message, whom)
-                    else -> r.message
+        val result = client.resetPassword(prompt.server, address.trim(), code, password)
+        _state.update { current ->
+            if (current.reset !== submitted) return@update current
+            when (result) {
+                is MailrsClient.Outcome.Ok -> current.copy(
+                    reset = null, notice = Texts.get(R.string.reset_done), error = null,
+                )
+                is MailrsClient.Outcome.Err -> {
+                    val whom = prompt.contact ?: contactText("", "")
+                    val text = when (result.code) {
+                        jp.golia.mailrs.wire.INVALID_RESET_CODE -> Texts.get(R.string.reset_ask_new_code, result.message, whom)
+                        else -> result.message
+                    }
+                    current.copy(reset = prompt.copy(failure = text))
                 }
-                _state.update { it.copy(reset = prompt.copy(busy = false, failure = text)) }
             }
         }
     }

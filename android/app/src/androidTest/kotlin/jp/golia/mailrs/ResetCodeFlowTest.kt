@@ -5,6 +5,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -52,6 +59,41 @@ class ResetCodeFlowTest : MailrsUiTest() {
         compose.onNodeWithTag("button.resetSubmit").performClick()
         waitForTag("text.resetDone", "the sign-in screen did not say the password is set")
         assertTrue("the reset never reached the server", done())
+    }
+
+    @Test
+    fun leaving_a_submitted_reset_keeps_its_reply_out_of_the_next_form() {
+        useStub()
+        for (code in listOf("WRONGCODE2", "goodc-ode23")) {
+            lateinit var pending: List<Job>
+            lateinit var vm: MailViewModel
+            compose.activityRule.scenario.onActivity { activity ->
+                vm = ViewModelProvider(activity)[MailViewModel::class.java]
+                val scope = vm.viewModelScope.coroutineContext.job
+                val previous = scope.children.toSet()
+                vm.openReset(stubBase(), "cleared@golia.jp")
+                vm.submitReset("cleared@golia.jp", code, "a sound new passphrase", "a sound new passphrase")
+                pending = scope.children.filterNot { it in previous }.toList()
+                vm.closeReset()
+                vm.openReset(stubBase(), "other@example.test")
+            }
+            assertTrue("the reset request was not in flight", pending.isNotEmpty())
+            runBlocking { withTimeout(TIMEOUT_MS) { pending.joinAll() } }
+            val state = vm.state.value
+            assertTrue("the previous request changed the new form", state.reset?.address == "other@example.test")
+            assertTrue("the previous request displayed a result", state.reset?.failure == null && state.notice == null)
+        }
+        waitForTag("field.resetAddress", "the new reset form disappeared")
+        if (InstrumentationRegistry.getArguments().getString("shots") == "true") saveScreenshot("reset-new-form")
+    }
+
+    @Test
+    fun system_back_returns_from_reset_to_sign_in() {
+        useStub()
+        compose.onNodeWithTag("button.haveResetCode").performClick()
+        waitForTag("field.resetCode", "the reset form never opened")
+        pressBack()
+        waitForTag("button.signIn", "system back did not return to sign in")
     }
 
     @Test

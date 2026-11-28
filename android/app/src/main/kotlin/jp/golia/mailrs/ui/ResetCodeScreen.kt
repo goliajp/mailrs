@@ -1,5 +1,6 @@
 package jp.golia.mailrs.ui
 
+import androidx.activity.compose.BackHandler
 import jp.golia.mailrs.R
 import jp.golia.mailrs.wire.Texts
 import androidx.compose.foundation.background
@@ -53,6 +54,8 @@ fun ResetCodeScreen(
     var repeated by remember { mutableStateOf("") }
     val whom = prompt.contact ?: contactText("", "")
     val ready = !prompt.busy && address.isNotBlank() && code.isNotBlank() && password.isNotEmpty()
+
+    BackHandler(onBack = onCancel)
 
     Column(
         Modifier
