@@ -92,19 +92,66 @@ pub fn maildir_root() -> PathBuf {
 
 /// [`list_mailboxes`] under `root` rather than `MAILRS_MAILDIR`.
 pub fn list_mailboxes_in(root: &std::path::Path, user: &str) -> Vec<MailboxInfo> {
-    discover_mailboxes(root, user, |_| Ok(())).expect("directory errors are ignored")
+    discover_mailboxes(root, user, || Ok(true), |_| Ok(())).expect("directory errors are ignored")
 }
 
 pub(crate) fn try_list_mailboxes_in(
     root: &std::path::Path,
     user: &str,
 ) -> std::io::Result<Vec<MailboxInfo>> {
-    discover_mailboxes(root, user, Err)
+    discover_mailboxes(root, user, || Ok(true), Err)
+}
+
+pub(crate) fn standard_folder_marker(user: &str) -> String {
+    format!("mailrs:user:{user}:imap:standard_folders")
+}
+
+pub(crate) fn has_maildir_history(state: &FastcoreState, user: &str) -> std::io::Result<bool> {
+    let store = state.mailbox.store_ref();
+    for key in [
+        standard_folder_marker(user),
+        mailrs_mailbox_kevy::keys::user_next_uid(user),
+    ] {
+        if store
+            .get(key.as_bytes())
+            .map_err(std::io::Error::other)?
+            .is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn account_mailboxes(
+    state: &FastcoreState,
+    root: &std::path::Path,
+    user: &str,
+    include_unprovisioned_inbox: bool,
+) -> std::io::Result<Vec<MailboxInfo>> {
+    if mailrs_intake::maildir::mailbox_dir("", user).is_none() {
+        return Err(std::io::Error::other("invalid mailbox address"));
+    }
+    discover_mailboxes(
+        root,
+        user,
+        || {
+            if has_maildir_history(state, user)? {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "established account Maildir unavailable",
+                ));
+            }
+            Ok(include_unprovisioned_inbox)
+        },
+        Err,
+    )
 }
 
 fn discover_mailboxes(
     root: &std::path::Path,
     user: &str,
+    include_missing_inbox: impl FnOnce() -> std::io::Result<bool>,
     on_error: impl Fn(std::io::Error) -> std::io::Result<()>,
 ) -> std::io::Result<Vec<MailboxInfo>> {
     let Some((local, domain)) = user.split_once('@') else {
@@ -127,6 +174,9 @@ fn discover_mailboxes(
         Ok(iter) => iter,
         Err(e) => {
             if e.kind() == std::io::ErrorKind::NotFound {
+                if !include_missing_inbox()? {
+                    out.clear();
+                }
                 // An account without deliveries may lack its own directory.
                 // Its configured storage root must still be reachable.
                 if let Err(error) = std::fs::read_dir(root) {

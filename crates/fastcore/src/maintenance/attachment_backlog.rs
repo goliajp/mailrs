@@ -373,6 +373,19 @@ mod tests {
 
         std::fs::remove_file(&new).unwrap();
         mailrs_maildir::Maildir::create(&dir).unwrap();
+        state
+            .mailbox
+            .allocate_uid("u@x", "indexed@example.test")
+            .unwrap();
+        let offline = root.path().join("detached");
+        std::fs::rename(&dir, &offline).unwrap();
+        update(&state, |p| p.state = RunState::Running);
+        run(&state).await;
+        let missing = load(&state).unwrap();
+        assert_eq!(missing.state, RunState::PausedStorage);
+        assert_eq!(missing.after_thread, checkpoint.after_thread);
+        assert_eq!(missing.messages_walked, 1);
+        std::fs::rename(offline, &dir).unwrap();
         update(&state, |p| p.state = RunState::Running);
         run(&state).await;
         let done = load(&state).unwrap();

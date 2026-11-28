@@ -27,17 +27,7 @@ impl RealAccount {
 
     fn lock_home(&self) -> Result<(PathBuf, File)> {
         let home = self.mailbox_path()?;
-        let store = self.state.mailbox.store_ref();
-        let marker = self.standard_folder_marker();
-        let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
-        let established = store
-            .get(marker.as_bytes())
-            .map_err(std::io::Error::other)?
-            .is_some()
-            || store
-                .get(counter.as_bytes())
-                .map_err(std::io::Error::other)?
-                .is_some();
+        let established = backend::has_maildir_history(&self.state, &self.user)?;
         if !established && !home.try_exists()? {
             // Create only the domain and account, never an offline storage root.
             for path in [home.parent().expect("account has a domain"), &home] {
@@ -70,15 +60,11 @@ impl RealAccount {
         }
     }
 
-    fn standard_folder_marker(&self) -> String {
-        format!("mailrs:user:{}:imap:standard_folders", self.user)
-    }
-
     /// Provision the physical destinations advertised to mail clients, preserving
     /// existing folder names, contents and UID generations.
     pub(super) fn ensure_default_folders(&self) -> Result<()> {
         let (home, lock) = self.lock_home()?;
-        let marker = self.standard_folder_marker();
+        let marker = backend::standard_folder_marker(&self.user);
         let store = self.state.mailbox.store_ref();
         let initialized = store
             .get(marker.as_bytes())
@@ -212,7 +198,7 @@ impl RealAccount {
                 .state
                 .mailbox
                 .store_ref()
-                .get(self.standard_folder_marker().as_bytes())
+                .get(backend::standard_folder_marker(&self.user).as_bytes())
                 .map_err(std::io::Error::other)?
                 .is_some()
         {

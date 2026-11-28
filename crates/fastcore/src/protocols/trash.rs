@@ -171,7 +171,7 @@ impl RealAccount {
         if folders.is_empty() && whole.is_none() {
             return Ok(messages);
         }
-        for mb in backend::try_list_mailboxes_in(&self.maildir_root, &self.user)? {
+        for mb in self.mailboxes()? {
             let all = whole.is_some_and(|w| mb.name.eq_ignore_ascii_case(w));
             let physical = if mb.name == "INBOX" {
                 "INBOX"

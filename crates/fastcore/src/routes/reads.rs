@@ -279,13 +279,10 @@ pub(crate) async fn list_sent_messages(
 }
 
 /// Count filed copies without reading message bodies, parsing headers or assigning UIDs.
-fn stored_messages(root: &str, user: &str) -> std::io::Result<u64> {
-    let home = mailrs_intake::maildir::mailbox_dir(root, user)
-        .ok_or_else(|| std::io::Error::other("invalid mailbox address"))?;
-    let folders = crate::imap::backend::try_list_mailboxes_in(std::path::Path::new(root), user)?;
-    if !home.try_exists()? {
-        return Ok(0);
-    }
+fn stored_messages(state: &FastcoreState, user: &str) -> std::io::Result<u64> {
+    let root = &state.maildir_root;
+    let folders =
+        crate::imap::backend::account_mailboxes(state, std::path::Path::new(root), user, false)?;
     let mut total = 0;
     for folder in folders {
         for leaf in ["new", "cur"] {
@@ -313,10 +310,10 @@ pub(crate) async fn list_mailboxes(
 ) -> Result<Json<mailrs_core_api::method::mailbox::ListMailboxesResponse>, axum::http::StatusCode> {
     use mailrs_core_api::method::mailbox::{ListMailboxesResponse, MailboxWire};
     let stored_messages = if query.count_messages {
-        let root = state.maildir_root.clone();
+        let storage = state.clone();
         let owner = user.clone();
         Some(
-            tokio::task::spawn_blocking(move || stored_messages(&root, &owner))
+            tokio::task::spawn_blocking(move || stored_messages(&storage, &owner))
                 .await
                 .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)?
                 .map_err(|error| {
@@ -460,10 +457,11 @@ mod mailbox_totals_tests {
     #[test]
     fn stored_copies_survive_folder_moves_and_decrease_on_removal() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().to_str().unwrap();
+        let mut state = crate::tests::fresh_state_owned();
+        state.maildir_root = tmp.path().to_str().unwrap().into();
         let owner = "reader@example.test";
         let home = tmp.path().join("example.test/reader");
-        assert_eq!(stored_messages(root, owner).unwrap(), 0);
+        assert_eq!(stored_messages(&state, owner).unwrap(), 0);
         for folder in [&home, &home.join(".Receipts")] {
             for leaf in ["new", "cur", "tmp"] {
                 fs::create_dir_all(folder.join(leaf)).unwrap();
@@ -472,15 +470,24 @@ mod mailbox_totals_tests {
         fs::write(home.join("new/first"), b"first").unwrap();
         fs::write(home.join("new/second"), b"second").unwrap();
         fs::write(home.join("tmp/unfinished"), b"pending").unwrap();
-        assert_eq!(stored_messages(root, owner).unwrap(), 2);
+        assert_eq!(stored_messages(&state, owner).unwrap(), 2);
         fs::copy(home.join("new/second"), home.join(".Receipts/cur/copy:2,S")).unwrap();
-        assert_eq!(stored_messages(root, owner).unwrap(), 3);
+        assert_eq!(stored_messages(&state, owner).unwrap(), 3);
         fs::rename(home.join("new/first"), home.join(".Receipts/new/first")).unwrap();
-        assert_eq!(stored_messages(root, owner).unwrap(), 3);
+        assert_eq!(stored_messages(&state, owner).unwrap(), 3);
         fs::remove_file(home.join("new/second")).unwrap();
-        assert_eq!(stored_messages(root, owner).unwrap(), 2);
-        assert_eq!(stored_messages(root, "other@example.test").unwrap(), 0);
+        assert_eq!(stored_messages(&state, owner).unwrap(), 2);
+        assert_eq!(stored_messages(&state, "other@example.test").unwrap(), 0);
+        state
+            .mailbox
+            .allocate_uid(owner, "first@example.test")
+            .unwrap();
+        let detached = tmp.path().join("detached");
+        fs::rename(&home, &detached).unwrap();
+        assert!(stored_messages(&state, owner).is_err());
+        fs::rename(detached, &home).unwrap();
+        assert_eq!(stored_messages(&state, owner).unwrap(), 2);
         fs::remove_dir(home.join("new")).unwrap();
-        assert!(stored_messages(root, owner).is_err());
+        assert!(stored_messages(&state, owner).is_err());
     }
 }

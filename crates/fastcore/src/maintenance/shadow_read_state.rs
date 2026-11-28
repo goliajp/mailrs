@@ -46,13 +46,13 @@ fn base_id(blob_ref: &str) -> &str {
 /// One filesystem pass per mailbox rather than a `locate` per message:
 /// `locate` would be correct but is O(mailbox) per lookup, and a user with
 /// thirty thousand messages makes that quadratic.
-fn flags_on_disk(root: &Path, user: &str) -> io::Result<HashMap<String, Vec<Flag>>> {
+fn flags_on_disk(
+    state: &FastcoreState,
+    root: &Path,
+    user: &str,
+) -> io::Result<HashMap<String, Vec<Flag>>> {
     let mut out = HashMap::new();
-    for mb in crate::imap::backend::try_list_mailboxes_in(root, user)? {
-        // Accounts can exist before their first delivery creates a Maildir.
-        if mb.name == "INBOX" && !mb.path.try_exists()? {
-            continue;
-        }
+    for mb in crate::imap::backend::account_mailboxes(state, root, user, false)? {
         let md = Maildir::open(&mb.path);
         for entry in md.scan_new()?.into_iter().chain(md.scan_cur()?) {
             out.insert(entry.id.0, entry.flags);
@@ -131,7 +131,7 @@ fn read_state_report(state: &Arc<FastcoreState>, root: &Path) -> io::Result<serd
     };
 
     for user in &users {
-        let disk = flags_on_disk(root, user)?;
+        let disk = flags_on_disk(state, root, user)?;
         let mut u_disk = 0u64;
         let mut u_index = 0u64;
         let mut u_counts = 0u64;

@@ -33,21 +33,24 @@ impl RealAccount {
         }
     }
 
+    pub(super) fn mailboxes(&self) -> Result<Vec<FcMailbox>> {
+        Ok(backend::account_mailboxes(
+            &self.state,
+            &self.maildir_root,
+            &self.user,
+            true,
+        )?)
+    }
+
     pub(crate) fn mailbox_names(&self) -> Result<Vec<String>> {
-        Ok(
-            backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?
-                .into_iter()
-                .map(|m| m.name)
-                .collect(),
-        )
+        Ok(self.mailboxes()?.into_iter().map(|m| m.name).collect())
     }
 
     pub(crate) fn mailbox(&self, name: &str) -> Result<Option<FcMailbox>> {
-        Ok(
-            backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?
-                .into_iter()
-                .find(|m| m.name.eq_ignore_ascii_case(name)),
-        )
+        Ok(self
+            .mailboxes()?
+            .into_iter()
+            .find(|m| m.name.eq_ignore_ascii_case(name)))
     }
 
     pub(crate) fn messages(&self, mailbox: &FcMailbox) -> Result<Vec<Message<PathBuf>>> {
@@ -60,15 +63,7 @@ impl RealAccount {
                     && !mailbox.path.try_exists()?
                     && std::fs::metadata(&self.maildir_root)?.is_dir() =>
             {
-                let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
-                if self
-                    .state
-                    .mailbox
-                    .store_ref()
-                    .get(counter.as_bytes())
-                    .map_err(std::io::Error::other)?
-                    .is_some()
-                {
+                if backend::has_maildir_history(&self.state, &self.user)? {
                     return Err(error.into());
                 }
                 Vec::new()

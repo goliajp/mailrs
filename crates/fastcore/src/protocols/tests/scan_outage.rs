@@ -91,6 +91,13 @@ async fn folder_changes_do_not_replace_an_unavailable_account_maildir() {
             let reply = client.cmd(command).await;
             assert!(tagged(&reply).contains(" NO "), "{reply}");
         }
+        if path == home {
+            for command in ["LIST \"\" \"*\"", "SELECT INBOX"] {
+                let reply = client.cmd(command).await;
+                assert!(tagged(&reply).contains(" NO "), "{reply}");
+                assert!(!reply.contains(" EXISTS"), "{reply}");
+            }
+        }
         assert!(!core.prepare_inbox(USER));
         assert!(core.fileinto_subfolder(USER, "Travel").is_err());
         assert!(mailrs_intake::import::file(&store, USER, body, None).is_err());

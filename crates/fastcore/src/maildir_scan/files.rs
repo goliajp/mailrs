@@ -109,26 +109,21 @@ pub(crate) fn paths_on_disk(
         .collect()
 }
 
-/// Build the attachment walk's index. An account that has received no
-/// mail can lack new/ or cur/; a failed directory read must stop the walk.
+/// Build a complete index before advancing the attachment walk's checkpoint.
 pub(crate) fn attachment_paths_on_disk(
     state: &crate::FastcoreState,
     user: &str,
 ) -> std::io::Result<std::collections::HashMap<String, std::path::PathBuf>> {
     let mut paths = std::collections::HashMap::new();
-    for mb in crate::imap::backend::try_list_mailboxes_in(
+    for mb in crate::imap::backend::account_mailboxes(
+        state,
         std::path::Path::new(&state.maildir_root),
         user,
+        false,
     )? {
         let dir = mailrs_maildir::Maildir::open(&mb.path);
-        for scan in [dir.scan_new(), dir.scan_cur()] {
-            match scan {
-                Ok(entries) => {
-                    paths.extend(entries.into_iter().map(|entry| (entry.id.0, entry.path)))
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
+        for entry in dir.scan_new()?.into_iter().chain(dir.scan_cur()?) {
+            paths.insert(entry.id.0, entry.path);
         }
     }
     Ok(paths)
