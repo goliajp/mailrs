@@ -43,6 +43,19 @@ describe('invite times', () => {
     expect(formatDateTime(dt)).not.toMatch(/\d:\d\d/)
   })
 
+  it('repeats the end date only when a timed invitation spans midnight for the reader', () => {
+    const start = { Floating: '2026-08-20T22:00:00' }
+    const later = { Floating: '2026-08-20T23:30:00' }
+    const tomorrow = { Floating: '2026-08-21T00:30:00' }
+    const clock = new Date(2026, 7, 20, 23, 30).toLocaleTimeString(currentLocale(), {
+      timeStyle: 'short',
+    })
+    expect(formatLocalRange(start, later)).toBe(formatDateTime(start) + ' → ' + clock)
+    expect(formatLocalRange(start, tomorrow)).toBe(
+      formatDateTime(start) + ' → ' + formatDateTime(tomorrow)
+    )
+  })
+
   it('shows the occupied calendar dates in both invitation layouts', () => {
     const first = { Date: '2026-12-31' }
     const midnight = new Date('2026-12-31T00:00:00Z')

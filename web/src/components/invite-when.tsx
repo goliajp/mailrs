@@ -37,7 +37,7 @@ export function InviteWhen({ payload }: { payload: InvitePayload }) {
                 differ. "08:00" alone is a different claim from "08:00
                 here, 16:00 where it was scheduled", and the second is
                 what somebody joining across an ocean checks. */}
-            {organiserTime && <span className="text-fg-muted/70"> · {organiserTime}</span>}
+            {organiserTime && <span> · {organiserTime}</span>}
           </span>
         </div>
       )}

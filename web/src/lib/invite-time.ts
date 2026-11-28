@@ -83,8 +83,13 @@ export function formatLocalRange(
 ): string {
   if (isDateOnly(start)) return allDayRange(start, end, { dateStyle: 'medium' })
   const s = formatDateTime(start)
-  const e = formatDateTime(end)
   if (!s) return ''
+  const from = toLocalDate(start)
+  const until = toLocalDate(end)
+  if (from && until && !isDateOnly(end) && from.toDateString() === until.toDateString()) {
+    return `${s} → ${until.toLocaleTimeString(currentLocale(), { timeStyle: 'short' })}`
+  }
+  const e = formatDateTime(end)
   if (!e) return s
   return `${s} → ${e}`
 }
