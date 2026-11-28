@@ -120,6 +120,47 @@ impl KevyMailboxStore {
             .map_err(std::io::Error::from)
     }
 
+    /// Reserve an IMAP UID for a newly filed physical copy. All readers of
+    /// this file see the reservation, and Web lookups still resolve its Message-ID.
+    pub fn reserve_filed_uid(&self, user: &str, file: &str, message_id: &str) -> io::Result<u32> {
+        let files = keys::user_imap_file_uids(user);
+        let counter = keys::user_next_uid(user);
+        let forward = keys::user_msg_by_uid(user);
+        let reverse = keys::user_uid_by_mid(user);
+        self.store()
+            .atomic(|ctx| {
+                if let Some(saved) = ctx.hget(files.as_bytes(), file.as_bytes())? {
+                    return std::str::from_utf8(&saved)
+                        .ok()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| io::Error::other("invalid saved file UID").into());
+                }
+                let next = ctx.incr(counter.as_bytes())?;
+                let uid = u32::try_from(next)
+                    .ok()
+                    .filter(|n| *n > 0 && *n < u32::MAX)
+                    .ok_or_else(|| io::Error::other("IMAP UID range exhausted"))?;
+                let value = uid.to_string();
+                ctx.hset(files.as_bytes(), &[(file.as_bytes(), value.as_bytes())])?;
+                ctx.hset(
+                    forward.as_bytes(),
+                    &[(value.as_bytes(), message_id.as_bytes())],
+                )?;
+                if ctx
+                    .hget(reverse.as_bytes(), message_id.as_bytes())?
+                    .is_none()
+                {
+                    ctx.hset(
+                        reverse.as_bytes(),
+                        &[(message_id.as_bytes(), value.as_bytes())],
+                    )?;
+                }
+                Ok(uid)
+            })
+            .map_err(io::Error::from)
+    }
+
     pub fn index_uid(&self, user: &str, uid: u32, message_id: &str) -> io::Result<()> {
         let idx_key = keys::user_msg_by_uid(user);
         self.store().hset(

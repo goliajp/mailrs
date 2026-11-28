@@ -92,24 +92,40 @@ pub fn copy_to(
     dest: &MailboxInfo,
 ) -> std::io::Result<u32> {
     let bytes = read_message(msg).ok_or_else(|| std::io::Error::other("source missing"))?;
-    let (id, path) = deliver_flagged(&dest.path, &bytes, &msg.flags, Some(msg.internal_date))?;
-    crate::ingest_delivered_file(
+    let (uid, _) = file_message(
         state,
         user,
-        &blob_ref_for(dest, &id.0),
+        dest,
         &bytes,
-        &dest.name,
-        None,
-    );
-    Ok(new_file_uid(state, user, &id.0, &path))
+        &msg.flags,
+        Some(msg.internal_date),
+    )?;
+    Ok(uid)
 }
 
-/// The uid of a file just delivered, from the allocator every reader of
-/// the mailbox resolves it with.
-fn new_file_uid(state: &Arc<FastcoreState>, user: &str, base: &str, path: &Path) -> u32 {
-    let empty_cache = std::collections::HashMap::new();
-    let empty_seen = std::collections::HashSet::new();
-    resolve_uid(state, user, &empty_cache, &empty_seen, base, path)
+fn file_message(
+    state: &Arc<FastcoreState>,
+    user: &str,
+    dest: &MailboxInfo,
+    bytes: &[u8],
+    flags: &[Flag],
+    internal_date: Option<i64>,
+) -> std::io::Result<(u32, PathBuf)> {
+    let (id, path) = deliver_flagged(&dest.path, bytes, flags, internal_date)?;
+    let blob_ref = blob_ref_for(dest, &id.0);
+    let mid = mailrs_intake::headers::message_id_or_file_id(
+        mailrs_intake::headers::message_id_of(bytes),
+        &blob_ref,
+    );
+    let uid = match state.mailbox.reserve_filed_uid(user, &id.0, &mid) {
+        Ok(uid) => uid,
+        Err(error) => {
+            std::fs::remove_file(path)?;
+            return Err(error);
+        }
+    };
+    crate::ingest::ingest_with_uid(state, user, &blob_ref, bytes, &dest.name, None, Some(uid));
+    Ok((uid, path))
 }
 
 /// Remove a message file, its size taken off the user's usage by the one
@@ -156,18 +172,7 @@ pub fn append(
     if crate::live_sync::quota_exceeded_on(state.net_conn().as_mut(), user) {
         return Err(std::io::Error::other("over quota"));
     }
-    let (id, path) = deliver_flagged(&mb.path, bytes, flags, internal_date)?;
-    // Write-through to the thread index, which also counts the bytes
-    // against the user's usage, exactly like spool_drain does
-    // for inbound mail. Without this an APPEND (a client filing its own
-    // sent copy into .Sent, say) lands on disk but stays invisible to
-    // the conversation views until the periodic maildir self-heal
-    // notices it — which is precisely why that sweep had to scan every
-    // file in the mailbox on every cycle (2026-07-19).
-    crate::ingest_delivered_file(state, user, &blob_ref_for(mb, &id.0), bytes, &mb.name, None);
-    let m = bump_modseq(state, user);
-    set_file_modseq(state, user, &id.0, m);
-    Ok((new_file_uid(state, user, &id.0, &path), path))
+    file_message(state, user, mb, bytes, flags, internal_date)
 }
 
 /// Record an expunged uid for QRESYNC `VANISHED (EARLIER)` replay

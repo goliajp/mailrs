@@ -19,7 +19,7 @@ use crate::FastcoreState;
 /// values come from `allocate_uid` (keyed by Message-ID), i.e. the SAME
 /// per-user uid space message wires and the web API use.
 pub(crate) fn uid_cache_key(user: &str) -> String {
-    format!("mailrs:user:{user}:imap:uid_by_file")
+    mailrs_mailbox_kevy::keys::user_imap_file_uids(user)
 }
 
 /// Resolve the persistent uid for one maildir file, consulting /

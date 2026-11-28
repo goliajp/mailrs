@@ -11,6 +11,10 @@ pub use admin::*;
 pub use attachments::*;
 pub use threads::*;
 
+pub fn user_imap_file_uids(user: &str) -> String {
+    format!("mailrs:user:{user}:imap:uid_by_file")
+}
+
 /// Per-user uid → message_id index — hash where field=uid, value=message_id.
 /// Populated by the deliver path + `mailrs-fastcore-backfill-uid-index`.
 pub fn user_msg_by_uid(user: &str) -> String {

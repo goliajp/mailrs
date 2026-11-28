@@ -321,3 +321,59 @@ async fn a_new_process_finishes_deletion_after_the_maildir_is_detached() {
     assert!(run(false).success());
     assert!(!staging.exists());
 }
+
+#[tokio::test]
+async fn moving_mail_back_assigns_a_new_uid_in_the_original_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let source = "1700000001.M1P1.h";
+    let raw = b"Message-ID: <receipt@example.test>\r\nSubject: receipt\r\n\r\npaid\r\n";
+    std::fs::write(home.join("new").join(source), raw).unwrap();
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(c.cmd("CREATE Filed").await.contains("OK CREATE"));
+    c.cmd("SELECT INBOX").await;
+    assert!(c.cmd("UID SEARCH ALL").await.contains("* SEARCH 1\r\n"));
+    for destination in ["Filed", "INBOX"] {
+        let moved = c.cmd(&format!("UID MOVE 1:* {destination}")).await;
+        assert!(tagged(&moved).contains("OK MOVE completed"), "{moved}");
+        assert!(
+            c.cmd(&format!("SELECT {destination}"))
+                .await
+                .contains("* 1 EXISTS")
+        );
+    }
+    let inventory = c.cmd("UID SEARCH ALL").await;
+    let uid: u32 = inventory
+        .lines()
+        .find_map(|line| line.strip_prefix("* SEARCH "))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        uid > 1,
+        "a returning message reused its expunged UID: {inventory}"
+    );
+    let mut reconnected = Imap::connect(&dir).await;
+    reconnected
+        .cmd(&format!("LOGIN {USER} \"{PASSWORD}\""))
+        .await;
+    reconnected.cmd("SELECT INBOX").await;
+    assert!(
+        reconnected
+            .cmd(&format!("UID FETCH {uid} (BODY.PEEK[])"))
+            .await
+            .contains("paid")
+    );
+    let indexed = dir
+        .state
+        .mailbox
+        .get_message_by_uid(USER, uid)
+        .unwrap()
+        .unwrap();
+    let wire: mailrs_core_api::method::message::MessageWire =
+        serde_json::from_slice(&indexed).unwrap();
+    assert_eq!(wire.uid, uid);
+    assert_eq!(wire.message_id, "receipt@example.test");
+}

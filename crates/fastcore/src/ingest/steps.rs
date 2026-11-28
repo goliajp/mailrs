@@ -11,10 +11,12 @@ pub(super) fn assign_uid(
     bare: &str,
     message_id: &str,
     blob_ref: &str,
+    filed_uid: Option<u32>,
 ) -> u32 {
     let m = crate::imap::backend::bump_modseq(state, addr);
     crate::imap::backend::set_file_modseq(state, addr, bare, m);
-    let uid = state.mailbox.allocate_uid(addr, message_id).unwrap_or(0);
+    let uid =
+        filed_uid.unwrap_or_else(|| state.mailbox.allocate_uid(addr, message_id).unwrap_or(0));
     // The maildir's copy of the promise. Appended rather than read-checked:
     // delivery is the hot path, the list is append-only by design, and the
     // self-heal reads it back before allocating anything.

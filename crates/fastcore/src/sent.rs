@@ -77,7 +77,7 @@ impl SentStore for Store {
         body: &[u8],
         a: &Arrival<'_>,
     ) -> io::Result<()> {
-        crate::ingest::store_arrival(&self.0, user, blob_ref, body, a, None);
+        crate::ingest::store_arrival(&self.0, user, blob_ref, body, a, None, None);
         Ok(())
     }
     fn index_arrival(
@@ -88,7 +88,7 @@ impl SentStore for Store {
         a: &Arrival<'_>,
         fraud_verdict: Option<&str>,
     ) -> io::Result<()> {
-        crate::ingest::store_arrival(&self.0, user, blob_ref, body, a, fraud_verdict);
+        crate::ingest::store_arrival(&self.0, user, blob_ref, body, a, fraud_verdict, None);
         Ok(())
     }
 }

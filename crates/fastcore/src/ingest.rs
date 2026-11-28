@@ -37,6 +37,27 @@ pub(crate) fn ingest_delivered_file(
     // bounce were never examined, and an absent verdict says so.
     fraud_verdict: Option<&str>,
 ) {
+    ingest_with_uid(
+        state,
+        addr,
+        blob_ref,
+        body,
+        target_folder,
+        fraud_verdict,
+        None,
+    );
+}
+
+/// For IMAP filing, index the destination under the UID promised by APPEND or COPY.
+pub(crate) fn ingest_with_uid(
+    state: &Arc<FastcoreState>,
+    addr: &str,
+    blob_ref: &str,
+    body: &[u8],
+    target_folder: &str,
+    fraud_verdict: Option<&str>,
+    filed_uid: Option<u32>,
+) {
     let a = derive(
         &Threads(state),
         state.net_conn(),
@@ -55,7 +76,7 @@ pub(crate) fn ingest_delivered_file(
         false => crate::importance::score_inbound(state, addr, &a.from, a.head, body),
     };
     effects::before_store(state.net_conn(), addr, &a, body.len());
-    let held = store_arrival(state, addr, blob_ref, body, &a, fraud_verdict);
+    let held = store_arrival(state, addr, blob_ref, body, &a, fraud_verdict, filed_uid);
     if let Some((level, score)) = verdict {
         crate::importance::record_verdict(state, addr, &a.thread_id, level, score);
     }
@@ -97,6 +118,7 @@ pub(crate) fn store_arrival(
     body: &[u8],
     a: &Arrival<'_>,
     fraud_verdict: Option<&str>,
+    filed_uid: Option<u32>,
 ) -> bool {
     let bare = blob_ref.rsplit('/').next().unwrap_or(blob_ref);
     // This very file already stored for this user: the spool file is being
@@ -115,7 +137,7 @@ pub(crate) fn store_arrival(
     let (uid, flags) = match &prior {
         Some(p) => (p.uid, p.flags),
         None => {
-            let uid = assign_uid(state, addr, bare, &a.message_id, blob_ref);
+            let uid = assign_uid(state, addr, bare, &a.message_id, blob_ref, filed_uid);
             (uid, u32::from(a.is_own) * mailrs_mailbox::types::FLAG_SEEN)
         }
     };
