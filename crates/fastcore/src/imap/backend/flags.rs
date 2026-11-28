@@ -125,19 +125,6 @@ pub fn remove_message(state: &FastcoreState, user: &str, msg: &ImapMessage) -> s
     }
 }
 
-/// A copy in `dest`, then the source removed: the user's usage ends where
-/// it started. Returns the uid the message has in `dest`.
-pub fn move_to(
-    state: &Arc<FastcoreState>,
-    user: &str,
-    msg: &ImapMessage,
-    dest: &MailboxInfo,
-) -> std::io::Result<u32> {
-    let uid = copy_to(state, user, msg, dest)?;
-    remove_message(state, user, msg)?;
-    Ok(uid)
-}
-
 /// Build the `blob_ref` that `ingest_delivered_file` (and later
 /// `enrich_with_body`) expects: a bare filename for INBOX, or
 /// `.Folder/<filename>` for a Maildir++ subfolder. Mirrors the

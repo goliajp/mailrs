@@ -172,7 +172,10 @@ impl RealAccount {
     ) -> Result<Filed> {
         let msg = to_imap(m);
         let uidvalidity = self.uidvalidity(to)?;
-        let uid = backend::move_to(&self.state, &self.user, &msg, to)?;
+        let source = super::forget::Doomed::read(from, &m.key)?;
+        let uid = backend::copy_to(&self.state, &self.user, &msg, to)?;
+        backend::remove_message(&self.state, &self.user, &msg)?;
+        self.forget(&source);
         self.index_flags(uid, &m.flags);
         let ms = backend::bump_modseq(&self.state, &self.user);
         backend::record_vanished(&self.state, &self.user, &from.state_name, m.uid, ms);

@@ -106,3 +106,38 @@ async fn unavailable_destination_keeps_the_source_until_move_can_finish() {
         original
     );
 }
+
+#[tokio::test]
+async fn move_retires_the_source_from_the_conversation_index() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(c.cmd("CREATE Filed").await.contains("OK CREATE"));
+    let raw = b"Subject: note\r\n\r\nbody without a Message-ID\r\n";
+    let source = "1700000001.M1P1.h";
+    std::fs::write(home.join("new").join(source), raw).unwrap();
+    crate::ingest_delivered_file(&dir.state, USER, source, raw, "INBOX", None);
+    let mid = mailrs_intake::headers::message_id_or_file_id(String::new(), source);
+    let store = &dir.state.mailbox;
+    assert!(store.user_message_facts(USER, &mid).unwrap().is_some());
+    c.cmd("SELECT INBOX").await;
+    let moved = c.cmd("UID MOVE 1:* Filed").await;
+    assert!(tagged(&moved).contains("OK MOVE completed"), "{moved}");
+    let file = std::fs::read_dir(home.join(".Filed/new"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(std::fs::read(file.path()).unwrap(), raw);
+    let destination = file.file_name().into_string().unwrap();
+    let filed_mid = mailrs_intake::headers::message_id_or_file_id(String::new(), &destination);
+    assert!(
+        store
+            .user_message_facts(USER, &filed_mid)
+            .unwrap()
+            .is_some()
+    );
+    assert!(store.user_message_facts(USER, &mid).unwrap().is_none());
+}
