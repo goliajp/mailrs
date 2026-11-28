@@ -263,6 +263,8 @@ Use an address on the configured email domain. If the command reports that the d
 
 Sign in to the new installation and send a message with a unique subject to an account you control at another provider. Open the received message’s original headers there. In the receiving provider’s authentication results, check for SPF and DKIM passes and a DMARC pass for your visible From domain. Verify the sending IP against the address you expect. Keep the message so you can reply to it after switching public routing.
 
+If the web app says it could not confirm the send, leave the draft open. Open Sent in a second tab and look for the test subject, recipient and time. Check the external mailbox as well, including its spam folder. Mailrs saves the Sent copy before adding the message to the outgoing queue. Receipt at the other provider confirms delivery. If the message has not arrived, check for a delivery failure notice and have the administrator inspect the outgoing queue before deciding whether to send again.
+
 ### Test incoming mail before switching MX
 
 On an external mail host you control that can send on TCP 25, deliver one message straight to the new hostname. Use an envelope sender belonging to your test domain, from a host authorized to send for that domain, and a recipient you have already created on Mailrs. The example uses curl with SMTP and TLS support. Set the address variable to the new server’s reachable IP. The probe connects there even if public DNS still points to the old host. Keep the public mail hostname in the URL so curl verifies the server certificate. For IPv6, enclose the address in square brackets.
