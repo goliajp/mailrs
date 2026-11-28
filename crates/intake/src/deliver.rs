@@ -153,13 +153,15 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
         if legacy == "." || legacy == ".." || legacy.starts_with("..mailrs-h-") {
             return self.keep(addr);
         }
-        let (subfolder, _namespace_lock) = match self.core.fileinto_delivery(addr, folder) {
-            Ok(destination) => destination,
-            Err(error) => {
-                tracing::warn!(%error, recipient = %addr, "cannot resolve delivery folder");
-                return false;
-            }
-        };
+        let retry_file = self.retry.then_some(self.filename);
+        let (subfolder, _namespace_lock) =
+            match self.core.fileinto_delivery(addr, folder, retry_file) {
+                Ok(destination) => destination,
+                Err(error) => {
+                    tracing::warn!(%error, recipient = %addr, "cannot resolve delivery folder");
+                    return false;
+                }
+            };
         match self.write_copy(addr, &subfolder) {
             Ok(true) => {
                 tracing::info!(recipient = %addr, %subfolder, "sieve: fileinto");

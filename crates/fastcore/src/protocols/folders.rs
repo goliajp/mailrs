@@ -132,10 +132,27 @@ impl RealAccount {
 
     /// Resolve a Sieve destination under the same namespace lock as IMAP CREATE
     /// and RENAME. Two spellings of a newly filed folder share its first Maildir.
-    pub(crate) fn fileinto_folder(&self, name: &str) -> Result<(String, File)> {
+    pub(crate) fn fileinto_folder(
+        &self,
+        name: &str,
+        retry_file: Option<&str>,
+    ) -> Result<(String, File)> {
         use mailrs_intake::maildir::{imap_subfolder, maildir_subfolder};
         let (home, lock) = self.lock_home()?;
         let boxes = backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?;
+        if let Some(filename) = retry_file {
+            // A prior process may have filed this spool copy before the client
+            // renamed its folder and reused the old name. The catalog retains
+            // the physical Maildir across renames, including further renames.
+            let id = mailrs_maildir::MessageId(filename.to_owned());
+            for component in Catalog::load(&home)?.folders.into_keys() {
+                let dir = mailrs_maildir::Maildir::open(home.join(&component));
+                dir.check_delivery_directories()?;
+                if dir.path_of(&id)?.is_some() {
+                    return Ok((component, lock));
+                }
+            }
+        }
         let physical = |m: &backend::MailboxInfo| {
             m.path
                 .file_name()

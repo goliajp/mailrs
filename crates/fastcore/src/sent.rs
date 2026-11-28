@@ -51,7 +51,9 @@ impl SentStore for Store {
         user: &str,
     ) -> io::Result<(String, mailrs_maildir::Maildir, Option<std::fs::File>)> {
         let account = crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root());
-        let (component, lock) = account.fileinto_folder("Sent").map_err(io::Error::other)?;
+        let (component, lock) = account
+            .fileinto_folder("Sent", None)
+            .map_err(io::Error::other)?;
         let home = account.mailbox_path().map_err(io::Error::other)?;
         let folder = mailrs_maildir::Maildir::open(home.join(&component));
         Ok((component, folder, Some(lock)))

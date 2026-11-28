@@ -38,10 +38,12 @@ pub trait Core: Directory {
         Ok(crate::maildir::maildir_subfolder(folder))
     }
     /// Keep a mutable folder namespace stable while the drain writes and indexes its copy.
+    /// On a spool retry the filename identifies the copy even after a folder rename.
     fn fileinto_delivery(
         &self,
         addr: &str,
         folder: &str,
+        _retry_file: Option<&str>,
     ) -> std::io::Result<(String, Option<std::fs::File>)> {
         Ok((self.fileinto_subfolder(addr, folder)?, None))
     }

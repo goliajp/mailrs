@@ -117,7 +117,7 @@ async fn sieve_uses_one_maildir_for_concurrent_case_variants_and_imap_rename() {
         (first.join().unwrap(), second.join().unwrap())
     });
     assert_eq!(first, second);
-    let (folder, guard) = core.fileinto_delivery(USER, "Receipts").unwrap();
+    let (folder, guard) = core.fileinto_delivery(USER, "Receipts", None).unwrap();
     assert_eq!(folder, first);
     let contender = std::fs::File::open(&home).unwrap();
     assert!(matches!(
@@ -137,9 +137,29 @@ async fn sieve_uses_one_maildir_for_concurrent_case_variants_and_imap_rename() {
     assert_eq!(core.fileinto_subfolder(USER, "FILED").unwrap(), first);
     let reused = core.fileinto_subfolder(USER, "rEcEiPtS").unwrap();
     assert_ne!(reused, first);
+    let old_maildir = mailrs_maildir::Maildir::open(home.join(&first));
+    old_maildir
+        .mark_processed(
+            &mailrs_maildir::MessageId("first".into()),
+            &[mailrs_maildir::Flag::Seen],
+        )
+        .unwrap();
+    let (retry, guard) = core
+        .fileinto_delivery(USER, "Receipts", Some("first"))
+        .unwrap();
+    assert_eq!(retry, first);
+    assert!(
+        mailrs_intake::maildir::deliver(root, USER, &retry, "first", b"receipt", true).unwrap()
+    );
+    drop(guard);
+    let (unwritten, _) = core
+        .fileinto_delivery(USER, "Receipts", Some("second"))
+        .unwrap();
+    assert_eq!(unwritten, reused);
+
     assert!(c.cmd("SELECT receipts").await.contains("0 EXISTS"));
     assert_eq!(
-        std::fs::read(home.join(first).join("new/first")).unwrap(),
+        std::fs::read(home.join(first).join("cur/first:2,S")).unwrap(),
         b"receipt"
     );
 }
