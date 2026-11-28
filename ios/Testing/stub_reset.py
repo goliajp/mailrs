@@ -10,12 +10,14 @@ clears it.
 """
 
 import json
+from threading import Event
 
 CLEARED_ADDRESS = "cleared@golia.jp"
 GOOD_CODE = "GOODCODE23"
 CONTACT = {"address": "lihao@golia.jp", "name": "Li Hao"}
 
 DONE = [False]
+REPLY = Event()
 
 
 def _body(handler):
@@ -45,13 +47,15 @@ def _answer(handler, body):
         handler._send({"error": "missing field"}, status=422)
         return
     typed = "".join(c for c in body["code"] if not c.isspace() and c != "-").upper()
-    if body["address"] != CLEARED_ADDRESS or typed != GOOD_CODE:
+    if body["address"] != CLEARED_ADDRESS or typed not in (GOOD_CODE, "HELDREPLY"):
         handler._send({"error": "invalid_reset_code"}, status=400)
         return
     if len(body["new_password"]) < 12:
         handler._send({"error": "Use at least 12 characters"}, status=400)
         return
     DONE[0] = True
+    if typed == "HELDREPLY":
+        REPLY.wait(timeout=30)
     handler.send_response(204)
     handler.send_header("Content-Length", "0")
     handler.send_header("Connection", "close")
@@ -60,6 +64,10 @@ def _answer(handler, body):
 
 def state(handler):
     """Handle `GET /debug/reset-state`; True when this was it."""
+    if handler.path == "/debug/release-reset-reply":
+        REPLY.set()
+        handler._send({"released": True})
+        return True
     if handler.path.split("?")[0] != "/debug/reset-state":
         return False
     handler._send({"done": DONE[0]})
@@ -68,3 +76,4 @@ def state(handler):
 
 def reset():
     DONE[0] = False
+    REPLY.clear()

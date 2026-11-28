@@ -16,7 +16,7 @@ struct ResetCodeSheet: View {
     /// The new password shown as typed, to check it before it is set.
     @State private var showsPassword = false
     @State private var failure: String?
-    @State private var busy = false
+    @State private var submission: Task<Void, Never>?
 
     private var whom: String {
         session.resetContact?.text ?? AppText.string("an administrator")
@@ -69,37 +69,47 @@ struct ResetCodeSheet: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        submission?.cancel()
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     // not disabled by what is typed: a secure field that
                     // loses focus to that redraw empties itself when it gets
                     // it back, so the first password kept one character
-                    Button("Set") { Task { await submit() } }
-                        .disabled(busy)
+                    Button("Set") {
+                        guard submission == nil else { return }
+                        submission = Task { await submit() }
+                    }
+                        .disabled(submission != nil)
                         .accessibilityIdentifier("button.resetSubmit")
                 }
             }
             .onAppear { address = initialAddress }
+            .onDisappear { submission?.cancel() }
         }
     }
 
     private func submit() async {
+        defer { submission = nil }
+        guard !Task.isCancelled else { return }
         guard !address.isEmpty, !code.isEmpty, !password.isEmpty else {
             failure = AppText.string("Fill in the address, the code and the new password.")
             return
         }
-        busy = true
-        defer { busy = false }
         let trimmed = address.trimmingCharacters(in: .whitespaces)
         do {
             try await session.resetPassword(address: trimmed, code: code, newPassword: password)
+            guard !Task.isCancelled else { return }
             failure = nil
             onDone(trimmed)
             dismiss()
         } catch MailrsError.invalidResetCode {
+            guard !Task.isCancelled else { return }
             failure = AppText.string("That code does not work: it may be mistyped, used up, or replaced by a newer one. Ask \(whom) for a new code.")
         } catch {
+            guard !Task.isCancelled else { return }
             failure = error.localizedDescription
         }
     }

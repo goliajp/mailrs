@@ -207,7 +207,10 @@ struct SignInView: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .screenActions) {
-                    Button("I have a reset code") { session.showsReset = true }
+                    Button("I have a reset code") {
+                        session.resetContact = nil
+                        session.showsReset = true
+                    }
                     .accessibilityIdentifier("button.haveResetCode")
                 }
             }

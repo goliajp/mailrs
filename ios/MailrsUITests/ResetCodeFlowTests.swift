@@ -65,6 +65,26 @@ final class ResetCodeFlowTests: MailrsUITestCase {
         XCTAssertTrue(resetDone(), "the reset never reached the server")
     }
 
+    func testCancelledResetReplyLeavesSignInUntouched() {
+        let app = launch()
+        let address = app.textFields["you@example.com"]
+        let originalAddress = address.value as? String
+        app.buttons["button.haveResetCode"].tap()
+        type(app, app.textFields["field.resetAddress"], "cleared@golia.jp")
+        type(app, app.textFields["field.resetCode"], "heldreply")
+        type(app, app.secureTextFields["field.resetPassword"], "a sound new passphrase")
+        app.buttons["button.resetSubmit"].tap()
+        let received = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.resetDone()
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [received], timeout: 10), .completed)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        XCTAssertNotNil(stubData(URL(string: "http://localhost:6039/debug/release-reset-reply")!))
+        XCTAssertFalse(app.staticTexts["text.resetDone"].waitForExistence(timeout: 3))
+        XCTAssertEqual(address.value as? String, originalAddress)
+    }
+
     func testTheCodeSheetOpensWithoutAFailedSignIn() {
         let app = launch()
         let button = app.buttons["button.haveResetCode"]
