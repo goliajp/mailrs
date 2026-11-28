@@ -40,7 +40,10 @@ from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
 from self_host_peer import check_forwarding, peer_message, verify_dkim, verify_mobile_submission
-from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery, verify_recovered_project
+from self_host_recovery import (
+    ADMIN_ADDRESS, MEMBER_ADDRESS, RECOVERY_ADDRESS, check_code_recovery,
+    check_email_recovery, check_recovery_setting, verify_recovered_project,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
@@ -1560,12 +1563,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if verify_admin_access(restored, token, admin_token, revoked_member_token) != grant:
             raise RuntimeError("cold restore changed the original administrator grant audit entry")
         print("Cold restore preserved the complete administrator grant audit entry.", flush=True)
-        restored.login(member_password, MEMBER_ADDRESS)
+        member_token = restored.login(member_password, MEMBER_ADDRESS)
+        check_recovery_setting(restored, member_token, RECOVERY_ADDRESS)
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(MEMBER_ADDRESS, member_password)
             if read_delivery(imap, MEMBER_MESSAGE_ID) != member_message:
                 raise RuntimeError("mail received before password recovery changed")
-        print("Verified the recovered credentials and original message after a cold restore.", flush=True)
+        print("Verified the registered recovery address, credentials and original message after a cold restore.", flush=True)
     if upgrade_to:
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(ADDRESS, password)

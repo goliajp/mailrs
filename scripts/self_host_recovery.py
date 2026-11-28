@@ -13,6 +13,7 @@ from self_host_peer import peer_message, verify_dkim
 
 ADMIN_ADDRESS = "admin@example.test"
 MEMBER_ADDRESS = "member@example.test"
+RECOVERY_ADDRESS = "recovery@sender.example.test"
 
 
 def verify_recovered_project(stack):
@@ -78,9 +79,17 @@ def check_code_recovery(stack, base, headers, password):
     return new_password, member_token
 
 
+def check_recovery_setting(stack, token, expected):
+    url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/auth/recovery-email"
+    with urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        if json.load(response) != {"recovery_email": expected}:
+            raise RuntimeError("the mailbox recovery setting differs from the registered address")
+
+
 def check_email_recovery(stack, base, password, check_browser):
-    recovery = "recovery@sender.example.test"
+    recovery = RECOVERY_ADDRESS
     token = stack.login(password, MEMBER_ADDRESS)
+    check_recovery_setting(stack, token, None)
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     for path, payload in [
         ("/auth/confirm", {"password": password}),
@@ -89,6 +98,7 @@ def check_email_recovery(stack, base, password, check_browser):
         with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
             pass
 
+    check_recovery_setting(stack, token, recovery)
     public = {"Content-Type": "application/json"}
     claim = {"address": MEMBER_ADDRESS, "recovery_email": recovery}
     with urlopen(Request(base + "/auth/forgot-password", json.dumps(claim).encode(), public), timeout=10):
