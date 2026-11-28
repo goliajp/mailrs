@@ -187,7 +187,24 @@ docker compose stop &amp;&amp;
   --expect-domain example.org</code></pre>
         If your production and rehearsal installations use the same domain, add <code>--expect-project</code> with the production Compose project name. On older kits, compare the source project with your backup records. Check the backup time. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
         <dt>Restore on an isolated host</dt>
-        <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
+        <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.
+          <details><summary>Start a recovered copy from the saved images</summary>
+            <p>On the recovery host, restore the configuration, certificates and signing keys to their original relative paths. From the restored installation directory, set the paths to the verified off-host copies and load the images.</p>
+<pre><code>backup=/mnt/backups/mailrs-data
+images=/mnt/backups/mailrs-recovery-images
+python3 volume-backup.py load-images "$images" --override-dir .</code></pre>
+            <p>After the images load, select the Compose files for your backend. For Kevy:</p>
+<pre><code>export COMPOSE_FILE=compose.yml:compose.images.json</code></pre>
+            <p>For PostgreSQL 18:</p>
+<pre><code>export COMPOSE_FILE=compose.yml:compose.pg.yml:compose.images.json</code></pre>
+            <p>Keep the same shell for the remaining commands. If you have site-specific overrides, place them before <code>compose.images.json</code>. Choose an unused project name and fresh volumes, including new names for any explicitly named or external volumes. Replace the example domain with your email domain.</p>
+<pre><code>export COMPOSE_PROJECT_NAME=mailrs-recovery
+python3 volume-backup.py preflight "$backup" --expect-domain example.org &amp;&amp;
+  docker compose create --pull never &amp;&amp;
+  python3 volume-backup.py restore "$backup" --expect-domain example.org &amp;&amp;
+  docker compose up -d --pull never --wait</code></pre>
+            <p>If you checked the original project with <code>--expect-project</code>, pass that same source name to preflight and restore. Before testing a mailbox, confirm that the restore finished and the services are healthy.</p>
+          </details></dd>
         <dt>Verify the recovered mailbox</dt>
         <dd>Point the webmail hostname at the recovery IP on your test workstation. Sign in, open a saved attachment and exchange mail with a test peer. In a separate browser profile, sign in as the installation’s super administrator and check that the SMTP live monitor at <code>/protocol</code> shows <strong>connected</strong>. Remove the workstation override after testing. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
         <dt>Move public traffic</dt>
