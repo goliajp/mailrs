@@ -692,3 +692,16 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: verify public downloads against the tested release assets
+        working-directory: release-assets
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          archive="mailrs-self-host-$version.tar.gz"
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          for asset in "$archive" "$archive.sha256" "mailrs-images-$version.txt"; do
+            curl --disable --fail --silent --show-error --location --proto '=https' \
+              --max-time 20 --retry 3 --retry-all-errors --retry-max-time 45 \
+              --output "$RUNNER_TEMP/public-release-asset" "$base/$asset"
+            cmp "$asset" "$RUNNER_TEMP/public-release-asset"
+          done
