@@ -3,7 +3,7 @@
 //! Three inputs (simple, complex_8, pathological_8) — same shapes the
 //! `compare_mail_auth` bench uses. Run produces `dhat-heap.json`.
 //!
-//! Run: `cargo run --example dhat_profile -p mailrs-spf --release`
+//! Run: `cargo run --example spf_dhat_profile -p mailrs-spf --release`
 
 use mailrs_spf::Record;
 use std::hint::black_box;

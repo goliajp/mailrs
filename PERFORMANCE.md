@@ -187,11 +187,14 @@ find target/release -maxdepth 2 -name 'libmailrs_*.rlib' -not -path '*/deps/*' \
 
 ### Memory profile — `dhat-rs` heap probes
 
-Two `examples/dhat_profile.rs` shims live in-tree (`mime` + `spf`) — they
-swap the global allocator for `dhat::Alloc` and exercise the hot path
-10k times so per-call averages fall out of the totals. Run with
-`cargo run --example dhat_profile -p mailrs-<crate> --release` to
-re-derive these numbers; `dhat-heap.json` is gitignored.
+The MIME and SPF examples use `dhat::Alloc` to measure 10,000 iterations per
+input. Run either command and read its `dhat-heap.json` before running
+the other example in the same directory.
+
+```sh
+cargo run -p mailrs-mime --example dhat_profile --release
+cargo run -p mailrs-spf --example spf_dhat_profile --release
+```
 
 | Probe | Total | Per-call avg | Peak in-flight | Leaks |
 |---|---:|---:|---:|---:|

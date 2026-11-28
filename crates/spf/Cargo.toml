@@ -46,5 +46,5 @@ name = "compare_mail_auth"
 harness = false
 
 [[example]]
-name = "dhat_profile"
+name = "spf_dhat_profile"
 path = "examples/dhat_profile.rs"
