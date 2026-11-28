@@ -37,3 +37,39 @@ async fn subscriptions_survive_store_restart_and_belong_to_one_account() {
     assert!(alice.unsubscribed().await.unwrap().is_empty());
     assert_eq!(bob.unsubscribed().await.unwrap(), ["Trash"]);
 }
+
+#[tokio::test]
+async fn a_subscribed_parent_keeps_its_children_flag_after_the_child_is_hidden() {
+    use super::{Imap, PASSWORD, directory, tagged};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = directory(super::state(), tmp.path());
+    let login = format!("LOGIN {USER} \"{PASSWORD}\"");
+    let mut client = Imap::connect(&dir).await;
+    for cmd in [
+        &login[..],
+        "CREATE Work",
+        "CREATE Work/West",
+        "UNSUBSCRIBE Work/West",
+    ] {
+        let reply = client.cmd(cmd).await;
+        assert!(tagged(&reply).contains(" OK "), "{reply}");
+    }
+    let mut second = Imap::connect(&dir).await;
+    second.cmd(&login).await;
+    let rows = second.cmd("LSUB \"\" *").await;
+    assert!(rows.contains("(\\HasChildren) \"/\" Work\r\n"), "{rows}");
+    assert!(!rows.contains("Work/West"), "{rows}");
+    let selected = second.cmd("SELECT Work/West").await;
+    assert!(tagged(&selected).contains(" OK "), "{selected}");
+    for cmd in ["RENAME Work Filed", "CREATE Work", "CREATE Work/West"] {
+        let reply = client.cmd(cmd).await;
+        assert!(tagged(&reply).contains(" OK "), "{reply}");
+    }
+    let rows = second.cmd("LSUB \"\" *").await;
+    assert!(
+        rows.contains("Filed/West") && !rows.contains("Work/West"),
+        "{rows}"
+    );
+    assert!(rows.contains("(\\HasChildren) \"/\" Work\r\n"), "{rows}");
+}

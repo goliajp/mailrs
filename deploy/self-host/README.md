@@ -325,7 +325,7 @@ Choose folder names before copying mail. In this release, both mailbox backends 
 
 On PostgreSQL, deleting a personal folder requires schema 75 or later. Deletion removes messages filed only in that folder. Its subfolders and copies filed elsewhere stay available. System folders are protected. On Kevy, personal folders can be created and renamed; folder deletion is unavailable in this release. Include the entire mailbox volume in your backups so that folder names and messages restore together.
 
-To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout.
+To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout. Mailrs remembers the folder name. If you rename a hidden folder, its new name appears in the subscribed list by default. A folder later created under the old name stays hidden until you subscribe to it.
 
 ### Connect Thunderbird
 

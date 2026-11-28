@@ -1,5 +1,7 @@
 //! Mailbox-level commands: LIST, SELECT / EXAMINE, CLOSE.
 
+use std::collections::{BTreeMap, HashSet};
+
 use mailrs_imap_proto::{
     format_bad, format_exists, format_flags, format_list, format_no, format_ok, format_recent,
     special_use_flag,
@@ -27,19 +29,19 @@ pub(super) async fn list_response<A: Account>(
             format_ok(tag, "LIST completed"),
         ];
     }
-    let mut names = match account.mailbox_names().await {
+    let names = match account.mailbox_names().await {
         Ok(n) => n,
         Err(e) => return vec![no(tag, word, &e)],
     };
-    let has_junk = names.iter().any(|name| name.eq_ignore_ascii_case("Junk"));
-    if word == "LSUB" {
-        let hidden: std::collections::HashSet<_> = match account.unsubscribed().await {
+    let hidden = if word == "LSUB" {
+        match account.unsubscribed().await {
             Ok(names) => names.into_iter().collect(),
             Err(e) => return vec![no(tag, word, &e)],
-        };
-        names.retain(|name| !hidden.contains(name));
-    }
-    let mut out = list_entries(&names, reference, pattern, word, has_junk);
+        }
+    } else {
+        HashSet::new()
+    };
+    let mut out = list_entries(&names, reference, pattern, word, &hidden);
     out.push(format_ok(tag, &format!("{word} completed")));
     out
 }
@@ -49,16 +51,20 @@ fn list_entries(
     reference: &str,
     pattern: &str,
     word: &str,
-    has_junk: bool,
+    hidden: &HashSet<String>,
 ) -> Vec<String> {
-    use std::collections::{BTreeMap, HashSet};
+    let has_junk = names.iter().any(|name| name.eq_ignore_ascii_case("Junk"));
 
     let mut parents = BTreeMap::new();
     for name in names {
+        let subscribed = !hidden.contains(name);
         for (index, _) in name.match_indices('/') {
             if index > 0 {
                 let parent = &name[..index];
-                parents.entry(parent.to_ascii_lowercase()).or_insert(parent);
+                let entry = parents
+                    .entry(parent.to_ascii_lowercase())
+                    .or_insert((parent, false));
+                entry.1 |= subscribed;
             }
         }
     }
@@ -69,7 +75,8 @@ fn list_entries(
             .is_some_and(|suffix| match_wildcard(suffix, pattern))
     };
     let mut out = Vec::new();
-    for name in names.iter().filter(|name| matches(name)) {
+    let visible = names.iter().filter(|name| !hidden.contains(*name));
+    for name in visible.clone().filter(|name| matches(name)) {
         let children = if parents.contains_key(&name.to_ascii_lowercase()) {
             "\\HasChildren"
         } else {
@@ -87,9 +94,9 @@ fn list_entries(
     // LIST includes matching hierarchy nodes even when the parent itself cannot
     // be selected. LSUB synthesizes unsubscribed parents only for a % listing.
     if word == "LIST" || pattern.ends_with('%') {
-        let selectable: HashSet<_> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
-        for (key, parent) in parents {
-            if !selectable.contains(&key) && matches(parent) {
+        let selectable: HashSet<_> = visible.map(|name| name.to_ascii_lowercase()).collect();
+        for (key, (parent, has_subscribed_descendant)) in parents {
+            if has_subscribed_descendant && !selectable.contains(&key) && matches(parent) {
                 out.push(
                     format_list("\\Noselect \\HasChildren", "/", parent).replacen("LIST", word, 1),
                 );
@@ -312,6 +319,7 @@ mod listing_tests {
 
     #[test]
     fn browse_nested_mailboxes_relative_to_a_literal_reference() {
+        let hidden = Default::default();
         let names = [
             "Inbox",
             "Work",
@@ -321,7 +329,7 @@ mod listing_tests {
             "W%/Exact",
         ]
         .map(String::from);
-        let rows = list_entries(&names, "Work/", "%", "LIST", false);
+        let rows = list_entries(&names, "Work/", "%", "LIST", &hidden);
         assert_eq!(
             rows,
             [
@@ -329,18 +337,18 @@ mod listing_tests {
                 "* LIST (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",
             ]
         );
-        assert!(list_entries(&names, "Absent/", "*", "LIST", false).is_empty());
+        assert!(list_entries(&names, "Absent/", "*", "LIST", &hidden).is_empty());
         assert_eq!(
-            list_entries(&names, "W%/", "*", "LSUB", false),
+            list_entries(&names, "W%/", "*", "LSUB", &hidden),
             ["* LSUB (\\HasNoChildren) \"/\" \"W%/Exact\"\r\n",]
         );
         assert!(
-            list_entries(&names, "", "%", "LIST", false)
+            list_entries(&names, "", "%", "LIST", &hidden)
                 .iter()
                 .any(|row| row.contains("(\\HasChildren)") && row.ends_with(" Work\r\n"))
         );
         for pattern in ["*", "Old", "O*d"] {
-            let rows = list_entries(&names, "Work/", pattern, "LIST", false);
+            let rows = list_entries(&names, "Work/", pattern, "LIST", &hidden);
             assert_eq!(
                 rows.iter()
                     .filter(|row| row.ends_with(" Work/Old\r\n"))
@@ -349,15 +357,15 @@ mod listing_tests {
                 "{pattern}: {rows:?}"
             );
         }
-        assert!(list_entries(&names, "Work/", "Old", "LSUB", false).is_empty());
+        assert!(list_entries(&names, "Work/", "Old", "LSUB", &hidden).is_empty());
         let mixed_case = ["Projects", "projects/Travel", "PROJECTS/Orders"].map(String::from);
         assert_eq!(
-            list_entries(&mixed_case, "", "%", "LIST", false),
+            list_entries(&mixed_case, "", "%", "LIST", &hidden),
             ["* LIST (\\HasChildren) \"/\" Projects\r\n"]
         );
         let subscribed = ["Work/Old/2025".to_owned()];
         assert_eq!(
-            list_entries(&subscribed, "Work/", "%", "LSUB", false),
+            list_entries(&subscribed, "Work/", "%", "LSUB", &hidden),
             ["* LSUB (\\Noselect \\HasChildren) \"/\" Work/Old\r\n",]
         );
     }
