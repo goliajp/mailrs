@@ -246,7 +246,7 @@ python3 create-mailbox.py reader@example.org --name Reader
 
 Use an address on the configured email domain. If the command reports that the domain is not served, compare the address with `MAILRS_DOMAIN` in your installation. An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
 
-Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment.
+Sign in to the new installation and send a message with a unique subject to an account you control at another provider. Open the received message’s original headers there. In the receiving provider’s authentication results, check for SPF and DKIM passes and a DMARC pass for your visible From domain. Verify the sending IP against the address you expect. Keep the message so you can reply to it after switching public routing.
 
 ### Test incoming mail before switching MX
 
