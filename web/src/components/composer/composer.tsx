@@ -56,7 +56,7 @@ export function ComposerView({
     <>
       {c.error && (
         <div
-          className="bg-danger/10 text-danger mx-4 mt-2 shrink-0 rounded-md px-3 py-1.5 text-xs"
+          className="bg-danger/10 text-fg mx-4 mt-2 shrink-0 rounded-md px-3 py-1.5 text-xs"
           role="alert"
         >
           {c.error}
