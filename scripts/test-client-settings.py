@@ -60,7 +60,7 @@ class PublishedSettingsTests(unittest.TestCase):
             fields = {"HostName": "mail.example.org", "PortNumber": port, "UseSSL": True,
                       "Username": mail["EmailAddress"], "Authentication": "EmailAuthPassword"}
             mail.update({direction + "MailServer" + field: value for field, value in fields.items()})
-        profile = {"PayloadType": "Configuration", "PayloadContent": [mail]}
+        profile = {"PayloadType": "Configuration", "PayloadIdentifier": "test.mail", "PayloadContent": [mail]}
         def check():
             checker["verify_apple"](plistlib.dumps(profile), "mail.example.org", "reader@example.org")
         check()
@@ -77,7 +77,7 @@ class PublishedSettingsTests(unittest.TestCase):
             for field, value in (("HostName", "mail.example.org"), ("PortNumber", port),
                                  ("Username", first), ("Authentication", "EmailAuthPassword"), ("UseSSL", True)):
                 mail[direction + "MailServer" + field] = value
-        profile = plistlib.dumps({"PayloadType": "Configuration", "PayloadContent": [mail]})
+        profile = plistlib.dumps({"PayloadType": "Configuration", "PayloadIdentifier": "test.mail", "PayloadContent": [mail]})
 
         def cached_response(url, timeout):
             response = BytesIO(profile)
@@ -91,6 +91,28 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Apple account address differs") as error:
                 check("https://mail.example.org", "mail.example.org", "example.org", opener=opener)
         self.assertIn(second.replace("@", "%40"), str(error.exception))
+
+        def profiles(ids):
+            for address, identifier in zip((first, second, first), ids):
+                values = dict(mail, EmailAddress=address, IncomingMailServerUsername=address,
+                              OutgoingMailServerUsername=address)
+                response = BytesIO(plistlib.dumps({"PayloadType": "Configuration",
+                                   "PayloadIdentifier": identifier, "PayloadContent": [values]}))
+                response.headers = Message()
+                response.headers["Content-Type"] = "application/x-apple-aspen-config"
+                yield response
+
+        with patch.dict(check.__globals__, verify_outlook=Mock(), check_outlook_discovery=Mock()):
+            for ids, failure in [(("a", "a"), "share a PayloadIdentifier"),
+                                 (("a", "b", "c"), "changed when downloading"),
+                                 (("a", "b", "a"), None)]:
+                opener.open.side_effect = [BytesIO(b""), *profiles(ids)]
+                with self.subTest(ids=ids):
+                    if failure:
+                        with self.assertRaisesRegex(ValueError, failure):
+                            check("https://mail.example.org", "mail.example.org", "example.org", opener=opener)
+                    else:
+                        check("https://mail.example.org", "mail.example.org", "example.org", opener=opener)
 
     def test_mail_app_check_reports_failed_template_profile_and_mailbox_request(self):
         check = checker["check_mail_apps"]

@@ -198,6 +198,10 @@ def verify_apple(document, mailhost, address):
             actual = mail.get(direction + "MailServer" + field)
             if type(actual) is not type(expected) or actual != expected:
                 raise ValueError(f"Apple {direction} mail {field} must be {expected}")
+    identifier = profile.get("PayloadIdentifier")
+    if not isinstance(identifier, str) or not identifier.strip():
+        raise ValueError("Apple configuration profile has no PayloadIdentifier")
+    return identifier
 
 
 def check_mail_apps(base, mailhost, domain, *, opener=None):
@@ -218,10 +222,17 @@ def check_mail_apps(base, mailhost, domain, *, opener=None):
         verify_outlook(download(url), mailhost)
     except (OSError, ValueError) as error:
         errors.append(f"{url}: {error}")
-    for address in probe_addresses(domain):
+    first, second = probe_addresses(domain)
+    identifiers = {}
+    for address in (first, second, first):
         url = base + "/.well-known/apple-mobileconfig?" + urlencode({"emailaddress": address})
         try:
-            verify_apple(download(url, "application/x-apple-aspen-config"), mailhost, address)
+            identifier = verify_apple(download(url, "application/x-apple-aspen-config"), mailhost, address)
+            if address in identifiers and identifiers[address] != identifier:
+                raise ValueError("Apple profile identifier changed when downloading the same mailbox again")
+            if address not in identifiers and identifier in identifiers.values():
+                raise ValueError("Apple profiles for different mailboxes share a PayloadIdentifier")
+            identifiers[address] = identifier
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
             break
