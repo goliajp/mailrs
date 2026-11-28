@@ -8,6 +8,7 @@
 # Usage:
 #   ./scripts/android-build.sh                # build + unit + instrumented
 #   ./scripts/android-build.sh build          # compile only
+#   ./scripts/android-build.sh check          # lint + unit tests (no device)
 #   ./scripts/android-build.sh device         # install on the phone
 #   ./scripts/android-build.sh test <filter>  # one class or method
 #
@@ -253,7 +254,17 @@ emulator_up() {
 # rather than after a ten-minute suite — as ios-build.sh does its own.
 ./scripts/check-android-l10n.sh
 
+# Run Gradle on a recent JDK (verified with JDK 27). Android lint's
+# Kotlin analysis uses JDK collection methods unavailable in JDK 17.
+check_android() {
+    (cd android && ./gradlew :app:lintDebug :app:testDebugUnitTest)
+}
+
 case "$MODE" in
+    check)
+        check_android
+        ;;
+
     build)
         say "[1/1] assemble"
         (cd android && ./gradlew :app:assembleDebug)
@@ -292,8 +303,8 @@ case "$MODE" in
     all)
         say "[1/3] assemble (warnings are errors)"
         (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
-        say "[2/3] unit tests"
-        (cd android && ./gradlew :app:testDebugUnitTest)
+        say "[2/3] lint and unit tests"
+        check_android
         emulator_up
         start_stub
         say "[3/3] instrumented tests on $EMULATOR_SERIAL"
@@ -330,7 +341,7 @@ case "$MODE" in
         ;;
 
     *)
-        echo "usage: $0 [build|test <filter>|device|all|release]" >&2
+        echo "usage: $0 [build|check|test <filter>|device|all|release]" >&2
         exit 1
         ;;
 esac
