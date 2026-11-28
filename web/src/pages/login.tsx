@@ -77,7 +77,8 @@ export function Login() {
 
   const returnTo = searchParams.get('return_to')
   const returnParams: Record<string, string> = returnTo ? { return_to: returnTo } : {}
-  const openReset = () => {
+  const openReset = (contact: null | ResetContact) => {
+    setCleared(contact)
     setError('')
     setSearchParams({ ...returnParams, mode: 'reset-code' })
   }
@@ -168,8 +169,7 @@ export function Login() {
       }
     } catch (e) {
       if (e instanceof WireErrorException && e.detail.kind === 'password-cleared') {
-        setCleared(e.detail.contact)
-        openReset()
+        openReset(e.detail.contact)
         return
       }
       setError(loginErrorText(e, t))
@@ -302,7 +302,11 @@ export function Login() {
           >
             {t('login.forgotPassword')}
           </button>
-          <button className="text-accent text-sm hover:underline" onClick={openReset} type="button">
+          <button
+            className="text-accent text-sm hover:underline"
+            onClick={() => openReset(null)}
+            type="button"
+          >
             {t('login.haveResetCode')}
           </button>
         </div>

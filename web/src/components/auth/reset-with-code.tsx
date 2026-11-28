@@ -1,5 +1,5 @@
 import { Alert, Button } from '@goliapkg/gds'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthField } from '@/components/auth/auth-field'
@@ -33,6 +33,14 @@ export function ResetWithCode({ address: initialAddress, contact, onCancel, onDo
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
+  const formOpen = useRef(true)
+  useEffect(() => {
+    formOpen.current = true
+    return () => {
+      formOpen.current = false
+    }
+  }, [])
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (password !== repeat) {
@@ -43,7 +51,7 @@ export function ResetWithCode({ address: initialAddress, contact, onCancel, onDo
     setLoading(true)
     try {
       await wireResetPasswordWithCode(address.trim(), code, password)
-      onDone(address.trim())
+      if (formOpen.current) onDone(address.trim())
     } catch (err) {
       setError(failureText(err, contactText(contact, t('reset.anAdmin')), t))
     } finally {

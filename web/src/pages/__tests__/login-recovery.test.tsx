@@ -3,11 +3,13 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Login } from '@/pages/login'
-import { wireForgotPassword, wireLogin } from '@/wire/endpoints/auth'
+import { wireForgotPassword, wireLogin, wireResetPasswordWithCode } from '@/wire/endpoints/auth'
+import { WireErrorException } from '@/wire/errors'
 
 vi.mock('@/wire/endpoints/auth', () => ({
   wireForgotPassword: vi.fn(),
   wireLogin: vi.fn(),
+  wireResetPasswordWithCode: vi.fn(),
   wireExternalProviders: async () => [],
   wireGetOidcConfig: async () => ({ enabled: false }),
 }))
@@ -77,6 +79,61 @@ it.each(['accepted', 'failed'])(
     ])
   }
 )
+
+it('keeps a new reset form open when the previous account finishes resetting its password', async () => {
+  let finish!: () => void
+  vi.mocked(wireResetPasswordWithCode).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      })
+  )
+  render(
+    <MemoryRouter>
+      <Login />
+    </MemoryRouter>
+  )
+  function openCodeForm(address: string) {
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: address } })
+    fireEvent.click(screen.getByRole('button', { name: 'I have a reset code' }))
+  }
+  openCodeForm('first@example.test')
+  fireEvent.change(screen.getByLabelText('Reset code'), { target: { value: 'ABCDE23456' } })
+  for (const label of ['New password', 'New password again']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'a sound new passphrase' } })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Set new password' }))
+  expect(wireResetPasswordWithCode).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+  openCodeForm('second@example.test')
+  fireEvent.change(screen.getByLabelText('Reset code'), { target: { value: 'SECOND2345' } })
+  await act(async () => finish())
+  expect(screen.getByLabelText<HTMLInputElement>('Reset code').value).toBe('SECOND2345')
+  expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('second@example.test')
+})
+
+it('discards the previous account’s reset contact when entering a code manually', async () => {
+  vi.mocked(wireLogin).mockRejectedValue(
+    new WireErrorException({
+      contact: { address: 'admin@example.test', name: 'First Administrator' },
+      kind: 'password-cleared',
+    })
+  )
+  render(
+    <MemoryRouter>
+      <Login />
+    </MemoryRouter>
+  )
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'first@example.test' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByText(/Ask First Administrator/)).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'second@example.test' } })
+  fireEvent.click(screen.getByRole('button', { name: 'I have a reset code' }))
+  expect(screen.getByLabelText('Reset code')).toBeDefined()
+  expect(screen.queryByText(/First Administrator/)).toBeNull()
+})
 
 it('opens the mailbox when the browser cannot save the remembered email', async () => {
   const address = 'member@example.test'
