@@ -10,6 +10,12 @@ class VolumeMount(NamedTuple):
     subpath: str
 
 
+def installed_subpath(options, destination):
+    # Docker exposes subpaths on HostConfig.Mounts, separate from the volume name.
+    mount = next((m for m in (options or []) if m["Target"] == destination), {})
+    return normpath((mount.get("VolumeOptions") or {}).get("Subpath") or ".")
+
+
 def data_volumes(config, postgres):
     services = config["services"]
     declarations = config.get("volumes", {})

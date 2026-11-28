@@ -5,12 +5,11 @@ import argparse
 import json
 import re
 from pathlib import Path
-from posixpath import normpath
 import subprocess
 import sys
 
 from configure import release_images
-from storage_layout import data_volumes
+from storage_layout import data_volumes, installed_subpath
 
 
 def docker(*args):
@@ -74,11 +73,9 @@ def check_installed_volumes(config, postgres):
                 installed = current.get("Name") or current.get("Type") or "no mount"
                 raise ValueError(f"{service}: {destination} uses {installed}, but Compose selects {expected}; "
                                  "restore the installed volume mapping before upgrading")
-            # Docker reports the volume name in Mounts and its subdirectory in HostConfig.Mounts.
-            source = next((m for m in (options or []) if m["Target"] == destination), {})
-            installed_subpath = (source.get("VolumeOptions") or {}).get("Subpath") or "."
-            if normpath(installed_subpath) != subpath:
-                raise ValueError(f"{service}: {destination} uses volume {expected} subpath {installed_subpath}, "
+            actual_subpath = installed_subpath(options, destination)
+            if actual_subpath != subpath:
+                raise ValueError(f"{service}: {destination} uses volume {expected} subpath {actual_subpath}, "
                                  f"but Compose selects subpath {subpath}; restore the installed volume mapping")
 
 

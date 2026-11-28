@@ -125,11 +125,11 @@ class RecoveryImageTests(unittest.TestCase):
             args = (destination, {}, {"core": source, "web": source}, {}, {}, archive)
             image.write_bytes(b"damaged image")
             with self.assertRaisesRegex(ValueError, "checksum mismatch for " + image.name):
-                backup(*args)
+                backup(*args, subpaths={})
             self.assertFalse(destination.exists())
             image.unlink()
             with self.assertRaises(FileNotFoundError) as missing:
-                backup(*args)
+                backup(*args, subpaths={})
             self.assertEqual(Path(missing.exception.filename), image)
             self.assertFalse(destination.exists())
 
@@ -231,11 +231,27 @@ class RecoveryVolumeTests(unittest.TestCase):
                 with patch.dict(containers, web=container("other")), self.assertRaisesRegex(ValueError, "web must mount"):
                     stores(restoring)
 
+            options = {"Mounts": [{"Target": "/data", "VolumeOptions": {"Subpath": "mail/current"}}]}
+            with patch.dict(containers["web"], HostConfig=options):
+                for restoring in (False, True):
+                    with self.assertRaisesRegex(ValueError, "web must mount the same mailbox subpath"):
+                        stores(restoring)
+
             for role in ("core", "kevy", "receiver", "web", "sender"):
                 with self.subTest(role=role), patch.dict(containers[role]["Mounts"][0], RW=False):
                     stores(False)
                     with self.assertRaisesRegex(ValueError, f"{role} needs a writable volume"):
                         stores(True)
+
+    def test_recovery_matches_each_recorded_store_subpath(self):
+        check = tool["check_restore_subpaths"]
+        paths = {"mailbox": "mailboxes", "shared": ".", "postgres": "db/pg"}
+        manifest = {"format": 5, "volume_subpaths": paths}
+        check(manifest, paths)
+        for store in paths:
+            with self.subTest(store=store), self.assertRaisesRegex(ValueError, store + " backup uses volume subpath"):
+                check(manifest, {**paths, store: "changed"})
+        check({"format": 4}, paths)
 
     def test_preflight_uses_the_resolved_volume_names(self):
         volumes = {key: {"name": key} for key in ("mailbox", "shared", "pg")}

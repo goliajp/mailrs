@@ -641,6 +641,8 @@ Run `save-images` while the installation is running or stopped. Choose a new out
 
 From the installation directory, choose a new backup directory on a filesystem with room for every volume in the installation. Use a private, encrypted destination. The tar files contain readable mail, account records and sessions. Schedule downtime, stop the services and leave them stopped until the backup finishes. The command writes one tar file per volume with ownership and modes intact and a manifest with checksums, image IDs, the source project, configured email domains and the UTC backup start time. Run the tool on the Docker host with access to the sender’s signing key. The manifest records its public-key fingerprint. For a custom sender configuration, backup and recovery use the same key selection order as the sender: `MAILRS_DKIM_PRIVATE_KEY`, `MAILRS_DKIM_PRIVATE_KEY_PEM_FILE`, then `MAILRS_DKIM_PRIVATE_KEY_PEM`. Keep a protected copy of the private key for recovery. Keep the installation kit with the backup for recovery.
 
+Each archive contains the entire named Docker volume, including sibling directories when a service mounts a subdirectory. Use volumes dedicated to this installation. Recovery can use new volume names. Preserve the original mount subdirectory for each store so the restored services can find their data. Format 5 backups record these subdirectories and the recovery tool compares them before writing. For an older backup, compare the destination mounts with the original deployment configuration yourself.
+
 ```sh
 backup="/mnt/backups/mailrs-$(date -u +%Y%m%dT%H%M%SZ)"
 docker compose stop &&

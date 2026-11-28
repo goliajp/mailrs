@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from storage_layout import data_volumes
+from storage_layout import data_volumes, installed_subpath
 from configure import ascii_domain, rsa_public_key, signing_public_key
 
 
@@ -66,6 +66,7 @@ def stores(restoring):
 
     images = {}
     volumes = {}
+    subpaths = {}
     for name, service, destination, container in services:
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
@@ -77,6 +78,7 @@ def stores(restoring):
         volume = mounts[0]["Name"]
         if output("docker", "ps", "--quiet", "--filter", f"volume={volume}"):
             raise ValueError(f"stop all containers using {volume} before continuing")
+        subpaths[name] = installed_subpath(container.get("HostConfig", {}).get("Mounts"), destination)
         volumes[name] = volume
         images[service] = container["Image"]
     if len(set(volumes.values())) != len(volumes):
@@ -90,10 +92,12 @@ def stores(restoring):
                        if m["Destination"] == "/data" and m["Type"] == "volume"]
             if [m.get("Name") for m in mailbox] != [volumes["mailbox"]]:
                 raise ValueError(f"{service} must mount the core mailbox volume at /data")
+            if installed_subpath(container.get("HostConfig", {}).get("Mounts"), "/data") != subpaths["mailbox"]:
+                raise ValueError(f"{service} must mount the same mailbox subpath as core at /data")
             if restoring and not mailbox[0]["RW"]:
                 raise ValueError(f"{service} needs a writable volume at /data for recovery")
         images[service] = container["Image"]
-    return volumes, images, source, applications["sender"]
+    return volumes, images, source, applications["sender"], subpaths
 
 
 def run_in_volume(image, volume, writable, command, *args, platform=None, **io):
@@ -288,7 +292,7 @@ def check_signing_key(manifest, fingerprint, allow_rotation):
         print("Using a replacement DKIM key. Verify its DNS record before resuming outbound mail.", file=sys.stderr)
 
 
-def backup(directory, volumes, images, source, sender, image_directory=None):
+def backup(directory, volumes, images, source, sender, image_directory=None, *, subpaths):
     identities = None
     if image_directory:
         identities, _ = verify_image_archive(image_directory)
@@ -310,7 +314,8 @@ def backup(directory, volumes, images, source, sender, image_directory=None):
         checksums[name] = digest(archive)
     # Write the manifest last so an interrupted backup cannot be restored.
     (directory / "manifest.json").write_text(json.dumps({
-        **({"format": 4, "dkim_public_sha256": fingerprint} if fingerprint else {"format": 3}),
+        "format": 5, "volume_subpaths": subpaths,
+        "dkim_public_sha256": fingerprint,
         "backend": "postgres" if "postgres" in volumes else "kevy",
         "images": images, "sha256": checksums,
         "source": source, "started_at": started,
@@ -320,14 +325,17 @@ def backup(directory, volumes, images, source, sender, image_directory=None):
 
 def verify(directory, expected_domain=None, image_directory=None):
     manifest = json.loads((directory / "manifest.json").read_text())
-    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3, 4):
+    if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3, 4, 5):
         raise ValueError("unsupported backup manifest format")
     image_names = {"core", "kevy"}
     archive_names = {"mailbox", "shared"}
     version = manifest["format"]
     fingerprint = manifest.get("dkim_public_sha256")
-    if version == 4 and (not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
-        raise ValueError("backup manifest does not identify the DKIM public key")
+    if version == 5 and "dkim_public_sha256" not in manifest:
+        raise ValueError("backup manifest is missing the DKIM fingerprint field")
+    if version == 4 or fingerprint is not None:
+        if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise ValueError("backup manifest does not identify the DKIM public key")
     if version >= 3:
         if manifest.get("backend") not in ("kevy", "postgres"):
             raise ValueError("backup manifest does not identify the storage backend")
@@ -335,6 +343,12 @@ def verify(directory, expected_domain=None, image_directory=None):
     if version == 2 or (version >= 3 and manifest["backend"] == "postgres"):
         image_names.add("postgres")
         archive_names.add("postgres")
+    if version == 5:
+        paths = manifest.get("volume_subpaths")
+        if (not isinstance(paths, dict) or set(paths) != archive_names or
+                not all(isinstance(path, str) and path and not path.startswith("/") and
+                        ".." not in path.split("/") for path in paths.values())):
+            raise ValueError("backup manifest does not identify every store subpath")
     images = manifest.get("images")
     if not isinstance(images, dict) or set(images) != image_names:
         raise ValueError("backup manifest does not identify every required image")
@@ -461,6 +475,15 @@ def check_core_runtime(image, platform):
                          f"{probe.stderr.strip()}")
 
 
+def check_restore_subpaths(manifest, subpaths):
+    if manifest["format"] < 5:
+        return
+    for store, original in manifest["volume_subpaths"].items():
+        if subpaths.get(store) != original:
+            raise ValueError(f"{store} backup uses volume subpath {original!r}, but destination uses "
+                             f"{subpaths.get(store)!r}; match the source mount before restoring")
+
+
 def preflight(directory, expected_domain, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     config = json.loads(output("docker", "compose", "config", "--format", "json"))
@@ -469,10 +492,13 @@ def preflight(directory, expected_domain, allow_rotation=False):
     env = core["environment"]
     names = ["core", "kevy", *APPLICATION_SERVICES]
     postgres = uses_bundled_postgres(env, core.get("entrypoint"))
-    data_volumes(config, postgres)
+    mounts = data_volumes(config, postgres)
+    subpaths = {"mailbox": mounts["core"].subpath, "shared": mounts["kevy"].subpath}
     check_recovery_platforms(services, manifest)
     if postgres:
         names.append("postgres")
+        subpaths["postgres"] = mounts["postgres"].subpath
+    check_restore_subpaths(manifest, subpaths)
     images = {name: output("docker", "image", "inspect", "--format", "{{.Id}}", services[name]["image"])
               for name in names}
     check_target(manifest, images, domain_list(env.get("MAILRS_LOCAL_DOMAINS", "")))
@@ -487,10 +513,11 @@ def preflight(directory, expected_domain, allow_rotation=False):
     check_core_runtime(images["core"], core.get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM"))
 
 
-def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False):
+def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False, *, subpaths):
     manifest = verify(directory, expected_domain)
     check_target(manifest, images, domains)
-    if "dkim_public_sha256" in manifest or allow_rotation:
+    check_restore_subpaths(manifest, subpaths)
+    if manifest.get("dkim_public_sha256") is not None or allow_rotation:
         check_signing_key(manifest, sender_key_digest(sender, for_rotation=allow_rotation), allow_rotation)
     platform = manifest.get("offline_images", {}).get("core", {}).get("platform")
     for name, volume in volumes.items():
@@ -550,11 +577,11 @@ def main():
         preflight(args.directory, args.expect_domain, args.allow_dkim_rotation)
     else:
         restoring = args.operation == "restore"
-        volumes, images, source, sender = stores(restoring)
+        volumes, images, source, sender, subpaths = stores(restoring)
         if restoring:
-            restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain, args.allow_dkim_rotation)
+            restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain, args.allow_dkim_rotation, subpaths=subpaths)
         else:
-            backup(args.directory, volumes, images, source, sender, args.images)
+            backup(args.directory, volumes, images, source, sender, args.images, subpaths=subpaths)
     print(f"{args.operation} complete: {args.directory}")
 
 

@@ -1331,7 +1331,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     manifest_path = backup / "manifest.json"
     manifest_text = manifest_path.read_text()
     legacy = json.loads(manifest_text)
-    del legacy["dkim_public_sha256"]
+    del legacy["dkim_public_sha256"], legacy["volume_subpaths"]
     legacy["format"] = 3
     manifest_path.write_text(json.dumps(legacy))
     try:
