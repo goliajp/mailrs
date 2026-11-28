@@ -27,7 +27,7 @@
     <string name="list_junk">迷惑メール</string>
     <string name="list_junk_empty">迷惑メールはありません</string>
     <string name="list_review">確認待ち</string>
-    <string name="list_review_empty">確認待ちのメールはありません。</string>
+    <string name="list_review_empty">確認待ちのメールはありません</string>
     <string name="list_trash">ゴミ箱</string>
     <string name="list_trash_empty">ゴミ箱は空です</string>
     <string name="list_label">ラベル</string>

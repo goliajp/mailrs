@@ -5489,13 +5489,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認待ちのメールはありません。"
+            "value": "確認待ちのメールはありません"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有待审邮件。"
+            "value": "没有待审邮件"
           }
         }
       }
