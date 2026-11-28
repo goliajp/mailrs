@@ -7,6 +7,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
 
 from configure import mailbox_address
 
@@ -50,23 +51,47 @@ def grant(address):
         sys.exit("The core must be running before administrator setup.")
 
     start_help = subprocess.check_output([*compose, "start", "--help"], text=True)
-    if not {"--wait", "--wait-timeout"}.issubset(start_help.split()):
-        sys.exit("Update the Docker Compose plugin before administrator setup. "
-                 "Its start command must support --wait and --wait-timeout.")
+    native_wait = {"--wait", "--wait-timeout"}.issubset(start_help.split())
+    start = [*compose, "start"]
+    if native_wait:
+        start.extend(["--wait", "--wait-timeout", "180"])
+    start.extend(reversed(active))
 
     try:
         subprocess.run([*compose, "stop", *active], check=True)
         subprocess.run([*compose, "run", "--rm", "--no-deps", "-T", "--entrypoint",
                         "mailrs-bootstrap-admin", "core", address], check=True)
     finally:
-        if subprocess.run([*compose, "start", "--wait", "--wait-timeout", "180",
-                           *reversed(active)]).returncode:
-            sys.exit("Check docker compose ps and logs. Retry: docker compose start --wait " + " ".join(reversed(active)))
+        if subprocess.run(start).returncode:
+            sys.exit("Check docker compose ps and logs. Retry: " + " ".join(start))
+        if not native_wait:
+            wait_for_health(compose, active)
         resumed = subprocess.check_output([*compose, "ps", "--status", "running", "--services", *active], text=True)
         missing = sorted(set(active).difference(resumed.splitlines()))
         if missing:
             sys.exit("Services missing after restart: " + ", ".join(missing) +
                      ". Inspect docker compose ps --all and restore the affected services.")
+
+
+def wait_for_health(compose, active):
+    deadline = time.monotonic() + 180
+    while True:
+        status = subprocess.check_output([*compose, "ps", "--all", "--format",
+                                          "{{.Service}} {{.State}} {{.Health}}", *active], text=True)
+        ready = set()
+        for line in status.splitlines():
+            role, state, *health = line.split()
+            if state == "running" and health == ["healthy"]:
+                ready.add(role)
+            elif state in ("exited", "dead") or health == ["unhealthy"]:
+                sys.exit(f"{role} failed to recover ({line}). Check docker compose logs {role}.")
+        pending = sorted(set(active) - ready)
+        if not pending:
+            return
+        if time.monotonic() >= deadline:
+            sys.exit("Timed out waiting for healthy services: " + ", ".join(pending) +
+                     ". Check docker compose ps and logs.")
+        time.sleep(1)
 
 
 def interrupted(signum, frame):

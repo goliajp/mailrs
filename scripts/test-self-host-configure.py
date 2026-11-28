@@ -88,6 +88,7 @@ class ConfigureTests(unittest.TestCase):
         docker.write_text('#!/bin/sh\n'
                           'if [ "$2 $3" = "start --help" ]; then echo "${START_FLAGS:---wait --wait-timeout}"; exit 0; fi\n'
                           'if [ "$2 $3" = "ps --status" ]; then printf "%s\\n" "${RESUMED:-core\nreceiver\nweb}"; exit 0; fi\n'
+                          'case "$*" in *"{{.Health}}"*) printf "%s\\n" "${HEALTH:-core running healthy}"; exit 0;; esac\n'
                           'echo "$2" >> calls\n'
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
                           'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
@@ -123,11 +124,17 @@ class ConfigureTests(unittest.TestCase):
         self.assertIn(b"Services missing after restart: core, web", incomplete.stderr)
         (self.install / "calls").unlink()
         changed.unlink()
-        outdated = subprocess.run([sys.executable, script, "reader@example.org"],
-                                  env=dict(env, START_FLAGS="--wait-timeout"), capture_output=True)
-        self.assertNotEqual(outdated.returncode, 0)
-        self.assertIn(b"Update the Docker Compose plugin", outdated.stderr)
-        self.assertFalse(changed.exists())
+        legacy = dict(env, STATES="web exited\nreceiver exited\ncore running", START_FLAGS="--dry-run",
+                      RESUMED="core")
+        result = subprocess.run([sys.executable, script, "reader@example.org"], env=legacy, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(changed.read_text().splitlines(), ["compose stop core", "compose start core"])
+        changed.unlink()
+        unhealthy = subprocess.run([sys.executable, script, "reader@example.org"],
+                                   env=dict(legacy, HEALTH="core running unhealthy"), capture_output=True)
+        self.assertNotEqual(unhealthy.returncode, 0)
+        self.assertIn(b"core failed to recover", unhealthy.stderr)
+        changed.unlink()
         (self.install / "calls").unlink()
         quiet = dict(env, STATES="web exited\nreceiver exited\ncore running")
         result = subprocess.run([sys.executable, script, "Reader@BÜCHER.example"], env=quiet, capture_output=True)
