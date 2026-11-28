@@ -49,10 +49,10 @@ jobs:
         run: bun run test
 
   build:
-    name: vite build
+    name: Build and test the web release
     needs: gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -70,6 +70,15 @@ jobs:
       - name: vite build
         # Vite strips the web-v prefix from GitHub’s GITHUB_REF_NAME.
         run: bunx --bun tsc -b && bunx --bun vite build
+
+      - name: install Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: test the built web client before upload
+        run: >-
+          bunx playwright test
+          --project=mobile --project=live --project=a11y
+          --project=narrow --project=batch-bar --project=shell
 
       - name: upload dist
         uses: actions/upload-artifact@v4
