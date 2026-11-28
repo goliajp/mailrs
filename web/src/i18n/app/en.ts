@@ -133,6 +133,7 @@ export const appEn = {
   'monitor.sessions': 'Active Sessions ({count})',
   'monitor.sessionsLabel': 'Active SMTP sessions',
   'monitor.sessionsTab': 'Sessions',
+  'monitor.sessionsUnavailable': 'Live sessions will appear when the monitor reconnects.',
   'monitor.subtitle': 'real-time SMTP session status and event stream',
   'monitor.title': 'SMTP Live Monitor',
   'monitor.total': 'Total Connections',

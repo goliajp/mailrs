@@ -111,7 +111,9 @@ export function Protocol() {
           className={`border-border min-w-0 flex-1 flex-col lg:flex lg:w-72 lg:flex-none lg:border-r ${panel === 'sessions' ? 'flex' : 'hidden'}`}
         >
           <div className="border-border text-fg-muted border-b px-4 py-2 text-xs font-medium tracking-wider uppercase">
-            {t('monitor.sessions', { count: connList.length })}
+            {connected
+              ? t('monitor.sessions', { count: connList.length })
+              : t('monitor.sessionsLabel')}
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {connList.map((conn) => (
@@ -128,7 +130,7 @@ export function Protocol() {
             ))}
             {connList.length === 0 && (
               <div className="text-fg-muted p-4 text-center text-xs">
-                {t('monitor.noConnections')}
+                {t(either(connected, 'monitor.noConnections', 'monitor.sessionsUnavailable'))}
               </div>
             )}
           </div>
