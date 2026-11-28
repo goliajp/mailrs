@@ -33,11 +33,39 @@ vi.mock('@/hooks/use-conversation-actions', () => ({
 }))
 
 import { CommandPalette } from '@/components/command-palette'
+import { authAtom } from '@/store/auth'
 import { threadShortcutAtom } from '@/store/ui'
 
 afterEach(cleanup)
 
 describe('command palette', () => {
+  it.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])('matches navigation permissions for admin=%s and super=%s', async (admin, superuser) => {
+    const store = createStore()
+    store.set(authAtom, {
+      accessible_domains: [],
+      address: 'reader@example.test',
+      display_name: 'Reader',
+      is_admin: admin,
+      is_super: superuser,
+      permissions: superuser ? ['*'] : admin ? ['admin.aliases'] : [],
+    })
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <CommandPalette />
+        </MemoryRouter>
+      </Provider>
+    )
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    await screen.findByRole('combobox')
+    expect(Boolean(screen.queryByText('Go to Admin'))).toBe(admin)
+    expect(Boolean(screen.queryByText('Go to Protocol Monitor'))).toBe(superuser)
+  })
+
   it('offers the open conversation its actions and runs them', async () => {
     const store = createStore()
     render(

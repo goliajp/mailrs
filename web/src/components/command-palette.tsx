@@ -24,6 +24,7 @@ import { useSearchMail } from '@/hooks/use-search-mail'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { type Key, useT } from '@/i18n'
 import { ACTIONS, rowActions, rowStateOf, viewOf } from '@/lib/actions'
+import { showsAdmin } from '@/lib/admin-access'
 import { authAtom } from '@/store/auth'
 import { openNewMessageAtom } from '@/store/composer-windows'
 import { themeModeAtom } from '@/store/theme'
@@ -240,8 +241,6 @@ function groupByCategory(commands: Command[]): GroupedCommands[] {
   return groups
 }
 
-const ADMIN_COMMANDS = new Set(['nav-admin', 'nav-protocol'])
-
 function useCommands(query: string, onClose: () => void): Command[] {
   const t = useT()
   const navigate = useNavigate()
@@ -250,8 +249,7 @@ function useCommands(query: string, onClose: () => void): Command[] {
   const openNewMessage = useSetAtom(openNewMessageAtom)
   const setTheme = useSetAtom(themeModeAtom)
   const theme = useAtomValue(themeModeAtom)
-  // the server and monitor pages show other people's mail traffic
-  const isSuper = useAtomValue(authAtom)?.is_super ?? false
+  const auth = useAtomValue(authAtom)
 
   const allCommands = useMemo<Command[]>(
     () => [
@@ -375,10 +373,16 @@ function useCommands(query: string, onClose: () => void): Command[] {
     [navigate, onClose, openNewMessage, setTheme, signOut, t, theme]
   )
   const conversation = useConversationCommands(onClose)
-  // the server refuses these to everyone else; do not offer them
   const staticCommands = useMemo(
-    () => [...conversation, ...allCommands.filter((c) => isSuper || !ADMIN_COMMANDS.has(c.id))],
-    [allCommands, conversation, isSuper]
+    () => [
+      ...conversation,
+      ...allCommands.filter((command) => {
+        if (command.id === 'nav-admin') return showsAdmin(auth)
+        if (command.id === 'nav-protocol') return auth?.is_super
+        return true
+      }),
+    ],
+    [allCommands, auth, conversation]
   )
 
   return useMemo(() => {
