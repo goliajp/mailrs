@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -206,6 +209,7 @@ fun MailboxesScreen() {
                         onClick = {
                             failure = ""
                             if (busy) return@Button
+                            focus.clearFocus()
                             val submitted = draft
                             val built = submitted.account(accounts.size)
                             val account = built.getOrNull()
@@ -256,12 +260,14 @@ fun MailboxesScreen() {
         }
 
         if (failure.isNotEmpty()) {
+            val errorPosition = remember { BringIntoViewRequester() }
             Text(
                 failure,
                 color = theme.danger,
                 fontSize = 12.sp,
-                modifier = Modifier.testTag("account.failure"),
+                modifier = Modifier.bringIntoViewRequester(errorPosition).testTag("account.failure"),
             )
+            LaunchedEffect(failure) { errorPosition.bringIntoView() }
         }
     }
 }
