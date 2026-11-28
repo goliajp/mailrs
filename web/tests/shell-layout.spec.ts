@@ -28,11 +28,12 @@ function luminance(rgb: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-async function openMail(page: Page, items: unknown[] = []) {
+async function openMail(page: Page, items: unknown[] = [], mockMail?: boolean) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     let json: unknown = {}
     if (path === '/api/health') json = { kevy: true, pg: true, status: 'healthy' }
+    else if (path === '/api/auth/me') json = { address: 'a@golia.jp', mock_mail_enabled: mockMail }
     else if (/categories/.test(path)) json = []
     else if (/conversations$/.test(path)) {
       json = { has_more: false, items, next_cursor: null }
@@ -274,5 +275,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(contrast(p.fg, p.bg), p.what).toBeGreaterThanOrEqual(4.5)
       }
     })
+  })
+}
+
+for (const configured of [true, false, undefined]) {
+  test(`mock mailbox navigation follows server configuration (${configured ?? 'older server'})`, async ({
+    page,
+  }) => {
+    await page.routeWebSocket('**/api/events**', () => {})
+    await openMail(page, [], configured)
+    const visible = configured ?? true
+    await expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('mailrs_auth')!).mock_mail_enabled)
+      )
+      .toBe(visible)
+    await expect(page.locator('aside a[href="/mock"]')).toHaveCount(visible ? 1 : 0)
+    await page.keyboard.press('Control+k')
+    await page.getByRole('combobox').fill('Go to Mock Mail')
+    await expect(page.getByRole('option', { name: 'Go to Mock Mail', exact: true })).toHaveCount(
+      visible ? 1 : 0
+    )
   })
 }

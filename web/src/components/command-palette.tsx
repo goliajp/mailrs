@@ -377,6 +377,7 @@ function useCommands(query: string, onClose: () => void): Command[] {
     () => [
       ...conversation,
       ...allCommands.filter((command) => {
+        if (command.id === 'nav-mock') return auth?.mock_mail_enabled
         if (command.id === 'nav-admin') return showsAdmin(auth)
         if (command.id === 'nav-protocol') return auth?.is_super
         return true

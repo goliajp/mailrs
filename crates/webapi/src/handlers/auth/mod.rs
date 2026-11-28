@@ -37,6 +37,7 @@ pub struct AuthMeResponse {
     pub accessible_domains: Vec<String>,
     pub send_as: Vec<String>,
     pub is_admin: bool,
+    pub mock_mail_enabled: bool,
     /// Holds `*`: what the monitor and the server pages need.
     pub is_super: bool,
     /// Named in `MAILRS_RESET_ISSUERS`: may hand out codes that set a new
@@ -63,6 +64,7 @@ pub async fn auth_me(
     let is_admin = crate::handlers::kevy_util::is_admin(&perms);
     Ok(Json(AuthMeResponse {
         is_admin,
+        mock_mail_enabled: !mailrs_core_sidestate::families::mock::domain().is_empty(),
         is_super: perms.is_super,
         address: perms.address.clone(),
         display_name,

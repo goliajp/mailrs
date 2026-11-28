@@ -29,6 +29,7 @@ export function useRefreshProfile(): boolean {
           is_admin: me.is_admin,
           is_reset_issuer: me.is_reset_issuer,
           is_super: me.is_super,
+          mock_mail_enabled: me.mock_mail_enabled,
           permissions: me.permissions,
           send_as: me.send_as,
         })

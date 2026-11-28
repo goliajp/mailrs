@@ -116,6 +116,7 @@ export function Login() {
           display_name: me.display_name,
           is_admin: me.is_admin,
           is_super: me.is_super,
+          mock_mail_enabled: me.mock_mail_enabled,
           permissions: me.permissions,
         })
         navigate('/', { replace: true })

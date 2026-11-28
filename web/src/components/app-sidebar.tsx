@@ -109,12 +109,14 @@ export function AppSidebar() {
               label={t('nav.monitor')}
             />
           )}
-          <SidebarLink
-            active={section === 'mock'}
-            href="/mock"
-            icon={FlaskConical}
-            label={t('nav.mock')}
-          />
+          {auth?.mock_mail_enabled && (
+            <SidebarLink
+              active={section === 'mock'}
+              href="/mock"
+              icon={FlaskConical}
+              label={t('nav.mock')}
+            />
+          )}
         </nav>
 
         <div className="flex-1" />
