@@ -59,6 +59,12 @@
       showAvailability(message, link('View the server release', releases + '/tag/v' + version));
       return;
     }
+    document.getElementById('release-fetch').textContent =
+      [`base=${releases}/download/v${version}`,
+        `file=${archive}`,
+        'curl -fLO "$base/$file" &&',
+        '  curl -fLO "$base/$file.sha256"'].join('\n');
+    document.getElementById('server-download').hidden = false;
     document.getElementById('release-unpack').textContent =
       [`kit=mailrs-self-host-${version}`,
         'sha256sum "$kit.tar.gz" |',

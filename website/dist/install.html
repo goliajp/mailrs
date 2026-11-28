@@ -42,7 +42,12 @@
       </ul>
     </section>
     <section id="configure"><h2>Configure your installation</h2>
-      <p>Once you have the installation kit, put its archive and matching checksum in an empty directory. Run the following commands there. If the checksum differs, download both files again from the same release.</p>
+      <p>On your Linux server, start in an empty directory. Put the installation archive and its matching checksum there.</p>
+      <details id="server-download" hidden>
+        <summary>Download directly on the server</summary>
+<pre><code id="release-fetch"></code></pre>
+      </details>
+      <p>Verify the archive and open the setup directory. If the checksum differs, download both files again from the same release.</p>
 <pre><code id="release-unpack">sha256sum mailrs-self-host-*.tar.gz |
   cmp - mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
   tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;

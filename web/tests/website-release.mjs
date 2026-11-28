@@ -130,6 +130,21 @@ for (const [label, latest, pages, expected] of [
         assert.equal(await upgrade.count(), 0)
         assert.match(await page.locator('#upgrade').textContent(), /deploy\/self-host\/README\.md/)
       }
+      const serverDownload = page.locator('#server-download')
+      assert.equal(await serverDownload.isVisible(), expected === download)
+      if (label === 'stable kit') {
+        await serverDownload.locator('summary').click()
+        const commands = await page.locator('#release-fetch').innerText()
+        // Intercept curl at the shell boundary and compare exactly what the
+        // operator would fetch with the two published download links.
+        const run = stub => spawnSync('sh', ['-c', stub + '\n' + commands], { encoding: 'utf8' })
+        const downloaded = run('curl() { test "$1" = -fLO && printf "%s\\n" "$2"; }')
+        assert.equal(downloaded.status, 0)
+        assert.deepEqual(downloaded.stdout.trim().split('\n'), stable.assets.map(a => a.browser_download_url))
+        const failed = run('curl() { echo "$2"; return 22; }')
+        assert.equal(failed.status, 22)
+        assert.equal(failed.stdout.trim(), stable.assets[0].browser_download_url)
+      }
       const instructions = await page.locator('#release-unpack').textContent()
       if (expected === download) {
         const kitLinks = await slot.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().height))
