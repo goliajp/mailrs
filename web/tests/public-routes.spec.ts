@@ -30,6 +30,30 @@ test.describe('touch sign-in', () => {
   })
 })
 
+test('a returning mailbox user sees server drafts when the profile cannot be saved', async ({ page }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === 'mailrs_auth') {
+        throw new DOMException('Storage is full', 'QuotaExceededError')
+      }
+      return write.call(this, key, value)
+    }
+  })
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }))
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ json: { address: 'reader@example.test' } })
+  )
+  await page.route('**/api/mail/drafts?with_attachments=true', (route) =>
+    route.fulfill({ json: { items: [{
+      id: 42, created_at: 1700000000, updated_at: 1700000010, subject: 'Draft after reload',
+    }] } })
+  )
+  await page.goto('/mail?list=draft')
+  await expect(page.getByText('Draft after reload', { exact: true }).first()).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('mailrs_auth'))).toBeNull()
+})
+
 test('signing in resumes the local authorization request with its query intact', async ({ page }) => {
   const profile = { address: 'reader@example.test', display_name: 'Reader' }
   await page.route('**/api/auth/login', (route) => route.fulfill({ json: { ...profile, token: 'fixture' } }))
