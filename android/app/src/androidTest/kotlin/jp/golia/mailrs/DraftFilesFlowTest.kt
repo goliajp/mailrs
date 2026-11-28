@@ -66,15 +66,11 @@ class DraftFilesFlowTest : MailrsUiTest() {
             .single().jsonObject
         val draftId = draftIdOf(sent)
         assertTrue("the send did not name the draft: $sent", draftId != null)
-        assertFalse(
-            "the file went in the form again: $sent",
-            sent["attachments"]?.toString().orEmpty().contains("quote.txt"),
-        )
+        assertTrue("the file went in the form again: $sent", sent["attachments"]?.jsonArray.orEmpty().isEmpty())
         assertEquals("the file was uploaded a second time", 1, uploads().size)
-        assertTrue(
-            "the server did not attach the draft's file: $sent",
-            sent["draft_attachments"]?.toString().orEmpty().contains("quote.txt"),
-        )
+        val received = sent.getValue("draft_attachments").jsonArray.single().jsonObject
+        assertEquals("quote.txt", received.getValue("filename").jsonPrimitive.content)
+        assertEquals("37e22c4d48aec497dcc61debd86a0d96cccd17a3f8356972b09e237ce86413da", received.getValue("sha256").jsonPrimitive.content)
     }
 
     @Test

@@ -25,6 +25,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -210,8 +214,8 @@ class ComposeFlowTest : MailrsUiTest() {
         compose.activityRule.scenario.onActivity { activity ->
             val dir = java.io.File(activity.cacheDir, "attachments/test")
             dir.mkdirs()
-            val file = java.io.File(dir, "notes.txt")
-            file.writeText("two lines\nof it\n")
+            val file = java.io.File(dir, "notes.bin")
+            file.writeBytes(byteArrayOf(0, 13, 10, -1, 65))
             activity.attachForTest(
                 androidx.core.content.FileProvider.getUriForFile(
                     activity,
@@ -221,18 +225,21 @@ class ComposeFlowTest : MailrsUiTest() {
             )
         }
         waitForTag("row.draftAttachment", "the file was never taken on")
-        compose.onNodeWithText("notes.txt").assertIsDisplayed()
+        compose.onNodeWithText("notes.bin").assertIsDisplayed()
 
         compose.onNodeWithTag("field.to").performTextInput("someone@example.com")
         compose.onNodeWithTag("field.subject").performTextInput("With a file")
         compose.onNodeWithTag("button.send").performClick()
 
         compose.waitUntil(TIMEOUT_MS) { readStub("/debug/sent").contains("With a file") }
-        val sent = readStub("/debug/sent")
-        assertTrue("the file did not arrive: $sent", sent.contains("notes.txt"))
-        // 16 bytes of "two lines\nof it\n" — a file that arrived empty
-        // would still carry the right name.
-        assertTrue("the file arrived empty: $sent", sent.contains("\"bytes\": 16"))
+        val sent = Json.parseToJsonElement(readStub("/debug/sent")).jsonObject
+            .getValue("sent").jsonArray.single().jsonObject
+        val files = listOf("attachments", "draft_attachments").flatMap { field ->
+            sent[field]?.jsonArray.orEmpty()
+        }
+        val received = files.single().jsonObject
+        assertEquals("notes.bin", received.getValue("filename").jsonPrimitive.content)
+        assertEquals("22c2622c22f2dcf360c98d1b5d4771cd8919e2c11fae522aa2ad069efb0b494b", received.getValue("sha256").jsonPrimitive.content)
     }
 
     /**
