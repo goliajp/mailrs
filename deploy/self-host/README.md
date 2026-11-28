@@ -278,7 +278,7 @@ Use Python 3 on the Docker host. The command prompts twice for a password of 12 
 python3 create-mailbox.py reader@example.org --name Reader
 ```
 
-Use an address on the configured email domain. If the command reports that the domain is not served, compare the address with `MAILRS_DOMAIN` in your installation. An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
+Use an address on the configured email domain. If the command reports that the domain is not served, compare the address with `MAILRS_DOMAIN` in your installation. An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password. If the service times out or returns HTTP 503, check the core service with `docker compose ps` and `docker compose logs core`. Once it is healthy, try signing in with the address and password you entered. If creation still needs to finish, repeat the command with the same details.
 
 If this is the domain’s first mail server, start with the [direct inbound delivery check](#test-incoming-mail-before-switching-mx) below. Once the message arrives, publish an MX at the domain itself, for example `example.org. IN MX 10 mail.example.org.`. If the domain publishes `0 .` (null MX), replace it with the new MX in one DNS change. From another network, run `dig +short MX example.org` with your domain and confirm the answer names your mail host. Then test outbound delivery and reply from the external account. [Null MX in RFC 7505](https://www.rfc-editor.org/rfc/rfc7505.html#section-3)
 

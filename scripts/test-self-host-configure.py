@@ -180,7 +180,7 @@ class ConfigureTests(unittest.TestCase):
         docker = self.install / "docker"
         docker.write_text('#!/bin/sh\nshift 4\nexec "$@"\n')
         curl = self.install / "curl"
-        curl.write_text('#!/bin/sh\ncat > request.json\nprintf "%s" "$RESPONSE"\n')
+        curl.write_text('#!/bin/sh\ncat > request.json\n[ "$RESPONSE" != timeout ] || exit 28\nprintf "%s" "$RESPONSE"\n')
         for tool in (docker, curl):
             tool.chmod(0o700)
         env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"],
@@ -191,6 +191,10 @@ class ConfigureTests(unittest.TestCase):
                 ("reader@example.org", "short\n" * 2, "204", "12 and 1024", False),
                 ("reader@example.org", ("x" * 1025 + "\n") * 2, "204", "12 and 1024", False),
                 ("reader@example.org", "UnBelievable\n" * 2, "204", "commonly used", False),
+                ("reader@example.org", "", "204", "cancelled before contacting", False),
+                ("reader@example.org", "password entered once\n", "204", "cancelled before contacting", False),
+                ("reader@example.org", confirmed, "timeout", "creation was not confirmed", True),
+                ("reader@example.org", confirmed, "503", "temporarily unavailable", True),
                 ("missing-at", "", "204", "enter a mailbox address", False),
                 ("reader@example.org", "a\nb\n", "204", "same nonempty password", False),
                 ("reader@wrongexample.org", confirmed, "204", "not served", False),
@@ -200,6 +204,8 @@ class ConfigureTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, script, address], input=passwords, capture_output=True,
                                         text=True, env=dict(env, RESPONSE=response), start_new_session=True)
                 self.assertIn(expected, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn("fixture passphrase", result.stdout + result.stderr)
                 self.assertEqual(result.returncode == 0, expected.startswith("Created"))
                 self.assertEqual(request.exists(), posted)
                 if posted:
