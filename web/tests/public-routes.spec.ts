@@ -248,3 +248,31 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(result.passes.some((pass) => pass.id === 'color-contrast')).toBe(true)
   })
 }
+
+test('returning from recovery can start a new sign-in while the previous request is pending', async ({ page }) => {
+  let releaseFirst!: () => void
+  const firstResponse = new Promise<void>(resolve => { releaseFirst = resolve })
+  const addresses: string[] = []
+  await page.route('**/api/auth/login', async route => {
+    addresses.push(route.request().postDataJSON().address)
+    if (addresses.length === 1) await firstResponse
+    await route.fulfill({ json: { requires_totp: true } })
+  })
+  try {
+    await page.goto('/login')
+    await page.locator('#login-email').fill('first@example.test')
+    await page.locator('#login-password').fill('first test passphrase')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect.poll(() => addresses).toEqual(['first@example.test'])
+    await page.getByRole('button', { name: 'Forgot password?' }).click()
+    await page.getByRole('button', { name: 'Back to login' }).click()
+    await page.locator('#login-email').fill('second@example.test')
+    await page.locator('#login-password').fill('second test passphrase')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect.poll(() => addresses).toEqual(['first@example.test', 'second@example.test'])
+    await expect(page.locator('#login-totp')).toBeVisible()
+    await expect(page.getByText('second@example.test', { exact: true })).toBeVisible()
+  } finally {
+    releaseFirst()
+  }
+})

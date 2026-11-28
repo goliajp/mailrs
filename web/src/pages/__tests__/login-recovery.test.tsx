@@ -112,6 +112,40 @@ it('keeps a new reset form open when the previous account finishes resetting its
   expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('second@example.test')
 })
 
+it('keeps email recovery open when an earlier sign-in returns a reset contact', async () => {
+  let rejectLogin!: (error: Error) => void
+  vi.mocked(wireLogin).mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectLogin = reject
+      })
+  )
+  render(
+    <MemoryRouter>
+      <Login />
+    </MemoryRouter>
+  )
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'first@example.test' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(wireLogin).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }))
+  fireEvent.change(screen.getByLabelText('Recovery Email'), {
+    target: { value: 'backup@example.test' },
+  })
+  await act(async () =>
+    rejectLogin(
+      new WireErrorException({
+        contact: { address: 'admin@example.test', name: 'First Administrator' },
+        kind: 'password-cleared',
+      })
+    )
+  )
+  expect(screen.getByLabelText<HTMLInputElement>('Recovery Email').value).toBe(
+    'backup@example.test'
+  )
+})
+
 it('discards the previous account’s reset contact when entering a code manually', async () => {
   vi.mocked(wireLogin).mockRejectedValue(
     new WireErrorException({

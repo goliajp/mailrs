@@ -65,7 +65,8 @@ export async function wireGetMe(): Promise<WireAuthMe> {
 export const wireLogin = (
   address: string,
   password: string,
-  totpCode?: string
+  totpCode?: string,
+  signal?: AbortSignal
 ): Promise<WireLoginResponse> =>
   wireFetch(loginResponseSchema, {
     body: {
@@ -75,6 +76,7 @@ export const wireLogin = (
     },
     method: 'POST',
     path: '/auth/login',
+    signal,
   })
 
 export async function wireChangePassword(

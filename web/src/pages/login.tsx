@@ -73,14 +73,21 @@ export function Login() {
   // whom to ask for a reset code, from a sign-in to a cleared account
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
-  const resetMode = searchParams.get('mode') === 'reset-code'
+  const mode = searchParams.get('mode')
+  const signInRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => signInRequest.current?.abort(), [mode])
 
   const returnTo = searchParams.get('return_to')
   const returnParams: Record<string, string> = returnTo ? { return_to: returnTo } : {}
-  const openReset = (contact: null | ResetContact) => {
+  const openRecovery = (
+    mode: 'forgot-password' | 'reset-code',
+    contact: null | ResetContact = null
+  ) => {
+    signInRequest.current?.abort()
+    setLoading(false)
     setCleared(contact)
     setError('')
-    setSearchParams({ ...returnParams, mode: 'reset-code' })
+    setSearchParams({ ...returnParams, mode })
   }
   const closeReset = () => setSearchParams(returnParams)
 
@@ -126,6 +133,9 @@ export function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (signInRequest.current && !signInRequest.current.signal.aborted) return
+    const request = new AbortController()
+    signInRequest.current = request
     setError('')
     setLoading(true)
 
@@ -133,8 +143,10 @@ export function Login() {
       const data = await wireLogin(
         address,
         password,
-        totpRequired && totpCode ? totpCode : undefined
+        totpRequired && totpCode ? totpCode : undefined,
+        request.signal
       )
+      if (request.signal.aborted) return
 
       // server asks for TOTP code
       if (data.requires_totp === true) {
@@ -169,17 +181,21 @@ export function Login() {
         navigate('/', { replace: true })
       }
     } catch (e) {
+      if (request.signal.aborted) return
       if (e instanceof WireErrorException && e.detail.kind === 'password-cleared') {
-        openReset(e.detail.contact)
+        openRecovery('reset-code', e.detail.contact)
         return
       }
       setError(loginErrorText(e, t))
     } finally {
-      setLoading(false)
+      if (signInRequest.current === request) {
+        signInRequest.current = null
+        setLoading(false)
+      }
     }
   }
 
-  if (resetMode) {
+  if (mode === 'reset-code') {
     return (
       <ResetWithCode
         address={address}
@@ -195,7 +211,7 @@ export function Login() {
     )
   }
 
-  if (searchParams.get('mode') === 'forgot-password') {
+  if (mode === 'forgot-password') {
     return (
       <ForgotPassword
         initialAddress={address}
@@ -295,17 +311,14 @@ export function Login() {
         <div className="flex justify-center gap-4">
           <button
             className="text-accent text-sm hover:underline"
-            onClick={() => {
-              setError('')
-              setSearchParams({ ...returnParams, mode: 'forgot-password' })
-            }}
+            onClick={() => openRecovery('forgot-password')}
             type="button"
           >
             {t('login.forgotPassword')}
           </button>
           <button
             className="text-accent text-sm hover:underline"
-            onClick={() => openReset(null)}
+            onClick={() => openRecovery('reset-code')}
             type="button"
           >
             {t('login.haveResetCode')}
