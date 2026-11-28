@@ -62,3 +62,69 @@ async fn unreadable_maildir_does_not_report_an_empty_or_partial_inbox() {
         "{recovered}"
     );
 }
+
+#[tokio::test]
+async fn folder_changes_do_not_replace_an_unavailable_account_maildir() {
+    use mailrs_intake::Core;
+    let root = tempfile::tempdir().unwrap();
+    let mut state = state();
+    state.maildir_root = root.path().to_str().unwrap().into();
+    let directory = directory(state, root.path());
+    let mut client = Imap::connect(&directory).await;
+    let login = client.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(tagged(&login).contains(" OK "), "{login}");
+    assert!(client.cmd("CREATE Receipts").await.contains("OK CREATE"));
+    let home = root.path().join("golia.example.test/alice");
+    let offline = root.path().join("offline");
+    let core = crate::spool_drain::Fastcore::new(&directory.state, root.path().to_str().unwrap());
+    let store = crate::sent::Store(directory.state.clone());
+    let body = b"From: sender@example.test\r\nMessage-ID: <offline@test>\r\n\r\nnotes";
+    // This mailbox has signed in but has never received a UID.
+    for path in [
+        home.join("tmp"),
+        home.join("cur"),
+        home.join("new"),
+        home.clone(),
+    ] {
+        std::fs::rename(&path, &offline).unwrap();
+        for command in ["CREATE Travel", "RENAME Receipts Filed"] {
+            let reply = client.cmd(command).await;
+            assert!(tagged(&reply).contains(" NO "), "{reply}");
+        }
+        assert!(!core.prepare_inbox(USER));
+        assert!(core.fileinto_subfolder(USER, "Travel").is_err());
+        assert!(mailrs_intake::import::file(&store, USER, body, None).is_err());
+        assert!(mailrs_intake::sent::file(&store, USER, body, &[]).is_err());
+        assert!(!path.exists());
+        std::fs::rename(&offline, path).unwrap();
+    }
+    for folder in [".Receipts", ".Sent"] {
+        for leaf in ["tmp", "cur", "new"] {
+            let path = home.join(folder).join(leaf);
+            std::fs::rename(&path, &offline).unwrap();
+            assert!(
+                core.fileinto_subfolder(USER, &folder[1..].to_lowercase())
+                    .is_err()
+            );
+            assert!(!path.exists());
+            std::fs::rename(&offline, path).unwrap();
+        }
+    }
+    std::fs::rename(home.join(".Sent"), &offline).unwrap();
+    assert!(core.fileinto_subfolder(USER, "Sent").is_err());
+    assert!(!home.join(".Sent").exists());
+    std::fs::rename(&offline, home.join(".Sent")).unwrap();
+    assert!(
+        client
+            .cmd("RENAME Receipts Filed")
+            .await
+            .contains("OK RENAME")
+    );
+    assert!(core.prepare_inbox(USER));
+    assert!(mailrs_intake::import::file(&store, USER, body, None).is_ok());
+    std::fs::rename(home.join(".Receipts"), &offline).unwrap();
+    assert!(core.fileinto_subfolder(USER, "Filed").is_err());
+    assert!(!home.join(".Filed").exists());
+    std::fs::rename(&offline, home.join(".Receipts")).unwrap();
+    assert_eq!(core.fileinto_subfolder(USER, "Filed").unwrap(), ".Receipts");
+}

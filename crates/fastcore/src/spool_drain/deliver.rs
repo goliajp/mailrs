@@ -202,6 +202,44 @@ mod tests {
     }
 
     #[test]
+    fn an_established_mailbox_resumes_spooled_delivery_after_storage_returns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("maildir");
+        let addr = "bob@example.com";
+        let home = setup_user_maildir(&root, addr);
+        let st = state();
+        st.mailbox
+            .upsert_account(
+                addr,
+                r#"{"address":"bob@example.com","domain":"example.com","active":true}"#,
+            )
+            .unwrap();
+        st.mailbox
+            .allocate_uid(addr, "previous@example.com")
+            .unwrap();
+        let detached = tmp.path().join("detached");
+        std::fs::rename(&home, &detached).unwrap();
+
+        let spool = tmp.path().join("spool/incoming/new");
+        std::fs::create_dir_all(&spool).unwrap();
+        let name = "1000003.M1P1Q1.host";
+        let body = b"Subject: recovery\r\n\r\nhello";
+        let blob = encode_spool_blob(&envelope(&[addr]), body);
+        std::fs::write(spool.join(name), &blob).unwrap();
+        let drain = || drain_once(&spool, root.to_str().unwrap(), &st).0;
+        assert_eq!(drain(), 0);
+        assert_eq!(std::fs::read(spool.join(name)).unwrap(), blob);
+        assert!(!home.exists());
+
+        std::fs::rename(&detached, &home).unwrap();
+        assert_eq!(drain(), 1);
+        assert!(!spool.join(name).exists());
+        assert_eq!(drain(), 0);
+        assert_eq!(std::fs::read_dir(home.join("new")).unwrap().count(), 1);
+        assert_eq!(std::fs::read(home.join("new").join(name)).unwrap(), body);
+    }
+
+    #[test]
     fn drain_skips_undecodable_file() {
         let tmp = tempfile::tempdir().unwrap();
         let spool_new = tmp.path().join("spool").join("incoming").join("new");

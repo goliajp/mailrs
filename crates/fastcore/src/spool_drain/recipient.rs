@@ -7,13 +7,25 @@ use mailrs_intake::Core;
 use super::core::Fastcore;
 
 impl Core for Fastcore {
+    fn uses_prepared_maildirs(&self) -> bool {
+        true
+    }
+
+    fn prepare_inbox(&self, addr: &str) -> bool {
+        let account =
+            crate::protocols::real::RealAccount::new(&self.state, addr, &self.maildir_root);
+        match account.open_inbox() {
+            Ok(_) => true,
+            Err(error) => {
+                tracing::warn!(recipient = %addr, %error, "cannot open delivery mailbox");
+                false
+            }
+        }
+    }
     fn fileinto_subfolder(&self, addr: &str, name: &str) -> std::io::Result<String> {
-        let account = crate::protocols::real::RealAccount {
-            state: self.state.clone(),
-            user: addr.into(),
-            maildir_root: self.maildir_root.clone().into(),
-        };
-        account.fileinto_folder(name).map_err(std::io::Error::other)
+        crate::protocols::real::RealAccount::new(&self.state, addr, &self.maildir_root)
+            .fileinto_folder(name)
+            .map_err(std::io::Error::other)
     }
 
     fn net_conn(&self) -> Option<kevy_client::Connection> {

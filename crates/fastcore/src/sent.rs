@@ -33,14 +33,22 @@ impl Threads for Store {
 }
 
 impl SentStore for Store {
+    fn open_inbox(&self, user: &str) -> io::Result<mailrs_maildir::Maildir> {
+        crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root())
+            .open_inbox()
+            .map_err(io::Error::other)
+    }
     fn sent_subfolder(&self, user: &str) -> io::Result<String> {
-        crate::protocols::real::RealAccount {
-            state: self.0.clone(),
-            user: user.into(),
-            maildir_root: self.0.maildir_root.clone().into(),
-        }
-        .fileinto_folder("Sent")
-        .map_err(io::Error::other)
+        crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root())
+            .fileinto_folder("Sent")
+            .map_err(io::Error::other)
+    }
+    fn open_sent(&self, user: &str) -> io::Result<(String, mailrs_maildir::Maildir)> {
+        let component = self.sent_subfolder(user)?;
+        let home = mailrs_intake::maildir::mailbox_dir(self.maildir_root(), user)
+            .ok_or_else(|| io::Error::other("invalid mailbox address"))?;
+        let folder = mailrs_maildir::Maildir::open(home.join(&component));
+        Ok((component, folder))
     }
     fn maildir_root(&self) -> &str {
         &self.0.maildir_root

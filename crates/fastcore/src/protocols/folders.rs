@@ -12,26 +12,73 @@ use crate::imap::backend::{
     catalog::{Catalog, Folder, MAPPED_MARKER},
 };
 
+fn check_maildir(path: &Path) -> std::io::Result<()> {
+    mailrs_maildir::Maildir::open(path).check_delivery_directories()?;
+    std::fs::read_dir(path.join("tmp"))?;
+    Ok(())
+}
+
 impl RealAccount {
-    fn lock_home(&self) -> Result<(PathBuf, File)> {
+    pub(crate) fn mailbox_path(&self) -> Result<PathBuf> {
         let relative = mailrs_intake::maildir::mailbox_dir("", &self.user)
             .ok_or_else(|| Error::Store("invalid mailbox address".into()))?;
-        let home = self.maildir_root.join(relative);
-        // An account may be receiving its first message. Its storage root
-        // must already be available before creating the account's Maildir.
-        if !home.try_exists()? {
-            std::fs::read_dir(&self.maildir_root)?;
+        Ok(self.maildir_root.join(relative))
+    }
+
+    fn lock_home(&self) -> Result<(PathBuf, File)> {
+        let home = self.mailbox_path()?;
+        let store = self.state.mailbox.store_ref();
+        let marker = self.standard_folder_marker();
+        let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
+        let established = store
+            .get(marker.as_bytes())
+            .map_err(std::io::Error::other)?
+            .is_some()
+            || store
+                .get(counter.as_bytes())
+                .map_err(std::io::Error::other)?
+                .is_some();
+        if !established && !home.try_exists()? {
+            // Create only the domain and account, never an offline storage root.
+            for path in [home.parent().expect("account has a domain"), &home] {
+                match std::fs::create_dir(path) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
         }
-        mailrs_maildir::Maildir::create(&home)?;
         let lock = File::open(&home)?;
         lock.lock()?;
+        if established {
+            check_maildir(&home)?;
+        } else {
+            mailrs_maildir::Maildir::create(&home)?;
+        }
         Ok((home, lock))
+    }
+
+    pub(crate) fn open_inbox(&self) -> Result<mailrs_maildir::Maildir> {
+        let home = self.mailbox_path()?;
+        match check_maildir(&home) {
+            Ok(()) => Ok(mailrs_maildir::Maildir::open(home)),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                let (home, _lock) = self.lock_home()?;
+                Ok(mailrs_maildir::Maildir::open(home))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn standard_folder_marker(&self) -> String {
+        format!("mailrs:user:{}:imap:standard_folders", self.user)
     }
 
     /// Provision the physical destinations advertised to mail clients, preserving
     /// existing folder names, contents and UID generations.
     pub(super) fn ensure_default_folders(&self) -> Result<()> {
-        let marker = format!("mailrs:user:{}:imap:standard_folders", self.user);
+        let (home, lock) = self.lock_home()?;
+        let marker = self.standard_folder_marker();
         let store = self.state.mailbox.store_ref();
         let initialized = store
             .get(marker.as_bytes())
@@ -43,42 +90,16 @@ impl RealAccount {
             .into_iter()
             .filter(|name| !folders.iter().any(|m| m.name.eq_ignore_ascii_case(name)))
             .collect();
-        if initialized && !missing.is_empty() {
+        if initialized {
+            if missing.is_empty() {
+                return Ok(());
+            }
             return Err(Error::Store(format!(
                 "missing standard folders: {}",
                 missing.join(", ")
             )));
         }
-        if missing.is_empty() {
-            if !initialized {
-                store
-                    .set(marker.as_bytes(), b"1")
-                    .map_err(std::io::Error::other)?;
-            }
-            return Ok(());
-        }
 
-        let counter = mailrs_mailbox_kevy::keys::user_next_uid(&self.user);
-        let indexed = self
-            .state
-            .mailbox
-            .store_ref()
-            .get(counter.as_bytes())
-            .map_err(std::io::Error::other)?
-            .is_some();
-        let (home, lock) = if indexed {
-            // A missing inbox for an established account is a storage failure.
-            let inbox = folders
-                .iter()
-                .find(|m| m.name == "INBOX")
-                .ok_or_else(|| Error::Store("missing INBOX".into()))?;
-            let lock = File::open(&inbox.path)?;
-            lock.lock()?;
-            mailrs_maildir::Maildir::open(&inbox.path).check_delivery_directories()?;
-            (inbox.path.clone(), lock)
-        } else {
-            self.lock_home()?
-        };
         for name in missing {
             self.create_folder_locked(name, &home, &lock)?;
         }
@@ -140,6 +161,7 @@ impl RealAccount {
             .find(|m| m.name.eq_ignore_ascii_case(name))
             .and_then(physical)
         {
+            check_maildir(&home.join(&dir))?;
             return Ok(dir);
         }
 
@@ -149,6 +171,13 @@ impl RealAccount {
         }
         let canonical = imap_subfolder(name);
         let catalog = Catalog::load(&home)?;
+        if catalog
+            .folders
+            .values()
+            .any(|folder| folder.name.eq_ignore_ascii_case(name))
+        {
+            return Err(Error::Store(format!("unavailable delivery folder: {name}")));
+        }
         if catalog
             .folders
             .keys()
@@ -171,7 +200,31 @@ impl RealAccount {
             .filter_map(physical)
             .find(|dir| dir.eq_ignore_ascii_case(&legacy))
         {
+            check_maildir(&home.join(&dir))?;
             return Ok(dir);
+        }
+        // An existing directory without new/ is absent from LIST. A standard
+        // folder provisioned at login may also be missing entirely.
+        if ["Sent", "Drafts", "Junk"]
+            .iter()
+            .any(|fixed| fixed.eq_ignore_ascii_case(name))
+            && self
+                .state
+                .mailbox
+                .store_ref()
+                .get(self.standard_folder_marker().as_bytes())
+                .map_err(std::io::Error::other)?
+                .is_some()
+        {
+            return Err(Error::Store(format!("missing standard folder: {name}")));
+        }
+        for entry in std::fs::read_dir(&home)? {
+            let entry = entry?;
+            if entry.file_name().to_str().is_some_and(|n| {
+                n.eq_ignore_ascii_case(&legacy) || n.eq_ignore_ascii_case(&canonical)
+            }) {
+                return Err(Error::Store(format!("unavailable delivery folder: {name}")));
+            }
         }
         mailrs_maildir::Maildir::create(home.join(&legacy))?;
         Ok(legacy)

@@ -25,6 +25,14 @@ pub(super) fn base_name(path: &Path) -> Option<&str> {
 }
 
 impl RealAccount {
+    pub(crate) fn new(state: &Arc<FastcoreState>, user: &str, root: &str) -> Self {
+        Self {
+            state: state.clone(),
+            user: user.into(),
+            maildir_root: root.into(),
+        }
+    }
+
     pub(crate) fn mailbox_names(&self) -> Result<Vec<String>> {
         Ok(
             backend::try_list_mailboxes_in(&self.maildir_root, &self.user)?

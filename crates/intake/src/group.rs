@@ -10,7 +10,7 @@ use mailrs_core_sidestate::families::email_groups::Group;
 use mailrs_core_sidestate::families::shared_inbox::{self, ConvRef};
 
 use crate::drain::{Copies, Core, Inbound};
-use crate::maildir::{canonical_recipient, ensure_maildir};
+use crate::maildir::canonical_recipient;
 use crate::outbound::enqueue_redirect;
 use crate::route::{Directory, local_mailbox};
 use crate::spool::attempts::Attempt;
@@ -161,9 +161,7 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
             }
             let consumed = match target {
                 Target::Local { member, mailbox } => {
-                    if ensure_maildir(self.core.maildir_root(), mailbox)
-                        && self.deliver_resolved(member, mailbox)
-                    {
+                    if self.core.prepare_inbox(mailbox) && self.deliver_resolved(member, mailbox) {
                         self.forward_locally(mailbox);
                         if let Some(team) = &team {
                             self.tag_team_copy(team, mailbox);

@@ -8,7 +8,6 @@
 //! kept, because they describe what the mailbox holds.
 
 use std::io;
-use std::path::PathBuf;
 
 use crate::arrival::derive;
 use crate::sent::{Filed, SentStore};
@@ -38,7 +37,6 @@ pub fn file<S: SentStore + ?Sized>(
         ));
     }
     let body = &*crate::sent::without_forged_results(core, body);
-    let root = core.maildir_root();
     // the user's own mail is filed where their sent mail is, so it reads
     // as theirs in every core and never lands in their Inbox
     let from = mailrs_rfc5322::Message::new(body)
@@ -46,18 +44,13 @@ pub fn file<S: SentStore + ?Sized>(
         .unwrap_or_default()
         .to_string();
     let own = mailrs_rfc5322::list_contains(&from, user);
-    let (dir, folder, component) = match own {
+    let (md, folder, component) = match own {
         true => {
-            let component = core.sent_subfolder(user)?;
-            (
-                crate::sent::sent_dir(root, user, &component)?,
-                "Sent",
-                Some(component),
-            )
+            let (component, sent) = core.open_sent(user)?;
+            (sent, "Sent", Some(component))
         }
-        false => (inbox_dir(root, user)?, "INBOX", None),
+        false => (core.open_inbox(user)?, "INBOX", None),
     };
-    let md = mailrs_maildir::Maildir::create(&dir)?;
     let id = md.deliver(body)?;
     let blob_ref = match component {
         Some(folder) => format!("{folder}/{}", id.0),
@@ -89,17 +82,4 @@ pub fn file<S: SentStore + ?Sized>(
         message_id: a.message_id,
         blob_ref,
     })
-}
-
-fn inbox_dir(root: &str, user: &str) -> io::Result<PathBuf> {
-    let Some((local, domain)) = user.split_once('@') else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("not an address: {user}"),
-        ));
-    };
-    if !crate::maildir::ensure_maildir(root, user) {
-        return Err(io::Error::other(format!("no maildir for {user}")));
-    }
-    Ok(PathBuf::from(root).join(domain).join(local))
 }

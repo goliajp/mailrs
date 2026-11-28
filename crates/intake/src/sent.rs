@@ -7,8 +7,8 @@
 //! only difference is that it is the user's own whatever its `From:` says,
 //! since a send-as address is still the user writing.
 
+use mailrs_maildir::Maildir;
 use std::io;
-use std::path::PathBuf;
 
 use kevy_client::Connection;
 
@@ -26,6 +26,22 @@ pub trait SentStore: Threads {
     /// Physical Maildir component for the user's Sent folder.
     fn sent_subfolder(&self, _user: &str) -> io::Result<String> {
         Ok(SENT_FOLDER.into())
+    }
+    fn open_inbox(&self, user: &str) -> io::Result<Maildir> {
+        let root = self.maildir_root();
+        let path = crate::maildir::mailbox_dir(root, user).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "invalid mailbox address")
+        })?;
+        if !ensure_maildir(root, user) {
+            return Err(io::Error::other(format!("no maildir for {user}")));
+        }
+        Maildir::create(path)
+    }
+    fn open_sent(&self, user: &str) -> io::Result<(String, Maildir)> {
+        let component = self.sent_subfolder(user)?;
+        let inbox = self.open_inbox(user)?;
+        let folder = Maildir::create(inbox.path().join(&component))?;
+        Ok((component, folder))
     }
     fn net_conn(&self) -> Option<Connection>;
     /// This server's authserv-id, the name its receiver writes into
@@ -93,10 +109,7 @@ pub fn file<S: SentStore + ?Sized>(
     recipients: &[String],
 ) -> io::Result<Filed> {
     let body = &*without_forged_results(core, body);
-    let root = core.maildir_root();
-    let subfolder = core.sent_subfolder(user)?;
-    let folder = sent_dir(root, user, &subfolder)?;
-    let md = mailrs_maildir::Maildir::create(&folder)?;
+    let (subfolder, md) = core.open_sent(user)?;
     let id = md.deliver(body)?;
     let blob_ref = format!("{subfolder}/{}", id.0);
     let mut a = derive(
@@ -159,19 +172,6 @@ pub(crate) fn without_forged_results<'a, S: SentStore + ?Sized>(
     body: &'a [u8],
 ) -> std::borrow::Cow<'a, [u8]> {
     mailrs_rfc5322::auth_results::without_claiming(body, core.authserv_id())
-}
-
-pub(crate) fn sent_dir(root: &str, user: &str, subfolder: &str) -> io::Result<PathBuf> {
-    let Some((local, domain)) = user.split_once('@') else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("not an address: {user}"),
-        ));
-    };
-    if !ensure_maildir(root, user) {
-        return Err(io::Error::other(format!("no maildir for {user}")));
-    }
-    Ok(PathBuf::from(root).join(domain).join(local).join(subfolder))
 }
 
 /// Remember who the user wrote to, for address autocomplete. Mock

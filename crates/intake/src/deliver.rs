@@ -2,7 +2,6 @@
 //! recipient's sieve script, and the maildir write the core then indexes.
 
 use crate::drain::{Core, Inbound};
-use crate::maildir::deliver;
 use crate::outbound::{enqueue_outbound, enqueue_redirect};
 use crate::sieve::{self, Decision};
 
@@ -110,10 +109,21 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
         sieve::maybe_vacation_reply(addr, &self.env.reverse_path, self.body, &vac);
     }
 
+    fn write_copy(&self, addr: &str, subfolder: &str) -> std::io::Result<bool> {
+        crate::maildir::deliver_inner(
+            self.core.maildir_root(),
+            addr,
+            subfolder,
+            self.filename,
+            self.body,
+            self.retry,
+            !self.core.uses_prepared_maildirs(),
+        )
+    }
+
     /// The copy in INBOX, filed where the receiver's verdict put it.
     fn keep(&self, addr: &str) -> bool {
-        let root = self.core.maildir_root();
-        match deliver(root, addr, "", self.filename, self.body, self.retry) {
+        match self.write_copy(addr, "") {
             Ok(true) => {
                 #[cfg(feature = "abort-hook")]
                 crate::abort_hook::before_ingest(self.body);
@@ -150,8 +160,7 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                 return false;
             }
         };
-        let root = self.core.maildir_root();
-        match deliver(root, addr, &subfolder, self.filename, self.body, self.retry) {
+        match self.write_copy(addr, &subfolder) {
             Ok(true) => {
                 tracing::info!(recipient = %addr, %subfolder, "sieve: fileinto");
                 self.core.ingest(
@@ -162,7 +171,7 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                     self.env.fraud_verdict.as_deref(),
                 )
             }
-            result if self.retry => {
+            result if self.retry || self.core.uses_prepared_maildirs() => {
                 tracing::warn!(recipient = %addr, %subfolder, ?result, "filed delivery could not be confirmed; deferring retry");
                 false
             }

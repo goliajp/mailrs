@@ -25,6 +25,14 @@ pub trait Core: Directory {
     /// A connection to the shared network kevy; `None` when none is
     /// configured or it cannot be reached.
     fn net_conn(&self) -> Option<kevy_client::Connection>;
+    /// Whether the core provisions all delivery directories during resolution.
+    fn uses_prepared_maildirs(&self) -> bool {
+        false
+    }
+    /// Prepare a local recipient before the drain writes any part of a delivery.
+    fn prepare_inbox(&self, addr: &str) -> bool {
+        ensure_maildir(self.maildir_root(), addr)
+    }
     /// The physical Maildir for a Sieve destination.
     fn fileinto_subfolder(&self, _addr: &str, folder: &str) -> std::io::Result<String> {
         Ok(crate::maildir::maildir_subfolder(folder))
@@ -175,9 +183,7 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                 owner
             }
         };
-        match ensure_maildir(self.core.maildir_root(), &mailbox)
-            && self.deliver_resolved(fwd, &mailbox)
-        {
+        match self.core.prepare_inbox(&mailbox) && self.deliver_resolved(fwd, &mailbox) {
             true => {
                 self.forward_locally(&mailbox);
                 Copies::done()

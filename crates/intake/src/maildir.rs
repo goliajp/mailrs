@@ -21,6 +21,18 @@ pub fn deliver(
     body: &[u8],
     retry: bool,
 ) -> std::io::Result<bool> {
+    deliver_inner(maildir_root, addr, subfolder, filename, body, retry, true)
+}
+
+pub(crate) fn deliver_inner(
+    maildir_root: &str,
+    addr: &str,
+    subfolder: &str,
+    filename: &str,
+    body: &[u8],
+    retry: bool,
+    provision: bool,
+) -> io::Result<bool> {
     let Some(base) = mailbox_dir(maildir_root, addr) else {
         return Ok(false);
     };
@@ -32,6 +44,11 @@ pub fn deliver(
             "invalid mail delivery path component",
         ));
     }
+    if !provision {
+        let path = base.join(subfolder);
+        mailrs_maildir::Maildir::open(path.clone()).check_delivery_directories()?;
+        std::fs::read_dir(path.join("tmp"))?;
+    }
     let user_new = if subfolder.is_empty() {
         base.join("new")
     } else {
@@ -39,7 +56,7 @@ pub fn deliver(
         // matching what an IMAP client would do via CREATE — otherwise a
         // freshly-provisioned account can't receive filed mail.
         let sub = base.join(subfolder);
-        if !retry || !sub.try_exists()? {
+        if provision && (!retry || !sub.try_exists()?) {
             for leaf in ["cur", "new", "tmp"] {
                 std::fs::create_dir_all(sub.join(leaf))?;
             }
@@ -75,7 +92,9 @@ pub fn deliver(
     // A spool retry recognizes the final name as a complete delivery. Never
     // expose that name while writing, and never replace a concurrent delivery.
     let tmp = base.join(subfolder).join("tmp");
-    std::fs::create_dir_all(&tmp)?;
+    if provision {
+        std::fs::create_dir_all(&tmp)?;
+    }
     let mut staged = tempfile::NamedTempFile::new_in(tmp)?;
     staged.write_all(body)?;
     #[cfg(unix)]

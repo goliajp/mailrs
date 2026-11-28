@@ -7,7 +7,6 @@
 use mailrs_core_sidestate::families::local_forward;
 
 use crate::drain::{Core, Inbound};
-use crate::maildir::ensure_maildir;
 use crate::route::is_mailbox;
 
 impl<C: Core + ?Sized> Inbound<'_, C> {
@@ -37,7 +36,7 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
                     continue;
                 }
             }
-            if ensure_maildir(self.core.maildir_root(), target) && self.place(target) {
+            if self.core.prepare_inbox(target) && self.place(target) {
                 tracing::info!(%mailbox, %target, "local forward delivered");
                 placed += 1;
             } else {
