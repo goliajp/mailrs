@@ -142,3 +142,26 @@ test('choosing an address-book contact sends one recipient per mailbox', async (
     '"Patel, Mira" <mira@example.com>',
   ])
 })
+
+test('a draft remains editable when a pasted image needs replacing', async ({ page }) => {
+  await app(page)
+  await page.route('**/api/mail/drafts', (route) => route.fulfill({ json: { id: 1 } }))
+  await page.route('**/api/mail/send', (route) =>
+    route.fulfill({ json: { code: 'inline_image_unavailable' }, status: 409 })
+  )
+  await page.goto('/')
+  await page.locator('[aria-keyshortcuts="C"]').first().click()
+  await page.getByPlaceholder('recipient@example.com').fill('reader@example.org')
+  const subject = page.getByLabel('Subject', { exact: true })
+  await subject.fill('Site photos')
+  const body = page.locator('textarea:visible').first()
+  await body.fill('Photos from the visit.')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('A pasted image is unavailable. Remove it or paste it again before sending.', { exact: true })).toBeVisible()
+  await expect(subject).toHaveValue('Site photos')
+  await expect(body).toHaveValue('Photos from the visit.')
+  await body.fill('I will send the photos separately.')
+  await page.route('**/api/mail/send', (route) => route.fulfill({ json: { success: true } }))
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(subject).toBeHidden()
+})

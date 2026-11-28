@@ -152,6 +152,13 @@ export async function sendMail(p: SendMailParams): Promise<SendResult> {
     } catch (e) {
       const refused = repliedFirst(e)
       if (refused) return refused
+      if (
+        e instanceof WireErrorException &&
+        e.detail.kind === 'server' &&
+        e.detail.status === 409
+      ) {
+        return { message: e.detail.message, success: false }
+      }
       throw e
     }
   }
