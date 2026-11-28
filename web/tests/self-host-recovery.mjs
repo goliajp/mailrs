@@ -12,6 +12,16 @@ const browser = await chromium.launch({
   ],
 })
 const page = await browser.newPage({ locale: 'en-US' })
+const authEvents = []
+function recordAuth(request, state) {
+  const path = new URL(request.url()).pathname
+  if (request.method() === 'POST' && ['/api/auth/reset-password', '/api/auth/login'].includes(path)) {
+    authEvents.push(`${path} ${state}`)
+  }
+}
+page.on('request', (request) => recordAuth(request, 'started'))
+page.on('response', (response) => recordAuth(response.request(), `HTTP ${response.status()}`))
+page.on('requestfailed', (request) => recordAuth(request, 'network failure'))
 let stage = 'open the recovery email link'
 try {
   page.setDefaultTimeout(15000)
@@ -38,7 +48,7 @@ try {
   )
 } catch {
   await capture(page, 'recovery-failure')
-  throw new Error(`Browser failed to ${stage} at ${new URL(page.url()).pathname}`)
+  throw new Error(`Browser failed to ${stage}; ${authEvents.join(', ') || 'no authentication requests observed'}`)
 } finally {
   await browser.close()
 }
