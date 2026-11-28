@@ -140,13 +140,6 @@ struct InviteCard: View {
         .accessibilityIdentifier("invite.card")
     }
 
-    /// Three equal thirds, each 44pt tall.
-    ///
-    /// They were `.bordered` at their natural width, which on a phone
-    /// is three small targets of different sizes with gaps between
-    /// them — and the smallest target next to the most consequential
-    /// answer. 44pt is the smallest Apple's own guidance allows, and
-    /// equal thirds mean the thumb lands where it aimed.
     private var answerButtons: some View {
         HStack(spacing: 8) {
             answer("Yes", "ACCEPTED", .green)
@@ -159,7 +152,7 @@ struct InviteCard: View {
     private func answer(_ label: LocalizedStringKey, _ partstat: String, _ tint: Color)
         -> some View
     {
-        Button(label) {
+        Button {
             Task {
                 sending = true
                 failure = nil
@@ -175,9 +168,11 @@ struct InviteCard: View {
                 }
                 sending = false
             }
+        } label: {
+            Text(label)
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .font(.subheadline.weight(.medium))
-        .frame(maxWidth: .infinity, minHeight: 44)
         .buttonStyle(.bordered)
         .tint(tint)
         .accessibilityIdentifier("invite.\(partstat.lowercased())")

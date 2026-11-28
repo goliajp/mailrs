@@ -42,7 +42,16 @@ final class InviteFlowTests: MailrsUITestCase {
             "the reader's own time is wrong or missing: \(when.label)")
 
         XCTAssertTrue(element(app, "invite.join").isHittable, "no way to join the meeting")
-        XCTAssertTrue(app.buttons["invite.accepted"].exists, "no way to answer it")
+        let answers = ["accepted", "tentative", "declined"].map { app.buttons["invite.\($0)"] }
+        for answer in answers {
+            XCTAssertTrue(answer.isHittable)
+            XCTAssertGreaterThanOrEqual(answer.frame.height, 44)
+            XCTAssertEqual(answer.frame.width, answers[0].frame.width, accuracy: 2)
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "invitation-actions"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     /// An all-day invitation has no instant, only its days; the card says
