@@ -21,6 +21,19 @@ jobs:
       - name: Build the unsigned release APK and app bundle
         working-directory: android
         run: ./gradlew :app:assembleRelease :app:bundleRelease
+      - name: Check the packaged network policy
+        working-directory: android
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$aapt" dump resources "$apk" > "$RUNNER_TEMP/mailrs-resources.txt"
+          policy=$(awk '$NF == "xml/network_security_config" { getline; print $3 }' "$RUNNER_TEMP/mailrs-resources.txt")
+          "$aapt" dump xmltree "$apk" --file "$policy" > "$RUNNER_TEMP/mailrs-network-policy.txt"
+          grep -q 'cleartextTrafficPermitted=false' "$RUNNER_TEMP/mailrs-network-policy.txt"
+          if grep -Eq 'cleartextTrafficPermitted=true|E: debug-overrides' "$RUNNER_TEMP/mailrs-network-policy.txt"; then
+            echo "Release APK contains a debug network exception" >&2
+            exit 1
+          fi
       - name: Validate the release app bundle
         working-directory: android
         run: |
