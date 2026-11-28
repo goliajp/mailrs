@@ -72,3 +72,37 @@ async fn a_move_after_rename_is_reported_under_the_original_generation() {
         .await;
     assert!(delta.contains("* VANISHED (EARLIER) 1\r\n"), "{delta}");
 }
+
+#[tokio::test]
+async fn unavailable_destination_keeps_the_source_until_move_can_finish() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &["new/1700000001.M1P1.h"]);
+    let source = home.join("new/1700000001.M1P1.h");
+    let original = std::fs::read(&source).unwrap();
+    let dir = directory(state(), tmp.path());
+    let mut client = Imap::connect(&dir).await;
+    client.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    assert!(client.cmd("CREATE Receipts").await.contains("OK CREATE"));
+    client.cmd("SELECT INBOX").await;
+    let folder = home.join(".Receipts");
+    std::fs::rename(folder.join("cur"), folder.join("cur.offline")).unwrap();
+
+    for command in ["UID COPY 1 Receipts", "UID MOVE 1 Receipts"] {
+        let reply = client.cmd(command).await;
+        assert!(tagged(&reply).contains(" NO "), "{reply}");
+        assert!(!folder.join("cur").exists());
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+        assert_eq!(std::fs::read_dir(folder.join("new")).unwrap().count(), 0);
+    }
+
+    std::fs::rename(folder.join("cur.offline"), folder.join("cur")).unwrap();
+    let reply = client.cmd("UID MOVE 1 Receipts").await;
+    assert!(tagged(&reply).contains("OK MOVE completed"), "{reply}");
+    assert!(!source.exists());
+    let copies: Vec<_> = std::fs::read_dir(folder.join("new")).unwrap().collect();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(
+        std::fs::read(copies[0].as_ref().unwrap().path()).unwrap(),
+        original
+    );
+}

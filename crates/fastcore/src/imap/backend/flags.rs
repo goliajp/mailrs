@@ -62,7 +62,10 @@ fn deliver_flagged(
     flags: &[Flag],
     internal_date: Option<i64>,
 ) -> std::io::Result<(MessageId, PathBuf)> {
-    let maildir = Maildir::create(dir)?;
+    // The session already resolved this mailbox. A missing volume or folder
+    // must fail the write before MOVE can remove its source.
+    let maildir = Maildir::open(dir);
+    maildir.check_delivery_directories()?;
     let id = maildir.deliver_at(bytes, internal_date)?;
     if flags.is_empty() {
         let path = dir.join("new").join(&id.0);
@@ -329,6 +332,10 @@ mod tests {
             name: "Trash".into(),
             path: tmp.path().join(".Trash"),
         };
+        // A previously resolved folder can disappear while the session is open.
+        assert!(copy_to(&st, "u@x.y", &source, &trash).is_err());
+        assert!(!trash.path.exists());
+        Maildir::create(&trash.path).unwrap();
         copy_to(&st, "u@x.y", &source, &trash).unwrap();
 
         let copies = try_list_messages(&st, "u@x.y", &trash).unwrap();
