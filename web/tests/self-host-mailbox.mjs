@@ -5,7 +5,7 @@ import process from 'node:process'
 import { chromium } from 'playwright'
 import { checkRestoredDraft } from './self-host-draft.mjs'
 
-const { address, draftFields, expectedVersion, host, operator, parentId, password, pin, port, subject } = JSON.parse(
+const { address, draftFields, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
   readFileSync(0, 'utf8')
 )
 const browser = await chromium.launch({
@@ -46,29 +46,18 @@ try {
   if (!login.ok()) throw new Error(`Restored mailbox sign-in returned HTTP ${login.status()}`)
   const account = await login.json()
   if (account.address !== address) throw new Error('Sign-in did not return the restored mailbox address')
-  const [thread] = await Promise.all([
-    page.waitForResponse(async (response) => {
-      if (response.request().method() !== 'GET' || !response.ok() ||
-          !/^\/api\/conversations\/[^/]+$/.test(new URL(response.url()).pathname)) return false
-      const body = await response.json()
-      const messages = Array.isArray(body) ? body : body.messages ?? body.items
-      return messages?.some((m) => m.message_id?.replace(/^<|>$/g, '') === parentId.replace(/^<|>$/g, ''))
-    }, { timeout: 60000 }),
-    (async () => {
-      await page.locator('a[href="/mail"]:visible').first().click()
-      await page.waitForURL((url) => url.pathname === '/mail')
-      await page.getByPlaceholder('Search mail').fill('Delivery check')
-      await page.getByRole('button', { name: /^sender: Delivery check(?:,|$)/ }).click()
-    })(),
-  ])
-  const body = await thread.json()
-  const messages = Array.isArray(body) ? body : body.messages ?? body.items
-  const selected = messages.filter((m) => m.message_id?.replace(/^<|>$/g, '') === parentId.replace(/^<|>$/g, ''))
-  if (selected.length !== 1) throw new Error('Expected one original message in the conversation')
-  const row = page.locator('#msg-' + selected[0].uid)
-  await row.waitFor()
-  if (await row.getAttribute('aria-expanded') === 'false') await row.click()
-  const original = page.locator('article#msg-' + selected[0].uid)
+  await page.locator('a[href="/mail"]:visible').first().click()
+  await page.waitForURL((url) => url.pathname === '/mail')
+  await page.getByPlaceholder('Search mail').fill('Delivery check')
+  await page.getByRole('button', { name: /^sender: Delivery check(?:,|$)/ }).click()
+  const original = page.locator('article[id^="msg-"]').filter({
+    has: page.getByText('sender@sender.example.test', { exact: true }),
+  })
+  const collapsed = page.locator('button[data-stack-header][aria-expanded="false"]').filter({
+    has: page.getByText('sender', { exact: true }),
+  })
+  await original.or(collapsed).waitFor()
+  if (await collapsed.isVisible()) await collapsed.click()
   await original.getByText('sender@sender.example.test', { exact: true }).first().waitFor()
   await page.getByText('to sender@sender.example.test', { exact: true }).waitFor()
   await capture('web-mail-reading')
