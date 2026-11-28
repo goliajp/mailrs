@@ -97,7 +97,8 @@ def main():
         entries["deploy/self-host/release-images.txt"] = image_list
     with tempfile.TemporaryDirectory(dir=args.output) as scratch:
         staged = Path(scratch) / archive.name
-        with staged.open("xb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", mtime=0) as compressed:
+        # Python versions use different gzip defaults. Pin the release encoding.
+        with staged.open("xb") as target, gzip.GzipFile(filename="", fileobj=target, mode="wb", compresslevel=9, mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w|") as tar:
                 for path, content in entries.items():
                     entry = tarfile.TarInfo(f"{name}/{path}")

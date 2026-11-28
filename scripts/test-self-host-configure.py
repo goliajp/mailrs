@@ -56,6 +56,7 @@ class ConfigureTests(unittest.TestCase):
         archive = self.install / f"mailrs-self-host-{version}.tar.gz"
         checksum = archive.with_suffix(".gz.sha256")
         archived = archive.read_bytes()
+        self.assertEqual(archived[8], 2, "release gzip header must indicate maximum compression")
         digest = checksum.read_bytes()
         checksum.unlink()
         self.assertEqual(package().returncode, 0)
