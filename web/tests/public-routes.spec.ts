@@ -16,6 +16,20 @@ test('a new mailbox user can find the provisioning instructions before signing i
   await expect(page).toHaveURL(/\/login$/)
 })
 
+test.describe('touch sign-in', () => {
+  test.use({ hasTouch: true, viewport: { height: 700, width: 320 } })
+
+  test('the whole remember-email row accepts a tap', async ({ page }) => {
+    await page.goto('/login')
+    const checkbox = page.getByRole('checkbox')
+    const label = page.locator('label').filter({ has: checkbox })
+    const box = await label.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+    await label.tap({ position: { x: 2, y: 2 } })
+    await expect(checkbox).toBeChecked()
+  })
+})
+
 test('signing in resumes the local authorization request with its query intact', async ({ page }) => {
   const profile = { address: 'reader@example.test', display_name: 'Reader' }
   await page.route('**/api/auth/login', (route) => route.fulfill({ json: { ...profile, token: 'fixture' } }))

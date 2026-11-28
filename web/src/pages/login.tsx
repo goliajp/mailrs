@@ -257,7 +257,7 @@ export function Login() {
       )}
 
       {!totpRequired && (
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 pointer-coarse:min-h-11">
           <input
             checked={rememberMe}
             className="border-border focus:ring-accent/40 h-4 w-4 rounded"
