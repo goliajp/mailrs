@@ -163,6 +163,26 @@ class Stack:
     def start(self):
         self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
 
+    def remove(self):
+        # Compose can exit successfully while reporting that a volume is still in use.
+        project = f"label=com.docker.compose.project={self.project}"
+        for attempt in range(4):
+            try:
+                self.compose("down", "-v", "--remove-orphans")
+            except subprocess.CalledProcessError:
+                if attempt == 3:
+                    raise
+            else:
+                volumes = run(["docker", "volume", "ls", "--filter", project, "--format", "{{.Name}}"],
+                              env=self.env, capture_output=True, text=True).stdout.splitlines()
+                if not volumes:
+                    return
+                if attempt == 3:
+                    raise RuntimeError(f"{self.project}: test volumes remain after teardown: {', '.join(volumes)}")
+                # Docker refuses to remove volumes referenced by any container.
+                subprocess.run(["docker", "volume", "rm", *volumes], env=self.env, check=False)
+            time.sleep(2 ** attempt)
+
     def report_failure(self):
         # Services and their health disappear when the disposable project is removed.
         fields = '{{.Label "com.docker.compose.service"}}  {{.Status}}'
@@ -1277,7 +1297,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.report_failure()
         raise
     finally:
-        stack.compose("down", "-v", "--remove-orphans")
+        stack.remove()
 
 
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False):
@@ -1808,9 +1828,9 @@ def main():
             raise
         finally:
             try:
-                restored.compose("down", "-v", "--remove-orphans")
+                restored.remove()
             finally:
-                stack.compose("down", "-v", "--remove-orphans")
+                stack.remove()
 
 
 def terminate(signum, frame):
