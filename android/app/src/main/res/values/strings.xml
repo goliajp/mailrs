@@ -179,6 +179,7 @@
     <string name="mailboxes_port">Port</string>
     <string name="mailboxes_outgoing">Outgoing server</string>
     <string name="mailboxes_login_name">Login name, if it is not the address</string>
+    <string name="mailboxes_password_save_failed">Your password could not be saved on this device. Try again.</string>
     <string name="mailboxes_refused">The %1$s refused: %2$s</string>
     <string name="mailboxes_checking">Checking…</string>
     <string name="mailboxes_no_preset">No preset for this domain. This will try:</string>

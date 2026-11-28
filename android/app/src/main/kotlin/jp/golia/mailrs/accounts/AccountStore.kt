@@ -34,7 +34,7 @@ import kotlinx.serialization.json.Json
  * other undecryptable, and a mail password outlives a session by
  * design.
  */
-class AccountStore(context: Context) {
+class AccountStore(context: Context, private val keyAlias: String = KEY_ALIAS) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -53,9 +53,23 @@ class AccountStore(context: Context) {
             .apply()
     }
 
-    /** Add or replace one, keeping the list in order. */
-    fun upsert(account: MailAccount) {
-        save(load().filterNot { it.id == account.id } + account)
+    /** Publish the settings and encrypted password in one preferences edit. */
+    fun saveVerifiedAccount(account: MailAccount, secret: String): Boolean {
+        val encrypted = try {
+            encrypt(secret)
+        } catch (_: java.security.GeneralSecurityException) {
+            return false
+        } catch (_: java.security.ProviderException) {
+            return false
+        } catch (_: java.io.IOException) {
+            return false
+        }
+        val accounts = load().filterNot { it.id == account.id } + account
+        prefs.edit()
+            .putString(ROWS, json.encodeToString(ListSerializer(MailAccount.serializer()), accounts))
+            .putString(secretKeyName(account.id), encrypted)
+            .apply()
+        return true
     }
 
     /**
@@ -317,11 +331,11 @@ class AccountStore(context: Context) {
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (ks.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

@@ -223,10 +223,12 @@ fun MailboxesScreen() {
                                 // mail.
                                 val bad = AccountConnection.verify(account, submitted.secret)
                                 if (bad == null) {
-                                    store.saveSecret(submitted.secret, account.id)
-                                    store.upsert(account)
-                                    accounts = store.load()
-                                    if (draft == submitted) draft = AccountsDraft()
+                                    if (store.saveVerifiedAccount(account, submitted.secret)) {
+                                        accounts = store.load()
+                                        if (draft == submitted) draft = AccountsDraft()
+                                    } else if (draft == submitted) {
+                                        failure = Texts.get(R.string.mailboxes_password_save_failed)
+                                    }
                                 } else if (draft == submitted) {
                                     failure = Texts.get(R.string.mailboxes_refused, bad.stage.label, bad.message)
                                 }
