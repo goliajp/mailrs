@@ -46,6 +46,7 @@ struct InviteRepeatTests {
         #expect(hour(before, "14:00", "2:00"))
         #expect(before?.hasPrefix("Next:") == true)
         #expect(before?.hasSuffix("PDT") == true)
+        #expect(before?.components(separatedBy: " · ").last?.contains("Oct 29, 2026") == true)
         let after = InviteRepeat.whenLine(try invite(next: Self.afterChange), reader: tokyo, locale: english)
         #expect(hour(after, "15:00", "3:00"))
         #expect(after?.hasSuffix("PST") == true)
@@ -100,7 +101,7 @@ struct InviteRepeatTests {
         let line = try #require(InviteRepeat.whenLine(try invite(next: Self.afterChange), reader: tokyo, locale: english))
         // 06:00–07:00 UTC is 15:00–16:00 in Tokyo
         #expect(line.contains(" → "), "no end: \(line)")
-        let end = String(line.split(separator: "→")[1])
+        let end = line.components(separatedBy: " · ")[0].components(separatedBy: "→")[1]
         #expect(hour(end, "16:00", "4:00"))
         #expect(!end.contains("2026"), "a same-day end repeats the date: \(line)")
     }

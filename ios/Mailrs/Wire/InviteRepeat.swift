@@ -100,9 +100,15 @@ enum InviteRepeat {
     /// Without an IANA name, the wall-clock read off the invitation with
     /// its `TZID`, as before.
     static func organiserClock(_ at: Date, _ invite: Wire.Invite, reader: TimeZone, locale: Locale) -> String? {
+        let day = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: reader)
+        let readerDay = at.formatted(day)
         if let name = invite.organiserIana, let zone = TimeZone(identifier: name) {
             if zone.identifier == reader.identifier { return nil }
-            let time = at.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: zone))
+            var organiserDay = day
+            organiserDay.timeZone = zone
+            let sameDay = at.formatted(organiserDay) == readerDay
+            let time = at.formatted(Date.FormatStyle(date: sameDay ? .omitted : .abbreviated, time: .shortened,
+                                                     locale: locale, timeZone: zone))
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US")
             f.timeZone = zone
@@ -114,7 +120,12 @@ enum InviteRepeat {
             let wall = invite.next?.organiserLocal ?? invite.organiserWallClock,
             InviteMethod.zoneDiffers(tzName, reader: reader)
         else { return nil }
-        return "\(String(wall.dropFirst(11).prefix(5))) \(tzName)"
+        let clock = "\(String(wall.dropFirst(11).prefix(5))) \(tzName)"
+        if let date = InviteDays.line(firstDay: String(wall.prefix(10)), dayAfterLast: nil, locale: locale),
+           date != readerDay {
+            return "\(date) \(clock)"
+        }
+        return clock
     }
 
     private static func organiserZoneDiffers(_ invite: Wire.Invite, reader: TimeZone) -> Bool {

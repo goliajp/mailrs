@@ -58,7 +58,7 @@ describe('a weekly invitation read in Tokyo', () => {
     card()
     const line = (await screen.findByText(/下一次/)).parentElement
     expect(line?.textContent).toContain('11月6日 15:00')
-    expect(line?.textContent).toContain('22:00 PST')
+    expect(line?.textContent).toContain('11月5日 22:00 PST')
     // not the first occurrence of the series, which is already past
     expect(line?.textContent).not.toContain('10月30日')
   })

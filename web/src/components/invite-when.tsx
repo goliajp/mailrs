@@ -72,8 +72,8 @@ function organiserLabel(p: InvitePayload, start: CalDateTime | null | undefined)
   }
   const tzName = zoneNameOf(p.dtstart)
   const local = p.next_occurrence?.organiser_local
-  if (local) return formatOrganiserTime({ Floating: local }, tzName)
-  return formatOrganiserTime(p.dtstart, tzName)
+  if (local) return formatOrganiserTime({ Floating: local }, tzName, start)
+  return formatOrganiserTime(p.dtstart, tzName, start)
 }
 
 /// The rule in words, then whose clock it runs on and whether it is over.

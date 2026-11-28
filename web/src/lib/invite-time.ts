@@ -100,11 +100,17 @@ export function formatOrganiserClock(
   if (zone === readerZone) return null
   const d = new Date(instantIso)
   if (isNaN(d.getTime())) return null
-  const time = d.toLocaleTimeString(currentLocale(), {
+  const clock = d.toLocaleTimeString(currentLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: zone,
   })
+  const date = d.toLocaleDateString(currentLocale(), { dateStyle: 'medium', timeZone: zone })
+  const readerDate = d.toLocaleDateString(currentLocale(), {
+    dateStyle: 'medium',
+    timeZone: readerZone,
+  })
+  const time = date === readerDate ? clock : `${date} ${clock}`
   // abbreviations like PDT exist in English; other locales spell GMT-7
   const abbreviation = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' })
     .formatToParts(d)
@@ -121,7 +127,8 @@ export function formatOrganiserClock(
 /// to check.
 export function formatOrganiserTime(
   dt: CalDateTime | null | undefined,
-  tzName: null | string | undefined
+  tzName: null | string | undefined,
+  readerStart?: CalDateTime | null
 ): null | string {
   if (!dt || !tzName) return null
   const iso = pickIso(dt)
@@ -133,7 +140,16 @@ export function formatOrganiserTime(
   // require the browser to know a Windows zone name, which it does not.
   const wall = iso.replace(/Z$/, '')
   const hhmm = wall.slice(11, 16)
-  return hhmm ? `${hhmm} ${tzName}` : null
+  if (!hhmm) return null
+  const at = toLocalDate(readerStart)
+  const day = new Date(wall.slice(0, 10) + 'T00:00:00Z')
+  if (at && !isNaN(day.getTime())) {
+    const date = day.toLocaleDateString(currentLocale(), { dateStyle: 'medium', timeZone: 'UTC' })
+    if (date !== at.toLocaleDateString(currentLocale(), { dateStyle: 'medium' })) {
+      return `${date} ${hhmm} ${tzName}`
+    }
+  }
+  return `${hhmm} ${tzName}`
 }
 
 export function isDateOnly(dt: CalDateTime | null | undefined): boolean {
