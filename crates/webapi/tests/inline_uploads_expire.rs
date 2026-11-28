@@ -67,6 +67,19 @@ async fn an_upload_names_its_owner_expires_and_is_capped() {
         .await
         .expect("get");
     assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["cache-control"], "private, no-store");
+    assert_eq!(res.bytes().await.unwrap().as_ref(), b"\x89PNG-pasted");
+
+    // Drafts created before upload ownership was recorded need a fresh paste.
+    net.hdel(key.as_bytes(), &[b"owner"]).unwrap();
+    let missing = live
+        .http
+        .get(format!("{}/api/mail/inline/{id}", live.base))
+        .bearer_auth(&alice)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 404);
 
     // an account that has uploaded its share is refused, and nothing stored
     let counter = format!("inline-uploaded:{ALICE}");

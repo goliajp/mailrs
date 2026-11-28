@@ -168,6 +168,7 @@ export const zh: Record<Key, string> = {
   'compose.scheduleTime': '定时发送的时间',
   'compose.send': '发送',
   'compose.sendCancelled': '已取消发送',
+  'compose.inlineImageUnavailable': '无法读取粘贴的图片。请删除这张图片或重新粘贴后再发送。',
   'compose.sendFailed': '发送失败',
   'compose.sendFailedStatus': '发送失败（{status}）',
   'compose.sending': '正在发送…',

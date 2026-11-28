@@ -238,8 +238,14 @@ fn saving_a_draft_keeps_its_pasted_images() {
     let root = tempfile::tempdir().unwrap();
     let id = "0123456789abcdef0123456789abcdef";
     let key = inline_images::key(id);
-    c.hset(key.as_bytes(), &[(b"body".as_slice(), b"png".as_slice())])
-        .unwrap();
+    c.hset(
+        key.as_bytes(),
+        &[
+            (b"body".as_slice(), b"png".as_slice()),
+            (b"owner", ALICE.as_bytes()),
+        ],
+    )
+    .unwrap();
     c.expire(key.as_bytes(), Duration::from_secs(3600)).unwrap();
     let body = format!("<img src=\"/api/mail/inline/{id}\">");
     save(&mut c, root.path(), ALICE, req(None, &body, None), NOW).unwrap();

@@ -112,28 +112,31 @@ pub async fn inline_upload(
     })))
 }
 
-/// GET /api/mail/inline/{id} — return the stored bytes with their
-/// original content-type.
+/// Look up a draft image in the authenticated mailbox. Sender aliases and
+/// addresses in the message do not determine ownership.
+fn owned_image(user: &str, id: &str) -> Result<Option<(String, Vec<u8>)>, StatusCode> {
+    let key = inline_images::key(id);
+    with_kevy(|c| {
+        if !inline_images::owned_by(c, key.as_bytes(), user)? {
+            return Ok(None);
+        }
+        let Some(body) = c.hget(key.as_bytes(), b"body")? else {
+            return Ok(None);
+        };
+        let content_type = c
+            .hget(key.as_bytes(), b"content_type")?
+            .map(|b| String::from_utf8_lossy(&b).to_ascii_lowercase())
+            .unwrap_or_else(|| "application/octet-stream".to_owned());
+        Ok(Some((content_type, body)))
+    })
+}
+
+/// GET /api/mail/inline/{id} — preview the mailbox's own draft image.
 pub async fn get_inline(
-    State(_state): State<Arc<WebState>>,
+    Extension(AuthedUser(user)): Extension<AuthedUser>,
     Path(id): Path<String>,
 ) -> Result<axum::response::Response, StatusCode> {
-    let key = inline_images::key(&id);
-    let key_c = key.clone();
-    let ct = with_kevy(move |c| {
-        c.hget(key_c.as_bytes(), b"content_type")
-            .map_err(std::io::Error::from)
-    })?;
-    let body = with_kevy(move |c| {
-        c.hget(key.as_bytes(), b"body")
-            .map_err(std::io::Error::from)
-    })?;
-    let Some(body) = body else {
-        return Err(StatusCode::NOT_FOUND);
-    };
-    let ct = ct
-        .map(|b| String::from_utf8_lossy(&b).to_ascii_lowercase())
-        .unwrap_or_else(|| "application/octet-stream".to_string());
+    let (ct, body) = owned_image(&user, &id)?.ok_or(StatusCode::NOT_FOUND)?;
     // An upload from before the type check may be anything; it downloads
     // instead of rendering here, and nothing is sniffed or scripted.
     let (ct, disposition) = match is_inert_image(&ct) {
@@ -146,7 +149,7 @@ pub async fn get_inline(
         .header("content-disposition", disposition)
         .header("x-content-type-options", "nosniff")
         .header("content-security-policy", "sandbox")
-        .header("cache-control", "public, max-age=86400")
+        .header("cache-control", "private, no-store")
         .body(axum::body::Body::from(body))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
@@ -220,40 +223,39 @@ fn point_at_cids(html: &str, found: &std::collections::HashSet<String>) -> Strin
 /// The editor shows a pasted image from this server's upload URL, which
 /// nobody outside can open, so a recipient elsewhere saw a broken image.
 /// Each upload the HTML shows becomes a part of the message under a
-/// Content-ID, and the HTML points at that instead. An upload that is
-/// gone, or is not an image, keeps its URL.
-pub(crate) async fn embed_uploads(parts: &mut crate::handlers::compose::ComposeParts) {
-    let ids: Vec<String> = upload_srcs(&parts.html_body)
-        .into_iter()
-        .map(|(_, id)| id.to_string())
-        .collect();
+/// Content-ID, and the HTML points at that instead. A local image that
+/// cannot be attached leaves the message in the editor for correction.
+pub(crate) fn embed_uploads(
+    user: &str,
+    parts: &mut crate::handlers::compose::ComposeParts,
+) -> Result<(), crate::handlers::send_error::SendError> {
+    use crate::handlers::send_error::SendError;
+
     let mut found = std::collections::HashSet::new();
-    for id in ids {
-        if found.contains(&id) {
+    for (range, id) in upload_srcs(&parts.html_body) {
+        if found.contains(id) {
             continue;
         }
-        let key = inline_images::key(&id);
-        let stored = with_kevy(move |c| c.hgetall(key.as_bytes()).map_err(std::io::Error::from));
-        let Ok(flat) = stored else {
-            tracing::warn!("send: a pasted image could not be read; its link is kept");
+        let image = owned_image(user, id).map_err(|_| {
+            SendError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "A pasted image could not be loaded. Try sending again.",
+            )
+        })?;
+        let Some((content_type, body)) =
+            image.filter(|(ct, body)| !body.is_empty() && is_inert_image(ct))
+        else {
+            if parts.html_body[range].starts_with(UPLOAD_PATH) {
+                return Err(SendError::with_body(
+                    StatusCode::CONFLICT,
+                    serde_json::json!({
+                        "code": "inline_image_unavailable",
+                        "error": "A pasted image is unavailable. Remove it or paste it again before sending."
+                    }),
+                ));
+            }
             continue;
         };
-        let mut content_type = String::new();
-        let mut body = Vec::new();
-        for pair in flat.chunks(2) {
-            if let [k, v] = pair {
-                match k.as_slice() {
-                    b"content_type" => {
-                        content_type = String::from_utf8_lossy(v).to_ascii_lowercase()
-                    }
-                    b"body" => body = v.clone(),
-                    _ => {}
-                }
-            }
-        }
-        if body.is_empty() || !is_inert_image(&content_type) {
-            continue;
-        }
         let ext = content_type.trim_start_matches("image/").to_string();
         parts
             .attachments
@@ -261,13 +263,14 @@ pub(crate) async fn embed_uploads(parts: &mut crate::handlers::compose::ComposeP
                 filename: format!("image-{}.{ext}", &id[..8]),
                 content_type,
                 bytes: body,
-                content_id: Some(upload_cid(&id)),
+                content_id: Some(upload_cid(id)),
             });
-        found.insert(id);
+        found.insert(id.to_owned());
     }
     if !found.is_empty() {
         parts.html_body = point_at_cids(&parts.html_body, &found);
     }
+    Ok(())
 }
 
 fn is_inert_image(content_type: &str) -> bool {

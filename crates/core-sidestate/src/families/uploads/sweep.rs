@@ -61,7 +61,7 @@ pub fn next_interval(last: Duration, pass: &Pass) -> Duration {
 #[derive(Default)]
 struct Named {
     files: HashSet<PathBuf>,
-    images: HashSet<String>,
+    images: HashSet<(String, String)>,
 }
 
 fn named(conn: &mut Connection, root: &Path) -> io::Result<Named> {
@@ -87,7 +87,7 @@ fn named(conn: &mut Connection, root: &Path) -> io::Result<Named> {
                     }
                 }
                 for id in inline_images::ids_in(&d.body) {
-                    out.images.insert(id.to_string());
+                    out.images.insert((user.to_owned(), id.to_owned()));
                 }
             }
         }
@@ -155,8 +155,8 @@ pub fn sweep(
         }
     }
     if !dry_run {
-        for id in &named.images {
-            pass.images_kept += usize::from(inline_images::keep(conn, id)?);
+        for (user, id) in &named.images {
+            pass.images_kept += usize::from(inline_images::keep(conn, user, id)?);
         }
     }
     Ok(pass)

@@ -199,7 +199,7 @@ pub fn save(
     };
     put(conn, user, &draft)?;
     for image in inline_images::ids_in(&draft.body) {
-        inline_images::keep(conn, image)?;
+        inline_images::keep(conn, user, image)?;
     }
     Ok(SaveDraftResponse { id })
 }

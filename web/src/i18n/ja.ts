@@ -175,6 +175,7 @@ export const ja: Record<Key, string> = {
   'compose.scheduleTime': '予約送信の日時',
   'compose.send': '送信',
   'compose.sendCancelled': '送信を取り消しました',
+  'compose.inlineImageUnavailable': '貼り付けた画像を読み込めません。送信する前に、画像を削除するか、もう一度貼り付けてください。',
   'compose.sendFailed': '送信できませんでした',
   'compose.sendFailedStatus': '送信に失敗しました（{status}）',
   'compose.sending': '送信中…',

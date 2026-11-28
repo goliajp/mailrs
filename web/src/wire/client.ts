@@ -146,7 +146,9 @@ async function handleResponse<T>(
         const replied = alreadyReplied(res.status, asRecord)
         if (replied) throw new WireErrorException(replied)
         const weak = weakPassword(asRecord.code)
-        if (weak) message = weak
+        if (res.status === 409 && asRecord.code === 'inline_image_unavailable')
+          message = tNow('compose.inlineImageUnavailable')
+        else if (weak) message = weak
         else if (typeof asRecord.error === 'string') message = asRecord.error
         else if (typeof asRecord.message === 'string') message = asRecord.message
       }

@@ -43,13 +43,20 @@ pub fn ids_in(text: &str) -> Vec<&str> {
     out
 }
 
+/// Whether the stored upload belongs to this authenticated mailbox.
+pub fn owned_by(conn: &mut Connection, storage_key: &[u8], user: &str) -> std::io::Result<bool> {
+    Ok(conn
+        .hget(storage_key, b"owner")?
+        .is_some_and(|owner| owner.eq_ignore_ascii_case(user.as_bytes())))
+}
+
 /// Push the image's expiry back to [`KEEP`] when less than half of it is
 /// left. `true` when it did; an image already gone stays gone.
-pub fn keep(conn: &mut Connection, id: &str) -> std::io::Result<bool> {
+pub fn keep(conn: &mut Connection, user: &str, id: &str) -> std::io::Result<bool> {
     let key = key(id);
     let left = conn.ttl_ms(key.as_bytes())?;
     // -2: no such key; -1: no expiry, which nothing here sets
-    if left < 0 || left as u128 >= KEEP.as_millis() / 2 {
+    if left < 0 || left as u128 >= KEEP.as_millis() / 2 || !owned_by(conn, key.as_bytes(), user)? {
         return Ok(false);
     }
     Ok(conn.expire(key.as_bytes(), KEEP)?)
@@ -75,13 +82,23 @@ mod tests {
     fn an_image_is_kept_once_half_its_time_has_gone() {
         let mut c = Connection::connect("mem://inline-keep").unwrap();
         let k = key(A);
-        c.hset(k.as_bytes(), &[(b"body".as_slice(), b"x".as_slice())])
-            .unwrap();
+        c.hset(
+            k.as_bytes(),
+            &[(b"owner".as_slice(), b"a@example.org".as_slice())],
+        )
+        .unwrap();
         c.expire(k.as_bytes(), KEEP).unwrap();
-        assert!(!keep(&mut c, A).unwrap(), "still fresh: nothing written");
+        assert!(
+            !keep(&mut c, "a@example.org", A).unwrap(),
+            "still fresh: nothing written"
+        );
         c.expire(k.as_bytes(), Duration::from_secs(86_400)).unwrap();
-        assert!(keep(&mut c, A).unwrap());
+        assert!(!keep(&mut c, "b@example.org", A).unwrap());
+        assert!(keep(&mut c, "a@example.org", A).unwrap());
         assert!(c.ttl_ms(k.as_bytes()).unwrap() as u128 > KEEP.as_millis() / 2);
-        assert!(!keep(&mut c, &"f".repeat(32)).unwrap(), "gone stays gone");
+        assert!(
+            !keep(&mut c, "a@example.org", &"f".repeat(32)).unwrap(),
+            "gone stays gone"
+        );
     }
 }

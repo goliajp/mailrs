@@ -25,6 +25,13 @@ describe('wireFetch', () => {
     expect(out).toEqual({ ok: true })
   })
 
+  it('explains how to recover an unavailable pasted image', async () => {
+    vi.stubGlobal('fetch', respond({ code: 'inline_image_unavailable' }, { status: 409 }))
+    await expect(wireFetch(SCHEMA, { method: 'POST', path: '/mail/send' })).rejects.toThrow(
+      'Remove it or paste it again before sending.'
+    )
+  })
+
   // the session is the HttpOnly cookie; a script never handles the token
   it('sends no Authorization header', async () => {
     const mock = respond({ ok: true })

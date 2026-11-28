@@ -733,6 +733,8 @@ To exercise a larger mailbox, add `--recovery-messages 4096` to the rehearsal co
 
 ## Upgrade and roll back
 
+After upgrading, open drafts that contain pasted images and check the previews. If an older upload has expired or has no recorded mailbox owner, remove its placeholder and paste the image again before sending. Images already sent as MIME attachments travel with the message.
+
 1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command compares the selected Compose configuration with the existing core container, then prints the target image settings for that backend. It works while the container is running or stopped. If the backends differ, check the project name and restore the original Compose file selection before upgrading.
 
    ```sh

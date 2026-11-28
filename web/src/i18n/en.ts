@@ -178,6 +178,7 @@ export const en = {
   'compose.scheduleTime': 'Schedule send time',
   'compose.send': 'Send',
   'compose.sendCancelled': 'Send cancelled',
+  'compose.inlineImageUnavailable': 'A pasted image is unavailable. Remove it or paste it again before sending.',
   'compose.sendFailed': 'Send failed',
   'compose.sendFailedStatus': 'Send failed ({status})',
   'compose.sending': 'Sending…',

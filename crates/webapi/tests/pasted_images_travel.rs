@@ -83,4 +83,22 @@ async fn a_pasted_image_is_sent_inside_the_message() {
         .expect("html");
     assert!(html.contains(&format!("src=\"cid:{cid}\"")), "{html}");
     assert!(!html.contains("/api/mail/inline/"), "{html}");
+    // If the upload expires while the editor is open, keep the message out
+    // of the queue so the sender can replace the image.
+    c.del(&[mailrs_core_sidestate::families::inline_images::key(&id).as_bytes()])
+        .unwrap();
+    let (status, result) = live
+        .call(
+            Method::POST,
+            "/api/mail/send",
+            &alice,
+            Some(json!({
+                "from": ALICE, "to": ["bob@elsewhere.test"], "subject": "retry",
+                "body": "look", "html_body": format!("<img src=\"{url}\">"),
+            })),
+        )
+        .await;
+    assert_eq!(status, 409);
+    assert_eq!(result["code"], "inline_image_unavailable");
+    assert_eq!(c.keys(ob::JOB_PATTERN).unwrap().len(), 1);
 }
