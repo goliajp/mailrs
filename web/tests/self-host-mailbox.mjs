@@ -38,7 +38,14 @@ try {
   await page.goto(`https://${host}/login`)
   await page.locator('#login-email').fill(address)
   await page.locator('#login-password').fill(password)
-  await page.locator('button[type="submit"]').click()
+  const [login] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/auth/login'),
+    page.locator('button[type="submit"]').click(),
+  ])
+  if (!login.ok()) throw new Error(`Restored mailbox sign-in returned HTTP ${login.status()}`)
+  const account = await login.json()
+  if (account.address !== address) throw new Error('Sign-in did not return the restored mailbox address')
   const [thread] = await Promise.all([
     page.waitForResponse(async (response) => {
       if (response.request().method() !== 'GET' || !response.ok() ||
