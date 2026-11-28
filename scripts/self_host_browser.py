@@ -10,6 +10,7 @@ import secrets
 import socket
 import ssl
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -106,7 +107,25 @@ https://{host}:{port} {{
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(.1)
-        yield port
+        try:
+            yield port
+        except Exception:
+            # Sample both hops while this install and its temporary proxy still exist.
+            # Use a credential-free readiness request and discard the response body.
+            for label, url, options in (
+                ("web", f"http://127.0.0.1:{web_port}/api/health", ["-H", f"Host: {host}"]),
+                ("proxy", f"https://{host}:{port}/api/health",
+                 ["--resolve", f"{host}:{port}:127.0.0.1", "--cacert", str(stack.install / "ca.pem")]),
+            ):
+                try:
+                    probe = subprocess.run(["curl", "-q", "--noproxy", "*", "--max-time", "3",
+                                            "--silent", "--output", os.devnull, "--write-out", "%{http_code}",
+                                            *options, url], capture_output=True, text=True, timeout=5)
+                    result = f"HTTP {probe.stdout}" if probe.returncode == 0 else f"curl exit {probe.returncode}"
+                except (OSError, subprocess.SubprocessError) as error:
+                    result = type(error).__name__
+                print(f"Readiness after test failure ({label}): {result}", file=sys.stderr)
+            raise
     finally:
         proc.terminate()
         try:
