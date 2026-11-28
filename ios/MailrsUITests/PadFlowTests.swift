@@ -41,35 +41,49 @@ final class PadFlowTests: MailrsUITestCase {
     /// **saying so** rather than being blank, because a blank pane
     /// with no explanation reads as something that failed to load.
     func testTheThreeColumnsAreOnScreenAtOnce() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch(signedIn: true)
         XCTAssertTrue(
             sidebarRow(app, "inbox").waitForExistence(timeout: 20),
             "the sidebar never appeared — is this running on the phone simulator?")
         XCTAssertTrue(
-            app.cells.element(boundBy: 0).waitForExistence(timeout: 15),
+            conversationRows(app).element(boundBy: 0).waitForExistence(timeout: 15),
             "the conversation column was empty")
         XCTAssertTrue(
             app.staticTexts["No conversation selected"].waitForExistence(timeout: 10),
             "the detail column was blank instead of saying nothing is chosen")
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "iPad-inbox"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     /// Choosing a conversation fills the detail **without leaving the
     /// list** — the property the phone cannot have.
     func testChoosingAConversationKeepsTheListOnScreen() {
         let app = launch(signedIn: true)
-        let rows = app.cells
+        let rows = conversationRows(app)
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 20), "no conversations")
-        let before = rows.count
+        let neighbor = rows.element(boundBy: 1)
+        guard neighbor.waitForExistence(timeout: 10) else {
+            XCTFail("The inbox needs a second conversation to verify the list remains interactive")
+            return
+        }
+        let neighborID = neighbor.identifier
         rows.element(boundBy: 0).tap()
 
         XCTAssertTrue(
-            app.staticTexts["No conversation selected"].waitForNonExistence(timeout: 15),
-            "the detail column still says nothing is chosen")
+            app.staticTexts["thread-subject"].firstMatch.waitForExistence(timeout: 15),
+            "the selected conversation subject never appeared in the detail column")
         // **The list is still there.** On a pushed navigation it would
         // not be, and that is exactly what this layout exists to avoid.
-        XCTAssertGreaterThanOrEqual(
-            rows.count, before,
-            "the conversation list went away when a conversation was opened")
+        XCTAssertTrue(rows.matching(identifier: neighborID).firstMatch.isHittable,
+                      "the neighboring conversation is no longer available in the list")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "iPad-open-conversation"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     /// The sidebar switches mailbox without disturbing the other two
@@ -82,6 +96,8 @@ final class PadFlowTests: MailrsUITestCase {
     /// a sidebar that plainly has one. Tests launch in English, so the
     /// label is stable.
     func testTheSidebarSwitchesMailbox() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch(signedIn: true)
         let archived = app.staticTexts["Archived"]
         XCTAssertTrue(archived.waitForExistence(timeout: 20), "no Archived row in the sidebar")
@@ -125,6 +141,8 @@ final class PadFlowTests: MailrsUITestCase {
     /// nothing — the server gives one total, and printing it beside
     /// every row would say "four unread in Archived".
     func testOnlyTheOpenMailboxCarriesACount() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch(signedIn: true)
         XCTAssertTrue(
             sidebarRow(app, "inbox").waitForExistence(timeout: 20), "no sidebar")
@@ -154,6 +172,8 @@ final class PadFlowTests: MailrsUITestCase {
     /// reached from it. The phone cannot do this — it pushes, so
     /// leaving the list means leaving the message.
     func testSwitchingMailboxClearsWhatWasOpen() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch(signedIn: true)
         let rows = conversationRows(app)
         XCTAssertTrue(
