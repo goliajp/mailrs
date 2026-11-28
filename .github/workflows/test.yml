@@ -124,6 +124,22 @@ jobs:
           done
           cargo build --release -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin
 
+  self-host:
+    name: self-host kit on Python 3.9
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: check installation, backup images and client discovery
+        run: |
+          python scripts/test-self-host-configure.py
+          python scripts/test-self-host-images.py
+          python scripts/test-client-settings.py
+          python scripts/test-mail-ports.py
+
   web:
     name: web check + test
     runs-on: ubuntu-latest
