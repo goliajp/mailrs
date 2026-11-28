@@ -161,6 +161,9 @@ class Stack:
         return run(["docker", "compose", "-p", self.project, *args], cwd=self.install, env=self.env, **options)
 
     def start(self):
+        # With --pull never a missing image can leave a partially created stack.
+        images = self.compose("config", "--images", capture_output=True, text=True).stdout.splitlines()
+        run(["docker", "image", "inspect", *images], env=self.env, stdout=subprocess.DEVNULL)
         self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
 
     def remove(self):
