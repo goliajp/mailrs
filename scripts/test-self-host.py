@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise a fresh kevy installation and restore it to a second Compose project.
+"""Exercise a Kevy or PostgreSQL installation and restore it to a second Compose project.
 
 Requires Docker Compose, OpenSSL, scripts/self-host-requirements.txt and the release images.
 Run scripts/test-self-host.py VERSION from any directory.
@@ -1711,6 +1711,9 @@ def main():
         install = prepare(directory, args.version, args.pg_core_image, args.kit_backend)
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
+        if args.kit_backend:
+            run([sys.executable, ROOT / "deploy/self-host/check-release.py",
+                 "--expect-backend", args.kit_backend], cwd=install, env=stack.env)
         try:
             if args.pull:
                 stack.compose("pull")
