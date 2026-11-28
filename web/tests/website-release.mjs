@@ -255,3 +255,31 @@ test('manual downloads distinguish production releases with JavaScript disabled'
     await page.close()
   }
 })
+
+test('recovery commands stop before startup when preflight, creation or restore fails', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.route(api, route => route.abort())
+    await page.goto(url + '#recovery')
+    const summary = page.getByText('Start a recovered copy from the saved images', { exact: true })
+    await summary.focus()
+    await page.keyboard.press('Enter')
+    const commands = summary.locator('..').locator('pre code').filter({ hasText: 'volume-backup.py preflight' })
+    assert.equal(await commands.isVisible(), true)
+    const script = await commands.textContent()
+    const stages = ['preflight', 'create', 'restore', 'up']
+    for (const fail of [...stages, 'none']) {
+      const result = spawnSync('sh', ['-c', [
+        'step() { echo "$1"; [ "$1" != "$fail" ] || return 3; }',
+        'python3() { step "$2"; }',
+        'docker() { step "$2"; }',
+        script,
+      ].join('\n')], { encoding: 'utf8', env: { ...process.env, fail, backup: '/example/backup' } })
+      const count = fail === 'none' ? stages.length : stages.indexOf(fail) + 1
+      assert.deepEqual(result.stdout.trim().split('\n'), stages.slice(0, count))
+      assert.equal(result.status, fail === 'none' ? 0 : 3)
+    }
+  } finally {
+    await page.close()
+  }
+})
