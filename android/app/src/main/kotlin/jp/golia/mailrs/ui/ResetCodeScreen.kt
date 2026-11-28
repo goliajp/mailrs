@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.golia.mailrs.ResetPrompt
-import jp.golia.mailrs.wire.contactText
 
 /**
  * Setting a new password on an account whose password an administrator
@@ -48,11 +47,10 @@ fun ResetCodeScreen(
 ) {
     val theme = LocalTheme.current
     var address by rememberSaveable { mutableStateOf(prompt.address) }
-    var code by rememberSaveable { mutableStateOf("") }
-    // kept out of saved state, as on the sign-in screen
+    // Only the address belongs in the restored form.
+    var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var repeated by remember { mutableStateOf("") }
-    val whom = prompt.contact ?: contactText("", "")
     val ready = !prompt.busy && address.isNotBlank() && code.isNotBlank() && password.isNotEmpty()
 
     BackHandler(onBack = onCancel)
@@ -68,7 +66,7 @@ fun ResetCodeScreen(
     ) {
         Text(Texts.get(R.string.reset_title), color = theme.fg, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            Texts.get(R.string.reset_body, whom),
+            prompt.contact?.let { Texts.get(R.string.reset_body, it) } ?: Texts.get(R.string.reset_enter_code),
             color = theme.fgMuted,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 16.dp).testTag("text.resetExplain"),

@@ -201,6 +201,7 @@
     <string name="message_as_text">以纯文本显示，没有载入图片和格式</string>
     <string name="message_no_app">这台手机上没有能打开 %1$s 的 App</string>
     <string name="reset_title">设置新密码</string>
+    <string name="reset_enter_code">请输入管理员提供的重置码，设置新密码</string>
     <string name="reset_body">管理员重置了你的密码。请向 %1$s 要重置码，然后在这里设置新密码</string>
     <string name="reset_code">重置码</string>
     <string name="reset_code_hint">10 个字符，当面交给你</string>

@@ -201,6 +201,7 @@
     <string name="message_as_text">テキストで表示しています。画像と書式は読み込まれていません</string>
     <string name="message_no_app">この端末には %1$s を開けるアプリがありません</string>
     <string name="reset_title">新しいパスワードを設定</string>
+    <string name="reset_enter_code">管理者から受け取ったリセットコードを入力し、新しいパスワードを設定してください</string>
     <string name="reset_body">管理者がパスワードをリセットしました。%1$s にリセットコードをもらい、ここで新しいパスワードを設定してください</string>
     <string name="reset_code">リセットコード</string>
     <string name="reset_code_hint">10 文字。直接受け取ったもの</string>

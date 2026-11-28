@@ -26,7 +26,13 @@ struct ResetCodeSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Your password was reset by an administrator. Ask \(whom) for a reset code, then set a new password here.")
+                    Group {
+                        if session.resetContact != nil {
+                            Text("Your password was reset by an administrator. Ask \(whom) for a reset code, then set a new password here.")
+                        } else {
+                            Text("Use the reset code from an administrator to set a new password.")
+                        }
+                    }
                         .font(.subheadline)
                         .accessibilityIdentifier("text.resetExplain")
                 }

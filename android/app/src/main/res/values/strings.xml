@@ -206,6 +206,7 @@
     <string name="message_as_text">Shown as text. Images and formatting are not loaded.</string>
     <string name="message_no_app">No app on this phone opens %1$s.</string>
     <string name="reset_title">Set a new password</string>
+    <string name="reset_enter_code">Use the reset code from an administrator to set a new password.</string>
     <string name="reset_body">Your password was reset by an administrator. Ask %1$s for a reset code, then set a new password here.</string>
     <string name="reset_code">Reset code</string>
     <string name="reset_code_hint">10 characters, given to you in person</string>

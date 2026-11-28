@@ -92,6 +92,6 @@ final class ResetCodeFlowTests: MailrsUITestCase {
         button.tap()
         let explain = app.staticTexts["text.resetExplain"]
         XCTAssertTrue(explain.waitForExistence(timeout: 10), "the reset sheet never opened")
-        XCTAssertTrue(explain.label.contains("an administrator"), explain.label)
+        XCTAssertEqual(explain.label, "Use the reset code from an administrator to set a new password.")
     }
 }

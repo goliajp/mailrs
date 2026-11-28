@@ -101,7 +101,7 @@ class ResetCodeFlowTest : MailrsUiTest() {
         useStub()
         compose.onNodeWithTag("button.haveResetCode").performClick()
         waitForTag("text.resetExplain", "the reset form never opened")
-        compose.onNodeWithTag("text.resetExplain").assertTextContains("an administrator", substring = true)
+        compose.onNodeWithTag("text.resetExplain").assertTextContains("Use the reset code from an administrator to set a new password.")
         compose.onNodeWithTag("button.resetCancel").performClick()
         waitForTag("button.signIn", "cancelling did not go back to sign in")
     }

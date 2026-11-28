@@ -14,7 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,8 +39,8 @@ import jp.golia.mailrs.submitConfirmation
 @Composable
 fun ConfirmPasswordDialog(prompt: ConfirmPrompt, vm: MailViewModel) {
     val theme = LocalTheme.current
-    var password by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     val ready = password.isNotEmpty() && !prompt.busy
     fun submit() {
         if (ready) vm.submitConfirmation(password, code)

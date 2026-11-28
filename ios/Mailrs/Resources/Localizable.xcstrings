@@ -9666,6 +9666,22 @@
         }
       }
     },
+    "Use the reset code from an administrator to set a new password.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者から受け取ったリセットコードを入力し、新しいパスワードを設定してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入管理员提供的重置码，设置新密码。"
+          }
+        }
+      }
+    },
     "Your password was reset by an administrator. Ask %@ for a reset code, then set a new password here.": {
       "localizations": {
         "ja": {
