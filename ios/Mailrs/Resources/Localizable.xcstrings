@@ -2658,6 +2658,22 @@
         }
       }
     },
+    "Discard unsaved changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未保存の変更を破棄"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃未保存的更改"
+          }
+        }
+      }
+    },
     "Discover the servers for me": {
       "localizations": {
         "ja": {
@@ -2750,6 +2766,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成"
+          }
+        }
+      }
+    },
+    "Draft not saved": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きを保存できませんでした"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能保存草稿"
           }
         }
       }
@@ -3726,6 +3758,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "垃圾邮件"
+          }
+        }
+      }
+    },
+    "Keep editing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集を続ける"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续编辑"
           }
         }
       }
@@ -9324,6 +9372,22 @@
         }
       }
     },
+    "Wait for attachments to finish uploading or remove them to save this draft.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付ファイルのアップロードが完了するまで待つか、ファイルを取り除いてから下書きを保存してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请等待附件上传完成，或移除附件后再保存草稿。"
+          }
+        }
+      }
+    },
     "Waiting": {
       "localizations": {
         "ja": {
@@ -9550,6 +9614,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "你已拒绝"
+          }
+        }
+      }
+    },
+    "Your draft could not be saved. You can keep editing and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きを保存できませんでした。編集を続けて、もう一度お試しください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿未能保存。你可以继续编辑，然后重试。"
           }
         }
       }

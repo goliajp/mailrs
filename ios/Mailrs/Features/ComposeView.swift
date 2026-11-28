@@ -27,15 +27,11 @@ struct ComposeView: View {
     @State private var subject = ""
     @State private var body_ = ""
     @State private var sending = false
-    /// Send succeeded: the words left as mail, so the sheet's closing
-    /// must not refile them as a draft. Without this, onDisappear's
-    /// save ran after the send's delete and quietly resurrected it.
-    @State private var didSend = false
     @State private var failure: String?
     /// The id the server gave this session's draft. Held so every
     /// autosave upserts the same one instead of creating another.
     @State private var draftId: Int64?
-    @State private var autosave: Task<Void, Never>?
+    @State private var saves = DraftSaveQueue()
     @State private var suggestions: [String] = []
     @State private var suggestionTask: Task<Void, Never>?
     /// Uploaded when added and named by every save, so they outlive the
@@ -127,7 +123,12 @@ struct ComposeView: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        saves.close(files: files, save: save) {
+                            dismiss()
+                            Task { await session.loadDrafts() }
+                        }
+                    }
                         .accessibilityIdentifier("composer-cancel")
                 }
                 ToolbarItem(placement: .primaryActions) {
@@ -202,66 +203,44 @@ struct ComposeView: View {
             }
             .onChange(of: [to, cc, bcc, subject, body_, from]) { _, _ in scheduleAutosave() }
             .onChange(of: files.stored) { _, _ in scheduleAutosave() }
+            .onChange(of: scheduledAt) { _, _ in scheduleAutosave() }
             .task {
                 // Read again: send-as rights can change while signed in,
                 // and the From list should say what is true now.
                 await session.refreshRole()
                 templates = await session.loadTemplates()
             }
-            .onDisappear {
-                autosave?.cancel()
-                // Cancel is not "discard": closing the composer with
-                // something in it saves rather than throwing it away, and
-                // the draft is what makes that safe.
-                saveNow()
-            }
+            .disabled(saves.closing || sending)
+            .interactiveDismissDisabled(worthSaving || !files.isEmpty || saves.closing || sending)
+            .draftCloseAlert(saves) { dismiss() }
         }
     }
 
     /// Debounced, because every keystroke changes the fields and a save
     /// per character is a POST per character.
     private func scheduleAutosave() {
-        autosave?.cancel()
-        autosave = Task {
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            await save()
-        }
+        guard !sending else { return }
+        saves.schedule(save)
     }
 
     /// A file kept, or one taken off a saved draft, is worth a save too.
     private var worthSaving: Bool {
         DraftRule.isWorthSaving(to: to, subject: subject, body: body_)
-            || !files.stored.isEmpty || files.needsSave
+            || !cc.isEmpty || !bcc.isEmpty || draftId != nil || !files.stored.isEmpty || files.needsSave
     }
 
-    private func saveNow() {
-        guard !didSend else { return }
-        guard worthSaving else { return }
-        let (recipients, copies, blind) = (to, cc, bcc)
-        let (title, text, id) = (subject, body_, draftId)
-        let (sender, when, kept) = (from, scheduledAt, files.stored)
-        Task {
-            _ = await session.saveDraft(
-                id: id, to: recipients, cc: copies, bcc: blind,
-                subject: title, body: text, replyToThreadId: nil,
-                from: sender, scheduledAt: when, attachments: kept
-            )
-            await session.loadDrafts()
-        }
-    }
-
-    private func save() async {
-        guard worthSaving else { return }
+    private func save() async -> Bool {
+        guard worthSaving else { return true }
         let kept = files.stored
         let saved = await session.saveDraft(
             id: draftId, to: to, cc: cc, bcc: bcc,
             subject: subject, body: body_, replyToThreadId: nil,
             from: from, scheduledAt: scheduledAt, attachments: kept
         )
-        guard let saved else { return }
+        guard let saved else { return false }
         draftId = saved
         files.saved(kept)
+        return true
     }
 
     /// Which carried files survive the edit, or `nil` when nothing was
@@ -277,11 +256,12 @@ struct ComposeView: View {
     }
 
     private func send(schedule: SendSchedule) async {
+        guard !sending, !saves.closing else { return }
         sending = true
         failure = nil
-        autosave?.cancel()
+        await saves.settle()
         // the server attaches the draft's files: they must be the ones shown
-        if files.needsSave { await save() }
+        if files.needsSave { _ = await save() }
         if files.needsSave {
             failure = DraftFileText.notSaved
             sending = false
@@ -299,8 +279,7 @@ struct ComposeView: View {
                 from: from, draftId: draftId
             )
             // Sent, so it is no longer a draft: the server deleted the one
-            // the send named. The guard stops the closing save refiling it.
-            didSend = true
+            // the send named.
             if let draftId { session.drafts.removeAll { $0.id == draftId } }
             draftId = nil
             dismiss()

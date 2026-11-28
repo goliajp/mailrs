@@ -31,10 +31,6 @@ struct ReplyView: View {
     /// derive it from.
     @State private var forwardTo = ""
     @State private var sending = false
-    /// Send succeeded: the words left as mail, so the sheet's closing
-    /// must not refile them as a draft. Without this, onDisappear's
-    /// save ran after the send's delete and quietly resurrected it.
-    @State private var didSend = false
     @State private var failure: String?
     /// Which address the answer leaves by. A reply follows the account
     /// the thread arrived at: sent from anywhere else it lands in the
@@ -45,7 +41,7 @@ struct ReplyView: View {
     /// The same autosave contract as compose: one id per session,
     /// upserted — a half-written reply must survive the app dying.
     @State private var draftId: Int64?
-    @State private var autosave: Task<Void, Never>?
+    @State private var saves = DraftSaveQueue()
     /// Kept with the draft, as compose keeps them.
     @State private var files = DraftFiles()
     /// Copies the writer adds. A reply cannot derive them: the wire
@@ -160,7 +156,12 @@ struct ReplyView: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        saves.close(files: files, save: save) {
+                            dismiss()
+                            Task { await session.loadDrafts() }
+                        }
+                    }
                 }
                 ToolbarItem(placement: .primaryActions) {
                     AttachMenu(count: files.entries.count) { session.attach($0, to: files) }
@@ -180,14 +181,11 @@ struct ReplyView: View {
                 }
                 focus = .body
             }
-            .onChange(of: body_) { _, _ in scheduleAutosave() }
+            .onChange(of: [body_, cc, bcc, forwardTo, from, mode.rawValue]) { _, _ in scheduleAutosave() }
             .onChange(of: files.stored) { _, _ in scheduleAutosave() }
-            .onDisappear {
-                autosave?.cancel()
-                // Cancel is not "discard", same as compose: closing the
-                // sheet with something typed saves it.
-                saveNow()
-            }
+            .disabled(saves.closing || sending)
+            .interactiveDismissDisabled(worthSaving || !files.isEmpty || saves.closing || sending)
+            .draftCloseAlert(saves) { dismiss() }
         }
     }
 
@@ -223,24 +221,20 @@ struct ReplyView: View {
     }
 
     private func scheduleAutosave() {
-        autosave?.cancel()
-        autosave = Task {
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            await save()
-        }
+        guard !sending else { return }
+        saves.schedule(save)
     }
 
-    /// Body only: a reply's subject is always prefilled, so counting it
-    /// would file a draft for every sheet opened and closed. A file kept,
-    /// or one taken off a saved draft, counts.
+    /// Only the writer's fields count for a new reply. Its subject and reply
+    /// address are already filled in when the sheet opens.
     private var worthSaving: Bool {
         DraftRule.isWorthSaving(to: "", subject: "", body: body_)
-            || !files.stored.isEmpty || files.needsSave
+            || !cc.isEmpty || !bcc.isEmpty || !forwardTo.isEmpty
+            || draftId != nil || !files.stored.isEmpty || files.needsSave
     }
 
-    private func save() async {
-        guard worthSaving else { return }
+    private func save() async -> Bool {
+        guard worthSaving else { return true }
         let kept = files.stored
         let saved = await session.saveDraft(
             id: draftId,
@@ -250,25 +244,10 @@ struct ReplyView: View {
             body: body_,
             replyToThreadId: thread.threadId, from: from, attachments: kept
         )
-        guard let saved else { return }
+        guard let saved else { return false }
         draftId = saved
         files.saved(kept)
-    }
-
-    private func saveNow() {
-        guard !didSend else { return }
-        guard worthSaving else { return }
-        let (title, text, id, tid, addrs) =
-            (subject, body_, draftId, thread.threadId, recipients.joined(separator: ", "))
-        let (copies, blind, sender, kept) = (cc, bcc, from, files.stored)
-        Task {
-            _ = await session.saveDraft(
-                id: id, to: addrs, cc: copies, bcc: blind,
-                subject: title, body: text, replyToThreadId: tid, from: sender,
-                attachments: kept
-            )
-            await session.loadDrafts()
-        }
+        return true
     }
 
     /// What was typed, with the message being answered beneath it.
@@ -293,11 +272,12 @@ struct ReplyView: View {
     }
 
     private func send() async {
+        guard !sending, !saves.closing else { return }
         sending = true
         failure = nil
-        autosave?.cancel()
+        await saves.settle()
         // the server attaches the draft's files: they must be the ones shown
-        if files.needsSave { await save() }
+        if files.needsSave { _ = await save() }
         if files.needsSave {
             failure = DraftFileText.notSaved
             sending = false
@@ -330,8 +310,7 @@ struct ReplyView: View {
                 )
             }
             // Sent, so it is no longer a draft: the server deleted the one
-            // the send named. The guard stops the closing save refiling it.
-            didSend = true
+            // the send named.
             if let draftId { session.drafts.removeAll { $0.id == draftId } }
             draftId = nil
             dismiss()

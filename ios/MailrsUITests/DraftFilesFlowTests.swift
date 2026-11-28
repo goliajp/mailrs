@@ -84,6 +84,30 @@ final class DraftFilesFlowTests: MailrsUITestCase {
                       "the server's reason for refusing the file was not shown")
     }
 
+    func testFailedDraftSaveKeepsChangesUntilRetry() {
+        let app = launch(signedIn: true)
+        openComposer(app, to: "dispatch@example.com")
+        refuseDraftSaves()
+        let subject = app.textFields["composer-subject"]
+        subject.tap()
+        subject.typeText("Delivery")
+        app.buttons["composer-cancel"].tap()
+        let alert = app.alerts["Draft not saved"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "draft-close-retry"
+        shot.lifetime = .keepAlways
+        add(shot)
+        alert.buttons["Keep editing"].tap()
+        XCTAssertEqual(subject.value as? String, "Delivery")
+        subject.tap()
+        subject.typeText(" notes")
+        resetStub()
+        app.buttons["composer-cancel"].tap()
+        XCTAssertTrue(subject.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(draftsWithFiles().map { $0["subject"] as? String }, ["Delivery notes"])
+    }
+
     private func draftsWithFiles() -> [[String: Any]] {
         stubArray("/api/mail/drafts?with_attachments=true")
     }

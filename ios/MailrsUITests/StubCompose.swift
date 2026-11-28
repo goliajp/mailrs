@@ -40,6 +40,10 @@ extension MailrsUITestCase {
         return kept + form
     }
 
+    func refuseDraftSaves() {
+        stubPost("/debug/refuse-draft-save", json: [:])
+    }
+
     /// A draft saved as another client would, straight to the stub.
     func storeDraft(_ fields: [String: Any]) {
         stubPost("/api/mail/drafts", json: fields)
