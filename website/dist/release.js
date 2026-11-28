@@ -25,7 +25,7 @@
     details.append(summary, preparation);
     const notice = document.createElement('p');
     notice.append('For a new installation, check ', link('Mailrs releases', releases),
-      ' for a server version with both the installation archive and its SHA-256 checksum.');
+      ' for a stable server version with both the installation archive and its SHA-256 checksum.');
     details.before(notice);
   }
   const controller = new AbortController();
@@ -104,7 +104,7 @@
     retryHadFocus = document.activeElement === slot.querySelector('button');
     const status = document.createElement('span');
     status.className = 'kit-status';
-    status.textContent = 'Couldn’t check the latest installation kit.';
+    status.textContent = 'Couldn’t check the latest installation kit. For production, choose a stable server release with an archive and checksum.';
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Try again';

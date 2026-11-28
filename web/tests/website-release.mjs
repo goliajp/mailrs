@@ -68,6 +68,9 @@ for (const [label, latest, pages, expected] of [
   ['stable kit', stable, [], download],
   ['web release ahead of server', web, [[web, preview, stable]], download],
   ['server on second page', web, [Array(20).fill(web), [stable]], download],
+  ['unmarked candidate ahead of stable', { ...stable, tag_name: 'v3.0.0-rc.3' },
+    [[{ ...stable, tag_name: 'v3.0.0-rc.3' }, stable]], download],
+  ['draft ahead of stable', { ...stable, draft: true }, [[{ ...stable, draft: true }, stable]], download],
   ['no stable server', preview, [[preview, web]], /No stable server/],
   ['missing checksum', incomplete, [], missingChecksum],
   ['incomplete server ahead of older kit', web, [[incomplete, older]], missingChecksum],
@@ -234,6 +237,20 @@ test('a stalled release catalog leaves the releases link reachable', async () =>
     const catalog = page.locator('#release-download').getByRole('link', { name: 'Browse releases' })
     await catalog.waitFor({ timeout: 2500 })
     assert.equal(await catalog.getAttribute('href'), releases)
+  } finally {
+    await page.close()
+  }
+})
+
+
+test('manual downloads distinguish production releases with JavaScript disabled', async () => {
+  const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } })
+  try {
+    await page.goto(url)
+    const instructions = page.locator('#release-download')
+    assert.match(await instructions.innerText(), /stable server version/)
+    assert.match(await instructions.innerText(), /Pre-release.*testing/)
+    assert.equal(await instructions.getByRole('link').getAttribute('href'), releases)
   } finally {
     await page.close()
   }

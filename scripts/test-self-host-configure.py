@@ -44,6 +44,15 @@ class ConfigureTests(unittest.TestCase):
                     member = f"mailrs-self-host-{version}/web/tests/{script.name}"
                     self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
 
+    def test_kit_readme_identifies_prereleases(self):
+        for version, preview in (("3.0.0", False), ("3.0.0-rc.3", True), ("3.0.0-beta.1", True)):
+            with self.subTest(version=version):
+                archive = subprocess.check_output(
+                    [sys.executable, ROOT / "scripts/package-self-host.py", version, self.install], text=True).strip()
+                with tarfile.open(archive) as kit:
+                    guide = kit.extractfile(f"mailrs-self-host-{version}/README.md").read().decode()
+                self.assertEqual("pre-release installation kit for testing" in guide, preview)
+
     def test_packaging_retry_preserves_release_files(self):
         version = "3.0.0-rc.1"
         command = [sys.executable, ROOT / "scripts/package-self-host.py", version, self.install]

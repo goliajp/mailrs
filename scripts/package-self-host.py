@@ -83,7 +83,10 @@ def main():
     if args.commit is not None:
         entries["deploy/self-host/COMMIT"] = (args.commit + "\n").encode("ascii")
     guide = "deploy/self-host/README.md"
-    entries["README.md"] = (f"# Mailrs {args.version} installation kit\n\n"
+    release_note = ("This is a pre-release installation kit for testing. "
+                    "For production, choose a stable server release with its matching archive and checksum.\n\n"
+                    if "-" in args.version else "")
+    entries["README.md"] = (f"# Mailrs {args.version} installation kit\n\n{release_note}"
                             f"For a new server, [prepare your host and domain]({guide}#prepare-the-host). "
                             "Run setup from `deploy/self-host`. The default mailbox storage is Kevy. "
                             f"To use [PostgreSQL 18]({guide}#optional-postgresql-18-mailbox-storage), "
