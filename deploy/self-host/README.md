@@ -541,7 +541,21 @@ The Caddy site shown above passes the client’s `PROPFIND` requests on `/.well-
 python3 check-dav.py mail.example.org
 ```
 
-Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 with a Basic authentication challenge so the client can prompt for the account. A proxy that strips the challenge can prevent sign-in even when the HTTP status looks correct. If either discovery request returns 405, check that the public proxy forwards `PROPFIND` and that the deployed web service supports discovery. To verify the setup with two devices, save an event and a contact on one and open them on the other.
+Both discovery requests should return 308 and point to the HTTPS `/dav/` URL. The final request should return 401 with a Basic authentication challenge so the client can prompt for the account. A proxy that strips the challenge can prevent sign-in even when the HTTP status looks correct.
+
+If a public check fails, run the same requests directly against the web service from the installation directory on the Docker host:
+
+```sh
+web_address=$(docker compose port web 3100)
+for path in /.well-known/caldav /.well-known/carddav /dav/; do
+    curl --silent --show-error --dump-header - --output /dev/null \
+        --request PROPFIND --header 'Depth: 0' "http://${web_address}${path}"
+done
+```
+
+The two discovery responses should have status 308 and a `Location` pointing to `/dav/`. The third should have status 401 and a `WWW-Authenticate: Basic` challenge. If these responses are correct locally, check the public proxy's path handling, allowed methods and forwarded response headers. If the local responses also fail, check the installed web service version and its logs with `docker compose logs web`.
+
+To verify the setup with two devices, save an event and a contact on one and open them on the other.
 
 If the two discovery paths return 405 on an older server while `/dav/` already prompts for authentication, Caddy can supply the redirects. Add these directives inside the existing webmail site, keeping its reverse proxy for `/dav/` and other requests.
 
