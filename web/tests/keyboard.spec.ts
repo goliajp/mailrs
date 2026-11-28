@@ -165,3 +165,52 @@ test('a draft remains editable when a pasted image needs replacing', async ({ pa
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(subject).toBeHidden()
 })
+
+for (const autosaveInFlight of [false, true]) {
+  const timing = autosaveInFlight ? 'during autosave' : 'before autosave'
+  test(`sending a reply by keyboard ${timing} uses the edited body and the saved draft`, async ({
+    page,
+  }) => {
+    await app(page)
+    let finishSave!: () => void
+    const saving = new Promise<void>((resolve) => {
+      finishSave = resolve
+    })
+    const sent: Record<string, unknown>[] = []
+    await page.route('**/api/mail/drafts', async (route) => {
+      await saving
+      await route.fulfill({ json: { id: 37 } })
+    })
+    await page.route('**/api/mail/send', (route) => {
+      sent.push(route.request().postDataJSON())
+      return route.fulfill({ json: { success: true, message_id: '<reply@example.com>' } })
+    })
+    await page
+      .locator('article[id^="msg-"]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .click()
+    const body = page.locator('textarea:visible').first()
+    const draft = page.waitForRequest(
+      (req) => req.method() === 'POST' && new URL(req.url()).pathname === '/api/mail/drafts'
+    )
+    try {
+      if (autosaveInFlight) {
+        await body.fill('First draft.')
+        await draft
+      }
+      await body.fill('Reply before the draft finishes saving.')
+      await body.press('ControlOrMeta+Enter')
+      await draft
+      expect(sent).toHaveLength(0)
+    } finally {
+      finishSave()
+    }
+    await expect.poll(() => sent.length).toBe(1)
+    expect(sent[0]).toMatchObject({
+      draft_id: 37,
+      reply_to_thread_id: 't1',
+      to: ['sender0@example.com'],
+    })
+    expect(sent[0].body).toContain('Reply before the draft finishes saving.')
+  })
+}
