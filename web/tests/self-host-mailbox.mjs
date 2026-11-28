@@ -55,11 +55,30 @@ async function signIn(target, mailbox, secret) {
   await target.goto(`https://${host}/login`)
   await target.locator('#login-email').fill(mailbox)
   await target.locator('#login-password').fill(secret)
-  const [login] = await Promise.all([
-    target.waitForResponse((response) => response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/api/auth/login'),
-    target.locator('button[type="submit"]').click(),
-  ])
+  const isLogin = request => request.method() === 'POST' &&
+    new URL(request.url()).pathname === '/api/auth/login'
+  // A failed transport produces a requestfailed event and no response.
+  // Keep the timeout for a stalled server or a form that never submitted.
+  let networkFailure
+  const recordFailure = request => {
+    if (isLogin(request)) {
+      networkFailure = request.failure()?.errorText.match(/net::ERR_[A-Z0-9_]+/)?.[0] ?? 'network failure'
+    }
+  }
+  target.on('requestfailed', recordFailure)
+  let login
+  try {
+    const [response] = await Promise.all([
+      target.waitForResponse(response => isLogin(response.request())),
+      target.locator('button[type="submit"]').click(),
+    ])
+    login = response
+  } catch (error) {
+    if (networkFailure) throw new Error(`Sign-in failed before an HTTP response: ${networkFailure}`)
+    throw error
+  } finally {
+    target.off('requestfailed', recordFailure)
+  }
   if (!login.ok()) throw new Error(`Sign-in for ${mailbox} returned HTTP ${login.status()}`)
   const account = await login.json()
   if (account.requires_totp) throw new Error(`Unexpected authenticator challenge for ${mailbox}`)
