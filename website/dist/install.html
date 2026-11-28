@@ -36,7 +36,9 @@
     <section id="prepare"><h2>Prepare your host</h2>
       <ul class="host-requirements">
         <li>Use a Linux host with persistent storage, Docker Compose, Python 3.9 or later, OpenSSL, <code>curl</code> and <code>dig</code>.</li>
-        <li>Confirm with your provider that TCP port 25 is open for both incoming and outgoing mail.</li>
+        <li>Confirm with your provider that TCP port 25 is open in both directions. Other mail servers connect to yours on this port, and yours uses it to deliver mail to them.</li>
+        <li>Allow inbound TCP 443 to your HTTPS proxy for webmail and account setup, 465 and 587 for sending from mail apps, and 993 for reading mail over IMAP. If you offer POP3 over TLS, also allow 995. Apply the rules to every public IPv4 and IPv6 address you publish.</li>
+        <li>The kit also publishes ports 110, 143 and 4190 on the Docker host. Restrict these at your provider’s firewall unless you offer those services. Keep the web backend on <code>127.0.0.1:3100</code> for the reverse proxy.</li>
         <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. For a new hostname, point its A record at the server and publish an AAAA record once IPv6 works. If you are replacing a server at the same hostname, keep its current routing until cutover. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
         <li>Obtain a TLS certificate for that hostname. Keep your current MX records until you have verified delivery.</li>
       </ul>
@@ -103,8 +105,8 @@
   -fsS https://mail.example.org/api/readiness</code></pre>
       <p>The public response should also show <code>"status":"ready"</code>. If it opens a website or a login page, check the proxy route for <code>/api/readiness</code>.</p>
       <p>Copy <code>check-mail-ports.py</code> from the kit to that external machine and run it there with Python 3. It checks the public mail ports without mailbox credentials.</p>
-<pre><code>python3 check-mail-ports.py mail.example.org</code></pre>
-      <p>Look for <code>OK</code> on ports 25, 465, 587 and 993 for each address. To test a new address before publishing DNS, add <code>--address</code> followed by its IP. Use a machine with IPv6 connectivity for an IPv6 address. Once the DNS records are live, repeat the check without that option. Resolve any failures before changing your MX record.</p></section>
+<pre><code>python3 check-mail-ports.py mail.example.org --check-https</code></pre>
+      <p>Look for <code>OK</code> on ports 25, 443, 465, 587 and 993 for each address. If you offer POP3 over TLS, add <code>--check-pop3</code> to verify port 995. To test a new address before publishing DNS, add <code>--address</code> followed by its IP. Use a machine with IPv6 connectivity for an IPv6 address. Once the DNS records are live, repeat the check without that option. Resolve any failures before changing your MX record.</p></section>
     <section id="first-mailbox"><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
 <pre><code>python3 create-mailbox.py reader@example.org --name Reader</code></pre>
       <p>Sign in at your public HTTPS hostname with the full email address. Follow the setup steps for <a href="guide.html#mobile">Mailrs on iPhone or Android</a> or <a href="guide.html#mail-app">another mail app</a>.</p></section>
