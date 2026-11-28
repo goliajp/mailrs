@@ -61,14 +61,16 @@ const web = { ...stable, tag_name: 'web-v2026.09.10-1' }
 const preview = { ...stable, prerelease: true }
 const incomplete = { ...stable, assets: [asset(name)] }
 const older = JSON.parse(JSON.stringify(stable).replaceAll('2.30.0', '2.29.0'))
+const missingChecksum = /checksum for Mailrs 2\.30\.0 is unavailable/
+const missingArchive = /installation archive for Mailrs 2\.30\.0 is unavailable/
 const download = /Download Mailrs 2\.30\.0/
 for (const [label, latest, pages, expected] of [
   ['stable kit', stable, [], download],
   ['web release ahead of server', web, [[web, preview, stable]], download],
   ['server on second page', web, [Array(20).fill(web), [stable]], download],
   ['no stable server', preview, [[preview, web]], /No stable server/],
-  ['missing checksum', incomplete, [], /has no self-host/],
-  ['incomplete server ahead of older kit', web, [[incomplete, older]], /has no self-host/],
+  ['missing checksum', incomplete, [], missingChecksum],
+  ['incomplete server ahead of older kit', web, [[incomplete, older]], missingChecksum],
   [
     'untrusted archive link',
     {
@@ -79,8 +81,12 @@ for (const [label, latest, pages, expected] of [
       ],
     },
     [],
-    /has no self-host/,
+    missingArchive,
   ],
+  ['checksum upload still in progress', {
+    ...stable, assets: [asset(name), { ...asset(name + '.sha256'), state: 'starter', size: 0 }],
+  }, [], missingChecksum],
+  ['only the checksum was uploaded', { ...stable, assets: [asset(name + '.sha256')] }, [], missingArchive],
   ['empty release catalog', 404, [[]], /No stable server/],
   ['API unavailable', null, [], /Find the archive/],
   ['catalog unavailable after web release', web, [null], /Find the archive/],
@@ -152,7 +158,7 @@ for (const [label, latest, pages, expected] of [
       if (expected === download) {
         assert.deepEqual(links, [...stable.assets.map(asset => asset.browser_download_url),
           'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md'])
-      } else if (expected.source === 'has no self-host') {
+      } else if (expected === missingChecksum || expected === missingArchive) {
         assert.deepEqual(links, [releases + '/tag/v2.30.0', 'https://mail.golia.ai/'])
       } else if (expected.source === 'No stable server') {
         assert.deepEqual(links, [releases, 'https://mail.golia.ai/'])

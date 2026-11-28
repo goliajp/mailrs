@@ -51,9 +51,12 @@
     const available = name => release.assets.some(asset =>
       asset.name === name && asset.state === 'uploaded' && asset.size > 0 &&
       asset.browser_download_url === base + name);
-    if (!available(archive) || !available(archive + '.sha256')) {
-      showAvailability(`Mailrs ${version} has no self-host installation kit.`,
-        link('View the server release', releases + '/tag/v' + version));
+    const hasArchive = available(archive);
+    if (!hasArchive || !available(archive + '.sha256')) {
+      const message = hasArchive
+        ? `The SHA-256 checksum for Mailrs ${version} is unavailable. Wait for it before installing.`
+        : `The installation archive for Mailrs ${version} is unavailable.`;
+      showAvailability(message, link('View the server release', releases + '/tag/v' + version));
       return;
     }
     document.getElementById('release-unpack').textContent =
