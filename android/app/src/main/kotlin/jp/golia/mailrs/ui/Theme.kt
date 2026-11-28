@@ -82,7 +82,7 @@ data class Theme(
         val Dark = Theme(
             bg = Color(0xFF09090B), bgSecondary = Color(0xFF0A0A0A), bgTertiary = Color(0xFF18181B),
             surface = Color(0xFF18181B), surfaceRaised = Color(0xFF27272A),
-            fg = Color(0xFFFAFAFA), fgSecondary = Color(0xFFA1A1AA), fgMuted = Color(0xFF71717A),
+            fg = Color(0xFFFAFAFA), fgSecondary = Color(0xFFA1A1AA), fgMuted = Color(0xFF8D8D98),
             border = Color(0xFF27272A), borderStrong = Color(0xFF3F3F46),
             accent = Color(0xFF3B82F6), accentFg = Color(0xFFFFFFFF),
             success = Color(0xFF22C55E), warning = Color(0xFFF59E0B),
