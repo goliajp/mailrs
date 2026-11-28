@@ -35,7 +35,7 @@
     </details>
     <section id="prepare"><h2>Prepare your host</h2>
       <ul class="host-requirements">
-        <li>Use a Linux host with persistent storage, Docker Compose, Python 3.9 or later, OpenSSL and <code>dig</code>.</li>
+        <li>Use a Linux host with persistent storage, Docker Compose, Python 3.9 or later, OpenSSL, <code>curl</code> and <code>dig</code>.</li>
         <li>Confirm with your provider that TCP port 25 is open for both incoming and outgoing mail.</li>
         <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. Point its A or AAAA record at the server. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
         <li>Obtain a TLS certificate for that hostname. Keep your current MX records until you have verified delivery.</li>
@@ -59,18 +59,20 @@
       <p>Install the certificate chain at <code>certs/fullchain.pem</code> and its private key at <code>certs/privkey.pem</code>. Follow the kit’s README to grant the mail services read access and to configure SPF and DMARC for your domain.</p>
       <p>On the mail host, verify the certificate and key before startup. Use your public mail hostname. Kits with this command can check the files before you change DNS.</p>
 <pre><code>python3 check-tls.py mail.example.org</code></pre></section>
-    <section id="verify"><h2>Start and verify</h2><p>Run the following commands in <code>deploy/self-host</code>. Run the <code>check-release.py</code> command printed by setup to verify your storage choice and service images. Resolve any mismatch before startup. Keep the Compose project name when upgrading so it reuses your volumes.</p>
-<pre><code>docker compose config --quiet
-docker compose up -d --wait
-docker compose ps
-curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
+    <section id="verify"><h2>Start and verify</h2><p>From <code>deploy/self-host</code>, run the pre-start check printed by setup for your chosen backend. Resolve any reported mismatch before starting the services. When upgrading, keep the existing Compose project name so it reuses your volumes.</p>
+<pre><code>docker compose config --quiet &amp;&amp;
+  docker compose up -d --wait &amp;&amp;
+  docker compose ps</code></pre>
+      <p>Once the services are healthy, run <code>python3 check-release.py --running</code> if your kit includes the release checker. Use the backend-specific command when setup prints one. A configuration mismatch means a running container still has different settings. Review your Compose files and <code>.env</code>, apply the intended settings with <code>docker compose up -d --wait</code>, then repeat the check.</p>
+      <p>Check that the mailbox core is ready to accept requests.</p>
+<pre><code>curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
       <p>Look for <code>"status":"ready"</code> in the JSON response. To check the storage services, run the health check on the mail host.</p>
 <pre><code>curl -fsS http://127.0.0.1:3100/api/health</code></pre>
       <p>Both installations should report <code>"ok":true</code> and <code>"kevy":true</code>. With the default Kevy mailbox, expect <code>"pg":null</code>. With PostgreSQL 18, expect <code>"pg":true</code>. If PostgreSQL was selected but <code>pg</code> is null, run <code>docker compose config --services</code> in the installation directory and check that it lists <code>postgres</code>. If <code>pg</code> is false, inspect <code>docker compose logs postgres</code>. If readiness returns HTTP 503, inspect <code>docker compose logs core</code>.</p>
       <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
 <pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
       <p>The public response should also show <code>"status":"ready"</code>. If it opens a website or a login page, check the proxy route for <code>/api/readiness</code>.</p>
-      <p>On the same external machine, use Python 3 and the kit’s <code>check-mail-ports.py</code> to verify the public mail ports.</p>
+      <p>Copy <code>check-mail-ports.py</code> from the kit to that external machine and run it there with Python 3. It checks the public mail ports without mailbox credentials.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org</code></pre>
       <p>Look for <code>OK</code> on ports 25, 465, 587 and 993 for each address. To test a new address before publishing DNS, add <code>--address</code> followed by its IP. Use a machine with IPv6 connectivity for an IPv6 address. Once the DNS records are live, repeat the check without that option. Resolve any failures before changing your MX record.</p></section>
     <section id="first-mailbox"><h2>Create your first mailbox</h2><p>From the installation directory on the Docker host, replace the example address with one on your domain. Enter the password when prompted.</p>
