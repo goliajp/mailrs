@@ -881,7 +881,7 @@ To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions a
 
 ```sh
 python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image" \
-  --upgrade-to "$new_version" --upgrade-pg-core-image "$new_pg_image"
+  --upgrade-to "$new_version" --upgrade-pg-core-image "$new_pg_image" --pull
 ```
 
 For a SQL core update on its own, use the same application version in both positions and supply the two distinct SQL core images.
@@ -905,7 +905,7 @@ Add `--check-forwarding` to confirm forwarding with a disposable destination mai
 
 For installations that serve POP3 over TLS, add `--check-pop3` to the exercise. It retrieves a delivered message over port 995 before and after recovery, compares its contents with the IMAP copy and checks that the POP3 unique ID stays the same. Clients use this ID to recognize mail they already downloaded.
 
-Add `--check-invite-reply` to deliver a meeting invitation to the restored mailbox. The exercise accepts it as the reader and verifies the signed calendar reply at an isolated SMTP peer acting as the organizer, including the event identifier, revision and attendee response.
+Add `--check-invite-reply` to verify meeting replies. An independent SMTP recipient checks the reply signature, event ID, revision and attendee response. A forwarded copy addressed to another attendee must reject the reader’s response and show no answer when reopened in a new session. A recovery rehearsal checks both invitations on the restored release. An upgrade rehearsal checks both on the target release, then verifies a listed attendee’s reply after rollback.
 
 For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. Combine it with `--check-imap-hierarchy` to repeat the check on a personal subfolder containing messages and attachments in a second account. For an upgrade and rollback exercise, both versions must support saved subscriptions.
 

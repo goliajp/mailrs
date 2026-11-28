@@ -218,15 +218,14 @@ def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS):
         return delivered
 
 
-def check_invite_reply(stack, password, tls):
-    organizer = "chair@sender.example.test"
+def deliver_invitation(stack, password, tls, organizer, attendee):
     event_uid = secrets.token_hex(8) + "@sender.example.test"
     topic = "Installation meeting " + event_uid.split("@")[0]
     calendar = "\r\n".join([
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mailrs//EN", "METHOD:REQUEST",
         "BEGIN:VEVENT", f"UID:{event_uid}", "SEQUENCE:3", "DTSTAMP:20261128T000000Z",
         "DTSTART:20261201T100000Z", "DTEND:20261201T103000Z", f"SUMMARY:{topic}",
-        f"ORGANIZER:mailto:{organizer}", f"ATTENDEE;RSVP=TRUE:mailto:{ADDRESS}",
+        f"ORGANIZER:mailto:{organizer}", f"ATTENDEE;RSVP=TRUE:mailto:{attendee}",
         "END:VEVENT", "END:VCALENDAR", "",
     ])
     letter = EmailMessage(policy=policy.SMTP)
@@ -241,9 +240,35 @@ def check_invite_reply(stack, password, tls):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
         imap.login(ADDRESS, password)
         _, uid, _ = delivery_record(imap, letter["Message-ID"])
-    url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/invites/{uid.decode('ascii')}/rsvp"
+    return uid.decode("ascii"), event_uid, topic
+
+
+def check_invite_reply(stack, password, tls, *, check_forwarded=True):
+    organizer = "chair@sender.example.test"
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     headers = {"Authorization": "Bearer " + stack.login(password), "Content-Type": "application/json"}
-    with urlopen(Request(url, b'{"partstat":"ACCEPTED"}', headers), timeout=15) as response:
+
+    def accept(uid):
+        return urlopen(Request(f"{base}/invites/{uid}/rsvp", b'{"partstat":"ACCEPTED"}', headers), timeout=15)
+
+    if check_forwarded:
+        uid, _, _ = deliver_invitation(stack, password, tls, organizer, "other@example.test")
+        try:
+            with accept(uid) as response:
+                raise RuntimeError(f"unlisted attendee received HTTP {response.status}, expected 403")
+        except HTTPError as error:
+            with error:
+                if error.code != 403 or json.load(error).get("success") is not False:
+                    raise RuntimeError("the server did not refuse the unlisted attendee") from error
+        fresh = {"Authorization": "Bearer " + stack.login(password)}
+        with urlopen(Request(f"{base}/mail/messages/{uid}", headers=fresh), timeout=15) as response:
+            message = json.load(response)
+        if message["invite_method"] != "REQUEST" or message["rsvp_status"] is not None or message["rsvp_at"] is not None:
+            raise RuntimeError("the forwarded invitation shows a reply after signing in again")
+        print("Forwarded invitation refused; a new session shows no RSVP or reply time.", flush=True)
+
+    uid, event_uid, topic = deliver_invitation(stack, password, tls, organizer, ADDRESS)
+    with accept(uid) as response:
         if response.status != 200 or json.load(response).get("success") is not True:
             raise RuntimeError("the reader's meeting reply was not queued")
     raw = peer_message(stack, "Subject", "Accepted: " + topic)
@@ -1340,6 +1365,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_draft(stack, token, *saved_draft, WEB_FIELDS)
             edit_native_draft(stack, token, *saved_draft)
             print("Edited the pre-upgrade draft on the new release.", flush=True)
+        if check_invites:
+            check_invite_reply(stack, password, tls)
         if check_reports:
             check_spoof_report(stack, password, tls)
         if check_fraud:
@@ -1499,7 +1526,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
     if check_invites:
-        check_invite_reply(restored, password, tls)
+        check_invite_reply(restored, password, tls, check_forwarded=not upgrade_to)
     verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
@@ -1536,7 +1563,7 @@ def main():
                         help="verify pre-upgrade events and contacts, edit them after upgrade, and check the originals after rollback")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
-    parser.add_argument("--check-invite-reply", action="store_true", help="receive a meeting invitation after restore and verify the signed calendar reply at the organizer")
+    parser.add_argument("--check-invite-reply", action="store_true", help="verify the signed meeting reply at the organizer and check that a forwarded invitation cannot be answered on the target release")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
     parser.add_argument("--check-drafts", action="store_true", help="save a web draft with an attachment, edit it on the target release, and check the backup version after restore")
     parser.add_argument("--check-imap-delete", action="store_true", help="delete a populated parent before backup and verify its child and mail export after restore")
