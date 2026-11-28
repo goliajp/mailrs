@@ -22,9 +22,8 @@
 #   kevy-server     network kevy (sessions, queue, sieve, contacts,
 #                   calendar/DAV, cross-process notify)
 #
-# Deploy: scp this file to /apps/mailrs/docker-compose.prod.yml, then
-#   cd /apps/mailrs && docker compose -p mailrs -f docker-compose.prod.yml \
-#     pull && docker compose -p mailrs -f docker-compose.prod.yml up -d
+# The release workflow installs this file as /apps/mailrs/docker-compose.yml.
+# Run Compose from /apps/mailrs with project name mailrs.
 # Project name MUST stay `mailrs` so the existing mailrs_mailrs-data
 # volume and mailrs_default network line up.
 
@@ -140,7 +139,7 @@ services:
       MAILRS_KEVY_URL: kevy://kevy-server:6379
       # submission auth reads account password hashes from the core
       MAILRS_CORE_RPC_BASE: ${MAILRS_CORE_RPC_BASE:-http://mailrs-fastcore:3301}
-      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET}
+      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET:?set MAILRS_CORE_API_SECRET in .env}
       MAILRS_ANTISPAM_ENABLED: "true"
       MAILRS_TLS_CERT: /certs/fullchain.pem
       MAILRS_TLS_KEY: /certs/privkey.pem
@@ -248,7 +247,7 @@ services:
       # and would need its own DKIM key published. golia.ai has an
       # aligned key, so DSNs pass DMARC as-is.
       MAILRS_DSN_FROM_DOMAIN: ${MAILRS_DSN_FROM_DOMAIN:-golia.ai}
-      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET}
+      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET:?set MAILRS_CORE_API_SECRET in .env}
       MAILRS_KEVY_URL: kevy://kevy-server:6379
       # APNs push. The key itself is on the host at
       # /apps/mailrs/secrets/ and mounted read-only below — it is not in
@@ -330,7 +329,7 @@ services:
       MAILRS_MEMORY_HIGH_PERCENT: ${MAILRS_MEMORY_HIGH_PERCENT:-80}
       # /api/health kevy_server_memory: the limit its resident size is read against
       MAILRS_KEVY_SERVER_MEMORY_LIMIT: *kevy-server-memory-limit
-      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET}
+      MAILRS_CORE_API_SECRET: ${MAILRS_CORE_API_SECRET:?set MAILRS_CORE_API_SECRET in .env}
       # what reset codes are signed with; webapi-fc alone issues and checks them
       MAILRS_RESET_CODE_KEY:
       MAILRS_KEVY_URL: kevy://kevy-server:6379

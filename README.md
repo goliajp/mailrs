@@ -95,12 +95,15 @@ For ongoing operations, follow the [backup and recovery procedure](deploy/self-h
 
 ### Hosted service topology
 
-`deploy/docker-compose.prod.yml` is the deployment mailrs itself runs. It
-starts the four processes and `kevy-server` from
-`ghcr.io/goliajp/mailrs:$MAILRS_VERSION`, and expects on the host:
+The hosted service at `mail.golia.ai` runs seven roles from the same Mailrs
+image: receiver, core, web API, outbound sender, backup, image fetcher and
+operations monitor. Shared Kevy runs from its own image. The release workflow
+installs [the production Compose file](deploy/docker-compose.prod.yml) as
+`/apps/mailrs/docker-compose.yml` with the project name `mailrs`.
 
-- `.env` with `MAILRS_VERSION` and `MAILRS_CORE_API_SECRET` (the shared
-  secret between the processes), plus the DKIM and SRS settings you use;
+The host provides:
+
+- `.env` with the verified `MAILRS_VERSION` image reference, shared `MAILRS_CORE_API_SECRET`, public `MAILRS_BACKUP_AGE_RECIPIENT` for encrypted backups, and the deployment’s DKIM and SRS settings;
 - `/apps/mailrs/certs` — the TLS certificate and key for SMTP, IMAP and POP3;
 - `/apps/mailrs/dkim` — DKIM private keys;
 - `/apps/mailrs/secrets` — the APNs key, if iOS push is used;
@@ -109,8 +112,7 @@ starts the four processes and `kevy-server` from
 - `/apps/mailrs/web` — the built web client (`cd web && bun run build`);
 - `/apps/mailrs/kevy.toml` — the `kevy-server` configuration (`deploy/kevy.toml`).
 
-Domains, hostnames and DKIM identities in that file are the project's own;
-replace them with yours. The image is built from the root `Dockerfile`.
+The HTTPS proxy on the host connects to `127.0.0.1:3103`. After a deployment, run `bash scripts/check-hosted-discovery.sh` from outside the server network. It checks Thunderbird and Outlook discovery for both hosted email domains, Apple Mail profiles, JMAP, CalDAV and CardDAV. The [installation guide](deploy/self-host/README.md#connect-thunderbird) includes proxy routing examples for the email domain.
 
 | port | service |
 |---|---|
@@ -119,8 +121,8 @@ replace them with yours. The image is built from the root `Dockerfile`.
 | 587 | SMTP submission |
 | 143 / 993 | IMAP / IMAPS |
 | 110 / 995 | POP3 / POP3S |
-| 4190 | ManageSieve |
-| 3100 | web client, REST, JMAP, DAV, MCP (put a TLS proxy in front) |
+| 127.0.0.1:4190 | ManageSieve on the host |
+| 127.0.0.1:3103 | web client, REST, JMAP, DAV and MCP (container port 3100) |
 
 ### Development
 

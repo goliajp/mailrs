@@ -413,7 +413,7 @@ jobs:
             )
             rm -rf -- "$dest"
           done
-          MAILRS_VERSION="${app#"$REGISTRY/$IMAGE_NAME:"}" MAILRS_BACKUP_AGE_RECIPIENT=fixture \
+          MAILRS_VERSION="${app#"$REGISTRY/$IMAGE_NAME:"}" MAILRS_BACKUP_AGE_RECIPIENT=fixture MAILRS_CORE_API_SECRET=fixture \
             docker compose -f ../deploy/docker-compose.prod.yml config --format json | jq -e --arg app "$app" '
               .services | [.receiver, .fastcore, .["webapi-fc"], .["fastcore-sender"], .backup, .fetch, .ops] |
               all(.image == $app)'
