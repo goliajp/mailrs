@@ -70,3 +70,23 @@ test('Apple Mail setup leads to device credentials and verified manual settings'
     await browser.close()
   }
 })
+
+test('manual calendar and contact setup links to device credentials and server checks', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+    const guide = new URL('../../website/dist/guide.html#dav', import.meta.url).href
+    const section = page.locator('#dav')
+    await page.goto(guide)
+    assert.ok(await section.getByText('https://mail.golia.ai/dav/', { exact: true }).isVisible())
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await section.getByRole('link', { name: 'app password for this device' }).click()
+    assert.equal(new URL(page.url()).hash, '#app-password')
+    await page.goBack()
+    await section.getByRole('link', { name: 'check calendar and contact discovery' }).click()
+    assert.ok(page.url().endsWith('/install.html#dav'))
+    assert.ok(await page.locator('#dav h2').isVisible())
+  } finally {
+    await browser.close()
+  }
+})
