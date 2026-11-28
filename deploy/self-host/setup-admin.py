@@ -62,6 +62,11 @@ def grant(address):
         if subprocess.run([*compose, "start", "--wait", "--wait-timeout", "180",
                            *reversed(active)]).returncode:
             sys.exit("Check docker compose ps and logs. Retry: docker compose start --wait " + " ".join(reversed(active)))
+        resumed = subprocess.check_output([*compose, "ps", "--status", "running", "--services", *active], text=True)
+        missing = sorted(set(active).difference(resumed.splitlines()))
+        if missing:
+            sys.exit("Services missing after restart: " + ", ".join(missing) +
+                     ". Inspect docker compose ps --all and restore the affected services.")
 
 
 def interrupted(signum, frame):

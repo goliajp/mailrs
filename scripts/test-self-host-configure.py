@@ -78,6 +78,7 @@ class ConfigureTests(unittest.TestCase):
         docker = self.install / "docker"
         docker.write_text('#!/bin/sh\n'
                           'if [ "$2 $3" = "start --help" ]; then echo "${START_FLAGS:---wait --wait-timeout}"; exit 0; fi\n'
+                          'if [ "$2 $3" = "ps --status" ]; then printf "%s\\n" "${RESUMED:-core\nreceiver\nweb}"; exit 0; fi\n'
                           'echo "$2" >> calls\n'
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
                           'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
@@ -107,6 +108,11 @@ class ConfigureTests(unittest.TestCase):
                 record.unlink()
 
         changed = self.install / "changed"
+        incomplete = subprocess.run([sys.executable, script, "reader@example.org"],
+                                    env=dict(env, RESUMED="receiver"), capture_output=True)
+        self.assertNotEqual(incomplete.returncode, 0)
+        self.assertIn(b"Services missing after restart: core, web", incomplete.stderr)
+        (self.install / "calls").unlink()
         changed.unlink()
         outdated = subprocess.run([sys.executable, script, "reader@example.org"],
                                   env=dict(env, START_FLAGS="--wait-timeout"), capture_output=True)
