@@ -6,7 +6,10 @@ import { createRoot } from 'react-dom/client'
 
 import { App } from '@/app'
 import { dropOrphanedCaches, persistBuster, persister, queryClient } from '@/lib/query-client'
+import { trackFailedModulePreloads } from '@/lib/route-reload'
 import { keepOnlyPushWorker } from '@/lib/web-push'
+
+trackFailedModulePreloads()
 
 // Unregister any previously-installed service worker so cached chunks
 // from the old PWA cycle don't keep serving stale code after this build.

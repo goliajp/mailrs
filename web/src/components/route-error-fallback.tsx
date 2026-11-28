@@ -10,6 +10,7 @@ import { Button } from '@goliapkg/gds'
 import { useNavigate, useRouteError } from 'react-router'
 
 import { type Translate, useT } from '@/i18n'
+import { reloadRoute } from '@/lib/route-reload'
 import { WireErrorException } from '@/wire/errors'
 
 export function RouteErrorFallback() {
@@ -31,7 +32,7 @@ export function RouteErrorFallback() {
           </Button>
         ) : (
           <>
-            <Button onClick={() => location.reload()} variant="primary">
+            <Button onClick={() => void reloadRoute()} variant="primary">
               {t('error.reload')}
             </Button>
             <Button onClick={() => navigate('/')} variant="secondary">
