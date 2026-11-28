@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import self_host_authenticator as authenticator
+from self_host_dav import check_dav
 from self_host_peer import peer_message, verify_dkim
 
 
@@ -110,7 +111,9 @@ def check_app_password(stack, tls):
     if "password" in entry:
         raise RuntimeError("device directory returned a password")
 
-    def clients(state, *, send=False):
+    authorization = "Basic " + base64.b64encode(f"{address}:{device}".encode()).decode()
+
+    def clients(state, *, send=False, dav_path="/dav/"):
         expect_access = state == "active"
         unavailable = state == "unavailable"
         with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
@@ -135,10 +138,9 @@ def check_app_password(stack, tls):
             else:
                 if not expect_access:
                     raise RuntimeError("SMTP unexpectedly accepted the device password")
-        basic = base64.b64encode(f"{address}:{device}".encode()).decode()
         failure_status = 503 if unavailable else 401
-        check_jmap_device(stack, address, "Basic " + basic, 200 if expect_access else failure_status, send=send)
-        req = Request(origin + "/dav/", method="PROPFIND", headers={"Depth": "0", "Authorization": "Basic " + basic})
+        check_jmap_device(stack, address, authorization, 200 if expect_access else failure_status, send=send)
+        req = Request(origin + dav_path, method="PROPFIND", headers={"Depth": "0", "Authorization": authorization})
         try:
             with urlopen(req, timeout=10) as reply:
                 status = reply.status
@@ -148,16 +150,20 @@ def check_app_password(stack, tls):
             raise RuntimeError(f"DAV returned {status} for the device password")
 
     clients("active", send=True)
+    dav_items = check_dav(stack, address, device)
     stack.compose("stop", "kevy")
     stack.start()
     clients("active")
+    check_dav(stack, address, device, saved=dav_items, edit=True)
+    print("Device password read and updated the original event and contact after shared storage restarted.", flush=True)
     stack.compose("stop", "kevy")
     try:
         clients("unavailable")
     finally:
         stack.start()
     api("DELETE", collection + "/" + created["id"])
-    clients("revoked")
+    clients("revoked", dav_path=dav_items["caldav"][0])
+    print("Revoked device password refused on the saved calendar event URL.", flush=True)
     api("POST", "/api/auth/totp/disable", {"code": authenticator.code(setup_key)})
     if api("GET", "/api/auth/totp/status").get("enabled") is not False:
         raise RuntimeError("authenticator remained enabled after removal")
