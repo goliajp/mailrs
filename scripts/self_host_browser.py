@@ -18,7 +18,7 @@ def check_web_mailbox(stack, address, password, parent_id, expected_version=None
     from self_host_peer import peer_message, verify_dkim
 
     subject = "Web mail check " + secrets.token_hex(8)
-    data = dict(address=address, password=password, subject=subject, expectedVersion=expected_version, operator=operator, draftFields=draft_fields)
+    data = dict(address=address, password=password, subject=subject, expectedVersion=expected_version, operator=operator, draftFields=draft_fields, parentId=parent_id)
     result = browser_check(stack, "self-host-mailbox.mjs", data, stdout=subprocess.PIPE)
     reply_id = json.loads(result.stdout)["replyId"].strip("<>")
     reply_raw = peer_message(stack, "MessageID", reply_id)

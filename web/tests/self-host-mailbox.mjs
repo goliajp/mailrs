@@ -5,7 +5,7 @@ import process from 'node:process'
 import { chromium } from 'playwright'
 import { checkRestoredDraft } from './self-host-draft.mjs'
 
-const { address, draftFields, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
+const { address, draftFields, expectedVersion, host, operator, parentId, password, pin, port, subject } = JSON.parse(
   readFileSync(0, 'utf8')
 )
 const browser = await chromium.launch({
@@ -38,11 +38,29 @@ try {
   await page.goto(`https://${host}/login`)
   await page.locator('#login-email').fill(address)
   await page.locator('#login-password').fill(password)
-  await page.locator('button[type="submit"]').click()
-  await page.getByText('Delivery check', { exact: true }).first().click()
-  await page.waitForURL((url) => url.pathname === '/mail')
-  const original = page.locator('article').filter({ hasText: 'Hello from the SMTP peer.' })
-  await original.waitFor()
+  const [thread] = await Promise.all([
+    page.waitForResponse(async (response) => {
+      if (response.request().method() !== 'GET' || !response.ok() ||
+          !/^\/api\/conversations\/[^/]+$/.test(new URL(response.url()).pathname)) return false
+      const body = await response.json()
+      const messages = Array.isArray(body) ? body : body.messages ?? body.items
+      return messages?.some((m) => m.message_id?.replace(/^<|>$/g, '') === parentId.replace(/^<|>$/g, ''))
+    }),
+    (async () => {
+      await page.locator('button[type="submit"]').click()
+      await page.getByText('Delivery check', { exact: true }).first().click()
+      await page.waitForURL((url) => url.pathname === '/mail')
+    })(),
+  ])
+  const body = await thread.json()
+  const messages = Array.isArray(body) ? body : body.messages ?? body.items
+  const selected = messages.filter((m) => m.message_id?.replace(/^<|>$/g, '') === parentId.replace(/^<|>$/g, ''))
+  if (selected.length !== 1) throw new Error('Expected one original message in the conversation')
+  const row = page.locator('#msg-' + selected[0].uid)
+  await row.waitFor()
+  if (await row.getAttribute('aria-expanded') === 'false') await row.click()
+  const original = page.locator('article#msg-' + selected[0].uid)
+  await original.getByText('sender@sender.example.test', { exact: true }).first().waitFor()
   await page.getByText('to sender@sender.example.test', { exact: true }).waitFor()
   await capture('web-mail-reading')
   await original.getByRole('button', { name: 'Reply', exact: true }).click()
