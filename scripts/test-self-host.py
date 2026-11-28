@@ -655,6 +655,48 @@ def change_subscription(stack, address, password, tls, folder, *, subscribe):
             raise RuntimeError(f"cannot open {name} after changing its subscription")
 
 
+def check_cold_imap_index(stack, tls):
+    """Open a restored Maildir in an account that has never signed in to IMAP."""
+    address = "uid-recovery@example.test"
+    password = secrets.token_urlsafe(32)
+    run([sys.executable, stack.install / "create-mailbox.py", address], env=stack.env,
+        input=(password + "\n") * 2, text=True, start_new_session=True, capture_output=True)
+    raw = (b"From: sender@example.test\r\nTo: uid-recovery@example.test\r\n"
+           b"Message-ID: <receipt@example.test>\r\nSubject: Receipt\r\n\r\nPaid.\r\n")
+    # Both physical copies have the same RFC Message-ID. The last UID belongs
+    # to an expunged message, so the directory listing alone cannot recover it.
+    stack.compose("exec", "-T", "core", "sh", "-ec", """
+        home="${MAILRS_MAILDIR:?}/example.test/uid-recovery"
+        mkdir -p "$home"
+        cd "$home"
+        mkdir .Filed
+        mkdir -p cur new tmp .Filed/cur .Filed/new .Filed/tmp
+        source=1700000001.M1P1.h
+        filed=1700000002.M1P1.h
+        cat > "new/$source"
+        cp "new/$source" ".Filed/cur/$filed:2,S"
+        printf '%s\\n' '3 V123 N84' "41 :$source" "57 :.Filed/cur/$filed:2,S" '83 :expunged' > mailrs-uidlist
+    """, input=raw)
+    port = stack.port("core", 993)
+    with imaplib.IMAP4_SSL("localhost", port, ssl_context=tls, timeout=10) as imap:
+        imap.login(address, password)
+        for folder, uid in [("Filed", b"57"), ("INBOX", b"41")]:
+            _, actual = recovery_sample.inventory(imap, folder)
+            if actual != [uid]:
+                raise RuntimeError(f"{folder}: expected restored UID {uid!r}, got {actual!r}")
+            status, rows = imap.uid("FETCH", uid, "(BODY.PEEK[])")
+            if status != "OK" or [row[1] for row in rows if isinstance(row, tuple)] != [raw]:
+                raise RuntimeError(f"{folder}: the restored UID did not return the original message")
+        if imap.select("Filed")[0] != "OK" or imap.uid("COPY", "57", "INBOX")[0] != "OK":
+            raise RuntimeError("could not copy the recovered receipt to INBOX")
+    with imaplib.IMAP4_SSL("localhost", port, ssl_context=tls, timeout=10) as imap:
+        imap.login(address, password)
+        _, uids = recovery_sample.inventory(imap, "INBOX")
+        if len(uids) != 2 or uids[0] != b"41" or int(uids[1]) <= 83:
+            raise RuntimeError(f"copy after UID recovery reused a historical number: {uids!r}")
+    print("Recovered both filed IMAP UIDs and copied above the historical high-water mark.", flush=True)
+
+
 def check_imap_ranges(stack, password, tls):
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
@@ -1238,7 +1280,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1627,6 +1669,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_invite_reply(restored, password, tls, check_forwarded=not upgrade_to)
     if check_admin and (check_browser or check_web_mail) and not upgrade_to:
         check_private_replies(restored, {ADDRESS: password, ADMIN_ADDRESS: admin_password}, tls)
+    if check_cold_index:
+        check_cold_imap_index(restored, tls)
     verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
@@ -1757,7 +1801,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to)
         except Exception:
             stack.report_failure()
             restored.report_failure()
