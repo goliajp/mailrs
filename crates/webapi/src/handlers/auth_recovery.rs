@@ -191,16 +191,14 @@ pub(crate) async fn password_cleared_known(state: &Arc<WebState>, address: &str)
 }
 
 /// The recovery address stored on an account, or `None`.
-///
-/// Read out of the account JSON rather than a typed field, the same way
-/// `get_recovery_email` does — it is flattened into `AccountWithHashWire`
-/// and reading it by name survives wire changes.
 pub(crate) async fn account_recovery_email(state: &Arc<WebState>, address: &str) -> Option<String> {
-    let acct = state.core.get_account_with_hash(address).await.ok()?;
-    let raw = serde_json::to_value(&acct).ok()?;
-    raw.get("recovery_email")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
+    state
+        .core
+        .get_account_with_hash(address)
+        .await
+        .ok()?
+        .public
+        .recovery_email
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -275,24 +273,14 @@ pub async fn get_recovery_email(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let acct = match state.core.get_account_with_hash(&user).await {
-        Ok(a) => a,
-        Err(_) => {
-            return Ok(Json(serde_json::json!({ "recovery_email": null })));
-        }
-    };
-    // Recovery email lives on the AccountWithHashWire's inner
-    // AccountWire, which is flattened into the same JSON blob. Read
-    // it back via serde_json to future-proof against wire changes.
-    let raw = match serde_json::to_value(&acct) {
-        Ok(v) => v,
-        Err(_) => return Ok(Json(serde_json::json!({ "recovery_email": null }))),
-    };
-    let rec = raw
-        .get("recovery_email")
-        .cloned()
-        .unwrap_or(serde_json::Value::Null);
-    Ok(Json(serde_json::json!({ "recovery_email": rec })))
+    let acct = state
+        .core
+        .get_account_with_hash(&user)
+        .await
+        .map_err(map_core_err)?;
+    Ok(Json(
+        serde_json::json!({ "recovery_email": acct.public.recovery_email }),
+    ))
 }
 
 #[derive(Debug, serde::Deserialize)]

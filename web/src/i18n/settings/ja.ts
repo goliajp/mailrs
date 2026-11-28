@@ -64,6 +64,7 @@ export const settingsJa: Record<SettingsKey, string> = {
   'settings.account.recoveryFailed': '再設定用メールアドレスを更新できませんでした',
   'settings.account.recoveryHelp':
     'パスワード再設定リンクの受け取りに使います。単独でアクセスできる外部のメールアドレスにしてください。',
+  'settings.account.recoveryLoadFailed': '再設定用メールアドレスを読み込めませんでした。',
   'settings.account.recoveryUpdated': '再設定用メールアドレスを更新しました',
   'settings.account.signedInAs': '{address} でサインイン中',
   'settings.account.signOut': 'サインアウト',

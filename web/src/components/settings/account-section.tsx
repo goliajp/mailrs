@@ -1,7 +1,7 @@
 import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { useSignOut } from '@/hooks/use-sign-out'
 import { type Key, useT } from '@/i18n'
@@ -19,6 +19,7 @@ import {
 import {
   btnDanger,
   btnPrimary,
+  btnSecondary,
   cardClass,
   ConfirmDialog,
   Field,
@@ -34,33 +35,22 @@ export function AccountSection() {
   const auth = useAtomValue(authAtom)
   const [pw, setPw] = useState({ confirm: '', current: '', next: '' })
   const [saving, setSaving] = useState(false)
-  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [editedRecovery, setEditedRecovery] = useState<string>()
   const [savingRecovery, setSavingRecovery] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   const recoveryQuery = useQuery({
+    queryFn: wireGetRecoveryEmail,
     queryKey: settingsKeys.recoveryEmail(),
-    queryFn: async () => {
-      try {
-        return await wireGetRecoveryEmail()
-      } catch {
-        return { recovery_email: '' }
-      }
-    },
   })
-  const recoveryLoaded = !recoveryQuery.isLoading
-  const [recoverySeeded, setRecoverySeeded] = useState(false)
-  useEffect(() => {
-    if (!recoverySeeded && recoveryQuery.isSuccess) {
-      setRecoveryEmail(recoveryQuery.data.recovery_email)
-      setRecoverySeeded(true)
-    }
-  }, [recoverySeeded, recoveryQuery.isSuccess, recoveryQuery.data])
+  const recoveryEmail = editedRecovery ?? recoveryQuery.data?.recovery_email ?? ''
 
   const handleRecoveryEmailSave = async () => {
     setSavingRecovery(true)
     try {
       await wireSetRecoveryEmail(recoveryEmail)
+      queryClient.setQueryData(settingsKeys.recoveryEmail(), { recovery_email: recoveryEmail })
+      setEditedRecovery(undefined)
       toast.success(t('settings.account.recoveryUpdated'))
       void queryClient.invalidateQueries({ queryKey: settingsKeys.recoveryEmail() })
     } catch (e) {
@@ -129,18 +119,33 @@ export function AccountSection() {
       <div className={cardClass}>
         <h3 className="mb-3 text-sm font-medium">{t('login.recoveryEmail')}</h3>
         <p className="text-fg-muted mb-2 text-xs">{t('settings.account.recoveryHelp')}</p>
+        {recoveryQuery.isError && (
+          <div className="mb-2 flex items-center gap-2 text-sm">
+            <span role="alert">{t('settings.account.recoveryLoadFailed')}</span>
+            <button
+              className={btnSecondary}
+              disabled={recoveryQuery.isFetching}
+              onClick={() => void recoveryQuery.refetch()}
+            >
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
         <div className="flex gap-2">
           <input
+            aria-label={t('login.recoveryEmail')}
             className={inputClass + ' flex-1'}
-            disabled={!recoveryLoaded}
-            onChange={(e) => setRecoveryEmail(e.target.value)}
-            placeholder={t(recoveryPlaceholder(recoveryLoaded))}
+            disabled={!recoveryQuery.isSuccess || savingRecovery}
+            onChange={(e) => setEditedRecovery(e.target.value)}
+            placeholder={
+              recoveryQuery.isError ? '' : t(recoveryPlaceholder(recoveryQuery.isSuccess))
+            }
             type="email"
             value={recoveryEmail}
           />
           <button
             className={btnPrimary}
-            disabled={savingRecovery || !recoveryLoaded}
+            disabled={savingRecovery || !recoveryQuery.isSuccess}
             onClick={handleRecoveryEmailSave}
           >
             {t(saveLabel(savingRecovery, 'settings.save'))}

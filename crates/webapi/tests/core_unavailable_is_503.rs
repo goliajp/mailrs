@@ -24,6 +24,17 @@ async fn an_unreachable_core_is_a_503_with_retry_after() {
         llm_config: None,
         metrics_token: None,
     });
+    let recovery = mailrs_webapi::handlers::auth_recovery::get_recovery_email(
+        axum::extract::State(state.clone()),
+        axum::Extension(mailrs_webapi::handlers::conversations::AuthedUser(
+            "a@example.test".into(),
+        )),
+    )
+    .await;
+    assert_eq!(
+        recovery.unwrap_err(),
+        axum::http::StatusCode::SERVICE_UNAVAILABLE
+    );
     let res = mailrs_webapi::build_router(state)
         .oneshot(
             Request::post("/api/auth/login")

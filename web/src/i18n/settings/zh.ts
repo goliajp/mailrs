@@ -60,6 +60,7 @@ export const settingsZh: Record<SettingsKey, string> = {
   'settings.account.permissions': '权限',
   'settings.account.recoveryFailed': '找回邮箱更新失败',
   'settings.account.recoveryHelp': '用来接收密码重置链接。必须是一个你能单独登录的外部邮箱。',
+  'settings.account.recoveryLoadFailed': '无法加载找回邮箱。',
   'settings.account.recoveryUpdated': '找回邮箱已更新',
   'settings.account.signedInAs': '当前登录：{address}',
   'settings.account.signOut': '退出登录',

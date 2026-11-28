@@ -63,6 +63,7 @@ export const settingsEn = {
   'settings.account.recoveryFailed': 'Failed to update recovery email',
   'settings.account.recoveryHelp':
     'Used to receive password reset links. Must be an external email address you can access independently.',
+  'settings.account.recoveryLoadFailed': 'Could not load your recovery email.',
   'settings.account.recoveryUpdated': 'Recovery email updated',
   'settings.account.signedInAs': 'Signed in as {address}',
   'settings.account.signOut': 'Sign out',

@@ -246,3 +246,26 @@ test('a long conversation reads as a stack the keyboard moves through', async ({
   // the keys moved within the conversation, not the list to another one
   await expect(headers.first()).toBeVisible()
 })
+
+test('recovery email can be read after retrying a failed load', async ({ page }) => {
+  await stubApi(page)
+  let available = false
+  await page.route('**/auth/recovery-email', (route) =>
+    route.fulfill({
+      headers: { 'Retry-After': '1' },
+      json: available ? { recovery_email: 'backup@example.org' } : {},
+      status: available ? 200 : 503,
+    })
+  )
+  await page.goto('/settings')
+  const input = page.getByRole('textbox', { name: 'Recovery Email' })
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Could not load your recovery email' })
+  ).toBeVisible()
+  await expect(input).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save', exact: true }).first()).toBeDisabled()
+  available = true
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(input).toHaveValue('backup@example.org')
+  await expect(input).toBeEnabled()
+})
