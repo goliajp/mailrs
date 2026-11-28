@@ -168,7 +168,7 @@ async fn renaming_preserves_vanished_and_files_new_deliveries_by_the_visible_nam
 #[tokio::test]
 async fn a_failed_subtree_rename_keeps_every_child_in_its_original_location() {
     let tmp = tempfile::tempdir().unwrap();
-    inbox(tmp.path(), &[]);
+    let home = inbox(tmp.path(), &[]);
     let dir = directory(state(), tmp.path());
     let mut c = Imap::connect(&dir).await;
     c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
@@ -179,6 +179,20 @@ async fn a_failed_subtree_rename_keeps_every_child_in_its_original_location() {
                 .contains("OK CREATE")
         );
     }
+    let child = home.join(mailrs_intake::maildir::imap_subfolder("Travel/West"));
+    let offline = tmp.path().join("offline");
+    std::fs::rename(child.join("new"), &offline).unwrap();
+    for regular_file in [false, true] {
+        if regular_file {
+            std::fs::write(child.join("new"), b"").unwrap();
+        }
+        for cmd in ["LIST \"\" *", "RENAME Travel Filed"] {
+            let reply = c.cmd(cmd).await;
+            assert!(super::tagged(&reply).contains(" NO "), "{reply}");
+        }
+    }
+    std::fs::remove_file(child.join("new")).unwrap();
+    std::fs::rename(&offline, child.join("new")).unwrap();
     let key = format!("mailrs:user:{USER}:imap:uidvalidity:Travel/West");
     let store = dir.state.mailbox.store_ref();
     let original = store.get(key.as_bytes()).unwrap().unwrap();

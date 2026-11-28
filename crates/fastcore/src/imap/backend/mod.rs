@@ -209,14 +209,20 @@ fn discover_mailboxes(
         // dot-prefixed. `..` / `.` filtered above. Anything else that
         // has its own {cur,new,tmp} triplet counts as a mailbox.
         let sub_path = base.join(&name);
-        match sub_path.join("new").metadata() {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => continue,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => {
-                on_error(e)?;
-                continue;
+        if let Err(error) = std::fs::read_dir(sub_path.join("new")) {
+            use std::io::ErrorKind::{NotADirectory, NotFound};
+            if matches!(error.kind(), NotFound | NotADirectory) {
+                // A marked hierarchy entry remains part of its parent's tree
+                // while its delivery directory is offline.
+                match mailrs_intake::maildir::hierarchy_name(&sub_path) {
+                    Ok(Some(_)) => on_error(error)?,
+                    Ok(None) => {}
+                    Err(marker_error) => on_error(marker_error)?,
+                }
+            } else {
+                on_error(error)?;
             }
+            continue;
         }
         // IMAP name = subfolder without leading dot; nested dots
         // preserved so `.Work.Client` shows as `Work.Client`.
