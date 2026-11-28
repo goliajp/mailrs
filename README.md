@@ -112,7 +112,23 @@ The host provides:
 - `/apps/mailrs/web` — the built web client (`cd web && bun run build`);
 - `/apps/mailrs/kevy.toml` — the `kevy-server` configuration (`deploy/kevy.toml`).
 
-The HTTPS proxy on the host connects to `127.0.0.1:3103`. After a deployment, run `bash scripts/check-hosted-discovery.sh` from outside the server network. It checks Thunderbird and Outlook discovery for both hosted email domains, Apple Mail profiles, JMAP, CalDAV and CardDAV. The [installation guide](deploy/self-host/README.md#connect-thunderbird) includes proxy routing examples for the email domain.
+The HTTPS proxy for `mail.golia.ai` connects to `127.0.0.1:3103`. The
+websites serving `golia.ai` and `golia.jp` also participate in mail client
+setup. On each email domain, forward these two requests to `https://mail.golia.ai`:
+
+| Client | Request to forward |
+|---|---|
+| Thunderbird | GET `/.well-known/autoconfig/mail/config-v1.1.xml`, including the original query string |
+| Outlook | POST `/autodiscover/autodiscover.xml`, including the XML body. Match the incoming path regardless of case and use the lowercase path upstream. |
+
+Keep the existing website handler for other paths. The installation guide includes
+[proxy examples for a separate website and mail host](deploy/self-host/README.md#connect-outlook).
+On the mail host itself, forward DAV discovery requests with their original
+`PROPFIND` method. Both `/.well-known/caldav` and `/.well-known/carddav`
+should return HTTP 308 to `/dav/`.
+
+After deploying, run `bash scripts/check-hosted-discovery.sh` from outside the
+server network. It checks both email domains, Apple Mail profiles, JMAP and DAV.
 
 | port | service |
 |---|---|

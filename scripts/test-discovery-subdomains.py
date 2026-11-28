@@ -1,4 +1,4 @@
-"""Exercise the installation guide's dedicated discovery sites on loopback using Caddy, OpenSSL and curl."""
+"""Exercise the installation guide's discovery proxies on loopback using Caddy, OpenSSL and curl."""
 
 import os
 from pathlib import Path
@@ -15,6 +15,7 @@ class DiscoverySubdomains(unittest.TestCase):
     def test_documented_sites_forward_client_requests(self):
         readme = Path(__file__).resolve().parents[1] / "deploy/self-host/README.md"
         sites = re.search(r"```caddyfile\n(autoconfig\.example\.org \{.*?)\n```", readme.read_text(), re.S)[1]
+        apex_handlers = re.search(r"```caddyfile\n(@mail_discovery .*?)\n```", readme.read_text(), re.S)[1]
         requests = []
 
         class Origin(BaseHTTPRequestHandler):
@@ -36,10 +37,18 @@ class DiscoverySubdomains(unittest.TestCase):
                 port = reservation.getsockname()[1]
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                             "-subj", "/CN=autoconfig.example.org", "-addext",
-                            "subjectAltName=DNS:autoconfig.example.org,DNS:autodiscover.example.org",
+                            "subjectAltName=DNS:example.org,DNS:*.example.org",
                             "-out", "cert.pem", "-keyout", "key.pem"], cwd=tmp, capture_output=True, check=True)
             sites = sites.replace("127.0.0.1:3100", f"127.0.0.1:{origin.server_port}")
             sites = sites.replace(".example.org {", f".example.org:{port} {{\n bind 127.0.0.1\n tls cert.pem key.pem")
+            # Route the remote mail host through loopback while checking its TLS name.
+            apex_handlers = apex_handlers.replace("reverse_proxy https://mail.example.org {",
+                f"reverse_proxy https://127.0.0.1:{port} {{\n transport http {{\n"
+                " tls_server_name mail.example.org\n tls_trusted_ca_certs cert.pem\n }")
+            tls = "bind 127.0.0.1\n tls cert.pem key.pem"
+            sites += (f"\nexample.org:{port} {{\n{tls}\n{apex_handlers}\n"
+                      ' handle {\n respond "domain website"\n }\n}\n'
+                      f"mail.example.org:{port} {{\n{tls}\n reverse_proxy 127.0.0.1:{origin.server_port}\n}}")
             Path(tmp, "Caddyfile").write_text("{\n admin off\n auto_https disable_redirects\n}\n" + sites)
             env = dict(os.environ, XDG_CONFIG_HOME=tmp, XDG_DATA_HOME=tmp)
             worker = Thread(target=origin.serve_forever)
@@ -61,7 +70,14 @@ class DiscoverySubdomains(unittest.TestCase):
                                            "--header", "Content-Type: text/xml", "--data-binary", body), b"upstream")
                     for host in ("autoconfig.example.org", "autodiscover.example.org"):
                         self.assertEqual(fetch(host, "/admin", "--write-out", "%{http_code}"), b"404")
+                    apex_query = "/.well-known/autoconfig" + query
+                    self.assertEqual(fetch("example.org", apex_query), b"upstream")
+                    self.assertEqual(fetch("example.org", "/AutoDiscover/AutoDiscover.xml",
+                                           "--header", "Content-Type: text/xml", "--data-binary", body), b"upstream")
+                    self.assertEqual(fetch("example.org", "/"), b"domain website")
                     self.assertEqual(requests, [("GET", query, b""),
+                                                ("POST", "/autodiscover/autodiscover.xml", body.encode()),
+                                                ("GET", apex_query, b""),
                                                 ("POST", "/autodiscover/autodiscover.xml", body.encode())])
                 finally:
                     proxy.terminate()
