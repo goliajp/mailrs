@@ -33,19 +33,25 @@ async function send(action) {
   if (!response.ok()) throw new Error(`Web submission returned HTTP ${response.status()}`)
   return response.json()
 }
+async function signIn(target, mailbox, secret) {
+  await target.goto(`https://${host}/login`)
+  await target.locator('#login-email').fill(mailbox)
+  await target.locator('#login-password').fill(secret)
+  const [login] = await Promise.all([
+    target.waitForResponse((response) => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/auth/login'),
+    target.locator('button[type="submit"]').click(),
+  ])
+  if (!login.ok()) throw new Error(`Sign-in for ${mailbox} returned HTTP ${login.status()}`)
+  const account = await login.json()
+  if (account.requires_totp) throw new Error(`Unexpected authenticator challenge for ${mailbox}`)
+  if (account.address !== mailbox) throw new Error(`Sign-in did not return the expected mailbox ${mailbox}`)
+  await target.waitForURL((url) => url.pathname !== '/login')
+}
+let failurePage = page
 try {
   page.setDefaultTimeout(15000)
-  await page.goto(`https://${host}/login`)
-  await page.locator('#login-email').fill(address)
-  await page.locator('#login-password').fill(password)
-  const [login] = await Promise.all([
-    page.waitForResponse((response) => response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/api/auth/login'),
-    page.locator('button[type="submit"]').click(),
-  ])
-  if (!login.ok()) throw new Error(`Restored mailbox sign-in returned HTTP ${login.status()}`)
-  const account = await login.json()
-  if (account.address !== address) throw new Error('Sign-in did not return the restored mailbox address')
+  await signIn(page, address, password)
   await page.locator('a[href="/mail"]:visible').first().click()
   await page.waitForURL((url) => url.pathname === '/mail')
   await page.getByPlaceholder('Search mail').fill('Delivery check')
@@ -85,11 +91,8 @@ try {
   }
   if (expectedVersion && operator) {
     const admin = await browser.newPage({ locale: 'en-US' })
-    await admin.goto(`https://${host}/login`)
-    await admin.locator('#login-email').fill(operator.address)
-    await admin.locator('#login-password').fill(operator.password)
-    await admin.locator('button[type="submit"]').click()
-    await admin.waitForURL((url) => url.pathname !== '/login')
+    failurePage = admin
+    await signIn(admin, operator.address, operator.password)
     await admin.goto(`https://${host}/protocol`)
     for (const label of ['web-version', 'api-version']) {
       const version = await admin.getByTestId(label).innerText()
@@ -104,7 +107,7 @@ try {
   }
   process.stdout.write(JSON.stringify({ replyId }))
 } catch (error) {
-  await capture('web-mail-failure')
+  await capture('web-mail-failure', failurePage)
   throw error
 } finally {
   await browser.close()
