@@ -70,7 +70,14 @@ final class MailboxFlowTests: MailrsUITestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["account.oauthUnavailable"]
                 .waitForExistence(timeout: 5),
-            "Gmail did not say it refuses passwords")
+            "Missing guidance for this mailbox")
+        XCTAssertFalse(app.secureTextFields["account.secret"].exists)
+        XCTAssertFalse(app.buttons["account.manual"].exists)
+        XCTAssertFalse(app.buttons["account.add"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "external-mailbox-provider"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     /// Shut until asked for — a form that opens with five empty boxes

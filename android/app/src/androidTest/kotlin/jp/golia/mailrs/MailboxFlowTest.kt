@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,12 +80,21 @@ class MailboxFlowTest : MailrsUiTest() {
     @Test
     fun a_provider_that_refuses_passwords_offers_no_field() {
         openMailboxes()
+        val statusBarBottom = compose.runOnIdle {
+            val insets = requireNotNull(ViewCompat.getRootWindowInsets(compose.activity.window.decorView))
+            insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        }
+        val heading = compose.onNodeWithText("Connected").fetchSemanticsNode().boundsInWindow
+        assertTrue("the mailbox heading overlaps the status bar", heading.top >= statusBarBottom)
         compose.onNodeWithTag("account.address").performTextInput("someone@gmail.com")
         waitForTag("account.oauthUnavailable", "Gmail did not say it refuses passwords")
         assertTrue(
             "a password field was offered for a provider that refuses them",
             compose.onAllNodes(hasTestTag("account.secret")).fetchSemanticsNodes().isEmpty(),
         )
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("shots") == "true") {
+            saveScreenshot("external-mailbox-provider")
+        }
     }
 
     /**

@@ -273,8 +273,7 @@
     <string name="unsub_no_app">Nothing on this phone can open that link.</string>
     <string name="compose_could_not_read">Could not read %1$s. Nothing was sent.</string>
     <string name="mailboxes_try_hosts">%1$s and %2$s</string>
-    <string name="mailboxes_oauth_only">%1$s does not accept a password for mail apps.</string>
-    <string name="mailboxes_oauth_not_built">Signing in with %1$s is not built yet — a mailbox that takes an app password works today.</string>
+    <string name="mailboxes_provider_app">Open this mailbox in the %1$s app or webmail. To add another mailbox here, enter an address that uses an app password.</string>
     <string name="mailboxes_wants_secret">%1$s wants a %2$s, not your login password.</string>
     <string name="mailboxes_unknown">Unknown</string>
     <string name="admin_accounts">Accounts</string>

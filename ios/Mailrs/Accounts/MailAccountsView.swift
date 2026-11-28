@@ -40,34 +40,36 @@ struct MailAccountsView: View {
 
                     if model.draft.addressLooksComplete {
                         providerNote
-                        SecureField(model.draft.secretLabel, text: $model.draft.secret)
-                            .neverCapitalised()
-                            .autocorrectionDisabled()
-                            .focused($focus, equals: .secret)
-                            .accessibilityIdentifier("account.secret")
-                        TextField("Name it (optional)", text: $model.draft.name)
-                            .focused($focus, equals: .name)
-                            .accessibilityIdentifier("account.name")
+                        if model.draft.provider?.auth != .oauth2 {
+                            SecureField(model.draft.secretLabel, text: $model.draft.secret)
+                                .neverCapitalised()
+                                .autocorrectionDisabled()
+                                .focused($focus, equals: .secret)
+                                .accessibilityIdentifier("account.secret")
+                            TextField("Name it (optional)", text: $model.draft.name)
+                                .focused($focus, equals: .name)
+                                .accessibilityIdentifier("account.name")
 
-                        // A disclosure, not a setting: it reveals
-                        // fields rather than storing a preference, and
-                        // it says which way it goes.
-                        Button(model.draft.manual
-                            ? "Discover the servers for me"
-                            : "Enter the server settings myself") {
-                            model.draft.manual.toggle()
-                            if model.draft.manual { prefillManual() }
+                            // A disclosure, not a setting: it reveals
+                            // fields rather than storing a preference, and
+                            // it says which way it goes.
+                            Button(model.draft.manual
+                                ? "Discover the servers for me"
+                                : "Enter the server settings myself") {
+                                model.draft.manual.toggle()
+                                if model.draft.manual { prefillManual() }
+                            }
+                            .font(.footnote)
+                            .accessibilityIdentifier("account.manual")
+
+                            if model.draft.manual { manualFields }
+
+                            Button(model.busy ? "Checking…" : "Add") {
+                                Task { await model.add() }
+                            }
+                            .disabled(model.busy || model.draft.secret.isEmpty)
+                            .accessibilityIdentifier("account.add")
                         }
-                        .font(.footnote)
-                        .accessibilityIdentifier("account.manual")
-
-                        if model.draft.manual { manualFields }
-
-                        Button(model.busy ? "Checking…" : "Add") {
-                            Task { await model.add() }
-                        }
-                        .disabled(model.busy || model.draft.secret.isEmpty)
-                        .accessibilityIdentifier("account.add")
                     }
                 }
                 if let failure = model.failure {
@@ -97,13 +99,10 @@ struct MailAccountsView: View {
     @ViewBuilder private var providerNote: some View {
         if let p = model.draft.provider {
             if p.auth == .oauth2 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(p.label) does not accept a password for mail apps")
-                    Text("Sign in with \(p.label) is not built yet — a mailbox that takes an app password works today")
-                }
-                .font(.caption)
-                .foregroundStyle(theme.fgMuted)
-                .accessibilityIdentifier("account.oauthUnavailable")
+                Text("Open this mailbox in the \(p.label) app or webmail. To add another mailbox here, enter an address that uses an app password.")
+                    .font(.caption)
+                    .foregroundStyle(theme.fgMuted)
+                    .accessibilityIdentifier("account.oauthUnavailable")
             } else if let help = p.secretHelp {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(p.label) wants a \(help.what), not your login password.")

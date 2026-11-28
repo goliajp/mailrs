@@ -4,6 +4,9 @@ import jp.golia.mailrs.R
 import jp.golia.mailrs.wire.Texts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -63,6 +67,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MailboxesScreen() {
     val theme = LocalTheme.current
+    val focus = LocalFocusManager.current
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -77,6 +82,7 @@ fun MailboxesScreen() {
         Modifier
             .fillMaxSize()
             .background(theme.bg)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -135,6 +141,7 @@ fun MailboxesScreen() {
                 // goes.
                 TextButton(
                     onClick = {
+                        focus.clearFocus()
                         draft = if (draft.manual) {
                             draft.copy(manual = false)
                         } else {
@@ -198,27 +205,29 @@ fun MailboxesScreen() {
                     Button(
                         onClick = {
                             failure = ""
-                            val built = draft.account(accounts.size)
+                            if (busy) return@Button
+                            val submitted = draft
+                            val built = submitted.account(accounts.size)
                             val account = built.getOrNull()
                             if (account == null) {
                                 failure = built.exceptionOrNull()?.message.orEmpty()
                                 return@Button
                             }
+                            busy = true
                             scope.launch {
-                                busy = true
                                 // Proved before it is stored: a
                                 // credential saved and then found to be
                                 // wrong is an account that sits in the
                                 // list doing nothing, which is
                                 // indistinguishable from having no new
                                 // mail.
-                                val bad = AccountConnection.verify(account, draft.secret)
+                                val bad = AccountConnection.verify(account, submitted.secret)
                                 if (bad == null) {
-                                    store.saveSecret(draft.secret, account.id)
+                                    store.saveSecret(submitted.secret, account.id)
                                     store.upsert(account)
                                     accounts = store.load()
-                                    draft = AccountsDraft()
-                                } else {
+                                    if (draft == submitted) draft = AccountsDraft()
+                                } else if (draft == submitted) {
                                     failure = Texts.get(R.string.mailboxes_refused, bad.stage.label, bad.message)
                                 }
                                 busy = false
@@ -293,18 +302,12 @@ private fun ProviderNote(
             }
 
         provider.auth == MailProvider.AuthKind.OAUTH2 ->
-            Column(Modifier.testTag("account.oauthUnavailable")) {
-                Text(
-                    Texts.get(R.string.mailboxes_oauth_only, provider.label),
-                    color = theme.fgMuted,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    Texts.get(R.string.mailboxes_oauth_not_built, provider.label),
-                    color = theme.fgMuted,
-                    fontSize = 12.sp,
-                )
-            }
+            Text(
+                Texts.get(R.string.mailboxes_provider_app, provider.label),
+                color = theme.fgMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.testTag("account.oauthUnavailable"),
+            )
 
         provider.secretHelp != null ->
             Column {

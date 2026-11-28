@@ -123,6 +123,25 @@ import Testing
         return m
     }
 
+    @Test func addingAMailboxSavesOnlyTheCredentialThatWasVerified() async {
+        let model = MailAccountsModel()
+        let address = "draft-\(UUID().uuidString)@example.test"
+        let id = MailAccount.id(for: address)
+        defer { AccountStore.remove(id: id) }
+        model.draft.address = address
+        model.draft.secret = "first-fixture"
+        await model.add { account, secret in
+            #expect(account.id == id)
+            #expect(secret == "first-fixture")
+            model.draft.address = "next@example.test"
+            model.draft.secret = "second-fixture"
+            return nil
+        }
+        #expect(AccountStore.secret(for: id) == "first-fixture")
+        #expect(model.draft.address == "next@example.test")
+        #expect(model.draft.secret == "second-fixture")
+    }
+
     @Test func bothServersGoOutWhenBothAreComplete() {
         let out = model("imap.x.jp", "993", "smtp.x.jp", "465").manualEndpoints()
         #expect(out?.imapHost == "imap.x.jp")

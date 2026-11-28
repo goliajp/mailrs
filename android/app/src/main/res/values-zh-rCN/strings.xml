@@ -268,8 +268,7 @@
     <string name="unsub_no_app">这台手机打不开这个链接</string>
     <string name="compose_could_not_read">无法读取 %1$s，什么都没有发出</string>
     <string name="mailboxes_try_hosts">%1$s 和 %2$s</string>
-    <string name="mailboxes_oauth_only">%1$s 不接受邮件 App 用密码登录</string>
-    <string name="mailboxes_oauth_not_built">还不支持用 %1$s 登录，接受应用专用密码的邮箱现在就能用</string>
+    <string name="mailboxes_provider_app">请在 %1$s 的 App 或网页版查看此邮箱。要在这里添加其他邮箱，请输入支持应用专用密码的邮箱地址</string>
     <string name="mailboxes_wants_secret">%1$s 需要的是%2$s，不是登录密码</string>
     <string name="mailboxes_unknown">未知</string>
     <string name="admin_accounts">账号</string>

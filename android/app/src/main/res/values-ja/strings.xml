@@ -268,8 +268,7 @@
     <string name="unsub_no_app">この端末ではそのリンクを開けません</string>
     <string name="compose_could_not_read">%1$s を読み込めませんでした。何も送信していません</string>
     <string name="mailboxes_try_hosts">%1$s と %2$s</string>
-    <string name="mailboxes_oauth_only">%1$s はメールアプリのパスワードを受け付けません</string>
-    <string name="mailboxes_oauth_not_built">%1$s でのサインインはまだ使えません。アプリパスワードを使えるメールボックスなら今すぐ使えます</string>
+    <string name="mailboxes_provider_app">このメールは %1$s のアプリかウェブメールで確認できます。別のメールボックスをここに追加するには、アプリ用パスワードで接続できるメールアドレスを入力してください</string>
     <string name="mailboxes_wants_secret">%1$s ではログインパスワードではなく%2$sが必要です</string>
     <string name="mailboxes_unknown">不明</string>
     <string name="admin_accounts">アカウント</string>

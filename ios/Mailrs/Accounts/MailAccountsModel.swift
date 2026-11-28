@@ -11,7 +11,7 @@ final class MailAccountsModel {
     var busy = false
     var failure: String?
 
-    struct Draft {
+    struct Draft: Equatable {
         var address = ""
         var secret = ""
         var name = ""
@@ -52,7 +52,8 @@ final class MailAccountsModel {
     }
 
     /// Add the account being drafted, after proving it works.
-    func add() async {
+    func add(verifying verify: (MailAccount, String) async -> AccountConnection.Failure? = AccountConnection.verify) async {
+        guard !busy else { return }
         failure = nil
         guard draft.addressLooksComplete else {
             failure = AppText.string("Enter the full email address of the account to add")
@@ -84,16 +85,18 @@ final class MailAccountsModel {
         // Proved before it is stored: a credential saved and then found
         // to be wrong is an account that sits in the list doing nothing,
         // and that is indistinguishable from having no new mail.
-        if let bad = await AccountConnection.verify(account, secret: draft.secret) {
+        let submitted = draft
+        if let bad = await verify(account, submitted.secret) {
+            guard draft == submitted else { return }
             switch bad.stage {
             case .incoming: failure = AppText.string("The incoming server refused: \(bad.message)")
             case .outgoing: failure = AppText.string("The outgoing server refused: \(bad.message)")
             }
             return
         }
-        AccountStore.saveSecret(draft.secret, for: account.id)
+        AccountStore.saveSecret(submitted.secret, for: account.id)
         AccountStore.upsert(account)
-        draft = Draft()
+        if draft == submitted { draft = Draft() }
         load()
     }
 

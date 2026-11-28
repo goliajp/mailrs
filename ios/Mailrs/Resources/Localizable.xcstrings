@@ -1,22 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ does not accept a password for mail apps": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ はメールアプリのパスワードを受け付けません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 不接受邮件应用的密码"
-          }
-        }
-      }
-    },
     "%@ does not accept a password for mail apps — connecting it opens a sign-in page.": {
       "localizations": {
         "ja": {
@@ -5868,6 +5852,22 @@
         }
       }
     },
+    "Open this mailbox in the %@ app or webmail. To add another mailbox here, enter an address that uses an app password.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメールは %@ のアプリかウェブメールで確認できます。別のメールボックスをここに追加するには、アプリ用パスワードで接続できるメールアドレスを入力してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 %@ 的 App 或网页版查看此邮箱。要在这里添加其他邮箱，请输入支持应用专用密码的邮箱地址"
+          }
+        }
+      }
+    },
     "Open the settings below if that is not right.": {
       "localizations": {
         "ja": {
@@ -7400,22 +7400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录你的邮箱"
-          }
-        }
-      }
-    },
-    "Sign in with %@ is not built yet — a mailbox that takes an app password works today": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ でのサインインはまだ使えません。アプリ用パスワードを受け付けるメールボックスなら今すぐ使えます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还不能用 %@ 登录；接受应用专用密码的邮箱现在就能用"
           }
         }
       }
