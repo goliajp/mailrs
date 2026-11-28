@@ -127,8 +127,14 @@ python3 check-client-settings.py \
       <dl>
         <dt>Back up the stopped installation</dt>
         <dd>Save the mailbox and shared Kevy volumes. For PostgreSQL, also save the database volume. Keep the deployment configuration, keys, certificates and installed images with the backup.</dd>
+        <dt>Verify the off-host copy</dt>
+        <dd>On the backup host, run the checker from your kit’s <code>deploy/self-host</code> directory. Substitute the paths to the copied data backup and image archive directory, and the domain you intend to recover. This check needs Python and read access to the files. It can run before Docker is installed.
+<pre><code>python3 volume-backup.py verify /mnt/backups/mailrs-data \
+  --images /mnt/backups/mailrs-recovery-images \
+  --expect-domain example.org</code></pre>
+        Check the reported project, domain and backup time. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
         <dt>Restore on an isolated host</dt>
-        <dd>Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
+        <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
         <dt>Verify the recovered mailbox</dt>
         <dd>Sign in, open a saved attachment and exchange mail with a test peer. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
         <dt>Move public traffic</dt>
