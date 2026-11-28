@@ -27,6 +27,9 @@ Usage:
 """
 
 import argparse
+import http.server
+import json
+import os
 import socket
 import ssl
 import sys
@@ -217,51 +220,26 @@ def smtp_session(conn, ctx=None):
             conn.sendall(b"250 ok\r\n")
 
 
-class Probe(threading.Thread):
-    """A plain-HTTP window onto what the mail stub received.
+class ProbeHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        with received_lock:
+            body = json.dumps(
+                {
+                    "count": len(received),
+                    "last": received[-1].decode("latin-1") if received else "",
+                }
+            ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-    A test that asserts "the compose sheet closed" is asserting about
-    the sheet. What has to be true is that a message **crossed the
-    socket**, and the only place that is knowable is here. One route,
-    no arguments:
-
-        GET /received   ->   {"count": N, "last": "<the DATA block>"}
-    """
-
-    def __init__(self, port):
-        super().__init__(daemon=True)
-        self.port = port
-
-    def run(self):
-        import http.server
-        import json as jsonlib
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                with received_lock:
-                    body = jsonlib.dumps(
-                        {
-                            "count": len(received),
-                            "last": received[-1].decode("latin-1") if received else "",
-                        }
-                    ).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args):
-                pass
-
-        http.server.HTTPServer(("0.0.0.0", self.port), Handler).serve_forever()
+    def log_message(self, *args):
+        pass
 
 
-def serve(port, handler, ctx, wrap):
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("0.0.0.0", port))
-    server.listen(8)
+def serve(server, handler, ctx, wrap):
     while True:
         conn, _ = server.accept()
         threading.Thread(
@@ -303,17 +281,18 @@ def main():
         (args.submission, smtp_session, False, ctx),
         (args.imaps_untrusted, imap_session, True, rogue),
     ):
+        server = socket.create_server(("0.0.0.0", port), backlog=8)
         threading.Thread(
-            target=serve, args=(port, handler, which, wrap), daemon=True
+            target=serve, args=(server, handler, which, wrap), daemon=True
         ).start()
-    Probe(args.probe).start()
+    probe = http.server.HTTPServer(("0.0.0.0", args.probe), ProbeHandler)
     print(
         f"tls-mail-stub: imaps={args.imaps} smtps={args.smtps} "
         f"submission={args.submission} imaps-untrusted={args.imaps_untrusted} "
-        f"probe={args.probe}",
+        f"probe={args.probe} pid={os.getpid()}",
         flush=True,
     )
-    threading.Event().wait()
+    probe.serve_forever()
 
 
 if __name__ == "__main__":

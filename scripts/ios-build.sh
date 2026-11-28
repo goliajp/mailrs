@@ -255,14 +255,7 @@ python3 Testing/tls-mail-stub.py "$CERT_DIR" \
 MAIL_STUB_PID=$!
 echo "$MAIL_STUB_PID" > "$MAIL_STUB_PIDFILE"
 trap 'stop_recorded "$STUB_PIDFILE"; stop_recorded "$MAIL_STUB_PIDFILE"; stop_owned_simulator; mobile_stub_lock release' EXIT
-for _ in $(seq 1 20); do
-    nc -z 127.0.0.1 "$MAIL_STUB_IMAPS" 2>/dev/null && break
-    sleep 0.25
-done
-if ! nc -z 127.0.0.1 "$MAIL_STUB_IMAPS" 2>/dev/null; then
-    echo "!! TLS mail stub did not come up — see /tmp/mailrs-tls-stub.log"
-    exit 1
-fi
+wait_for_mobile_tls_stub "$MAIL_STUB_PID" /tmp/mailrs-tls-stub.log
 
 # An optional second argument narrows the run:
 #   ./scripts/ios-build.sh test MailrsUITests/TriageFlowTests

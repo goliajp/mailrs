@@ -173,10 +173,7 @@ start_stub() {
         >/tmp/mailrs-tls-stub.log 2>&1 &
     MAIL_STUB_PID=$!
     echo "$MAIL_STUB_PID" > "$MAIL_STUB_PIDFILE"
-    for _ in $(seq 1 20); do
-        nc -z 127.0.0.1 "$MAIL_STUB_IMAPS" 2>/dev/null && break
-        sleep 0.25
-    done
+    wait_for_mobile_tls_stub "$MAIL_STUB_PID" /tmp/mailrs-tls-stub.log
     if adb devices | grep -q "^$EMULATOR_SERIAL[[:space:]]*device"; then
         for p in "$MAIL_STUB_IMAPS" "$MAIL_STUB_SUBMISSION" "$MAIL_STUB_UNTRUSTED" \
                  "$MAIL_STUB_PROBE"; do

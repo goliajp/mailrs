@@ -36,3 +36,16 @@ with open(filename + ".guard", "a") as guard:
         sys.exit(f"Unknown mobile test stub lock operation: {action}")
 PY
 }
+
+wait_for_mobile_tls_stub() {
+    local pid=$1 log=$2 attempt
+    for ((attempt=0; attempt<20; attempt++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        if grep -q "^tls-mail-stub: .* pid=$pid$" "$log" 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.25
+    done
+    echo "TLS mail test server failed to start. See $log." >&2
+    return 1
+}
