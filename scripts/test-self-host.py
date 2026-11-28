@@ -779,6 +779,11 @@ def verify_release_storage(stack):
                             capture_output=True, text=True)
     if result.returncode == 0 or f"Compose selects {other_core}" not in result.stderr or result.stdout:
         raise RuntimeError("upgrade check did not refuse the changed mailbox backend")
+    # Same image and entrypoint, but the running web service still uses the old settings.
+    override.write_text("services:\n  web:\n    environment:\n      MAILRS_COMPOSE_DRIFT_TEST: changed\n")
+    result = subprocess.run(checker, cwd=stack.install, env=changed, capture_output=True, text=True)
+    if result.returncode == 0 or "web: running configuration differs from Compose" not in result.stderr:
+        raise RuntimeError(f"release check missed unapplied web settings: {result.stderr}")
     stack.compose("stop", storage)
     try:
         result = subprocess.run(checker, cwd=stack.install, env=stack.env, capture_output=True, text=True)

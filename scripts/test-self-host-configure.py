@@ -199,16 +199,18 @@ class ConfigureTests(unittest.TestCase):
 
         with patch.object(sys, "path", [str(ROOT / "deploy/self-host"), *sys.path]):
             check = runpy.run_path(str(ROOT / "deploy/self-host/check-release.py"))["running_problems"]
-        for command, valid in [("mailrs-webapi", True), ("/usr/local/bin/mailrs-webapi", True),
-                               ("mailrs-fastcore-sender", False)]:
-            with self.subTest(command=command), patch.dict(check.__globals__) as values:
+        for command, config, problem in [("mailrs-webapi", "current", None), ("/usr/local/bin/mailrs-webapi", "current", None),
+                                         ("mailrs-fastcore-sender", "current", "expected mailrs-webapi"),
+                                         ("mailrs-webapi", "stale", "configuration differs"),
+                                         ("mailrs-webapi", "missing", "configuration differs")]:
+            with self.subTest(command=command, config=config), patch.dict(check.__globals__) as values:
                 values["docker"] = Mock(side_effect=["container-id", "sha256:fixture",
-                                                     f"running sha256:fixture healthy {command}"])
-                problems = check("web", "release-image", "mailrs-webapi")
-                if valid:
+                                                     f"running sha256:fixture healthy {config} {command}"])
+                problems = check("web", "release-image", "current", "mailrs-webapi")
+                if problem is None:
                     self.assertEqual(problems, [])
                 else:
-                    self.assertIn("expected mailrs-webapi", problems[0])
+                    self.assertIn(problem, problems[0])
 
     def test_release_check_requires_storage_for_the_selected_core(self):
         checker = self.install / "check-release.py"
@@ -412,6 +414,7 @@ class ConfigureTests(unittest.TestCase):
                 if not args or args == ["--postgres"]:
                     expected = b"postgres" if args else b"kevy"
                     self.assertIn(b"check-release.py --expect-backend " + expected, result.stdout)
+                    self.assertIn(b"check-release.py --running --expect-backend " + expected, result.stdout)
                 else:
                     self.assertNotIn(b"check-release.py --expect-backend", result.stdout)
                 config = dict(line.split("=", 1) for line in self.env.read_text().splitlines())

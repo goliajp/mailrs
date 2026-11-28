@@ -15,21 +15,24 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def running_problems(name, expected, executable=None):
+def running_problems(name, expected, config_hash, executable=None):
     containers = docker("compose", "ps", "--all", "--quiet", name).splitlines()
     if not containers:
         return [f"{name}: no container exists in this Compose project"]
     image = docker("image", "inspect", "--format", "{{.Id}}", expected)
-    fields = "{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.Path}}"
+    fields = ('{{.State.Status}} {{.Image}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} '
+              '{{with index .Config.Labels "com.docker.compose.config-hash"}}{{.}}{{else}}missing{{end}} {{.Path}}')
     problems = []
     for container in containers:
-        state, current, health, command = docker("inspect", "--format", fields, container).split(maxsplit=3)
+        state, current, health, installed_hash, command = docker("inspect", "--format", fields, container).split(maxsplit=4)
         if state != "running":
             problems.append(f"{name}: container {container[:12]} has status {state}")
         elif current != image:
             problems.append(f"{name}: container {container[:12]} is running a different image")
         elif executable and Path(command).name != executable:
             problems.append(f"{name}: container {container[:12]} starts {command}, expected {executable}")
+        elif installed_hash != config_hash:
+            problems.append(f"{name}: running configuration differs from Compose; review settings and apply with docker compose up -d --wait")
         elif health != "healthy":
             problems.append(f"{name}: container {container[:12]} health check status is {health}")
     return problems
@@ -102,6 +105,7 @@ def main():
 
     app_ref = f"ghcr.io/goliajp/mailrs:{app}"
     problems = []
+    hashes = dict(line.split() for line in docker("compose", "config", "--hash", "*").splitlines()) if args.running else {}
     roles = {"core": backend, "receiver": "mailrs-receiver", "sender": "mailrs-fastcore-sender",
              "web": "mailrs-webapi", "fetch": "mailrs-fetch"}
     for name, executable in roles.items():
@@ -113,10 +117,10 @@ def main():
             if not isinstance(entrypoint, list) or not entrypoint or Path(entrypoint[0]).name != executable:
                 problems.append(f"{name}: Compose must start {executable}; check the service entrypoint")
             elif args.running:
-                problems.extend(running_problems(name, expected, executable))
+                problems.extend(running_problems(name, expected, hashes[name], executable))
     if args.running:
         for name in storage:
-            problems.extend(running_problems(name, services[name]["image"]))
+            problems.extend(running_problems(name, services[name]["image"], hashes[name]))
     if problems:
         raise ValueError("\n".join(problems))
     commit_file = kit / "COMMIT"
@@ -126,7 +130,7 @@ def main():
         print(f"Running web service reports {version} at {commit} with healthy {selected} storage.")
     print(f"Mailrs {version}: all five Mailrs service images match the release configuration.")
     if args.running:
-        print(f"Verified {5 + len(storage)} healthy Compose services against their configured images.")
+        print(f"Verified {5 + len(storage)} healthy Compose services against their configured images and service settings.")
 
 
 if __name__ == "__main__":
