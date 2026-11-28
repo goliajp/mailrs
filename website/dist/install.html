@@ -37,7 +37,7 @@
       <ul class="host-requirements">
         <li>Use a Linux host with persistent storage, Docker Compose, Python 3.9 or later, OpenSSL, <code>curl</code> and <code>dig</code>.</li>
         <li>Confirm with your provider that TCP port 25 is open for both incoming and outgoing mail.</li>
-        <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. Point its A or AAAA record at the server. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
+        <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. For a new hostname, point its A record at the server and publish an AAAA record once IPv6 works. If you are replacing a server at the same hostname, keep its current routing until cutover. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
         <li>Obtain a TLS certificate for that hostname. Keep your current MX records until you have verified delivery.</li>
       </ul>
     </section>
@@ -71,6 +71,9 @@
       <p>Both installations should report <code>"ok":true</code> and <code>"kevy":true</code>. With the default Kevy mailbox, expect <code>"pg":null</code>. With PostgreSQL 18, expect <code>"pg":true</code>. If PostgreSQL was selected but <code>pg</code> is null, run <code>docker compose config --services</code> in the installation directory and check that it lists <code>postgres</code>. If <code>pg</code> is false, inspect <code>docker compose logs postgres</code>. If readiness returns HTTP 503, inspect <code>docker compose logs core</code>.</p>
       <p>Configure your HTTPS reverse proxy to forward requests and WebSocket upgrades to <code>127.0.0.1:3100</code>. From another machine, repeat the check with your public hostname.</p>
 <pre><code>curl -fsS https://mail.example.org/api/readiness</code></pre>
+      <p>If public DNS still points to the current server, test the replacement directly first. Substitute its IP and the hostname on its certificate. After cutover, repeat the command above through public DNS.</p>
+<pre><code>curl --disable --noproxy '*' --resolve mail.example.org:443:192.0.2.25 \
+  -fsS https://mail.example.org/api/readiness</code></pre>
       <p>The public response should also show <code>"status":"ready"</code>. If it opens a website or a login page, check the proxy route for <code>/api/readiness</code>.</p>
       <p>Copy <code>check-mail-ports.py</code> from the kit to that external machine and run it there with Python 3. It checks the public mail ports without mailbox credentials.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org</code></pre>

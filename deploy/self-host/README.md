@@ -15,7 +15,7 @@ docker info --format '{{.ServerVersion}}'
 docker compose version
 ```
 
-Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. Point that hostname's A record at the server. Publish an AAAA record only after testing IPv6 connectivity. Keep the existing MX in place until you have verified delivery.
+Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. For a new hostname, point its A record at the server and publish an AAAA record after testing IPv6 connectivity. If the hostname already serves mail, keep its current address records and load balancer in place during setup. Test the replacement server by IP before switching traffic. Keep the existing MX in place until you have verified delivery.
 
 For releases that include a self-host installation kit, download the matching `mailrs-self-host-VERSION.tar.gz` and `.tar.gz.sha256` files from the [Mailrs releases page](https://github.com/goliajp/mailrs/releases). Put that one release’s archive and checksum in an empty directory. In that directory, run:
 
@@ -166,6 +166,13 @@ Validate and reload the proxy configuration. From another machine, run the same 
 ```sh
 curl -fsS https://mail.example.org/api/readiness |
   python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ready" else "Mailbox core is not ready")'
+```
+
+If the hostname still routes to your existing server, test the replacement proxy directly from an external machine. Replace the example hostname and IP with yours. This keeps the hostname for certificate verification and connects to the specified IP. Check for `"status":"ready"` and repeat the public DNS check above after cutover.
+
+```sh
+curl --disable --noproxy '*' --resolve mail.example.org:443:192.0.2.25 \
+  -fsS https://mail.example.org/api/readiness
 ```
 
 If the local check succeeds and the public one returns HTML or redirects to a login page, check which proxy route handles `/api/readiness`. Once the public check succeeds, open the same HTTPS hostname in your browser. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [Caddy certificate configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
