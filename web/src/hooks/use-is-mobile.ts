@@ -29,9 +29,8 @@ const MOBILE_QUERY = '(max-width: 767px)'
  *
  * The cost, stated: crossing 768px now unmounts one tree and mounts the
  * other, so component-local state does not survive it. Rotating a
- * tablet loses scroll position and any composer text newer than the
- * last autosave. Both trees persisting was the only thing the old
- * approach was better at.
+ * tablet can reset scroll position. The mail editors live outside
+ * these layout branches so drafts survive the switch.
  */
 /** The same answer, once, for code outside a component. */
 export function isMobileScreen(): boolean {

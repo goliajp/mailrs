@@ -281,3 +281,35 @@ test('a reply awaiting its receipt stays in flight across a layout change', asyn
   await expect(body).toBeHidden()
   expect(attempts).toBe(1)
 })
+
+test('floating drafts remain editable when the window narrows', async ({ page }) => {
+  await app(page)
+  for (const subject of ['First draft', 'Second draft']) {
+    await page.keyboard.press('c')
+    const editor = page.getByRole('dialog').last()
+    await editor.getByLabel('Subject', { exact: true }).fill(subject)
+    await editor.getByPlaceholder('Write your message…').fill(subject + ' body')
+    await editor.getByPlaceholder('Write your message…').blur()
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const subject of ['Second draft', 'First draft']) {
+    const editor = page.getByRole('dialog', { name: subject, exact: true })
+    const body = editor.getByPlaceholder('Write your message…')
+    await expect(body).toHaveValue(subject + ' body')
+    const bounds = await editor.boundingBox()
+    if (!bounds) throw new Error('The draft window disappeared')
+    await page.mouse.move(195, 360)
+    await page.mouse.wheel(bounds.x < 0 ? -390 : 390, 0)
+    await expect(editor).toBeInViewport({ ratio: 0.95 })
+    await body.click()
+    await expect(body).toBeFocused()
+    await body.fill(subject + ' revised')
+  }
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const subject of ['First draft', 'Second draft']) {
+    await expect(
+      page.getByRole('dialog', { name: subject }).getByPlaceholder('Write your message…')
+    ).toHaveValue(subject + ' revised')
+  }
+})

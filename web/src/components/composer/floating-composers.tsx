@@ -24,7 +24,7 @@ export function FloatingComposers() {
   const windows = useAtomValue(composerWindowsAtom)
   if (windows.length === 0) return null
   return (
-    <div className="pointer-events-none fixed right-4 bottom-8 z-40 flex flex-row-reverse items-end gap-3">
+    <div className="pointer-events-none fixed right-4 bottom-8 z-40 flex flex-row-reverse items-end gap-3 max-md:inset-x-0 max-md:bottom-0 max-md:snap-x max-md:overflow-x-auto max-md:p-2">
       {windows.map((w) => (
         <FloatingComposer key={w.id} win={w} />
       ))}
@@ -102,7 +102,8 @@ function FloatingComposer({ win }: { win: ComposerWindow }) {
 }
 
 function frameClass(minimized: boolean): string {
-  const base = 'border-border bg-bg pointer-events-auto flex flex-col rounded-lg border shadow-xl'
+  const base =
+    'border-border bg-bg pointer-events-auto flex flex-col rounded-lg border shadow-xl max-md:shrink-0 max-md:snap-center'
   if (minimized) return `${base} w-60`
   return `${base} h-[min(560px,calc(100vh-6rem))] w-[440px] max-w-[calc(100vw-2rem)]`
 }

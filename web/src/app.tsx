@@ -298,25 +298,22 @@ function ResponsiveShell() {
   // two `mark read` writes because both trees ran the effect. Measured
   // in a production build, so not a StrictMode artifact.
   const isMobile = useIsMobile()
-  if (isMobile) {
-    return (
-      <MobileShell>
-        <Outlet />
-      </MobileShell>
-    )
-  }
   return (
     <>
-      {/* the rail sits on a darker band than the panes (#f4f4f5 / #0a0a0a
-          against the surface), and the panes run edge to edge beside it */}
-      <AppShell
-        className="bg-bg-secondary"
-        sidebar={<AppSidebar />}
-        sidebarWidth={56}
-        statusBar={<StatusBar />}
-      >
-        <Outlet />
-      </AppShell>
+      {isMobile ? (
+        <MobileShell>
+          <Outlet />
+        </MobileShell>
+      ) : (
+        <AppShell
+          className="bg-bg-secondary"
+          sidebar={<AppSidebar />}
+          sidebarWidth={56}
+          statusBar={<StatusBar />}
+        >
+          <Outlet />
+        </AppShell>
+      )}
       <FloatingComposers />
     </>
   )
