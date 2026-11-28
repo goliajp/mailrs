@@ -190,10 +190,11 @@ class PublishedSettingsTests(unittest.TestCase):
                 "https://example.org/.well-known/autoconfig/mail/config-v1.1.xml"]
         opener = Mock()
         with patch.dict(check.__globals__, build_opener=lambda *args: opener):
-            opener.open.side_effect = [BytesIO(b"<html/>"), BytesIO(DOCUMENT.encode())]
+            opener.open.side_effect = [BytesIO(b"<html/>"), BytesIO(DOCUMENT.encode()), BytesIO(DOCUMENT.encode())]
             self.assertEqual(check(urls, "example.org", "mail.example.org"), urls[1])
             self.assertEqual([call.args[0] for call in opener.open.call_args_list],
-                             [url + "?emailaddress=client-setup-check%40example.org" for url in urls])
+                             [url + "?emailaddress=client-setup-check%40example.org" for url in urls] +
+                             [urls[1] + "?emailaddress=client-setup-second%40example.org"])
             opener.open.side_effect = [OSError("no DNS"), BytesIO(b"x" * 65537)]
             with self.assertRaises(ValueError) as failure:
                 check(urls, "example.org", "mail.example.org")
@@ -213,11 +214,12 @@ class PublishedSettingsTests(unittest.TestCase):
         document = DOCUMENT.replace("%EMAILADDRESS%", address)
         url = "https://example.org/.well-known/autoconfig/mail/config-v1.1.xml"
         opener = Mock()
-        for xml, error in ((document, None),
-                           (document.replace(address, "other@example.org", 1), "IMAP username"),
-                           (document.replace(address, "reader", 2).replace("reader", address, 1), "SMTP username")):
+        second = "client-setup-second@example.org"
+        for followup, error in ((document.replace(address, second), None),
+                                (document, "IMAP username"),
+                                (document.replace(address, second, 1), "SMTP username")):
             with self.subTest(error=error):
-                opener.open.return_value = BytesIO(xml.encode())
+                opener.open.side_effect = [BytesIO(document.encode()), BytesIO(followup.encode())]
                 if error:
                     with self.assertRaisesRegex(ValueError, error):
                         checker["check_public"]([url], "example.org", "mail.example.org", opener=opener)

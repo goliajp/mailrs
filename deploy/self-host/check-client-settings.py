@@ -244,13 +244,13 @@ def check_jmap(base, *, opener=None):
 def check_public(urls, domain, mailhost, *, opener=None):
     opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
-    address = f"client-setup-check@{domain}"
-    query = urlencode({"emailaddress": address})
     for url in urls:
         try:
-            with opener.open(f"{url}?{query}", timeout=10) as response:
-                document = response.read(65537)
-            verify_size_and_settings(document, domain, mailhost, address)
+            for address in probe_addresses(domain):
+                query = urlencode({"emailaddress": address})
+                with opener.open(f"{url}?{query}", timeout=10) as response:
+                    document = response.read(65537)
+                verify_size_and_settings(document, domain, mailhost, address)
             return url
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")

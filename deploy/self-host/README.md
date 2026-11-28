@@ -354,7 +354,7 @@ To check whether at least one of the two HTTPS locations works, add `--discover`
 
 If discovery fails, run `python3 check-client-settings.py --thunderbird-mailhost example.org mail.example.org`. This requests settings for the same email domain directly from the mail host. If it passes, check DNS and HTTPS routing for the public discovery URLs. If it fails, check the mail host’s certificate and XML using the error printed by the command.
 
-The Thunderbird check requests settings for a synthetic address, `client-setup-check@<your-domain>`. Both server usernames must resolve to that full address. The address does not need a mailbox.
+The Thunderbird check requests settings for two synthetic addresses in your domain. For each request, the IMAP and SMTP usernames must resolve to the requested full address. If the second request returns the first address, check whether your proxy caches the XML without the email address in its cache key. Neither address needs a mailbox.
 
 The XML should advertise your public mail hostname for both incoming IMAP on 993 and outgoing SMTP on 465, each with SSL/TLS. To configure an account manually, enter those settings, choose normal password authentication, and use the full email address as the username for both servers. [Thunderbird manual account configuration](https://support.mozilla.org/en-US/kb/manual-account-configuration)
 
