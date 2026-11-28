@@ -669,7 +669,7 @@ For an older image archive, load it with `docker image load -i mailrs-images.tar
 python3 volume-backup.py preflight /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org
 ```
 
-If the signing key differs, recover the original `dkim/mail.key` from your protected installation files. For an intentional rotation, install the replacement key before creating the destination containers. Publish its TXT record and verify it with `check-dkim.py`. Add `--allow-dkim-rotation` to both `preflight` and `restore` for that recovery. Keep outbound delivery stopped until the replacement record is available to recipients.
+If the signing key differs, recover the original `dkim/mail.key` from your protected installation files. For an intentional rotation, install the replacement key before creating the destination containers. Publish its TXT record and verify it with `check-dkim.py`. Add `--allow-dkim-rotation` to both `preflight` and `restore` for that recovery. Both commands check that the replacement key supports the sender’s RSA-SHA256 signing algorithm before restoring mail. Keep outbound delivery stopped until the replacement record is available to recipients.
 
 After `preflight complete`, choose a fresh Compose project name and run:
 

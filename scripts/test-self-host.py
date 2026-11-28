@@ -1044,6 +1044,14 @@ def check_restored_signing_key(restored, backup, password, tls):
     record.write_bytes(published)
     try:
         stack.compose("create", "--pull", "never")
+        replacement = key.read_bytes()
+        try:
+            run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:1024", "-out", key],
+                stderr=subprocess.PIPE)
+            for operation in ("preflight", "restore"):
+                volume_backup(stack, operation, backup, allow_rotation=True, expected_error="this key has 1024 bits")
+        finally:
+            key.write_bytes(replacement)
         for operation in ("preflight", "restore"):
             volume_backup(stack, operation, backup, expected_error="DKIM signing key differs")
         for operation in ("preflight", "restore"):

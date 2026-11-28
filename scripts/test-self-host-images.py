@@ -298,6 +298,15 @@ class RecoveryCertificateTests(unittest.TestCase):
 
 
 class RecoverySigningTests(unittest.TestCase):
+    def test_a_legacy_key_can_be_fingerprinted_but_cannot_be_selected_for_rotation(self):
+        pem = subprocess.check_output(["openssl", "genpkey", "-algorithm", "RSA",
+                                       "-pkeyopt", "rsa_keygen_bits:1024"], stderr=subprocess.PIPE)
+        env = {"MAILRS_DKIM_PRIVATE_KEY_PEM": pem.decode("ascii")}
+        digest = tool["signing_key_digest"]
+        self.assertRegex(digest({}, env), r"^[0-9a-f]{64}$")
+        with self.assertRaisesRegex(ValueError, "this key has 1024 bits"):
+            digest({}, env, for_rotation=True)
+
     def test_backup_uses_the_same_key_source_as_the_sender(self):
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)

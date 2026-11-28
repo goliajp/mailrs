@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from configure import ascii_domain, rsa_public_key
+from configure import ascii_domain, rsa_public_key, signing_public_key
 
 
 APPLICATION_SERVICES = ("receiver", "sender", "web", "fetch")
@@ -254,7 +254,7 @@ def load_images(directory, override_dir=None):
     print(f"Recovery Compose override: {override.resolve()}")
 
 
-def signing_key_digest(service, env):
+def signing_key_digest(service, env, *, for_rotation=False):
     # Match the sender's precedence, including when two sources are configured.
     for name in ("MAILRS_DKIM_PRIVATE_KEY", "MAILRS_DKIM_PRIVATE_KEY_PEM_FILE"):
         if env.get(name) is not None:
@@ -264,15 +264,16 @@ def signing_key_digest(service, env):
         if not env.get("MAILRS_DKIM_PRIVATE_KEY_PEM"):
             raise ValueError("no DKIM signing key configured for the sender")
         pem = env["MAILRS_DKIM_PRIVATE_KEY_PEM"].encode()
-    return hashlib.sha256(rsa_public_key(pem)).hexdigest()
+    public = signing_public_key(pem) if for_rotation else rsa_public_key(pem)
+    return hashlib.sha256(public).hexdigest()
 
 
-def sender_key_digest(sender):
+def sender_key_digest(sender, *, for_rotation=False):
     env = dict(entry.split("=", 1) for entry in sender["Config"]["Env"] if "=" in entry)
     # Use the selected sender's actual bind source, independent of the current
     # Compose file. Operators run this tool on the host holding the deployment.
     mounts = [{"source": m["Source"], "target": m["Destination"], "type": m["Type"]} for m in sender["Mounts"]]
-    return signing_key_digest({"volumes": mounts}, env)
+    return signing_key_digest({"volumes": mounts}, env, for_rotation=for_rotation)
 
 
 def check_signing_key(manifest, fingerprint, allow_rotation):
@@ -506,15 +507,15 @@ def preflight(directory, expected_domain, allow_rotation=False):
         key = bound_file(service, service["environment"]["MAILRS_TLS_KEY"])
         check_mail_certificate(name, cert, service["environment"]["MAILRS_HOSTNAME"], key)
     sender = services["sender"]
-    check_signing_key(manifest, signing_key_digest(sender, sender["environment"]), allow_rotation)
+    check_signing_key(manifest, signing_key_digest(sender, sender["environment"], for_rotation=allow_rotation), allow_rotation)
     check_core_runtime(images["core"], core.get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM"))
 
 
 def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False):
     manifest = verify(directory, expected_domain)
     check_target(manifest, images, domains)
-    if "dkim_public_sha256" in manifest:
-        check_signing_key(manifest, sender_key_digest(sender), allow_rotation)
+    if "dkim_public_sha256" in manifest or allow_rotation:
+        check_signing_key(manifest, sender_key_digest(sender, for_rotation=allow_rotation), allow_rotation)
     platform = manifest.get("offline_images", {}).get("core", {}).get("platform")
     for name, volume in volumes.items():
         # Docker can populate new volumes with empty directories from the image.
