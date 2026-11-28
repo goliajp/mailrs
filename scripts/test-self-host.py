@@ -839,7 +839,7 @@ def verify_pg_dump(stack):
 
 
 def verify_release_storage(stack):
-    release_check = [sys.executable, ROOT / "deploy/self-host/check-release.py", "--check-installed-backend"]
+    release_check = [sys.executable, ROOT / "deploy/self-host/check-release.py", "--check-installed-backend", "--check-installed-volumes"]
     checker = [*release_check, "--running"]
     run(checker, cwd=stack.install, env=stack.env)
     storage = "postgres" if stack.env.get("MAILRS_PG_CORE_IMAGE") else "kevy"
@@ -852,6 +852,13 @@ def verify_release_storage(stack):
                             capture_output=True, text=True)
     if result.returncode == 0 or f"Compose selects {other_core}" not in result.stderr or result.stdout:
         raise RuntimeError("upgrade check did not refuse the changed mailbox backend")
+    for source in (["mailbox", "shared", "pg-data"] if storage == "postgres" else ["mailbox", "shared"]):
+        changed_name = f"{stack.project}-{source}-replacement"
+        override.write_text(f"volumes:\n  {source}:\n    name: {changed_name}\n")
+        result = subprocess.run([*release_check, "--show-settings"], cwd=stack.install, env=changed,
+                                capture_output=True, text=True)
+        if result.returncode == 0 or f"Compose selects {changed_name}" not in result.stderr or result.stdout:
+            raise RuntimeError(f"upgrade check did not identify a replaced {source} volume")
     # Same image and entrypoint, but the running web service still uses the old settings.
     override.write_text("services:\n  web:\n    environment:\n      MAILRS_COMPOSE_DRIFT_TEST: changed\n")
     result = subprocess.run(checker, cwd=stack.install, env=changed, capture_output=True, text=True)

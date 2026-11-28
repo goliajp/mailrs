@@ -215,6 +215,7 @@ class ConfigureTests(unittest.TestCase):
     def test_release_check_requires_storage_for_the_selected_core(self):
         checker = self.install / "check-release.py"
         shutil.copyfile(ROOT / "deploy/self-host/check-release.py", checker)
+        shutil.copyfile(ROOT / "deploy/self-host/storage_layout.py", self.install / "storage_layout.py")
         app = "ghcr.io/goliajp/mailrs:2.264.0@sha256:" + "a" * 64
         pg = "ghcr.io/goliajp/mailrs-pg-core:2.264.0-pg@sha256:" + "b" * 64
         (self.install / "release-images.txt").write_text(f"{app}\n{pg}\n")

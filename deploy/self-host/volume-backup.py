@@ -16,6 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+from storage_layout import data_volumes
 from configure import ascii_domain, rsa_public_key, signing_public_key
 
 
@@ -440,31 +441,6 @@ def check_mail_certificate(service_name, cert, hostname, key):
         raise ValueError(f"{service_name} could not load the TLS certificate chain and private key: {error}") from None
 
 
-def check_recovery_volumes(config, postgres):
-    services = config["services"]
-    declarations = config.get("volumes", {})
-
-    def volume_at(service, target):
-        for mount in services[service].get("volumes", []):
-            if mount["target"] == target and mount["type"] == "volume":
-                if mount.get("read_only"):
-                    raise ValueError(f"{service} needs a writable volume at {target} for recovery")
-                source = mount.get("source")
-                if source and source in declarations:
-                    return declarations[source].get("name") or source
-        raise ValueError(f"expected a named volume mounted at {target} on {service}")
-
-    mailbox = volume_at("core", "/data")
-    for service in ("receiver", "sender", "web"):
-        if volume_at(service, "/data") != mailbox:
-            raise ValueError(f"{service} must mount the core mailbox volume at /data")
-    stores = [mailbox, volume_at("kevy", "/data")]
-    if postgres:
-        stores.append(volume_at("postgres", "/var/lib/postgresql"))
-    if len(set(stores)) != len(stores):
-        raise ValueError("each store must use a separate volume")
-
-
 def check_recovery_platforms(services, manifest):
     for name, identity in manifest.get("offline_images", {}).items():
         configured = services[name].get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM")
@@ -493,7 +469,7 @@ def preflight(directory, expected_domain, allow_rotation=False):
     env = core["environment"]
     names = ["core", "kevy", *APPLICATION_SERVICES]
     postgres = uses_bundled_postgres(env, core.get("entrypoint"))
-    check_recovery_volumes(config, postgres)
+    data_volumes(config, postgres)
     check_recovery_platforms(services, manifest)
     if postgres:
         names.append("postgres")

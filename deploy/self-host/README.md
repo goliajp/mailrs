@@ -782,11 +782,13 @@ To exercise a larger mailbox, add `--recovery-messages 4096` to the rehearsal co
 
 After upgrading, open drafts that contain pasted images and check the previews. If an older upload has expired or has no recorded mailbox owner, remove its placeholder and paste the image again before sending. Images already sent as MIME attachments travel with the message.
 
-1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command compares the selected Compose configuration with the existing core container, then prints the target image settings for that backend. It works while the container is running or stopped. If the backends differ, check the project name and restore the original Compose file selection before upgrading.
+1. Rehearse the exact version change on a recovered copy. Read the release notes for required configuration and data migrations. Save the current deployment files, keys and images. Obtain the target images before the maintenance window, including the corresponding SQL core image for a PostgreSQL installation. Verify and unpack the target kit in a separate directory. For a kit with `check-release.py` and a bundled image list, run the following from your existing installation directory. Set `target` to the absolute path of the new kit’s `deploy/self-host` directory. The command compares the selected Compose configuration with the existing core container, checks that the mailbox, shared state and bundled database still point at the installed Docker volumes, then prints the target image settings for that backend. It works while the container is running or stopped. If the backends differ, check the project name and restore the original Compose file selection before upgrading.
 
    ```sh
-   python3 "$target/check-release.py" --check-installed-backend --show-settings
+   python3 "$target/check-release.py" --check-installed-backend --check-installed-volumes --show-settings
    ```
+
+   If the checker reports a different volume, compare the service and mount path in its message with the existing container. Restore the original volume mapping before recreating services. For older kits without `--check-installed-volumes`, compare the named data mounts with `docker inspect` before omitting that option.
 
    If the target checker predates `--check-installed-backend`, inspect the existing container with `docker inspect --format '{{.Path}}' "$(docker compose ps --all --quiet core)"`. Confirm it matches the target core entrypoint before omitting that option in the commands below.
 
@@ -806,7 +808,7 @@ After upgrading, open drafts that contain pasted images and check the previews. 
    For a target kit with the checker, verify the resolved Compose configuration, start the upgraded services and check that the five Mailrs services run the release images. The running check also verifies that each bundled storage service (shared Kevy and, when configured, PostgreSQL) is healthy and runs its configured image.
 
    ```sh
-   python3 "$target/check-release.py" --check-installed-backend &&
+   python3 "$target/check-release.py" --check-installed-backend --check-installed-volumes &&
      docker compose up -d --pull never --wait &&
      python3 "$target/check-release.py" --running &&
      curl --fail http://127.0.0.1:3100/api/readiness

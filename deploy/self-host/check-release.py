@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from configure import release_images
+from storage_layout import data_volumes
 
 
 def docker(*args):
@@ -59,6 +60,20 @@ def verify_web_build(version, commit, postgres):
               file=sys.stderr)
 
 
+def check_installed_volumes(config, postgres):
+    for service, (destination, expected) in data_volumes(config, postgres).items():
+        ids = docker("compose", "ps", "--all", "--quiet", service).splitlines()
+        if not ids:
+            raise ValueError(f"{service}: no existing container to verify; check the Compose project name")
+        for container in ids:
+            mounts = json.loads(docker("inspect", "--format", "{{json .Mounts}}", container))
+            current = next((m for m in mounts if m["Destination"] == destination), {})
+            if current.get("Type") != "volume" or current.get("Name") != expected:
+                installed = current.get("Name") or current.get("Type") or "no mount"
+                raise ValueError(f"{service}: {destination} uses {installed}, but Compose selects {expected}; "
+                                 "restore the installed volume mapping before upgrading")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -66,6 +81,8 @@ def main():
     mode.add_argument("--running", action="store_true", help="also verify each Mailrs container is running the expected image and healthy")
     parser.add_argument("--check-installed-backend", action="store_true",
                         help="compare the selected backend with the existing core container before an upgrade")
+    parser.add_argument("--check-installed-volumes", action="store_true",
+                        help="compare configured data volumes with mounts on the existing containers")
     parser.add_argument("--expect-backend", choices=("kevy", "postgres"),
                         help="require Compose to select this mailbox backend")
     args = parser.parse_args()
@@ -73,7 +90,8 @@ def main():
     kit = Path(__file__).resolve().parent
     version = (kit / "VERSION").read_text().strip()
     app, pg = release_images((kit / "release-images.txt").read_text(encoding="ascii"), version)
-    services = json.loads(docker("compose", "config", "--format", "json"))["services"]
+    config = json.loads(docker("compose", "config", "--format", "json"))
+    services = config["services"]
     command = services["core"].get("entrypoint") or []
     backend = Path(command[0]).name if command else ""
     if backend not in ("mailrs-fastcore", "mailrs-pg-core"):
@@ -96,6 +114,9 @@ def main():
     for name in storage:
         if not services.get(name, {}).get("image"):
             raise ValueError(f"{name}: missing storage service or image in the Compose installation; check COMPOSE_FILE")
+
+    if args.check_installed_volumes:
+        check_installed_volumes(config, postgres)
 
     if args.show_settings:
         print(f"MAILRS_VERSION={app}")

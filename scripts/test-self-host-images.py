@@ -249,7 +249,7 @@ class RecoveryVolumeTests(unittest.TestCase):
         services["kevy"] = {"volumes": [mount("shared")]}
         services["postgres"] = {"volumes": [mount("pg", "/var/lib/postgresql")]}
         config = {"volumes": volumes, "services": services}
-        check = tool["check_recovery_volumes"]
+        check = tool["data_volumes"]
         check(config, False)
         check(config, True)
         for role, replacement, error in (
