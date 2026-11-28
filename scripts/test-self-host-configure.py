@@ -287,6 +287,24 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(self.key.read_bytes(), repaired)
 
+    def test_unsuitable_imported_keys_are_preserved_and_refused_before_setup(self):
+        self.key.parent.mkdir()
+        checker = self.install / "check-dkim.py"
+        shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", checker)
+        for algorithm, bits, expected in [("RSA", 1024, b"this key has 1024 bits"),
+                                           ("RSA-PSS", 2048, b"unrestricted RSA signing key")]:
+            with self.subTest(algorithm=algorithm, bits=bits):
+                material = subprocess.check_output(["openssl", "genpkey", "-algorithm", algorithm,
+                                                    "-pkeyopt", f"rsa_keygen_bits:{bits}"], stderr=subprocess.PIPE)
+                self.key.write_bytes(material)
+                for result in (self.configure(), subprocess.run(
+                        [sys.executable, checker, "example.org", "--print-record"], capture_output=True)):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected, result.stderr)
+                    self.assertFalse(result.stdout)
+                self.assertFalse(self.env.exists())
+                self.assertEqual(self.key.read_bytes(), material)
+
     def test_published_dkim_key_matches_the_installation(self):
         checker = self.install / "check-dkim.py"
         shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", checker)

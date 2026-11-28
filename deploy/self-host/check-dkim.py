@@ -9,7 +9,7 @@ import shlex
 import subprocess
 import sys
 
-from configure import dkim_record, dkim_value, dns_name, rsa_public_key
+from configure import dkim_record, dkim_value, dns_name, signing_public_key
 
 
 def published_key(answer):
@@ -65,7 +65,7 @@ def main():
     args = parser.parse_args()
     owner = f"mail._domainkey.{args.domain}."
     key = Path(__file__).resolve().parent / "dkim/mail.key"
-    public = rsa_public_key(key.read_bytes())
+    public = signing_public_key(key.read_bytes())
     if args.print_value:
         print(dkim_value(public))
         return

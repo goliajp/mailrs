@@ -64,6 +64,26 @@ def rsa_public_key(pem):
         raise ValueError("OpenSSL could not read the DKIM signing key as an RSA private key.") from None
 
 
+def signing_public_key(pem):
+    public = rsa_public_key(pem)
+    modulus = subprocess.check_output(["openssl", "rsa", "-pubin", "-inform", "DER", "-modulus", "-noout"],
+                                      input=public, stderr=subprocess.PIPE)
+    bits = int(modulus.strip().split(b"=", 1)[1], 16).bit_length()
+    if not 2048 <= bits <= 8192:
+        raise ValueError(f"The sender supports RSA signing keys from 2048 to 8192 bits; this key has {bits} bits. "
+                         "Keep the existing key and plan a DKIM key rotation before switching traffic.")
+    # DKIM rsa-sha256 uses PKCS#1 v1.5 padding. OpenSSL can export the
+    # public part of a PSS-only key even though the sender cannot use it.
+    try:
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", "/dev/stdin", "-passin", "pass:",
+                        "-sigopt", "rsa_padding_mode:pkcs1", os.devnull],
+                       input=pem, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+    except subprocess.CalledProcessError:
+        raise ValueError("The DKIM key cannot sign using RSA PKCS#1 v1.5 with SHA-256. "
+                         "Use an unrestricted RSA signing key.") from None
+    return public
+
+
 def dkim_value(public):
     return "v=DKIM1; k=rsa; p=" + base64.b64encode(public).decode("ascii")
 
@@ -142,7 +162,7 @@ def main():
             write_new(key, private)
         except FileExistsError:
             pass
-    public = rsa_public_key(key.read_bytes())
+    public = signing_public_key(key.read_bytes())
     (install / "certs").mkdir(mode=0o700, exist_ok=True)
     contents = (f"MAILRS_VERSION={version}\nMAILRS_HOSTNAME={args.hostname}\n"
                 f"MAILRS_DOMAIN={args.domain}\nMAILRS_CORE_API_SECRET={secrets.token_hex(32)}\n")
