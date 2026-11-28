@@ -1,6 +1,7 @@
 """Check pre-DNS address selection and IMAP protocol replies."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import http.client
 import io
 from pathlib import Path
 import runpy
@@ -125,6 +126,45 @@ class MailPortTests(unittest.TestCase):
                             "mail.example.test", "127.0.0.1", 995, client, **args))
                     peer.result(timeout=6)
 
+    def test_https_checks_the_named_virtual_host_and_mailbox_readiness(self):
+        self.assertNotIn(443, probe["mail_ports"]())
+        self.assertIn(443, probe["mail_ports"](include_https=True))
+        prepare = runpy.run_path(str(Path(__file__).with_name("test-self-host.py")))["prepare"]
+        host = "mail.example.test"
+        with tempfile.TemporaryDirectory() as directory, socket.create_server(("127.0.0.1", 0)) as listener:
+            install = prepare(Path(directory))
+            cert = install / "certs/fullchain.pem"
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.load_cert_chain(cert, install / "certs/privkey.pem")
+            names = []
+            server.set_servername_callback(lambda _, name, __: names.append(name))
+            client = ssl.create_default_context(cafile=str(install / "ca.pem"))
+            pin = probe["certificate_fingerprint"](cert)
+            listener.settimeout(5)
+
+            def serve(status, body):
+                conn, _ = listener.accept()
+                with conn, server.wrap_socket(conn, server_side=True) as tls, tls.makefile("rb") as stream:
+                    tls.settimeout(5)
+                    self.assertEqual(stream.readline(), b"GET /api/readiness HTTP/1.1\r\n")
+                    self.assertEqual(http.client.parse_headers(stream)["Host"], host)
+                    tls.sendall(f"HTTP/1.1 {status} test\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+
+            with ThreadPoolExecutor(1) as pool:
+                for status, body, error in [(200, b'{"status":"ready"}', None), (503, b'', "HTTP 503"),
+                                            (200, b'<html>Welcome</html>', "did not return JSON"),
+                                            (200, b'{"status":"starting"}', "did not report ready")]:
+                    with self.subTest(status=status, body=body):
+                        peer = pool.submit(serve, status, body)
+                        args = dict(connect_port=listener.getsockname()[1], expected=pin)
+                        if error:
+                            with self.assertRaisesRegex(ValueError, error):
+                                probe["check"](host, "127.0.0.1", 443, client, **args)
+                        else:
+                            self.assertIn("webmail ready", probe["check"](host, "127.0.0.1", 443, client, **args))
+                        peer.result(timeout=6)
+                        self.assertEqual(names[-1], host)
+
     def test_all_selected_addresses_are_checked_even_when_one_fails(self):
         def connect(host, address, service, context, *, expected, min_valid_days):
             self.assertEqual(host, "mail.example.org")
@@ -135,12 +175,13 @@ class MailPortTests(unittest.TestCase):
         checks = Mock(side_effect=connect)
         with patch.dict(main.__globals__, check=checks), patch.object(socket, "getaddrinfo") as dns, \
              patch("sys.argv", ["probe", "mail.example.org", "--address", "127.0.0.1", "--address", "::1",
-                                "--address", "127.0.0.1"]), redirect_stdout(io.StringIO()) as out, \
+                                "--address", "127.0.0.1", "--check-https"]), redirect_stdout(io.StringIO()) as out, \
              redirect_stderr(io.StringIO()) as errors:
             self.assertEqual(main(), 1)
         dns.assert_not_called()
-        self.assertEqual(checks.call_count, 8)
-        self.assertEqual(out.getvalue().count("OK    "), 7)
+        self.assertEqual(checks.call_count, 10)
+        self.assertEqual(out.getvalue().count("OK    "), 9)
+        self.assertIn("::1  443 HTTPS webmail", out.getvalue())
         self.assertIn("::1  587", errors.getvalue())
 
     def test_connect_timeout_identifies_the_tcp_stage_for_each_protocol(self):

@@ -146,6 +146,8 @@ To check a planned address before publishing its A or AAAA record, add `--addres
 python3 check-mail-ports.py mail.example.org --address 192.0.2.10 --address 2001:db8::10
 ```
 
+If the mail hostname also serves webmail, add `--check-https` to verify the proxy on port 443 at each address. The probe sends the mail hostname as TLS SNI and the HTTP Host and requires `/api/readiness` to return HTTP 200 with `"status":"ready"`. An HTML response can indicate that the proxy routed the request to another site.
+
 After publishing DNS, repeat the check without `--address` to verify the addresses that resolve. The IMAPS check sends a CAPABILITY command and verifies the reply.
 
 Expect an `OK` for inbound SMTP (25), implicit TLS submission (465), STARTTLS submission (587), and IMAPS (993) on each address. A failure names the address and port and makes the command exit with an error. If just one address fails, check its routing, firewall and DNS record. If only port 25 times out, repeat the check from another network. Some providers restrict outbound SMTP on the machine running the check. For TLS errors, check the certificate chain, hostname and file permissions and inspect the core and receiver logs. Use a machine with IPv6 connectivity to verify a published AAAA record.
@@ -239,13 +241,13 @@ python3 check-mail-ports.py "$host" --expect-cert fullchain.pem
 
 Each successful check prints the leaf certificate’s expiration in UTC. For monitoring, add `--min-valid-days 7` to return a failure if any mail port has less than seven days remaining. Adjust the interval to your renewal schedule.
 
-For a Caddy HTTPS proxy using the same certificate, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation). Compare the renewed certificate with the fingerprint and expiry served on port 443.
+For a Caddy HTTPS proxy using the same certificate, run `caddy reload --force --config /etc/caddy/Caddyfile` on the proxy host (adjust the path for your installation). On the external probe machine, include HTTPS to check the renewed leaf and webmail readiness on every address:
 
 ```sh
-openssl x509 -in certs/fullchain.pem -noout -enddate -fingerprint -sha256
-openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error </dev/null |
-  openssl x509 -noout -enddate -fingerprint -sha256
+python3 check-mail-ports.py "$host" --expect-cert fullchain.pem --check-https
 ```
+
+If the proxy manages its certificate separately, run the mail fingerprint check above, then run the probe with `--check-https` and omit `--expect-cert` to check trust, hostname and readiness across the services.
 
 If a mail port still presents the old certificate after two minutes, check the file paths and permissions and inspect `docker compose logs core receiver`. For an older installation without automatic renewal, schedule a brief mail interruption and run `docker compose restart core receiver` followed by `docker compose up -d --wait`. To roll back, reinstall the saved pair, allow the mail listeners to reload (or restart the older services), reload the HTTPS proxy and verify against the saved public certificate.
 

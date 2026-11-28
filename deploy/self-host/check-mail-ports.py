@@ -3,7 +3,9 @@
 
 import argparse
 import hashlib
+import http.client
 import ipaddress
+import json
 from pathlib import Path
 import smtplib
 import socket
@@ -15,10 +17,12 @@ import time
 PORTS = {25: "SMTP STARTTLS", 465: "SMTP TLS", 587: "submission STARTTLS", 993: "IMAPS"}
 
 
-def mail_ports(include_pop3=False):
+def mail_ports(include_pop3=False, include_https=False):
     ports = PORTS.copy()
     if include_pop3:
         ports[995] = "POP3S"
+    if include_https:
+        ports[443] = "HTTPS webmail"
     return ports
 
 
@@ -115,6 +119,30 @@ def check_pop3(tls, stream):
 
 def check(host, address, service, context, *, connect_port=None, expected=None, min_valid_days=0):
     port = service if connect_port is None else connect_port
+    if service == 443:
+        with dial(address, port, 8) as tcp, context.wrap_socket(tcp, server_hostname=host) as tls:
+            summary = tls_summary(tls, expected, min_valid_days)
+            # Keep both SNI and the HTTP Host on the mail name while dialing this IP.
+            connection = http.client.HTTPSConnection(host, context=context)
+            connection.sock = tls
+            try:
+                connection.request("GET", "/api/readiness", headers={"Accept": "application/json"})
+                with connection.getresponse() as response:
+                    if response.status != 200:
+                        raise ValueError(f"webmail readiness returned HTTP {response.status}")
+                    body = response.read(65537)
+                    if len(body) > 65536:
+                        raise ValueError("webmail readiness response exceeds 64 KiB")
+                    try:
+                        readiness = json.loads(body)
+                    except ValueError:
+                        raise ValueError("webmail readiness did not return JSON; check the HTTPS proxy route") from None
+                    if not isinstance(readiness, dict) or readiness.get("status") != "ready":
+                        raise ValueError("webmail did not report ready")
+            finally:
+                connection.close()
+            return summary + "  webmail ready"
+
     if service in (993, 995):
         with dial(address, port, 8) as tcp:
             with context.wrap_socket(tcp, server_hostname=host) as tls:
@@ -156,6 +184,8 @@ def main():
     parser.add_argument("--min-valid-days", type=int, default=0, metavar="DAYS",
                         help="require at least this many days of leaf certificate validity on every endpoint")
     parser.add_argument("--check-pop3", action="store_true", help="also verify POP3 over TLS on port 995 and its UIDL capability")
+    parser.add_argument("--check-https", action="store_true",
+                        help="also check the HTTPS proxy certificate and Mailrs readiness on port 443")
     args = parser.parse_args()
     if args.min_valid_days < 0:
         parser.error("--min-valid-days must be nonnegative")
@@ -179,13 +209,13 @@ def main():
 
     failed = False
     for address in dict.fromkeys(addresses):
-        for port, protocol in mail_ports(args.check_pop3).items():
+        for port, protocol in mail_ports(args.check_pop3, args.check_https).items():
             label = f"{args.hostname}  {address}  {port} {protocol}"
             try:
                 summary = check(args.hostname, address, port, context, expected=expected,
                                 min_valid_days=args.min_valid_days)
                 print(f"OK    {label}  {summary}", flush=True)
-            except (OSError, ValueError, smtplib.SMTPException) as error:
+            except (OSError, ValueError, smtplib.SMTPException, http.client.HTTPException) as error:
                 print(f"FAIL  {label}  {error}", file=sys.stderr, flush=True)
                 failed = True
     return int(failed)

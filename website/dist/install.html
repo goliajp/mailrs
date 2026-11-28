@@ -140,7 +140,7 @@ python3 check-client-settings.py \
     <section id="renewal"><h2>Renew the mail certificate</h2><p>Follow “Renew the mail certificate” in the kit’s README to check and install the renewed key pair. The mail services in this kit check the files once a minute. Reload your HTTPS proxy separately. Keep the previous certificate and key until verification succeeds.</p>
       <p>On another machine, place the renewed public chain beside the port checker from the kit. Replace the hostname with yours.</p>
 <pre><code>python3 check-mail-ports.py mail.example.org --expect-cert fullchain.pem</code></pre>
-      <p>Each address should report <code>OK</code> for ports 25, 465, 587 and 993. A fingerprint mismatch identifies the address and port still serving a different certificate. Verify the HTTPS proxy on port 443 separately.</p></section>
+      <p>Each address should report <code>OK</code> for ports 25, 465, 587 and 993. A fingerprint mismatch identifies the address and port still serving a different certificate. If webmail uses the same hostname and renewed certificate, add <code>--check-https</code> to verify port 443 on every address. The proxy must serve the renewed certificate and return a ready Mailrs response. If the proxy uses a separate certificate, repeat with <code>--check-https</code> and omit <code>--expect-cert</code>.</p></section>
     <section id="recovery"><h2>Back up and restore the installation</h2>
       <p>Use the instructions that came with your installed version. See “Backup and recovery” in <code>deploy/self-host/README.md</code>.<span id="release-recovery-guide"></span></p>
       <dl>
