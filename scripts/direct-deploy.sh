@@ -563,6 +563,11 @@ else
     python3 deploy/self-host/check-mail-ports.py mail.golia.ai --check-pop3 --check-https
 fi
 
+if [ "${WEB_ONLY:-0}" = 1 ]; then
+    bash scripts/check-hosted-health.sh
+else
+    bash scripts/check-hosted-health.sh "$VERSION" "$HEAD_AT_START"
+fi
 bash scripts/check-hosted-discovery.sh
 
 if [ "${WEB_ONLY:-0}" = 1 ]; then

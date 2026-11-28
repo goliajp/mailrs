@@ -691,14 +691,7 @@ jobs:
             exit 1
 
       - name: verify the released web service and mailbox through public HTTPS
-        shell: bash
-        run: |
-          curl -fsS --max-time 10 -H 'Cache-Control: no-cache' https://mail.golia.ai/api/health |
-            jq -e --arg version "${GITHUB_REF_NAME#v}" --arg commit "$GITHUB_SHA" '
-              .version == $version and .commit == $commit and .ok == true and
-              .kevy == true and has("pg") and .pg == null' > /dev/null
-          curl -fsS --max-time 10 -H 'Cache-Control: no-cache' https://mail.golia.ai/api/readiness |
-            jq -e '.status == "ready"' > /dev/null
+        run: bash scripts/check-hosted-health.sh "${GITHUB_REF_NAME#v}" "$GITHUB_SHA"
 
       - name: verify public mail client and DAV discovery before announcing the release
         run: bash scripts/check-hosted-discovery.sh
