@@ -677,6 +677,8 @@ After a week, the core moves a still-undelivered message to `/data/.spool/unreso
 
 Back up the deployment directory (including `.env`, certificates and DKIM keys), `../kevy.toml`, reverse proxy configuration and all Docker data volumes. The mailbox volume contains Maildir, pending spool files and embedded kevy. The shared volume contains queued deliveries and sessions. Keep the exact images for the release with your recovery materials. Encrypt the backup and keep a copy off the mail host. To retain the container images for offline recovery, run this from the installation directory and copy the resulting archive off-host as well.
 
+The volume archive includes files in the named volumes. A separate mount below a data directory (for example, a bind mount at `/data/.spool`) stores its files elsewhere. The bundled backup and restore commands stop if they find one. For a customized layout, keep a separate backup of each mount and record its restore destination before moving data to the bundled layout.
+
 ```sh
 python3 volume-backup.py save-images /mnt/backups/mailrs-recovery-images
 ```

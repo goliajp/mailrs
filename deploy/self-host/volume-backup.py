@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from storage_layout import data_volumes, installed_subpath
+from storage_layout import check_container_mounts, data_volumes, installed_subpath
 from configure import ascii_domain, rsa_public_key, signing_public_key
 
 
@@ -70,6 +70,7 @@ def stores(restoring):
     for name, service, destination, container in services:
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
+        check_container_mounts(service, destination, container["Mounts"], container.get("HostConfig", {}).get("Tmpfs"))
         mounts = [m for m in container["Mounts"] if m["Destination"] == destination and m["Type"] == "volume"]
         if len(mounts) != 1:
             raise ValueError(f"expected a named volume mounted at {destination} on {service}")
@@ -88,6 +89,7 @@ def stores(restoring):
         if restoring and container["State"]["Status"] != "created":
             raise ValueError("restore requires a newly created Compose project")
         if service != "fetch":
+            check_container_mounts(service, "/data", container["Mounts"], container.get("HostConfig", {}).get("Tmpfs"))
             mailbox = [m for m in container["Mounts"]
                        if m["Destination"] == "/data" and m["Type"] == "volume"]
             if [m.get("Name") for m in mailbox] != [volumes["mailbox"]]:

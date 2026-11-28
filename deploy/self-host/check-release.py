@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from configure import release_images
-from storage_layout import data_volumes, installed_subpath
+from storage_layout import check_container_mounts, data_volumes, installed_subpath
 
 
 def docker(*args):
@@ -66,8 +66,9 @@ def check_installed_volumes(mounts_by_service):
         if not ids:
             raise ValueError(f"{service}: no existing container to verify; check the Compose project name")
         for container in ids:
-            mounts, options = json.loads(docker("inspect", "--format",
-                                               "[{{json .Mounts}},{{json .HostConfig.Mounts}}]", container))
+            mounts, options, tmpfs = json.loads(docker("inspect", "--format",
+                                               "[{{json .Mounts}},{{json .HostConfig.Mounts}},{{json .HostConfig.Tmpfs}}]", container))
+            check_container_mounts(service, destination, mounts, tmpfs)
             current = next((m for m in mounts if m["Destination"] == destination), {})
             if current.get("Type") != "volume" or current.get("Name") != expected:
                 installed = current.get("Name") or current.get("Type") or "no mount"

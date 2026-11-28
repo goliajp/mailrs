@@ -275,6 +275,15 @@ class RecoveryVolumeTests(unittest.TestCase):
         with patch.dict(stores.__globals__, service_container=containers.__getitem__, output=lambda *args: ""):
             for restoring in (False, True):
                 self.assertEqual(stores(restoring)[0]["mailbox"], "mailbox")
+                for role in ("core", "receiver", "sender", "web", "kevy"):
+                    nested = {"Type": "bind", "Destination": "/data/mail"}
+                    with patch.dict(containers[role], Mounts=[*containers[role]["Mounts"], nested]):
+                        with self.assertRaisesRegex(ValueError, f"{role}: mount at /data/mail"):
+                            stores(restoring)
+                with patch.dict(containers["web"], HostConfig={"Tmpfs": {"/data/uploads": "rw"}}):
+                    with self.assertRaisesRegex(ValueError, "web: mount at /data/uploads"):
+                        stores(restoring)
+
                 with patch.dict(containers, web=container("other")), self.assertRaisesRegex(ValueError, "web must mount"):
                     stores(restoring)
 
@@ -315,6 +324,15 @@ class RecoveryVolumeTests(unittest.TestCase):
         check = tool["data_volumes"]
         check(config, False)
         check(config, True)
+        for override in [
+            {"volumes": [*services["postgres"]["volumes"], mount("nested", "/var/lib/postgresql/18")]},
+            {"tmpfs": ["/var/lib/postgresql/18:rw"]},
+            {"configs": [{"source": "config", "target": "/var/lib/postgresql/custom.conf"}]},
+        ]:
+            with patch.dict(services["postgres"], override), self.assertRaisesRegex(ValueError, "hides part"):
+                check(config, True)
+        with patch.dict(services["postgres"], tmpfs=["/var/lib/postgresql-temp"]):
+            check(config, True)
         for role, replacement, error in (
             ("postgres", mount("alias", "/var/lib/postgresql"), "separate volume"),
             ("kevy", mount("alias"), "separate volume"),

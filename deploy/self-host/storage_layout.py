@@ -16,12 +16,34 @@ def installed_subpath(options, destination):
     return normpath((mount.get("VolumeOptions") or {}).get("Subpath") or ".")
 
 
+def check_nested_mounts(service, root, targets):
+    for target in targets:
+        if normpath(target).startswith(root + "/"):
+            raise ValueError(f"{service}: mount at {target} hides part of {root} from the volume backup; "
+                             "back up and restore that mount separately before using the bundled layout")
+
+
+def check_container_mounts(service, root, mounts, tmpfs):
+    targets = [m["Destination"] for m in mounts]
+    check_nested_mounts(service, root, [*targets, *(tmpfs or {})])
+
+
 def data_volumes(config, postgres):
     services = config["services"]
     declarations = config.get("volumes", {})
 
     def volume_at(service, target):
-        for mount in services[service].get("volumes", []):
+        config = services[service]
+        mounts = config.get("volumes", [])
+        tmpfs = config.get("tmpfs", [])
+        if isinstance(tmpfs, str):
+            tmpfs = [tmpfs]
+        targets = [m["target"] for m in mounts] + [t.split(":", 1)[0] for t in tmpfs]
+        for field in ("secrets", "configs"):
+            targets.extend(item["target"] for item in config.get(field, [])
+                           if isinstance(item, dict) and item.get("target"))
+        check_nested_mounts(service, target, targets)
+        for mount in mounts:
             if mount["target"] == target and mount["type"] == "volume":
                 if mount.get("read_only"):
                     raise ValueError(f"{service} needs a writable volume at {target}")
