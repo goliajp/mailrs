@@ -11,13 +11,12 @@ if [[ ! "$bundle" =~ ^/assets/[A-Za-z0-9_-]+\.js$ || ! -s "$dist$bundle" ]]; the
 fi
 if (( $# == 0 )); then exit 0; fi
 
-public_url=
 if [[ $1 == --public-url ]]; then
     if [[ $# != 2 || ! $2 =~ ^https?://[^/]+/?$ ]]; then
         echo "Expected --public-url followed by an HTTP or HTTPS origin" >&2
         exit 2
     fi
-    public_url=${2%/}
+    exec python3 "$(dirname "$0")/check-public-web-bundle.py" "$dist" "$2"
 fi
 
 fetch() {
@@ -25,13 +24,9 @@ fetch() {
     shift 2
     local flags=(-fsS --max-time 10)
     if [[ $mode == type ]]; then flags+=(-I -o /dev/null -w '%{content_type}'); fi
-    if [[ -n $public_url ]]; then
-        curl "${flags[@]}" "$public_url$path"
-    else
-        local command
-        printf -v command '%q ' curl "${flags[@]}" "http://localhost:3103$path"
-        "$@" "$command"
-    fi
+    local command
+    printf -v command '%q ' curl "${flags[@]}" "http://localhost:3103$path"
+    "$@" "$command"
 }
 
 for path in / "$bundle"; do

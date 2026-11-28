@@ -39,6 +39,9 @@ jobs:
       - name: bun install
         run: bun install --frozen-lockfile
 
+      - name: exercise public web asset checks
+        run: python3 ../scripts/test-public-web-bundle.py
+
       - name: verify API and client contracts
         run: ../scripts/check-client-contracts.sh
 
