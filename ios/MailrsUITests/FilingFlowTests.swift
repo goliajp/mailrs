@@ -128,7 +128,7 @@ final class FilingFlowTests: MailrsUITestCase {
         let labels = app.buttons["row.menu.label"]
         XCTAssertTrue(longPress(row(app, "Quarterly report"), until: labels), "no Labels in the row menu")
         labels.tap()
-        let work = app.buttons["row.menu.label.1"]
+        let work = app.buttons["Work"]
         XCTAssertTrue(work.waitForExistence(timeout: 5), "the reader's labels were not offered")
         work.tap()
         XCTAssertTrue(waitForVerb("label t1").contains("label t1"), "labelling never reached the server")

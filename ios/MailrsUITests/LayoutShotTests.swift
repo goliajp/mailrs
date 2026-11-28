@@ -212,7 +212,7 @@ final class LayoutShotTests: MailrsUITestCase {
         if longPress(row, until: labels) {
             shoot(app, "20-row-menu")
             labels.tap()
-            _ = app.buttons["row.menu.label.1"].waitForExistence(timeout: 5)
+            _ = app.buttons["Work"].waitForExistence(timeout: 5)
             shoot(app, "21-row-labels")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         }

@@ -41,7 +41,7 @@ final class TeamCalendarFlowTests: MailrsUITestCase {
         XCTAssertTrue(lists.waitForExistence(timeout: 15), "inbox never listed")
         lists.tap()
         let open = element(app, "open-calendar")
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "the menu offered no calendar")
+        scrollTo(app, element: open, named: "Calendar")
         open.tap()
 
         var cal = Calendar(identifier: .gregorian)

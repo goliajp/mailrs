@@ -41,7 +41,7 @@ final class InviteFlowTests: MailrsUITestCase {
             when.label.contains("8:00") || when.label.contains("08:00"),
             "the reader's own time is wrong or missing: \(when.label)")
 
-        XCTAssertTrue(app.buttons["invite.join"].exists, "no way to join the meeting")
+        XCTAssertTrue(element(app, "invite.join").isHittable, "no way to join the meeting")
         XCTAssertTrue(app.buttons["invite.accepted"].exists, "no way to answer it")
     }
 

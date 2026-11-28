@@ -130,7 +130,7 @@ final class SettingsFlowTests: MailrsUITestCase {
         XCTAssertTrue(sender.waitForExistence(timeout: 10), "the older message's sender was not shown")
         sender.press(forDuration: 1.0)
         element(app, "sender.file").tap()
-        element(app, "sender.file.promotions").tap()
+        app.buttons["Promotions"].tap()
         let body = waitForWrite("POST", "/api/senders/reclassify")?["body"] as? [String: Any]
         XCTAssertEqual(body?["bucket"] as? String, "promotions", "the bucket did not reach the server")
         XCTAssertEqual(body?["sender"] as? String, "alice@example.com", "the sender's address did not reach the server")
@@ -141,7 +141,7 @@ final class SettingsFlowTests: MailrsUITestCase {
         openQuarterlyReport(app)
         app.buttons["More"].firstMatch.tap()
         element(app, "thread.notify").tap()
-        element(app, "thread.notify.mute").tap()
+        app.buttons["Mute"].tap()
         let body = waitForWrite("PUT", "/api/notify/threads/t1")?["body"] as? [String: Any]
         XCTAssertEqual(body?["value"] as? String, "mute", "muting did not reach the server")
     }
