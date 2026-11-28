@@ -366,12 +366,36 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app-image: ${{ steps.verify.outputs.app-image }}
+      upgrade-baseline: ${{ steps.baseline.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: release-images
           path: release-assets
+      - name: find the preceding stable self-host release with pinned images
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/mailrs-releases.json"
+          previous=$(jq -sr --arg target "${version%%-*}" '
+            def parts: split(".") | map(tonumber);
+            def uploaded($name): any(.assets[]; .name == $name and .state == "uploaded" and .size > 0);
+            [ .[][] | select(.draft == false and .prerelease == false)
+              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+              | (.tag_name | ltrimstr("v")) as $v
+              | select(($v | parts) < ($target | parts))
+              | select(uploaded("mailrs-self-host-" + $v + ".tar.gz") and uploaded("mailrs-images-" + $v + ".txt"))
+              | $v ] | max_by(parts) // empty' "$RUNNER_TEMP/mailrs-releases.json")
+          echo "version=$previous" >> "$GITHUB_OUTPUT"
+          if [[ -n "$previous" ]]; then
+            echo "Upgrade baseline: v$previous" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No earlier stable installation kit with pinned images was found. This run covers fresh installs and cold restores only." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: package the installation kit with its published image references
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -432,7 +456,7 @@ jobs:
     name: Recover the downloadable kit (${{ matrix.arch }}, ${{ matrix.backend }})
     needs: [gate, verify-kit]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -479,6 +503,39 @@ jobs:
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
             --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --recovery-messages 4 \
             --expect-release-commit "$GITHUB_SHA"
+
+      - name: upgrade from the preceding pinned release and roll back its mailbox
+        if: ${{ needs.verify-kit.outputs.upgrade-baseline != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.verify-kit.outputs.upgrade-baseline }}
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          kit="mailrs-self-host-$version"
+          gh release download "v$PREVIOUS" --repo "$GITHUB_REPOSITORY" \
+            --pattern "mailrs-images-$PREVIOUS.txt" --dir "$RUNNER_TEMP"
+          cd "$kit"
+          "$RUNNER_TEMP/mailrs-check/bin/python" - <<'PYTHON'
+          import os, runpy, subprocess, sys
+          from pathlib import Path
+          install = Path("deploy/self-host")
+          read_images = runpy.run_path(str(install / "configure.py"))["release_images"]
+          previous = os.environ["PREVIOUS"]
+          old_list = Path(os.environ["RUNNER_TEMP"]) / f"mailrs-images-{previous}.txt"
+          old_app, old_pg = read_images(old_list.read_text(), previous)
+          version = (install / "VERSION").read_text().strip()
+          new_app, new_pg = read_images((install / "release-images.txt").read_text(), version)
+          commit = (install / "COMMIT").read_text().strip()
+          if commit != os.environ["GITHUB_SHA"]:
+              sys.exit("The upgrade target differs from the release commit")
+          command = [sys.executable, "scripts/test-self-host.py", old_app, "--upgrade-to", new_app,
+                     "--pull", "--check-admin", "--check-drafts", "--recovery-messages", "4",
+                     "--expect-release-version", version, "--expect-release-commit", commit]
+          if os.environ["BACKEND"] == "postgres":
+              command.extend(["--pg-core-image", old_pg, "--upgrade-pg-core-image", new_pg])
+          subprocess.run(command, check=True)
+          PYTHON
 
   deploy:
     name: deploy to prod
