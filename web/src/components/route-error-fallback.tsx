@@ -25,7 +25,7 @@ export function RouteErrorFallback() {
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center">
       <h1 className="text-fg text-2xl font-semibold">{t('error.title')}</h1>
       <p className="text-fg-secondary max-w-md text-sm">{message}</p>
-      <div className="flex gap-2">
+      <div className="flex gap-2 max-sm:[&_button]:min-h-11">
         {isAuth ? (
           <Button onClick={() => navigate('/login')} variant="primary">
             {t('login.signIn')}
