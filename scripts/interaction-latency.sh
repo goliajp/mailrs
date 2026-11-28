@@ -42,7 +42,7 @@ ROOT="$PWD"
 
 BIN_DIR="${BIN_DIR:-$ROOT/target/release}"
 THREADS="${LATENCY_THREADS:-30000}"
-KEVY_IMAGE="${KEVY_IMAGE:-ghcr.io/goliajp/kevy:6.4.0}"
+KEVY_IMAGE="${KEVY_IMAGE:-ghcr.io/goliajp/kevy:7.0.0}"
 KEVY_PORT="${KEVY_PORT:-6048}"
 CORE_PORT="${CORE_PORT:-6039}"
 WEB_PORT="${WEB_PORT:-6040}"
@@ -260,15 +260,28 @@ echo "== measuring =="
 set +e
 LATENCY_BASE="http://localhost:$PREVIEW_PORT" \
 LATENCY_USER="bench@latency.local" LATENCY_PASS="bench-password" \
-LATENCY_THREADS="$THREADS" \
+LATENCY_THREADS="$THREADS" LATENCY_RESULT="$WORK/interaction-latency.json" \
     bunx playwright test -c "${PW_CONFIG:-playwright.latency.config.ts}" "$@"
 rc=$?
 set -e
 
-RESULT="perf-results/interaction-latency.json"
-if [ "$rc" = 0 ] && [ -f "$RESULT" ] && grep -q '"verdict": "not measured"' "$RESULT"; then
-    echo "!! 未测 / not measured: the machine was too busy, see $RESULT" >&2
-    exit 3
+if [ "${PW_CONFIG:-playwright.latency.config.ts}" = playwright.latency.config.ts ]; then
+    if [ -f "$WORK/interaction-latency.json" ]; then
+        mkdir -p perf-results
+        cp "$WORK/interaction-latency.json" perf-results/interaction-latency.json
+    fi
+    if [ "$rc" = 0 ]; then
+        python3 - "$WORK/interaction-latency.json" <<'PYRESULT' || exit 3
+import json, sys
+from pathlib import Path
+result = Path(sys.argv[1])
+if not result.is_file():
+    sys.exit("No measurement report was produced by this run.")
+report = json.loads(result.read_text())
+if report["verdict"] != "measured" or not report["results"]:
+    sys.exit("No valid interaction measurements in this run. See perf-results/interaction-latency.json.")
+PYRESULT
+    fi
 fi
 if [ "$rc" != 0 ]; then
     echo "-- server logs (tail) --" >&2

@@ -152,7 +152,8 @@ test.afterAll(() => {
   }
   const dir = path.join(__dirname, '../perf-results')
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'interaction-latency.json'), JSON.stringify(out, null, 2))
+  const resultPath = process.env.LATENCY_RESULT ?? path.join(dir, 'interaction-latency.json')
+  fs.writeFileSync(resultPath, JSON.stringify(out, null, 2))
   printTable(load)
   if (!measured) {
     console.log(
