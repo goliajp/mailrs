@@ -4690,6 +4690,7 @@ dependencies = [
  "chrono",
  "getrandom 0.4.3",
  "kevy-client",
+ "libc",
  "mailrs-apns",
  "mailrs-arf",
  "mailrs-attachment-extract",

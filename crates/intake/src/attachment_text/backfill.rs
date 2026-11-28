@@ -158,7 +158,30 @@ pub struct Progress {
     pub updated_at: i64,
 }
 
-/// This process's resident memory, in bytes, from `/proc/self/status`.
+/// This process's current resident memory, in bytes.
+#[cfg(target_os = "macos")]
+pub fn own_rss() -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+    let len = size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // SAFETY: proc_pidinfo writes at most len bytes into the aligned task-info buffer.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            std::process::id() as libc::pid_t,
+            libc::PROC_PIDTASKINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            len,
+        )
+    };
+    if written != len {
+        return None;
+    }
+    // SAFETY: a successful full-sized PROC_PIDTASKINFO query initialized the structure.
+    Some(unsafe { info.assume_init() }.pti_resident_size)
+}
+
+/// This process's current resident memory, in bytes, when procfs exposes it.
+#[cfg(not(target_os = "macos"))]
 pub fn own_rss() -> Option<u64> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;

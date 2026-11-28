@@ -413,7 +413,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let p = load(&state).unwrap();
-        // on a host without /proc the memory cannot be read: paused, said so
+        // If the operating system cannot report memory usage, the worker must pause.
         match own_rss() {
             Some(_) => {
                 assert_eq!(p.state, RunState::Done, "{p:?}");
