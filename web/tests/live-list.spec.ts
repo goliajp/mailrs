@@ -162,18 +162,36 @@ test('mail for the open tab appears in it, for N & P too', async ({ page }) => {
   await expect(rows(page).filter({ hasText: note.subject })).toHaveCount(1)
 })
 
-test('the inbox can be reloaded after its page download is interrupted', async ({ page }) => {
-  await stub(page)
-  const chunk = '**/assets/chat-*.js'
-  await page.route(chunk, (route) => route.abort('internetdisconnected'))
-  await page.goto('/mail')
-  await expect(page.getByText('Check your connection, then reload this page.')).toBeVisible()
-  await expect(page.locator('body')).not.toContainText('/assets/')
-  await page.unroute(chunk)
-  await page.getByRole('button', { name: 'Reload' }).click()
-  await expect(page).toHaveURL(/\/mail$/)
-  await expect(rows(page).filter({ hasText: 'older inbox mail' })).toHaveCount(1)
-})
+for (const device of ['desktop', 'phone'] as const) {
+  test(`the inbox can be reloaded after its page download is interrupted on a ${device}`, async ({
+    page,
+  }) => {
+    if (device === 'phone') await page.setViewportSize({ height: 844, width: 320 })
+    await stub(page)
+    const chunk = '**/assets/chat-*.js'
+    await page.route(chunk, (route) =>
+      device === 'desktop'
+        ? route.abort('internetdisconnected')
+        : route.fulfill({ body: 'Service unavailable', status: 503 })
+    )
+    await page.goto('/mail')
+    await expect(page.getByText('Check your connection, then reload this page.')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('/assets/')
+    if (device === 'phone') {
+      for (const name of ['Reload', 'Home']) {
+        const button = page.getByRole('button', { exact: true, name })
+        await expect(button).toBeInViewport({ ratio: 1 })
+        const bounds = await button.boundingBox()
+        expect(bounds!.height).toBeGreaterThanOrEqual(44)
+        expect(bounds!.width).toBeGreaterThanOrEqual(44)
+      }
+    }
+    await page.unroute(chunk)
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await expect(page).toHaveURL(/\/mail$/)
+    await expect(rows(page).filter({ hasText: 'older inbox mail' })).toHaveCount(1)
+  })
+}
 
 test('Home opens the named list after another folder has been visited', async ({ page }) => {
   const server = await stub(page)
