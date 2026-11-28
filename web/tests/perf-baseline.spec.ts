@@ -74,10 +74,12 @@ function record(flow: string, vitals: Vitals) {
 test('login page: LCP + CLS within budget', async ({ page }) => {
   await armVitals(page)
   await page.goto('/', { waitUntil: 'networkidle' })
+  await expect(page.locator('#login-email')).toBeVisible()
+  await expect(page.locator('#login-password')).toBeVisible()
   const vitals = await readVitals(page)
   record('login', vitals)
   expect(vitals.lcp, `LCP ${vitals.lcp}ms exceeds ${BUDGET.lcp}ms`).toBeLessThan(BUDGET.lcp)
-  expect(vitals.cls ?? 0, `CLS ${vitals.cls} exceeds ${BUDGET.cls}`).toBeLessThan(BUDGET.cls)
+  expect(vitals.cls, `CLS ${vitals.cls} exceeds ${BUDGET.cls}`).toBeLessThan(BUDGET.cls)
 })
 
 // ── Tier 2: authenticated flows (opt-in via env) ──────────────────
@@ -110,7 +112,7 @@ test.describe('authenticated flows', () => {
     const vitals = await readVitals(page)
     record('dashboard', vitals)
     expect(vitals.lcp, `LCP ${vitals.lcp}ms`).toBeLessThan(BUDGET.lcp)
-    expect(vitals.cls ?? 0, `CLS ${vitals.cls}`).toBeLessThan(BUDGET.cls)
+    expect(vitals.cls, `CLS ${vitals.cls}`).toBeLessThan(BUDGET.cls)
   })
 
   test('open thread: INP within budget', async ({ page }) => {
@@ -125,6 +127,6 @@ test.describe('authenticated flows', () => {
     const vitals = await readVitals(page)
     record('open-thread', vitals)
     expect(vitals.inp, `INP ${vitals.inp}ms`).toBeLessThan(BUDGET.inp)
-    expect(vitals.cls ?? 0, `CLS ${vitals.cls}`).toBeLessThan(BUDGET.cls)
+    expect(vitals.cls, `CLS ${vitals.cls}`).toBeLessThan(BUDGET.cls)
   })
 })
