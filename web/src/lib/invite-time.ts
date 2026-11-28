@@ -27,16 +27,20 @@ export function formatCompactRange(
   start: CalDateTime | null | undefined,
   end: CalDateTime | null | undefined
 ): string {
+  const shortDate: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
+  if (isDateOnly(start)) return allDayRange(start, end, shortDate)
   const sd = toLocalDate(start)
   if (!sd) return ''
-  const sLabel = `${sd.getMonth() + 1}月${sd.getDate()}日 ${fmtHm(sd)}`
+  const sLabel = `${sd.toLocaleDateString(currentLocale(), shortDate)} ${fmtHm(sd)}`
   const ed = toLocalDate(end)
   if (!ed) return sLabel
   const sameDay =
     sd.getFullYear() === ed.getFullYear() &&
     sd.getMonth() === ed.getMonth() &&
     sd.getDate() === ed.getDate()
-  const eLabel = sameDay ? fmtHm(ed) : `${ed.getMonth() + 1}月${ed.getDate()}日 ${fmtHm(ed)}`
+  const eLabel = sameDay
+    ? fmtHm(ed)
+    : `${ed.toLocaleDateString(currentLocale(), shortDate)} ${fmtHm(ed)}`
   return `${sLabel} → ${eLabel}`
 }
 
@@ -48,7 +52,7 @@ export function formatDateTime(dt: CalDateTime | null | undefined): string {
   // A date is a date. An all-day event has no offset, and giving it one
   // is how it lands on the wrong day for readers west of the organiser.
   if (isDateOnly(dt)) {
-    return d.toLocaleDateString(currentLocale(), { dateStyle: 'medium' })
+    return d.toLocaleDateString(currentLocale(), { dateStyle: 'medium', timeZone: 'UTC' })
   }
   return d.toLocaleString(currentLocale(), {
     dateStyle: 'medium',
@@ -77,6 +81,7 @@ export function formatLocalRange(
   start: CalDateTime | null | undefined,
   end: CalDateTime | null | undefined
 ): string {
+  if (isDateOnly(start)) return allDayRange(start, end, { dateStyle: 'medium' })
   const s = formatDateTime(start)
   const e = formatDateTime(end)
   if (!s) return ''
@@ -153,7 +158,7 @@ export function formatOrganiserTime(
 }
 
 export function isDateOnly(dt: CalDateTime | null | undefined): boolean {
-  return !!dt && typeof dt !== 'string' && 'Date' in dt
+  return typeof dt === 'string' ? /^\d{4}-\d{2}-\d{2}$/.test(dt) : !!dt && 'Date' in dt
 }
 
 export function isUtc(dt: CalDateTime | null | undefined): boolean {
@@ -191,6 +196,21 @@ export function toLocalDate(dt: CalDateTime | null | undefined): Date | null {
 export function zoneNameOf(dt: CalDateTime | null | undefined): null | string {
   if (!dt || typeof dt === 'string') return null
   return 'Zoned' in dt ? dt.Zoned.tz_name : null
+}
+
+function allDayRange(
+  start: CalDateTime | null | undefined,
+  end: CalDateTime | null | undefined,
+  options: Intl.DateTimeFormatOptions
+): string {
+  const first = toLocalDate(start)
+  if (!first) return pickIso(start) ?? ''
+  const format = new Intl.DateTimeFormat(currentLocale(), { ...options, timeZone: 'UTC' })
+  const label = format.format(first)
+  const last = isDateOnly(end) ? toLocalDate(end) : null
+  if (!last) return label
+  last.setUTCDate(last.getUTCDate() - 1)
+  return last > first ? `${label} → ${format.format(last)}` : label
 }
 
 /// Two zone names that mean the same place. Exact match, plus the

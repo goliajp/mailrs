@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { currentLocale } from '@/i18n'
 import {
+  formatCompactRange,
   formatDateTime,
   formatEpochOrIso,
+  formatLocalRange,
   formatOrganiserTime,
   isDateOnly,
   toLocalDate,
@@ -38,6 +41,22 @@ describe('invite times', () => {
     const dt = { Date: '2026-08-20' }
     expect(isDateOnly(dt)).toBe(true)
     expect(formatDateTime(dt)).not.toMatch(/\d:\d\d/)
+  })
+
+  it('shows the occupied calendar dates in both invitation layouts', () => {
+    const first = { Date: '2026-12-31' }
+    const midnight = new Date('2026-12-31T00:00:00Z')
+    const locale = currentLocale()
+    for (const [range, options] of [
+      [formatLocalRange, { dateStyle: 'medium' }],
+      [formatCompactRange, { day: 'numeric', month: 'short' }],
+    ] as const) {
+      const day = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' })
+      expect(range(first, '2027-01-01')).toBe(day.format(midnight))
+      expect(range(first, { Date: '2027-01-03' })).toBe(
+        day.format(midnight) + ' → ' + day.format(new Date('2027-01-02T00:00:00Z'))
+      )
+    }
   })
 
   // Gmail shows both zones when they differ, and it is right to: "08:00"
