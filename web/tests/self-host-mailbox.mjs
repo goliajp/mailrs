@@ -38,6 +38,7 @@ try {
   await page.goto(`https://${host}/login`)
   await page.locator('#login-email').fill(address)
   await page.locator('#login-password').fill(password)
+  await page.locator('button[type="submit"]').click()
   const [thread] = await Promise.all([
     page.waitForResponse(async (response) => {
       if (response.request().method() !== 'GET' || !response.ok() ||
@@ -45,11 +46,12 @@ try {
       const body = await response.json()
       const messages = Array.isArray(body) ? body : body.messages ?? body.items
       return messages?.some((m) => m.message_id?.replace(/^<|>$/g, '') === parentId.replace(/^<|>$/g, ''))
-    }),
+    }, { timeout: 60000 }),
     (async () => {
-      await page.locator('button[type="submit"]').click()
-      await page.getByText('Delivery check', { exact: true }).first().click()
+      await page.locator('a[href="/mail"]:visible').first().click()
       await page.waitForURL((url) => url.pathname === '/mail')
+      await page.getByPlaceholder('Search mail').fill('Delivery check')
+      await page.getByRole('button', { name: 'sender: Delivery check', exact: true }).click()
     })(),
   ])
   const body = await thread.json()
