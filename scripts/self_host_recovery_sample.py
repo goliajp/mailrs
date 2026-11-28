@@ -147,22 +147,22 @@ def verify(stack, address, password, tls, sample):
         if sample.folder != "INBOX":
             status, rows = imap.list('""', sample.folder)
             if status != "OK" or not any(isinstance(row, bytes) and row.endswith(sample.folder.encode()) for row in rows):
-                raise RuntimeError("restored client folder is missing from LIST")
+                raise RuntimeError("sample folder is missing from LIST")
         if inventory(imap, sample.folder) != (sample.uid_validity, sample.uids):
-            raise RuntimeError("cold restore changed the sample folder's UIDVALIDITY or message UIDs")
+            raise RuntimeError("sample folder UIDVALIDITY or message UIDs differ from the source")
         dates, flags = message_metadata(imap, sample.uids)
         if flags != sample.flags:
-            raise RuntimeError("cold restore changed persistent flags or keywords on a sample message")
+            raise RuntimeError("sample flags or keywords differ from the source")
         if dates != sample.internal_dates:
-            raise RuntimeError("cold restore changed a sample message's INTERNALDATE")
+            raise RuntimeError("sample INTERNALDATE differs from the source")
         if len(sample.uids) != len(sample.digests):
             raise RuntimeError("missing source message digests for the recovery sample")
         for uid, expected in zip(sample.uids, sample.digests):
             status, rows = imap.uid("FETCH", uid, "(BODY.PEEK[])")
             bodies = [row[1] for row in rows if isinstance(row, tuple)]
             if status != "OK" or len(bodies) != 1 or hashlib.sha256(bodies[0]).digest() != expected:
-                raise RuntimeError(f"cold restore changed the message at UID {uid.decode()}")
-    print(f"Verified {len(sample.uids)} restored UIDs, persistent flags, INTERNALDATE values and full-message SHA-256 digests.", flush=True)
+                raise RuntimeError(f"message content differs from the source at UID {uid.decode()}")
+    print(f"Verified {len(sample.uids)} message UIDs, persistent flags, INTERNALDATE values and full-message SHA-256 digests.", flush=True)
 
 def verify_export(stack, address, password, samples):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
@@ -186,4 +186,15 @@ def verify_export(stack, address, password, samples):
                     raise RuntimeError("MBOX export contained an unexpected message or attachment")
     if expected:
         raise RuntimeError("MBOX export omitted mail from the restored folders")
-    print("Verified restored dotted and nested folder attachments in the MBOX export.", flush=True)
+    print("Verified dotted and nested folder attachments in the MBOX export.", flush=True)
+
+
+def verify_mailbox_sample(stack, address, password, tls, samples, *, deleted_parent=False):
+    for sample in samples:
+        verify(stack, address, password, tls, sample)
+    if deleted_parent:
+        with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
+            imap.login(address, password)
+            check_deleted_parent(imap)
+    if len(samples) > 1:
+        verify_export(stack, address, password, samples)

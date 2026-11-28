@@ -1148,6 +1148,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_ios_mailbox(stack, password)
     if check_android:
         check_android_mailbox(stack, password)
+    samples = []
     sample = None
     dotted_sample = None
     reused_sample = None
@@ -1171,9 +1172,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                                 folder=old_folder)
             if reused_sample.uid_validity == sample.uid_validity:
                 raise RuntimeError("reusing the renamed folder name retained its old UIDVALIDITY")
+        samples = [group for group in (sample, dotted_sample, reused_sample) if group]
         if expected_commit and not upgrade_to:
             sample_token = stack.login(sample_password, sample_address)
-            samples = [group for group in (sample, dotted_sample, reused_sample) if group]
             verify_dashboard_total(stack, sample_token, sum(len(group.uids) for group in samples))
             verify_dashboard_folders(stack, sample_token, samples)
         if check_delete:
@@ -1261,6 +1262,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_backend_health(stack)
             verify_dashboard_storage(stack, token)
         verify_mailbox(stack, password, token, tls, message, delivered)
+        if samples:
+            recovery_sample.verify_mailbox_sample(stack, sample_address, sample_password, tls, samples,
+                                                  deleted_parent=check_delete)
+            print("Upgraded mailbox preserved the pre-upgrade sample.", flush=True)
         if check_admin:
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
         if check_pop3 and pop3_delivery_id(stack, password, tls, delivered) != pop_id:
@@ -1414,21 +1419,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
     mail_exchange_verified = time.monotonic()
     sample_result = {}
-    if sample:
-        recovery_sample.verify(restored, sample_address, sample_password, tls, sample)
+    if samples:
+        recovery_sample.verify_mailbox_sample(restored, sample_address, sample_password, tls, samples,
+                                              deleted_parent=check_delete)
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
-    if dotted_sample:
-        recovery_sample.verify(restored, sample_address, sample_password, tls, dotted_sample)
-        if check_delete:
-            with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=30) as imap:
-                imap.login(sample_address, sample_password)
-                recovery_sample.check_deleted_parent(imap)
-        samples = [sample, dotted_sample]
-        if reused_sample:
-            recovery_sample.verify(restored, sample_address, sample_password, tls, reused_sample)
-            samples.append(reused_sample)
-        recovery_sample.verify_export(restored, sample_address, sample_password, samples)
     verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
