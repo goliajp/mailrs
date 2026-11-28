@@ -76,7 +76,9 @@ class ConfigureTests(unittest.TestCase):
         script = self.install / "setup-admin.py"
         shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
         docker = self.install / "docker"
-        docker.write_text('#!/bin/sh\necho "$2" >> calls\n'
+        docker.write_text('#!/bin/sh\n'
+                          'if [ "$2 $3" = "start --help" ]; then echo "${START_FLAGS:---wait --wait-timeout}"; exit 0; fi\n'
+                          'echo "$2" >> calls\n'
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
                           'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
                           'if [ "$2" = stop ] || [ "$2" = start ]; then echo "$*" >> changed; fi\n'
@@ -106,6 +108,12 @@ class ConfigureTests(unittest.TestCase):
 
         changed = self.install / "changed"
         changed.unlink()
+        outdated = subprocess.run([sys.executable, script, "reader@example.org"],
+                                  env=dict(env, START_FLAGS="--wait-timeout"), capture_output=True)
+        self.assertNotEqual(outdated.returncode, 0)
+        self.assertIn(b"Update the Docker Compose plugin", outdated.stderr)
+        self.assertFalse(changed.exists())
+        (self.install / "calls").unlink()
         quiet = dict(env, STATES="web exited\nreceiver exited\ncore running")
         result = subprocess.run([sys.executable, script, "Reader@BÜCHER.example"], env=quiet, capture_output=True)
         self.assertEqual((self.install / "grant-address").read_text().strip(), "Reader@xn--bcher-kva.example")

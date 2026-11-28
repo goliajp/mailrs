@@ -49,6 +49,11 @@ def grant(address):
     if "core" not in active:
         sys.exit("The core must be running before administrator setup.")
 
+    start_help = subprocess.check_output([*compose, "start", "--help"], text=True)
+    if not {"--wait", "--wait-timeout"}.issubset(start_help.split()):
+        sys.exit("Update the Docker Compose plugin before administrator setup. "
+                 "Its start command must support --wait and --wait-timeout.")
+
     try:
         subprocess.run([*compose, "stop", *active], check=True)
         subprocess.run([*compose, "run", "--rm", "--no-deps", "-T", "--entrypoint",
