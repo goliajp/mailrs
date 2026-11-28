@@ -181,6 +181,7 @@ test('an emailed reset link stays open while signed out', async ({ page }) => {
   })
   await page.goto('/reset-password?token=fixture', { waitUntil: 'networkidle' })
   await expect(page.locator('#reset-password')).toBeVisible()
+  await expect(page.locator('#reset-password')).toHaveAccessibleDescription('At least 12 characters')
   await expect(page).toHaveURL(/\/reset-password\?token=fixture$/)
   expect(privateRequests).toEqual([])
 })

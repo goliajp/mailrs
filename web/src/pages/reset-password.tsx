@@ -91,6 +91,7 @@ export function ResetPassword() {
       <AuthField
         autoComplete="new-password"
         autoFocus
+        helperText={t('reset.passwordHelp')}
         id="reset-password"
         label={t('reset.newPassword')}
         onChange={setPassword}
