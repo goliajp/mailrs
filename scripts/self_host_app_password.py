@@ -13,7 +13,8 @@ from urllib.request import Request, urlopen
 import self_host_authenticator as authenticator
 
 
-def check_jmap_device(stack, address, authorization, expect_access):
+def check_jmap_device(stack, address, authorization, expected_status):
+    expect_access = expected_status == 200
     # Exercise the proxy-to-web hop from the trusted loopback address. Feed
     # the device credential to curl on stdin so it stays out of process lists.
     def request(route, payload=None):
@@ -25,7 +26,7 @@ def check_jmap_device(stack, address, authorization, expect_access):
         response = stack.compose(*args, input=f'header = "Authorization: {authorization}"\n',
                                  capture_output=True, text=True)
         body, code = response.stdout.rsplit("\n", 1)
-        if int(code) != (200 if expect_access else 401):
+        if int(code) != expected_status:
             raise RuntimeError(f"JMAP {route} returned HTTP {code}")
         return json.loads(body) if expect_access else None
 
@@ -71,13 +72,17 @@ def check_app_password(stack, tls):
     if "password" in entry:
         raise RuntimeError("device directory returned a password")
 
-    def clients(expect_access):
+    def clients(state):
+        expect_access = state == "active"
+        unavailable = state == "unavailable"
         with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
             try:
                 imap.login(address, device)
             except imaplib.IMAP4.abort:
                 raise
-            except imaplib.IMAP4.error:
+            except imaplib.IMAP4.error as error:
+                if unavailable and "[UNAVAILABLE]" not in str(error):
+                    raise RuntimeError("IMAP did not report a temporary authentication outage") from None
                 if expect_access:
                     raise RuntimeError("IMAP rejected the active device password") from None
             else:
@@ -87,28 +92,34 @@ def check_app_password(stack, tls):
             try:
                 smtp.login(address, device)
             except smtplib.SMTPAuthenticationError as error:
-                if expect_access or error.smtp_code != 535:
+                if expect_access or error.smtp_code != (454 if unavailable else 535):
                     raise RuntimeError(f"SMTP authentication returned {error.smtp_code}") from None
             else:
                 if not expect_access:
-                    raise RuntimeError("SMTP accepted a revoked device password")
+                    raise RuntimeError("SMTP unexpectedly accepted the device password")
         basic = base64.b64encode(f"{address}:{device}".encode()).decode()
-        check_jmap_device(stack, address, "Basic " + basic, expect_access)
+        failure_status = 503 if unavailable else 401
+        check_jmap_device(stack, address, "Basic " + basic, 200 if expect_access else failure_status)
         req = Request(origin + "/dav/", method="PROPFIND", headers={"Depth": "0", "Authorization": "Basic " + basic})
         try:
             with urlopen(req, timeout=10) as reply:
                 status = reply.status
         except HTTPError as error:
             status = error.code
-        if status != (207 if expect_access else 401):
+        if status != (207 if expect_access else failure_status):
             raise RuntimeError(f"DAV returned {status} for the device password")
 
-    clients(True)
+    clients("active")
     stack.compose("stop", "kevy")
     stack.start()
-    clients(True)
+    clients("active")
+    stack.compose("stop", "kevy")
+    try:
+        clients("unavailable")
+    finally:
+        stack.start()
     api("DELETE", collection + "/" + created["id"])
-    clients(False)
+    clients("revoked")
     api("POST", "/api/auth/totp/disable", {"code": authenticator.code(setup_key)})
     if api("GET", "/api/auth/totp/status").get("enabled") is not False:
         raise RuntimeError("authenticator remained enabled after removal")
