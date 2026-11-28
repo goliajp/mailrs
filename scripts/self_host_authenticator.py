@@ -40,11 +40,16 @@ def enroll(stack, api, origin, address, password):
 
     stack.compose("stop", "kevy")
     try:
+        started = time.monotonic()
         try:
             login({})
+        except TimeoutError as error:
+            raise RuntimeError("sign-in did not return an HTTP response within 10 seconds while shared Kevy was stopped") from error
         except HTTPError as error:
             if error.code not in (500, 503) or error.headers.get_all("Set-Cookie"):
                 raise RuntimeError(f"unexpected sign-in response during storage outage: HTTP {error.code}") from None
+            elapsed = time.monotonic() - started
+            print(f"Shared Kevy outage: sign-in returned HTTP {error.code} in {elapsed:.3f}s without a session cookie.", flush=True)
         else:
             raise RuntimeError("sign-in succeeded while authenticator storage was offline")
     finally:

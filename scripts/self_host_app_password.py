@@ -104,6 +104,9 @@ def check_app_password(stack, tls):
             raise RuntimeError(f"DAV returned {status} for the device password")
 
     clients(True)
+    stack.compose("stop", "kevy")
+    stack.start()
+    clients(True)
     api("DELETE", collection + "/" + created["id"])
     clients(False)
     api("POST", "/api/auth/totp/disable", {"code": authenticator.code(setup_key)})

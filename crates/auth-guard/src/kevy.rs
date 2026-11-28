@@ -178,6 +178,11 @@ impl KevyLoginGuard {
     ) -> io::Result<R> {
         let idx = self.next.fetch_add(1, Ordering::Relaxed) % self.pool.len();
         let mut slot = self.pool[idx].lock().unwrap_or_else(|e| e.into_inner());
+        // Probe before running the operation. Some operations consume a credential
+        // or increment a counter and cannot safely be replayed.
+        if slot.as_mut().is_some_and(|conn| conn.ping().is_err()) {
+            *slot = None;
+        }
         if slot.is_none() {
             *slot = Some(Connection::connect(&self.url).map_err(io::Error::from)?);
         }
@@ -309,6 +314,25 @@ pub fn guard_for(url: Option<&str>) -> Arc<dyn LoginGuard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_use_after_disconnect_replaces_each_cached_connection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("kevy://{}", listener.local_addr().unwrap());
+        let guard = KevyLoginGuard::new("mem://guard-reconnect", LoginPolicy::default());
+        for slot in &guard.pool {
+            let connection = Connection::connect(&url).unwrap();
+            let (peer, _) = listener.accept().unwrap();
+            drop(peer);
+            *slot.lock().unwrap() = Some(connection);
+        }
+        for expected in 1..=guard.pool.len() {
+            let observed = guard
+                .with_ops(|conn, _, _| Ok(conn.incr(b"guard-checkouts")?))
+                .unwrap();
+            assert_eq!(observed, expected as i64);
+        }
+    }
 
     // `mem://` dispatches to an embedded store behind the same command
     // surface the network path uses
