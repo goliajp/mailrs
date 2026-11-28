@@ -348,6 +348,23 @@ describe('ConversationItem rendering', () => {
     expect(row.className.split(' ')).not.toContain('opacity-70')
   })
 
+  it('offers mark all as read only when the server can honor the list scope', () => {
+    flatStub.conversations = [makeConversation({ unread_count: 1 })]
+    filtersStub.current = { domains: ['example.com'], folder: 'Inbox' }
+    const list = (
+      <Wrapper store={store}>
+        <ConversationList />
+      </Wrapper>
+    )
+    const view = render(list)
+    const action = { name: 'Mark all as read' }
+    expect(screen.queryByRole('button', action)).toBeNull()
+    filtersStub.current = { folder: 'Inbox' }
+    view.unmount()
+    render(list)
+    expect(screen.getByRole('button', action)).toBeDefined()
+  })
+
   it('shows unread count badge', () => {
     flatStub.conversations = [makeConversation({ unread_count: 5 })]
 

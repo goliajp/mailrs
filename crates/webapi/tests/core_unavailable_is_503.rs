@@ -24,6 +24,29 @@ async fn an_unreachable_core_is_a_503_with_retry_after() {
         llm_config: None,
         metrics_token: None,
     });
+    // A domain selection must be rejected before either bulk write reaches the core.
+    for params in [
+        "domains=example.test",
+        "folder=Inbox&domains=example.test",
+        "quarantined=true&domains=example.test",
+    ] {
+        let uri = format!("/api/conversations/mark-all-read?{params}")
+            .parse()
+            .unwrap();
+        let result = mailrs_webapi::handlers::conversation_verbs::mark_all_read(
+            axum::extract::State(state.clone()),
+            axum::Extension(mailrs_webapi::handlers::conversations::AuthedUser(
+                "a@example.test".into(),
+            )),
+            axum::extract::Query::try_from_uri(&uri).unwrap(),
+            axum::extract::Query::try_from_uri(&uri).unwrap(),
+        )
+        .await;
+        assert_eq!(
+            result.unwrap_err(),
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
     let recovery = mailrs_webapi::handlers::auth_recovery::get_recovery_email(
         axum::extract::State(state.clone()),
         axum::Extension(mailrs_webapi::handlers::conversations::AuthedUser(

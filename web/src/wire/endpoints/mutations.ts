@@ -146,7 +146,7 @@ export function wireEmptyTrash(): Promise<WireEmptyTrashResponse> {
  */
 export function wireMarkAllRead(filters: MailListFilters): Promise<WireMarkAllReadResponse> {
   let query = listAxes(filters).slice(1)
-  if (filters.quarantined) query = 'quarantined=true'
+  if (filters.quarantined) query = 'quarantined=true' + listAxes({ domains: filters.domains })
   return wireFetch(markAllReadResponseSchema, {
     body: {},
     method: 'POST',

@@ -116,6 +116,7 @@ pub async fn mark_thread_read(
 /// The parameter `mark-all-read` takes besides the list's own.
 #[derive(Debug, serde::Deserialize)]
 pub struct MarkAllReadQuery {
+    pub domains: Option<String>,
     /// Mark the Review list: what is held as suspected fraud. The list
     /// parameters are then not read.
     #[serde(default)]
@@ -143,6 +144,14 @@ pub async fn mark_all_read(
     Query(review): Query<MarkAllReadQuery>,
     Query(q): Query<crate::handlers::conversations::ListQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    // Neither core can apply a cross-domain scope to a bulk write yet.
+    if review
+        .domains
+        .as_deref()
+        .is_some_and(|domains| !domains.is_empty())
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
     let flipped = match review.quarantined || q.names_a_list() {
         true => {
             let req = mailrs_core_api::method::thread::MarkListReadRequest {

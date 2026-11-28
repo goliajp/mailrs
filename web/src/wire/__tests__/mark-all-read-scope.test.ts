@@ -85,5 +85,7 @@ describe('wireMarkAllRead scope', () => {
     const { wireMarkAllRead } = await import('../endpoints/mutations')
     await wireMarkAllRead({ includeQuarantined: true, quarantined: true })
     expect(params()).toEqual({ quarantined: 'true' })
+    await wireMarkAllRead({ domains: ['example.test'], quarantined: true })
+    expect(params()).toEqual({ domains: 'example.test', quarantined: 'true' })
   })
 })

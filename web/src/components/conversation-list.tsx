@@ -215,7 +215,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
           </button>
         )}
 
-        {sortedConversations.some((c) => c.unread_count > 0) && (
+        {!filters?.domains?.length && sortedConversations.some((c) => c.unread_count > 0) && (
           <button
             aria-label={t('list.markAllRead')}
             className="text-fg-muted hover:bg-bg-secondary flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150"
