@@ -452,12 +452,12 @@ function ForgotPassword({
 }
 
 function loginErrorText(e: unknown, t: (key: Key) => string): string {
-  if (!(e instanceof WireErrorException)) return t('compose.networkError')
+  if (!(e instanceof WireErrorException)) return t('login.failed')
   if (e.detail.kind === 'server') {
     if (e.detail.status >= 500) return t('login.temporarilyUnavailable')
     return e.detail.message || t('login.failed')
   }
-  if (e.detail.kind === 'network') return t('compose.networkError')
+  if (e.detail.kind === 'network') return t('login.connectionFailed')
   return t('login.failed')
 }
 

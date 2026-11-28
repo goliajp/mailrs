@@ -115,6 +115,10 @@ test('a sign-in outage explains when to retry and keeps the entered address', as
   await page.locator('#login-email').fill('reader@example.test')
   await page.locator('#login-password').fill('fixture-password')
   const submit = page.locator('button[type="submit"]')
+  await page.route(endpoint, (route) => route.abort('connectionreset'), { times: 1 })
+  await submit.click()
+  await expect(page.getByRole('alert')).toHaveText('Couldn’t reach the mail server. Check your connection and try again.')
+  await expect(page.locator('#login-email')).toHaveValue('reader@example.test')
   await submit.click()
   await expect(page.getByRole('alert')).toHaveText('Sign-in is temporarily unavailable. Try again in a moment.')
   for (const colorScheme of ['light', 'dark'] as const) {

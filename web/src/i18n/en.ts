@@ -296,6 +296,7 @@ export const en = {
   'list.snoozed.empty': 'Nothing snoozed',
   'login.accountEmail': 'Account Email',
   'login.backToLogin': 'Back to login',
+  'login.connectionFailed': 'Couldn’t reach the mail server. Check your connection and try again.',
   'login.email': 'Email',
   'login.external.denied': 'Sign-in was cancelled.',
   'login.external.expired': 'That sign-in took too long. Try again.',

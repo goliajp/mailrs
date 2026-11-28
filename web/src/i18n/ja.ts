@@ -294,6 +294,8 @@ export const ja: Record<Key, string> = {
   'list.snoozed.empty': 'スヌーズ中の会話はありません',
   'login.accountEmail': 'アカウントのメールアドレス',
   'login.backToLogin': 'サインインに戻る',
+  'login.connectionFailed':
+    'メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください。',
   'login.email': 'メールアドレス',
   'login.external.denied': 'サインインはキャンセルされました。',
   'login.external.expired': 'サインインに時間がかかりすぎました。もう一度お試しください。',
