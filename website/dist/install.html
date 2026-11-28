@@ -132,9 +132,18 @@ python3 check-client-settings.py \
 <pre><code>python3 check-dav.py mail.example.org</code></pre>
       <p>Look for three <code>OK</code> lines. The CalDAV and CardDAV discovery addresses should redirect to <code>/dav/</code>. That address should prompt for authentication. If a request returns 405, check that the reverse proxy forwards <code>PROPFIND</code> and that your server version handles discovery. The kit’s calendar setup guide includes a Caddy redirect for older servers. To test a replacement HTTPS proxy before switching DNS, add <code>--address</code> and its IP to the check above. Keep the hostname that clients use.</p>
       <p>Follow the <a href="guide.html#dav">calendar and contacts setup steps</a> with a test mailbox to confirm that changes sync between devices.</p></section>
-    <section id="cutover"><h2>Verify delivery before switching mail traffic</h2><ol>
+    <section id="cutover"><h2>Verify mail delivery</h2>
+      <p>The kit includes <span id="release-delivery-guide">mailbox delivery checks in <code>deploy/self-host/README.md</code></span>.</p>
+      <h3>First mail server for a domain</h3>
+      <ol>
+        <li>Send a test message directly to the new server using the kit’s inbound delivery check. Open it in webmail before publishing your MX.</li>
+        <li>At your DNS provider, add an MX record for the domain itself (often entered as <code>@</code>). Use priority <code>10</code> and your public mail hostname. If the domain has a null MX (<code>0 .</code>), replace it in the same change.</li>
+        <li>From another network, run <code>dig +short MX example.org</code> with your domain. For this example, the answer should be <code>10 mail.example.org.</code></li>
+        <li>Send to a mailbox you control at another provider. Check SPF, DKIM and DMARC in the original headers there, then reply and open the reply in webmail.</li>
+      </ol>
+      <h3>Replacing an existing mail server</h3><ol>
       <li>Send a message from the new mailbox to an address you control at another provider. Open the original headers there. Check the sending IP and the receiving provider’s SPF, DKIM and DMARC results.</li>
-      <li>While the old MX is active, send directly to the new server’s IP on port 25 using the mail hostname for TLS verification from an external mail host you control. Use a unique subject, record the final SMTP queue ID, then find the message in the new inbox. The kit includes <span id="release-delivery-guide">mailbox delivery checks in <code>deploy/self-host/README.md</code></span>.</li>
+      <li>While the old MX is active, send directly to the new server’s IP on port 25 using the mail hostname for TLS verification from an external mail host you control. Use a unique subject, record the final SMTP queue ID, then find the message in the new inbox.</li>
       <li>Once both checks pass, switch public routing. If the mail hostname changes, update the MX record. If you keep the hostname, switch its A and AAAA records or its load balancer. Reply from the external account and confirm the reply reaches the new inbox through public DNS. Monitor the old server for mail during DNS propagation.</li>
     </ol></section>
     <section id="renewal"><h2>Renew the mail certificate</h2><p>Follow “Renew the mail certificate” in the kit’s README to check and install the renewed key pair. The mail services in this kit check the files once a minute. Reload your HTTPS proxy separately. Keep the previous certificate and key until verification succeeds.</p>
