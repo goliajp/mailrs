@@ -35,13 +35,22 @@ struct OutlookRequest {
     email: String,
 }
 
+/// Per-mailbox settings contain the requested address, including the IMAP and SMTP logins.
+fn private_settings(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    response
+}
+
 pub async fn autodiscover_outlook_post(body: String) -> axum::response::Response {
     if body.trim().is_empty() {
         return autodiscover_outlook().await;
     }
     match quick_xml::de::from_str::<OutlookDiscovery>(&body) {
         Ok(request) if is_plain_email(request.request.email.trim()) => {
-            outlook_settings(request.request.email.trim())
+            private_settings(outlook_settings(request.request.email.trim()))
         }
         _ => (
             StatusCode::BAD_REQUEST,
@@ -234,6 +243,7 @@ pub async fn apple_mobileconfig(Query(q): Query<MobileConfigQuery>) -> impl Into
     let Some(imap) = mailrs_mail_protocols::listen::imap_for_clients() else {
         return not_served();
     };
+    let personalized = q.emailaddress.is_some();
     let email = match q.emailaddress {
         Some(e) if is_plain_email(&e) => e,
         Some(_) => {
@@ -246,7 +256,7 @@ pub async fn apple_mobileconfig(Query(q): Query<MobileConfigQuery>) -> impl Into
         None => "%EMAILADDRESS%".into(),
     };
     let xml = render_mobileconfig(&email, &hostname(), imap.port);
-    (
+    let response = (
         StatusCode::OK,
         [(
             axum::http::header::CONTENT_TYPE,
@@ -254,7 +264,12 @@ pub async fn apple_mobileconfig(Query(q): Query<MobileConfigQuery>) -> impl Into
         )],
         xml,
     )
-        .into_response()
+        .into_response();
+    if personalized {
+        private_settings(response)
+    } else {
+        response
+    }
 }
 
 /// GET /.well-known/mta-sts.txt — MTA-STS policy in text form. Config
@@ -310,6 +325,14 @@ mod tests {
         };
         let resp = apple_mobileconfig(Query(q)).await.into_response();
         let status = resp.status();
+        if status == StatusCode::OK {
+            assert_eq!(
+                resp.headers()
+                    .get(axum::http::header::CACHE_CONTROL)
+                    .map(|v| v.to_str().unwrap()),
+                email.map(|_| "private, no-store")
+            );
+        }
         let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap();
@@ -338,6 +361,10 @@ mod tests {
         let request = r#"<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><Request><EMailAddress>alice&amp;bob@example.org</EMailAddress><AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema></Request></Autodiscover>"#;
         let response = autodiscover_outlook_post(request.into()).await;
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[axum::http::header::CACHE_CONTROL],
+            "private, no-store"
+        );
         let body = axum::body::to_bytes(response.into_body(), 65536)
             .await
             .unwrap();

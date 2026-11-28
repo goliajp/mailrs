@@ -298,7 +298,9 @@ Open a few messages from the old mailbox and compare the body, attachments and r
 
 Create, rename and delete personal labels in webmail. Refresh your IMAP client’s folder list to see the change. Deleting a label removes it from its conversations and keeps the mail. Labels named **All Mail** or **Review** appear inside **Labels** in IMAP so you can open both the label and the system folder. Copy a message into that folder and check that it appears there as well as in its original mailbox.
 
-Choose folder names before copying mail. The current source supports creating a subfolder such as **Work/Receipts** on both Kevy and PostgreSQL. A folder named **Work.Receipts** remains a separate top-level destination. Older installations may offer only top-level folder creation. On Kevy and PostgreSQL builds with IMAP rename support, renaming a personal folder moves its subfolders with it. Choose an unused destination. Existing clients can find the original messages and their flags at the new location. With PostgreSQL schema 75 and a core that supports IMAP DELETE, deleting a personal folder removes mail filed only there. Its subfolders and copies filed elsewhere remain available. System folders are protected. Kevy installations currently support creating and renaming personal folders. On Kevy, the mailbox volume includes the folder names and the directories containing the messages. Back up the entire volume with the supplied backup tool so renamed folders and their contents restore together.
+Choose folder names before copying mail. In this release, both mailbox backends support nested personal folders. **Work/Receipts** is a child of **Work**, while **Work.Receipts** is a separate top-level folder. Renaming a personal folder also moves its subfolders. Choose an unused destination, refresh the client’s folder list, and check the messages and flags under the new name. Older releases may support only top-level folders.
+
+On PostgreSQL, deleting a personal folder requires schema 75 or later. Deletion removes messages filed only in that folder. Its subfolders and copies filed elsewhere stay available. System folders are protected. On Kevy, personal folders can be created and renamed; folder deletion is unavailable in this release. Include the entire mailbox volume in your backups so that folder names and messages restore together.
 
 To hide a folder in a client that shows subscribed folders, unsubscribe from it in the client’s folder list. Mailrs saves this choice for the account. Subscribe again to show the folder on your other devices. Its messages remain available throughout.
 
@@ -316,14 +318,14 @@ handle {
 }
 ```
 
-If the domain website runs elsewhere, copy the XML from the mail host and publish it as a static file at the same path on the domain website. Refresh the copy when the mail hostname or connection settings change. Check the public URL from another machine.
+If the domain website runs elsewhere, download the XML from the mail host without an email address in the query string. Validate the downloaded file with `python3 check-client-settings.py --stdin example.org mail.example.org < config-v1.1.xml` before publishing it at the same path on the domain website. This checks that both usernames use the shared `%EMAILADDRESS%` placeholder. Refresh the copy when the mail hostname or connection settings change. Check the public URL from another machine.
 
 ```sh
 python3 check-client-settings.py example.org mail.example.org
 python3 check-client-settings.py --mail-apps example.org mail.example.org
 ```
 
-The `--mail-apps` check downloads the Apple Mail profile and Outlook settings template, then asks Outlook Autodiscover for a synthetic mailbox on your domain. Both IMAP and SMTP must return that mailbox’s full address as the login. If the checker reports a redirect that loses the mailbox request, configure the HTTPS proxy to forward the POST body. The checker follows HTTPS 307 and 308 redirects with the original XML body.
+The `--mail-apps` check downloads the Outlook settings template, then checks Apple Mail profiles and Outlook Autodiscover replies for two different addresses on your domain. Each response must return the requested address for both IMAP and SMTP. If only the second request gets the wrong login, check whether your reverse proxy or CDN caches responses to Autodiscover POST requests. If the checker reports a redirect that loses the mailbox request, configure the HTTPS proxy to forward the POST body. The checker follows HTTPS 307 and 308 redirects with the original XML body.
 
 To check whether at least one of the two HTTPS locations works, add `--discover`. If you publish the file at `https://autoconfig.example.org/mail/config-v1.1.xml`, add `--subdomain` to check that location. Run the check for each email domain you serve. It verifies the HTTPS response and the settings inside the document.
 

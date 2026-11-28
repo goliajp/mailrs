@@ -141,25 +141,30 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
                 raise ValueError(f"Outlook {protocol} {field} must be {expected}")
 
 
+def probe_addresses(domain):
+    return (f"client-setup-check@{domain}", f"client-setup-second@{domain}")
+
+
 def check_outlook_discovery(domain, mailhost, *, base=None, opener=None):
-    address = f"client-setup-check@{domain}"
     schema = "http://schemas.microsoft.com/exchange/autodiscover/outlook/"
-    xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
-           f'<EMailAddress>{address}</EMailAddress>'
-           f'<AcceptableResponseSchema>{schema}responseschema/2006a</AcceptableResponseSchema>'
-           '</Request></Autodiscover>').encode()
     opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
     origins = (base,) if base else (f"https://{domain}", f"https://autodiscover.{domain}")
     for origin in origins:
         url = origin + "/autodiscover/autodiscover.xml"
         try:
-            request = Request(url, data=xml, headers={"Content-Type": "text/xml; charset=utf-8"})
-            with opener.open(request, timeout=10) as response:
-                document = response.read(65537)
-            if len(document) > 65536:
-                raise ValueError("discovery document exceeds 64 KiB")
-            verify_outlook(document, mailhost, address)
+            # A proxy can cache the first mailbox's settings at this one URL.
+            for address in probe_addresses(domain):
+                xml = (f'<Autodiscover xmlns="{schema}requestschema/2006"><Request>'
+                       f'<EMailAddress>{address}</EMailAddress>'
+                       f'<AcceptableResponseSchema>{schema}responseschema/2006a</AcceptableResponseSchema>'
+                       '</Request></Autodiscover>').encode()
+                request = Request(url, data=xml, headers={"Content-Type": "text/xml; charset=utf-8"})
+                with opener.open(request, timeout=10) as response:
+                    document = response.read(65537)
+                if len(document) > 65536:
+                    raise ValueError("discovery document exceeds 64 KiB")
+                verify_outlook(document, mailhost, address)
             return url
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
@@ -190,23 +195,30 @@ def verify_apple(document, mailhost, address):
 
 
 def check_mail_apps(base, mailhost, domain, *, opener=None):
-    address = f"client-setup-check@{domain}"
-    query = urlencode({"emailaddress": address})
     opener = opener or build_opener(CandidateHTTPS({}), HTTPSRedirects())
     errors = []
-    for path, checker, args in (("/autodiscover/autodiscover.xml", verify_outlook, (mailhost,)),
-                                (f"/.well-known/apple-mobileconfig?{query}", verify_apple, (mailhost, address))):
-        url = base + path
+
+    def download(url, content_type=None):
+        with opener.open(url, timeout=10) as response:
+            if content_type and response.headers.get_content_type() != content_type:
+                raise ValueError("expected an Apple configuration profile content type")
+            document = response.read(65537)
+        if len(document) > 65536:
+            raise ValueError("discovery document exceeds 64 KiB")
+        return document
+
+    url = base + "/autodiscover/autodiscover.xml"
+    try:
+        verify_outlook(download(url), mailhost)
+    except (OSError, ValueError) as error:
+        errors.append(f"{url}: {error}")
+    for address in probe_addresses(domain):
+        url = base + "/.well-known/apple-mobileconfig?" + urlencode({"emailaddress": address})
         try:
-            with opener.open(url, timeout=10) as response:
-                if checker is verify_apple and response.headers.get_content_type() != "application/x-apple-aspen-config":
-                    raise ValueError("expected an Apple configuration profile content type")
-                document = response.read(65537)
-            if len(document) > 65536:
-                raise ValueError("discovery document exceeds 64 KiB")
-            checker(document, *args)
+            verify_apple(download(url, "application/x-apple-aspen-config"), mailhost, address)
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
+            break
     try:
         check_outlook_discovery(domain, mailhost, base=base, opener=opener)
     except ValueError as error:

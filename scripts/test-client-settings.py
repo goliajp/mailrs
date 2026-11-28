@@ -100,19 +100,25 @@ class PublishedSettingsTests(unittest.TestCase):
         opener = Mock()
         actual = b"client-setup-check@example.org"
         personal = xml.replace(b"%EMAILADDRESS%", actual)
+        second = b"client-setup-second@example.org"
+        personalized_second = xml.replace(b"%EMAILADDRESS%", second)
         with patch.dict(check.__globals__, build_opener=lambda *args: opener):
-            opener.open.side_effect = [BytesIO(xml), BytesIO(personal)]
+            opener.open.side_effect = [BytesIO(xml), BytesIO(personal), BytesIO(personalized_second)]
             self.assertEqual(check("example.org", "mail.example.org"),
                              "https://autodiscover.example.org/autodiscover/autodiscover.xml")
-            for call in opener.open.call_args_list:
+            self.assertEqual(opener.open.call_count, 3)
+            for call, address in zip(opener.open.call_args_list, [actual, actual, second]):
                 request = call.args[0]
                 self.assertEqual(request.get_method(), "POST")
-                self.assertIn(b"<EMailAddress>" + actual + b"</EMailAddress>", request.data)
+                self.assertIn(b"<EMailAddress>" + address + b"</EMailAddress>", request.data)
             opener.open.reset_mock()
-            opener.open.side_effect = [BytesIO(personal)]
+            opener.open.side_effect = [BytesIO(personal), BytesIO(personalized_second)]
             origin = "https://mail.example.org/autodiscover/autodiscover.xml"
             self.assertEqual(check("example.org", "mail.example.org", base="https://mail.example.org"), origin)
             self.assertEqual(opener.open.call_args.args[0].full_url, origin)
+            opener.open.side_effect = [BytesIO(personal), BytesIO(personal)]
+            with self.assertRaisesRegex(ValueError, "LoginName must be client-setup-second"):
+                check("example.org", "mail.example.org", base="https://mail.example.org")
             opener.open.side_effect = [BytesIO(xml)]
             with self.assertRaisesRegex(ValueError, "Outlook IMAP LoginName"):
                 check("example.org", "mail.example.org", base="https://mail.example.org")
