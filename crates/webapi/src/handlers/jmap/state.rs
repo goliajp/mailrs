@@ -406,10 +406,7 @@ mod tests {
         // SAFETY: run alone, before anything opens the shared pool
         unsafe { std::env::set_var("MAILRS_KEVY_URL", &url) };
         let id = container.id().to_string();
-        let mailboxes: Vec<(&str, u32)> = ["archive", "drafts", "inbox", "junk", "sent", "trash"]
-            .iter()
-            .map(|m| (*m, 7))
-            .collect();
+        let mailboxes = ["archive", "drafts", "inbox", "junk", "sent", "trash"].map(|id| (id, 7));
         let snapshot = move |salt: u32| {
             let emails: Vec<(u32, u32, u64)> = (1..=MESSAGES)
                 .map(|uid| {
@@ -450,6 +447,24 @@ mod tests {
             "{} kept: server RSS {rss1} -> {rss2} KiB (+{} KiB); INFO memory -> {info:?}",
             *KEEP,
             rss2.saturating_sub(rss1)
+        );
+        let user = "measure@x.test";
+        assert!(
+            recall(user, &snapshot(0).state())
+                .expect("read oldest state")
+                .is_none()
+        );
+        for salt in 1..=*KEEP as u32 {
+            let expected = snapshot(salt);
+            let restored = recall(user, &expected.state()).expect("read retained state");
+            assert!(
+                restored.as_ref() == Some(&expected),
+                "snapshot {salt} differs"
+            );
+        }
+        println!(
+            "Verified all {} retained snapshots and eviction of the oldest.",
+            *KEEP
         );
     }
 }
