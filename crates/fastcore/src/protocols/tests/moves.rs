@@ -377,3 +377,54 @@ async fn moving_mail_back_assigns_a_new_uid_in_the_original_folder() {
     assert_eq!(wire.uid, uid);
     assert_eq!(wire.message_id, "receipt@example.test");
 }
+
+#[tokio::test]
+async fn cold_imap_index_preserves_the_uid_of_each_filed_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let original = "1700000001.M1P1.h";
+    let filed = "1700000002.M1P1.h";
+    let raw = b"Message-ID: <same@example.test>\r\nSubject: receipt\r\n\r\npaid\r\n";
+    for part in ["new", "cur", "tmp"] {
+        std::fs::create_dir_all(home.join(".Filed").join(part)).unwrap();
+    }
+    std::fs::write(home.join("new").join(original), raw).unwrap();
+    std::fs::write(home.join(".Filed/cur").join(format!("{filed}:2,S")), raw).unwrap();
+    mailrs_uidlist::append_many(
+        &home,
+        &[
+            (39, original),
+            (41, original),
+            (57, ".Filed/cur/1700000002.M1P1.h:2,S"),
+            (83, "expunged"),
+        ],
+    )
+    .unwrap();
+
+    let dir = directory(state(), tmp.path());
+    let mut client = Imap::connect(&dir).await;
+    client.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    for (folder, uid) in [("Filed", 57), ("INBOX", 41), ("Filed", 57)] {
+        let selected = client.cmd(&format!("SELECT {folder}")).await;
+        assert!(selected.contains("* 1 EXISTS"), "{selected}");
+        let result = client.cmd("UID SEARCH ALL").await;
+        assert!(
+            result.contains(&format!("* SEARCH {uid}\r\n")),
+            "{folder}: {result}"
+        );
+        let fetched = client.cmd(&format!("UID FETCH {uid} (BODY.PEEK[])")).await;
+        assert!(fetched.contains("paid"), "{fetched}");
+    }
+    let copied = client.cmd("UID COPY 57 INBOX").await;
+    assert!(tagged(&copied).contains(" OK [COPYUID "), "{copied}");
+    client.cmd("SELECT INBOX").await;
+    let result = client.cmd("UID SEARCH ALL").await;
+    let ids: Vec<u32> = result
+        .lines()
+        .find_map(|s| s.strip_prefix("* SEARCH "))
+        .unwrap()
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    assert!(matches!(&ids[..], [41, next] if *next > 83), "{result}");
+}

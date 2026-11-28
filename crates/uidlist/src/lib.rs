@@ -274,7 +274,7 @@ fn record_line(uid: u32, filename: &str) -> String {
 }
 
 /// `1786650987.M1P1.host:2,S` → `1786650987.M1P1.host`.
-fn base_name(filename: &str) -> &str {
+pub fn base_name(filename: &str) -> &str {
     let file = filename.rsplit('/').next().unwrap_or(filename);
     file.split(':').next().unwrap_or(file)
 }

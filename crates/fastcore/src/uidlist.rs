@@ -47,6 +47,56 @@ pub(crate) fn load(user: &str) -> Option<mailrs_uidlist::UidList> {
     }
 }
 
+/// Reconstruct the per-file IMAP cache before a session can SELECT or APPEND.
+/// Two physical copies can share a Message-ID but have different UIDs.
+pub(crate) fn restore_imap_cache(
+    state: &FastcoreState,
+    user: &str,
+    home: &std::path::Path,
+) -> std::io::Result<()> {
+    use mailrs_mailbox_kevy::keys;
+    let store = state.mailbox.store_ref();
+    let files = keys::user_imap_file_uids(user);
+    // A NUL cannot occur in a Maildir filename. Keeping the marker in the
+    // hash makes removal of the cache trigger another recovery.
+    let marker = b"\0uidlist-restored";
+    if store.hget(files.as_bytes(), marker)?.is_some() {
+        return Ok(());
+    }
+    let list = mailrs_uidlist::read(home)?;
+    let counter = keys::user_next_uid(user);
+    store
+        .atomic(|ctx| {
+            if let Some(list) = &list {
+                // Append-only records are authoritative newest first. Preserve
+                // any file mapping an existing session has already observed.
+                for (uid, name) in list.entries.iter().rev() {
+                    let file = mailrs_uidlist::base_name(name).as_bytes();
+                    if *uid > 0 && ctx.hget(files.as_bytes(), file)?.is_none() {
+                        ctx.hset(files.as_bytes(), &[(file, uid.to_string().as_bytes())])?;
+                    }
+                }
+                let current = ctx
+                    .get(counter.as_bytes())?
+                    .map(|bytes| {
+                        String::from_utf8(bytes)
+                            .ok()
+                            .and_then(|s| s.parse::<u32>().ok())
+                            .ok_or_else(|| std::io::Error::other("invalid IMAP UID counter"))
+                    })
+                    .transpose()?
+                    .unwrap_or(0);
+                let highest = list.uid_next.saturating_sub(1);
+                if current < highest {
+                    ctx.set(counter.as_bytes(), highest.to_string().as_bytes());
+                }
+            }
+            ctx.hset(files.as_bytes(), &[(marker.as_slice(), b"done".as_slice())])?;
+            Ok(())
+        })
+        .map_err(std::io::Error::from)
+}
+
 /// Append `uid -> blob_ref`. Best-effort: a mailbox whose uidlist cannot be
 /// written still serves mail, it just has nothing to rebuild from.
 pub(crate) fn record(user: &str, uid: u32, blob_ref: &str) {

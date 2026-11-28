@@ -70,6 +70,7 @@ impl RealAccount {
     /// existing folder names, contents and UID generations.
     pub(super) fn ensure_default_folders(&self) -> Result<()> {
         let (home, lock) = self.lock_account_directory()?;
+        crate::uidlist::restore_imap_cache(&self.state, &self.user, &home)?;
         let cleanup = self.finish_folder_deletion(&home);
         let marker = backend::standard_folder_marker(&self.user);
         let store = self.state.mailbox.store_ref();
