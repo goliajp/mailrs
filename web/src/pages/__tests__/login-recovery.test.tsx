@@ -1,12 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Login } from '@/pages/login'
-import { wireForgotPassword } from '@/wire/endpoints/auth'
+import { wireForgotPassword, wireLogin } from '@/wire/endpoints/auth'
 
 vi.mock('@/wire/endpoints/auth', () => ({
   wireForgotPassword: vi.fn(),
+  wireLogin: vi.fn(),
   wireExternalProviders: async () => [],
   wireGetOidcConfig: async () => ({ enabled: false }),
 }))
@@ -76,3 +77,43 @@ it.each(['accepted', 'failed'])(
     ])
   }
 )
+
+it('opens the mailbox when the browser cannot save the remembered email', async () => {
+  const address = 'member@example.test'
+  vi.mocked(wireLogin).mockResolvedValue({
+    accessible_domains: [],
+    address,
+    display_name: '',
+    is_admin: false,
+    is_super: false,
+    permissions: [],
+    token: 'test-token',
+  })
+  const storage = localStorage
+  vi.stubGlobal('localStorage', {
+    ...storage,
+    setItem(key: string, value: string) {
+      if (key === 'mailrs_saved_email') throw new DOMException('Storage full', 'QuotaExceededError')
+      storage.setItem(key, value)
+    },
+  })
+  try {
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route element={<Login />} path="/login" />
+          <Route element={<h1>Mailbox</h1>} path="/" />
+        </Routes>
+      </MemoryRouter>
+    )
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: address } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Remember email' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Mailbox' })).toBeDefined()
+    expect(JSON.parse(storage.getItem('mailrs_auth') ?? '{}').address).toBe(address)
+  } finally {
+    storage.removeItem('mailrs_auth')
+    vi.unstubAllGlobals()
+  }
+})

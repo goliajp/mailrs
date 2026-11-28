@@ -67,7 +67,7 @@ export function Login() {
   const [loading, setLoading] = useState(false)
   const [oidcConfig, setOidcConfig] = useState<null | OidcClientConfig>(null)
   const [externalProviders, setExternalProviders] = useState<string[]>([])
-  const [rememberMe, setRememberMe] = useState(() => !!localStorage.getItem('mailrs_saved_email'))
+  const [rememberMe, setRememberMe] = useState(Boolean(address))
   const [totpRequired, setTotpRequired] = useState(false)
   const [totpCode, setTotpCode] = useState('')
   // whom to ask for a reset code, from a sign-in to a cleared account
@@ -148,12 +148,16 @@ export function Login() {
         is_super: data.is_super,
         permissions: data.permissions,
       }
-      if (rememberMe) {
-        localStorage.setItem('mailrs_saved_email', address)
-      } else {
-        localStorage.removeItem('mailrs_saved_email')
-      }
       setAuth(auth)
+      try {
+        if (rememberMe) {
+          localStorage.setItem('mailrs_saved_email', address)
+        } else {
+          localStorage.removeItem('mailrs_saved_email')
+        }
+      } catch {
+        // The email preference is optional when browser storage is unavailable.
+      }
 
       // follow return_to if present (OIDC authorize flow)
       const destination = loginReturnUrl(returnTo, window.location.origin)
