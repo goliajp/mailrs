@@ -188,3 +188,53 @@ Still me.\r\n";
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn filing_waits_for_the_original_mail_volume_on_both_cores() {
+    let cores = super::harness::start_on(
+        "mem://volume-filing-fastcore",
+        "mem://volume-filing-postgres",
+    )
+    .await;
+    let mut diffs = Diffs::default();
+    super::accounts::seed(&cores, &mut diffs).await;
+    assert!(diffs.0.is_empty(), "{:?}", diffs.0);
+    let received = b"From: Carol <carol@partner.test>\r\nTo: alice@example.test\r\nMessage-ID: <incoming@partner.test>\r\nSubject: Receipt\r\n\r\nReceived.\r\n";
+    for (client, root) in [
+        (&cores.fastcore, &cores.fastcore_state.maildir_root),
+        (&cores.pg_core, &cores.pg_core_state.maildir_root),
+    ] {
+        let original = tempfile::tempdir().unwrap();
+        let offline = original.path().join("offline");
+        std::fs::rename(root, &offline).unwrap();
+        assert!(client.file_sent(ALICE, NEW, &[]).await.is_err());
+        assert!(client.import_message(ALICE, received, None).await.is_err());
+        assert!(!std::path::Path::new(root).exists());
+        std::fs::rename(offline, root).unwrap();
+
+        let sent = client.file_sent(ALICE, NEW, &[]).await.unwrap();
+        let inbox = client.import_message(ALICE, received, None).await.unwrap();
+        let folders = client.folder_status(ALICE).await.expect("folder status");
+        for (name, unseen) in [("Sent", 0), ("INBOX", 1)] {
+            let folder = folders.iter().find(|f| f.name == name).unwrap();
+            assert_eq!((folder.total, folder.unseen), (1, unseen), "{name}");
+            assert!(folder.uidnext > 1, "{name}");
+        }
+        for (filed, bytes) in [(sent, NEW), (inbox, received.as_slice())] {
+            let home = std::path::Path::new(root).join("example.test/alice");
+            let path = mailrs_maildir::find(home, &filed.blob_ref)
+                .unwrap()
+                .expect("filed message");
+            assert_eq!(std::fs::read(path).unwrap(), bytes);
+            assert_eq!(
+                client
+                    .list_thread_messages(ALICE, &filed.thread_id)
+                    .await
+                    .unwrap()
+                    .items
+                    .len(),
+                1
+            );
+        }
+    }
+}

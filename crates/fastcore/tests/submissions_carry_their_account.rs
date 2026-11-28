@@ -29,6 +29,7 @@ async fn a_submitted_job_names_the_account_that_signed_in() {
     let tmp = tempfile::tempdir().unwrap();
     let spool = tmp.path().join("spool");
     let maildir = tmp.path().join("maildir");
+    std::fs::create_dir(&maildir).unwrap();
     let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(Arc::new(
         kevy_embedded::Store::open(kevy_embedded::Config::default()).unwrap(),
     ));

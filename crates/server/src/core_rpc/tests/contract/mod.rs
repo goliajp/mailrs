@@ -85,6 +85,14 @@ async fn the_two_cores_answer_every_client_call_alike() {
     let mut d = harness::Diffs::default();
 
     accounts::seed(&cores, &mut d).await;
+    for client in [&cores.fastcore, &cores.pg_core] {
+        let folders = client.folder_status(ALICE).await.expect("folder status");
+        for name in ["INBOX", "Sent", "Drafts", "Junk", "Trash"] {
+            let folder = folders.iter().find(|f| f.name == name).unwrap();
+            assert_eq!((folder.total, folder.unseen), (0, 0), "{name}");
+            assert!(folder.uidnext >= 1, "{name}");
+        }
+    }
     mail::seed(&cores, &mut d).await;
     accounts::run(&cores, &mut d).await;
     maintenance::run(&cores, &mut d).await;

@@ -112,8 +112,21 @@ pub fn ensure_maildir(maildir_root: &str, addr: &str) -> bool {
     if base.join("new").is_dir() {
         return true;
     }
-    for leaf in ["cur", "new", "tmp"] {
-        if std::fs::create_dir_all(base.join(leaf)).is_err() {
+    // Only provision below the configured volume. If it disappears, the
+    // spool must wait for it instead of writing to the underlying filesystem.
+    let domain = base
+        .parent()
+        .expect("mailbox_dir includes domain and local parts");
+    for path in [
+        domain.to_owned(),
+        base.clone(),
+        base.join("cur"),
+        base.join("new"),
+        base.join("tmp"),
+    ] {
+        if let Err(error) = std::fs::create_dir(&path)
+            && (error.kind() != io::ErrorKind::AlreadyExists || !path.is_dir())
+        {
             return false;
         }
     }
@@ -258,6 +271,9 @@ mod tests {
             assert!(!deliver(root, addr, ".Work", "msg", b"mail", false).unwrap());
         }
         assert!(!std::path::Path::new(root).exists());
+        assert!(!ensure_maildir(root, "user@example.test"));
+        assert!(!std::path::Path::new(root).exists());
+        std::fs::create_dir(root).unwrap();
         assert!(ensure_maildir(root, "user@example.test"));
         assert!(deliver(root, "user@example.test", ".Work", "msg", b"mail", false).unwrap());
     }

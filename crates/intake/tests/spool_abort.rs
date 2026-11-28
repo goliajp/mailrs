@@ -181,6 +181,7 @@ async fn a_message_that_kills_the_drain_is_quarantined_and_delivered_once_when_p
     let (_kevy, kevy) = mailrs_test_docker::kevy::kevy_server().await;
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
+    std::fs::create_dir(root.join("maildir")).unwrap();
     std::fs::write(root.join("abort"), b"").unwrap();
     // carol is relayed out, alice is served, and then bob's copy kills
     // the process
@@ -282,6 +283,7 @@ fn a_partial_delivery_resumes_only_unfinished_recipients_and_group_members() {
     ] {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
+        std::fs::create_dir(root.join("maildir")).unwrap();
         let queued = root.join("spool/incoming/new").join(GOOD);
         std::fs::write(root.join("defer-bob"), b"").unwrap();
         spool(
@@ -336,6 +338,7 @@ fn a_partial_delivery_resumes_only_unfinished_recipients_and_group_members() {
 fn a_set_aside_group_keeps_its_recipients_even_when_nobody_was_served() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
+    std::fs::create_dir(root.join("maildir")).unwrap();
     let kevy = "mem://deferred-group";
     std::fs::write(root.join("defer-all"), b"").unwrap();
     spool(
