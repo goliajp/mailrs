@@ -43,6 +43,14 @@ pub trait SentStore: Threads {
         let folder = Maildir::create(inbox.path().join(&component))?;
         Ok((component, folder))
     }
+    /// Hold the destination stable through delivery, indexing and the move to cur/.
+    fn open_sent_delivery(
+        &self,
+        user: &str,
+    ) -> io::Result<(String, Maildir, Option<std::fs::File>)> {
+        let (component, folder) = self.open_sent(user)?;
+        Ok((component, folder, None))
+    }
     fn net_conn(&self) -> Option<Connection>;
     /// This server's authserv-id, the name its receiver writes into
     /// `Authentication-Results:`; `None` when it was not told its name.
@@ -109,7 +117,7 @@ pub fn file<S: SentStore + ?Sized>(
     recipients: &[String],
 ) -> io::Result<Filed> {
     let body = &*without_forged_results(core, body);
-    let (subfolder, md) = core.open_sent(user)?;
+    let (subfolder, md, namespace_lock) = core.open_sent_delivery(user)?;
     let id = md.deliver(body)?;
     let blob_ref = format!("{subfolder}/{}", id.0);
     let mut a = derive(
@@ -127,6 +135,7 @@ pub fn file<S: SentStore + ?Sized>(
     crate::effects::after_store(core.net_conn(), user, &a, false, false);
     // read on disk too, for IMAP clients reading the folder
     md.mark_processed(&id, &[mailrs_maildir::Flag::Seen])?;
+    drop(namespace_lock);
     if let Some(mut conn) = core.net_conn() {
         record_recipients(&mut conn, user, recipients)?;
     }

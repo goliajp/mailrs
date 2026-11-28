@@ -44,12 +44,12 @@ pub fn file<S: SentStore + ?Sized>(
         .unwrap_or_default()
         .to_string();
     let own = mailrs_rfc5322::list_contains(&from, user);
-    let (md, folder, component) = match own {
+    let (md, folder, component, _namespace_lock) = match own {
         true => {
-            let (component, sent) = core.open_sent(user)?;
-            (sent, "Sent", Some(component))
+            let (component, sent, lock) = core.open_sent_delivery(user)?;
+            (sent, "Sent", Some(component), lock)
         }
-        false => (core.open_inbox(user)?, "INBOX", None),
+        false => (core.open_inbox(user)?, "INBOX", None, None),
     };
     let id = md.deliver(body)?;
     let blob_ref = match component {

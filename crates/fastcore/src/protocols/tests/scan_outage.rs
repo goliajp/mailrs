@@ -78,6 +78,18 @@ async fn folder_changes_do_not_replace_an_unavailable_account_maildir() {
     let offline = root.path().join("offline");
     let core = crate::spool_drain::Fastcore::new(&directory.state, root.path().to_str().unwrap());
     let store = crate::sent::Store(directory.state.clone());
+    {
+        use mailrs_intake::sent::SentStore;
+        let (component, sent, guard) = store.open_sent_delivery(USER).unwrap();
+        let contender = std::fs::File::open(&home).unwrap();
+        assert_eq!(sent.path(), home.join(component));
+        assert!(matches!(
+            contender.try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        drop(guard);
+        contender.try_lock().unwrap();
+    }
     let body = b"From: sender@example.test\r\nMessage-ID: <offline@test>\r\n\r\nnotes";
     // This mailbox has signed in but has never received a UID.
     for path in [

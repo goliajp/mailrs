@@ -39,17 +39,22 @@ impl SentStore for Store {
             .map_err(io::Error::other)
     }
     fn sent_subfolder(&self, user: &str) -> io::Result<String> {
-        crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root())
-            .fileinto_folder("Sent")
-            .map(|(folder, _)| folder)
-            .map_err(io::Error::other)
+        self.open_sent_delivery(user)
+            .map(|(component, _, _)| component)
     }
     fn open_sent(&self, user: &str) -> io::Result<(String, mailrs_maildir::Maildir)> {
-        let component = self.sent_subfolder(user)?;
-        let home = mailrs_intake::maildir::mailbox_dir(self.maildir_root(), user)
-            .ok_or_else(|| io::Error::other("invalid mailbox address"))?;
+        self.open_sent_delivery(user)
+            .map(|(component, folder, _)| (component, folder))
+    }
+    fn open_sent_delivery(
+        &self,
+        user: &str,
+    ) -> io::Result<(String, mailrs_maildir::Maildir, Option<std::fs::File>)> {
+        let account = crate::protocols::real::RealAccount::new(&self.0, user, self.maildir_root());
+        let (component, lock) = account.fileinto_folder("Sent").map_err(io::Error::other)?;
+        let home = account.mailbox_path().map_err(io::Error::other)?;
         let folder = mailrs_maildir::Maildir::open(home.join(&component));
-        Ok((component, folder))
+        Ok((component, folder, Some(lock)))
     }
     fn maildir_root(&self) -> &str {
         &self.0.maildir_root

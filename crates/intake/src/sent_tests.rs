@@ -25,6 +25,15 @@ impl SentStore for Recorder {
     fn maildir_root(&self) -> &str {
         &self.root
     }
+    fn open_sent_delivery(
+        &self,
+        user: &str,
+    ) -> io::Result<(String, Maildir, Option<std::fs::File>)> {
+        let (component, folder) = self.open_sent(user)?;
+        let lock = std::fs::File::open(&self.root)?;
+        lock.lock()?;
+        Ok((component, folder, Some(lock)))
+    }
     fn net_conn(&self) -> Option<Connection> {
         None
     }
@@ -32,6 +41,11 @@ impl SentStore for Recorder {
         Some(OURS)
     }
     fn index_own(&self, _: &str, blob_ref: &str, _: &[u8], a: &Arrival<'_>) -> io::Result<()> {
+        let contender = std::fs::File::open(&self.root)?;
+        assert!(matches!(
+            contender.try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
         self.indexed
             .borrow_mut()
             .push((blob_ref.to_string(), a.is_own, a.thread_id.clone()));
@@ -169,6 +183,28 @@ fn an_imported_message_is_filed_in_the_inbox_as_received() {
         (blob.as_str(), own, tid.as_str()),
         (filed.blob_ref.as_str(), false, "t-parent")
     );
+}
+
+#[test]
+fn importing_the_users_own_message_keeps_the_sent_folder_until_indexed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = Recorder {
+        root: tmp.path().to_string_lossy().into_owned(),
+        indexed: RefCell::default(),
+        arrivals: RefCell::default(),
+    };
+    let body =
+        b"From: alice@example.test\r\nMessage-ID: <sent-import@example.test>\r\n\r\nImported mail.";
+    let filed = crate::import::file(&core, "alice@example.test", body, None).unwrap();
+    let filename = filed.blob_ref.strip_prefix(".Sent/").unwrap();
+    let stored = tmp
+        .path()
+        .join("example.test/alice/.Sent/cur")
+        .join(format!("{filename}:2,"));
+    assert_eq!(std::fs::read(stored).unwrap(), body);
+    assert_eq!(core.indexed.borrow()[0].0, filed.blob_ref);
+    assert!(core.arrivals.borrow().is_empty());
+    std::fs::File::open(tmp.path()).unwrap().try_lock().unwrap();
 }
 
 /// This server's authserv-id in these tests.
