@@ -31,6 +31,27 @@ class Sample:
     folder: str
     attachments: dict[str, bytes]
 
+    @property
+    def unread(self):
+        return sum(br"\seen" not in flags for flags in self.flags.values())
+
+
+def report(samples):
+    main = samples[0]
+    return {
+        "sample_folder": main.folder.strip('"'),
+        "sample_messages": len(main.uids),
+        "sample_message_bytes": main.total_bytes,
+        "verified_folders": {
+            sample.folder.strip('"'): {
+                "messages": len(sample.uids),
+                "unread": sample.unread,
+                "message_bytes": sample.total_bytes,
+            }
+            for sample in samples
+        },
+    }
+
 
 def inventory(imap, folder):
     status, _ = imap.select(folder, readonly=True)

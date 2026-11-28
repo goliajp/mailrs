@@ -574,7 +574,7 @@ def verify_dashboard_folders(stack, token, samples):
         folders = {folder["name"]: folder for folder in json.load(response)}
     for sample in samples:
         name = sample.folder.strip('"')
-        expected = (len(sample.uids), sum(br"\seen" not in flags for flags in sample.flags.values()))
+        expected = (len(sample.uids), sample.unread)
         folder = folders.get(name)
         if folder is None or (folder["total"], folder["unseen"]) != expected:
             raise RuntimeError(f"Web folder {name!r} differs from the IMAP sample, expected {expected}")
@@ -584,7 +584,7 @@ def verify_sample_dashboard(stack, address, password, samples):
     token = stack.login(password, address)
     verify_dashboard_total(stack, token, sum(len(sample.uids) for sample in samples))
     verify_dashboard_folders(stack, token, samples)
-    print(f"Web mailbox total and {len(samples)} folder counts match the IMAP inventory.", flush=True)
+    print(f"Web and IMAP agree on mailbox and unread counts for the sample folders ({len(samples)}).", flush=True)
 
 
 def verify_dashboard_storage(stack, token):
@@ -1621,8 +1621,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                               deleted_parent=check_delete)
         if expected_commit and not upgrade_to:
             verify_sample_dashboard(restored, sample_address, sample_password, samples)
-        sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
-                         "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
+        sample_result = recovery_sample.report(samples)
+        sample_result["restore_to_verified_sample_seconds"] = round(time.monotonic() - recovery_started, 2)
     if check_invites:
         check_invite_reply(restored, password, tls, check_forwarded=not upgrade_to)
     if check_admin and (check_browser or check_web_mail) and not upgrade_to:
