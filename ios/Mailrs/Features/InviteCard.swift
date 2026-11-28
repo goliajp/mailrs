@@ -170,6 +170,7 @@ struct InviteCard: View {
             }
         } label: {
             Text(label)
+                .foregroundStyle(theme.fg)
                 .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
