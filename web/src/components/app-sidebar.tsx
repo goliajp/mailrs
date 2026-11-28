@@ -50,7 +50,7 @@ export function AppSidebar() {
 
   const unreadCount = useCurrentUnreadCount()
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
-  const selectedDomains = useAtomValue(selectedDomainsAtom)
+  const [selectedDomains, setSelectedDomains] = useAtom(selectedDomainsAtom)
   const domains = auth?.accessible_domains ?? []
 
   const doLogout = useSignOut()
@@ -77,6 +77,7 @@ export function AppSidebar() {
             href="/mail"
             icon={Inbox}
             label={t('nav.mail')}
+            onClick={() => setSelectedDomains([])}
           />
           <SidebarDomains domains={domains} mailOpen={section === 'mail'} />
         </div>
@@ -272,18 +273,21 @@ function SidebarLink({
   href,
   icon: Icon,
   label,
+  onClick,
 }: {
   active: boolean
   badge?: number
   href: string
   icon: LucideIcon
   label: string
+  onClick?: () => void
 }) {
   return (
     <Link
       aria-current={active ? 'page' : undefined}
       aria-label={label}
       className={cx('relative', navBtnBase, active ? navBtnActive : navBtnInactive)}
+      onClick={onClick}
       title={label}
       to={href}
     >

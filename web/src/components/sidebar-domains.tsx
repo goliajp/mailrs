@@ -1,6 +1,7 @@
 import { cx } from '@goliapkg/gds'
 import { useAtom } from 'jotai'
 import { Fragment } from 'react'
+import { useNavigate } from 'react-router'
 
 import { selectedDomainsAtom } from '@/store/ui'
 
@@ -14,6 +15,7 @@ import { selectedDomainsAtom } from '@/store/ui'
  */
 export function SidebarDomains({ domains, mailOpen }: { domains: string[]; mailOpen: boolean }) {
   const [selected, setSelected] = useAtom(selectedDomainsAtom)
+  const navigate = useNavigate()
   return domains.map((d) => {
     const active = mailOpen && selected.length === 1 && selected[0] === d
     return (
@@ -22,7 +24,10 @@ export function SidebarDomains({ domains, mailOpen }: { domains: string[]; mailO
         aria-pressed={active}
         className={domainClass(active)}
         key={d}
-        onClick={() => setSelected(nextSelection(active, d))}
+        onClick={() => {
+          setSelected(nextSelection(active, d))
+          if (!mailOpen) navigate('/mail')
+        }}
         title={d}
         type="button"
       >
