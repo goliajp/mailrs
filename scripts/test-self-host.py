@@ -30,6 +30,7 @@ import tempfile
 import time
 import zipfile
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import self_host_recovery_sample as recovery_sample
@@ -205,11 +206,12 @@ def volume_backup(stack, operation, directory, expected_error=None, expected_dom
     print(f"Confirmed {operation} refuses: {expected_error}", flush=True)
 
 
-def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS):
+def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS, subject="Delivery check"):
     with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
         peer.starttls(context=tls)
         peer.sendmail("sender@sender.example.test", [address],
-                      DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()).replace(ADDRESS.encode(), address.encode()))
+                      DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()).replace(ADDRESS.encode(), address.encode())
+                      .replace(b"Subject: Delivery check", b"Subject: " + subject.encode()))
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(address, password)
         delivered = read_delivery(imap, message_id)
@@ -360,12 +362,12 @@ def pop3_delivery_id(stack, password, tls, delivered):
         client.close()
 
 
-def submit_reply(stack, password, tls, parent_id, address=ADDRESS):
+def submit_reply(stack, password, tls, parent_id, address=ADDRESS, subject="Delivery check"):
     recipient = "sender@sender.example.test"
     reply = EmailMessage()
     reply["From"] = address
     reply["To"] = recipient
-    reply["Subject"] = "Re: Delivery check"
+    reply["Subject"] = "Re: " + subject
     reply["Message-ID"] = f"<{secrets.token_hex(12)}@example.test>"
     reply["In-Reply-To"] = parent_id
     reply.set_content("Your message reached our inbox.")
@@ -388,6 +390,42 @@ def verify_reply(stack, reply):
 
 def send_reply(stack, password, tls, parent_id):
     verify_reply(stack, submit_reply(stack, password, tls, parent_id))
+
+
+def check_private_replies(stack, accounts, tls):
+    marker = secrets.token_hex(12)
+    original = f"<{marker}@sender.example.test>"
+    subject = f"Shared conversation {marker}"
+    reply_ids = {}
+    for address, password in accounts.items():
+        deliver_from_peer(stack, password, tls, original, address, subject)
+        reply = submit_reply(stack, password, tls, original, address, subject)
+        verify_reply(stack, reply)
+        reply_ids[address] = reply["Message-ID"].strip("<>")
+
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api/conversations"
+    for address, password in accounts.items():
+        headers = {"Authorization": "Bearer " + stack.login(password, address)}
+
+        def get(path):
+            with urlopen(Request(base + path, headers=headers), timeout=10) as response:
+                return json.load(response)
+
+        expected = {original.strip("<>"), reply_ids[address]}
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            matches = [row for row in get("?limit=50") if marker in row["subject"]]
+            if len(matches) == 1:
+                messages = get("/" + quote(matches[0]["thread_id"], safe=""))
+                ids = {message["message_id"].strip("<>") for message in messages}
+                if ids - expected:
+                    raise RuntimeError(f"an unrelated message appeared in the private reply thread for {address}")
+                if ids == expected:
+                    break
+            time.sleep(1)
+        else:
+            raise RuntimeError(f"the original and private reply never appeared together for {address}")
+    print("Both mailboxes saw the shared original and only their own signed reply.", flush=True)
 
 
 def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
@@ -1546,6 +1584,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
     if check_invites:
         check_invite_reply(restored, password, tls, check_forwarded=not upgrade_to)
+    if check_admin and (check_browser or check_web_mail) and not upgrade_to:
+        check_private_replies(restored, {ADDRESS: password, ADMIN_ADDRESS: admin_password}, tls)
     verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
