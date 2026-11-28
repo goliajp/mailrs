@@ -129,16 +129,36 @@ def check_deleted_parent(imap):
 
 def delete_parent(stack, address, password, tls, child):
     parent = '"Filed mail"'
-    seed(stack, address, password, tls, 1, folder=parent)
-    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=30) as imap:
+    original = seed(stack, address, password, tls, 1, folder=parent)
+    port = stack.port("core", 993)
+    with imaplib.IMAP4_SSL("localhost", port, ssl_context=tls, timeout=30) as imap, \
+            imaplib.IMAP4_SSL("localhost", port, ssl_context=tls, timeout=30) as selected:
         imap.login(address, password)
         inventory(imap, child.folder)
         if imap.uid("COPY", child.uids[0], parent)[0] != "OK" or len(inventory(imap, parent)[1]) != 2:
             raise RuntimeError("could not prepare the parent with a unique message and a copied message")
         imap.close()
+        selected.login(address, password)
+        if selected.select(parent)[0] != "OK":
+            raise RuntimeError("second client could not select the original folder for writing")
         if imap.delete(parent)[0] != "OK":
             raise RuntimeError("could not delete the personal parent folder")
         check_deleted_parent(imap)
+
+        replacement = seed(stack, address, password, tls, 1, folder=parent)
+        if replacement.uid_validity == original.uid_validity:
+            raise RuntimeError("recreated folder reused the deleted folder's UIDVALIDITY")
+        try:
+            # Sequence number 1 exists in both folders. A stale selection must
+            # never resolve it against the replacement, even if UIDs differ.
+            selected.store("1", "+FLAGS", r"(\Flagged)")
+        except imaplib.IMAP4.abort:
+            pass  # Closing the session when its selected folder disappears is valid.
+        verify(stack, address, password, tls, replacement)
+        if imap.delete(parent)[0] != "OK":
+            raise RuntimeError("could not delete the replacement folder")
+        check_deleted_parent(imap)
+    print("A stale IMAP selection could not change mail in a recreated folder.", flush=True)
 
 
 def verify(stack, address, password, tls, sample):
