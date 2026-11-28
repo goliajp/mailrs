@@ -27,6 +27,12 @@ final class LayoutShotTests: MailrsUITestCase {
         ProcessInfo.processInfo.environment["MAILRS_SHOTS_LANGUAGE"]
     }
 
+    private func listTitle(_ key: String) -> String {
+        guard let language, let path = Bundle(for: LayoutShotTests.self).path(forResource: language, ofType: "lproj"),
+              let catalog = Bundle(path: path) else { return key }
+        return catalog.localizedString(forKey: key, value: key, table: nil)
+    }
+
     override func setUpWithError() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["MAILRS_SHOTS"] == "1",
@@ -264,12 +270,12 @@ final class LayoutShotTests: MailrsUITestCase {
         )
         shoot(app, "40-inbox")
         setStubListDelay(2500)
-        tapInListsMenu(app, "Starred")
+        tapInListsMenu(app, listTitle("Starred"))
         Thread.sleep(forTimeInterval: 0.6)
         shoot(app, "41-starred-loading")
         _ = app.staticTexts["Starred thread"].waitForExistence(timeout: 10)
         shoot(app, "42-starred")
-        tapInListsMenu(app, "Inbox")
+        tapInListsMenu(app, listTitle("Inbox"))
         Thread.sleep(forTimeInterval: 0.6)
         shoot(app, "43-inbox-again-loading")
         Thread.sleep(forTimeInterval: 3)
@@ -310,11 +316,11 @@ final class LayoutShotTests: MailrsUITestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).tap()
 
         for (name, key) in [("Sent", "54-sent"), ("Junk", "55-junk"), ("Snoozed", "56-empty")] {
-            tapInListsMenu(app, name)
+            tapInListsMenu(app, listTitle(name))
             Thread.sleep(forTimeInterval: 1.5)
             shoot(app, key)
         }
-        tapInListsMenu(app, "Inbox")
+        tapInListsMenu(app, listTitle("Inbox"))
         _ = row.waitForExistence(timeout: 10)
 
         let field = app.searchFields.firstMatch
@@ -330,7 +336,7 @@ final class LayoutShotTests: MailrsUITestCase {
             Thread.sleep(forTimeInterval: 0.8)
         }
 
-        tapInListsMenu(app, "Drafts")
+        tapInListsMenu(app, listTitle("Drafts"))
         Thread.sleep(forTimeInterval: 1.5)
         shoot(app, "59-drafts")
         app.swipeDown(velocity: .fast)

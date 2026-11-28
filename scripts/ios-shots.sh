@@ -126,7 +126,7 @@ xcrun xcresulttool export attachments --path "$RESULT" --output-path "$exported"
 # The exporter names files by a uuid and puts the human name in the
 # manifest; renaming here is what makes the directory readable.
 python3 - "$exported" <<'PY'
-import json, os, sys, shutil
+import json, os, re, sys, shutil
 out = sys.argv[1]
 manifest = os.path.join(out, "manifest.json")
 if not os.path.exists(manifest):
@@ -146,7 +146,12 @@ for entry in json.load(open(manifest)):
         # The attachment's own name already carries `.png`; appending
         # another produced `01-list.png.png`.
         stem = name[:-4] if name.lower().endswith(".png") else name
-        shutil.move(src, os.path.join(out, f"{stem}.png"))
+        # Recent Xcode exporters append an index and attachment UUID.
+        stem = re.sub(r"_\d+_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "", stem, flags=re.I)
+        target = os.path.join(out, f"{stem}.png")
+        if target != src and os.path.exists(target):
+            raise SystemExit(f"duplicate screenshot name: {stem}")
+        shutil.move(src, target)
 os.remove(manifest)
 PY
 

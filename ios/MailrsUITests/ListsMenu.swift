@@ -7,7 +7,7 @@ extension MailrsUITestCase {
     /// not build the rows it has not shown.
     func tapInListsMenu(_ app: XCUIApplication, _ name: String,
                         file: StaticString = #filePath, line: UInt = #line) {
-        let lists = app.buttons["Lists"]
+        let lists = app.buttons["open-lists"]
         XCTAssertTrue(lists.waitForExistence(timeout: 15), "no Lists button", file: file, line: line)
         lists.tap()
         let item = app.buttons[name]
