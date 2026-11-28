@@ -28,8 +28,9 @@ DOCUMENT = """<clientConfig version="1.1"><emailProvider id="mail.example.org">
 
 def apple_profile(identifier, mail):
     profile_id = uuid.uuid5(uuid.NAMESPACE_URL, identifier)
-    return {"PayloadType": "Configuration", "PayloadIdentifier": identifier, "PayloadUUID": str(profile_id),
-            "PayloadContent": [dict(mail, PayloadIdentifier=identifier + ".mail",
+    return {"PayloadType": "Configuration", "PayloadVersion": 1,
+            "PayloadIdentifier": identifier, "PayloadUUID": str(profile_id),
+            "PayloadContent": [dict(mail, PayloadVersion=1, PayloadIdentifier=identifier + ".mail",
                                     PayloadUUID=str(uuid.uuid5(profile_id, "mail")))]}
 
 
@@ -74,6 +75,14 @@ class PublishedSettingsTests(unittest.TestCase):
             checker["verify_apple"](plistlib.dumps(profile), "mail.example.org", "reader@example.org")
         check()
         for payload in (profile, mail):
+            for version in (None, 2, "1", True):
+                with self.subTest(version=version), patch.dict(payload):
+                    if version is None:
+                        del payload["PayloadVersion"]
+                    else:
+                        payload["PayloadVersion"] = version
+                    with self.assertRaisesRegex(ValueError, "PayloadVersion"):
+                        check()
             for value in (123, "", "invalid", profile["PayloadUUID"] if payload is mail else mail["PayloadUUID"]):
                 with self.subTest(value=value), patch.dict(payload, PayloadUUID=value), self.assertRaises(ValueError):
                     check()
@@ -150,13 +159,19 @@ class PublishedSettingsTests(unittest.TestCase):
         self.assertIn(b"client-setup-check@example.org", request.data)
 
     def test_outlook_requires_both_encrypted_protocols(self):
-        xml = (b'<Autodiscover><Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">'
-               b'<Account><Action>settings</Action>')
+        xml = (b'<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">'
+               b'<Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">'
+               b'<Account><AccountType>email</AccountType><Action>settings</Action>')
         for protocol, port in (("IMAP", 993), ("SMTP", 465)):
             xml += (f"<Protocol><Type>{protocol}</Type><Server>mail.example.org</Server><Port>{port}</Port>"
                     "<SSL>on</SSL><LoginName>%EMAILADDRESS%</LoginName></Protocol>").encode()
         xml += b"</Account></Response></Autodiscover>"
         checker["verify_outlook"](xml, "mail.example.org")
+        for document in (xml.replace(b"autodiscover/responseschema", b"autodiscover/other"),
+                         xml.replace(b"<AccountType>email</AccountType>", b""),
+                         xml.replace(b">email<", b">other<")):
+            with self.assertRaises(ValueError):
+                checker["verify_outlook"](document, "mail.example.org")
         for protocol in (b"IMAP", b"SMTP"):
             marker = b"<Type>" + protocol + b"</Type>"
             forced_spa = xml.replace(marker, marker + b"<SPA>on</SPA>")

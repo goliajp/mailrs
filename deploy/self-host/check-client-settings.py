@@ -130,10 +130,14 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
         root = ElementTree.fromstring(document)
     except ElementTree.ParseError as error:
         raise ValueError("invalid Outlook discovery XML") from error
+    if root.tag != "{http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006}Autodiscover":
+        raise ValueError("expected an Outlook Autodiscover response document")
     namespace = {"a": "http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a"}
     account = root.find("a:Response/a:Account", namespace)
     if account is None or account.findtext("a:Action", namespaces=namespace) != "settings":
         raise ValueError("missing Outlook account settings")
+    if account.findtext("a:AccountType", namespaces=namespace) != "email":
+        raise ValueError("expected Outlook settings for an email account")
     for protocol, port in (("IMAP", "993"), ("SMTP", "465")):
         server = account.find(f"a:Protocol[a:Type='{protocol}']", namespace)
         for field, expected in (("Server", mailhost), ("Port", port), ("SSL", "on"),
@@ -201,6 +205,9 @@ def verify_apple(document, mailhost, address):
                 raise ValueError(f"Apple {direction} mail {field} must be {expected}")
     identities = {"PayloadIdentifier": [], "PayloadUUID": []}
     for payload in (profile, mail):
+        version = payload.get("PayloadVersion")
+        if type(version) is not int or version != 1:
+            raise ValueError("Apple configuration and mail payload must each declare PayloadVersion as integer 1")
         identifier = payload.get("PayloadIdentifier")
         value = payload.get("PayloadUUID")
         if not isinstance(identifier, str) or not identifier.strip():
