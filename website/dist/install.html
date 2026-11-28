@@ -114,8 +114,9 @@
       <p>Sign in with the chosen address. Open the administration area and check that you can see the account directory. In the audit log, look for <code>account.permissions_set</code> with actor <code>host</code> and your mailbox address.</p></section>
     <section id="desktop"><h2>Connect desktop mail clients</h2>
       <p>Give users your public mail hostname and the <a href="guide.html#mail-app">manual IMAP and SMTP settings</a>. To let a client find those settings from an email address, configure discovery on the domain after the @ sign.</p>
-      <p><strong>Thunderbird.</strong> Publish the mail server’s <code>/.well-known/autoconfig/mail/config-v1.1.xml</code> on the email domain’s HTTPS website. The installation guide includes a proxy route and a static-file option.</p>
+      <p><strong>Thunderbird.</strong> Publish the mail server’s <code>/.well-known/autoconfig/mail/config-v1.1.xml</code> on the email domain’s HTTPS website. If you cannot change that website, serve the settings at <code>https://autoconfig.example.org/mail/config-v1.1.xml</code> instead. Replace <code>example.org</code> with your email domain.</p>
       <p><strong>Outlook.</strong> Forward HTTPS requests for <code>/autodiscover/autodiscover.xml</code> from the email domain or its <code>autodiscover</code> subdomain to Mailrs. The proxy must forward the POST body so the server can return the mailbox login.</p>
+      <p>If you use the discovery subdomains, point each DNS name at the proxy and provide HTTPS certificates covering those names. The kit’s README includes the proxy rules for both clients.</p>
       <p>From outside your network, run the checks in your kit’s <code>deploy/self-host</code> directory. Substitute your email domain and mail hostname.</p>
 <pre><code>python3 check-client-settings.py \
   --discover \
