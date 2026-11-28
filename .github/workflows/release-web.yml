@@ -119,34 +119,16 @@ jobs:
           WEB_DEST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/web
           RSYNC_RSH: ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no
         run: |
+          bash scripts/check-web-bundle.sh web-dist
           # Open tabs can still request lazy chunks from the preceding build.
           rsync -az web-dist/assets/ "$WEB_DEST/assets/"
           rsync -az --checksum --delete-after --exclude=/assets/ --exclude=/index.html web-dist/ "$WEB_DEST/"
           rsync -az --checksum web-dist/index.html "$WEB_DEST/index.html"
 
       - name: post-deploy bundle check
-        run: |
-          # Read the bundle hash vite emitted, then ask the container
-          # (via ssh-to-host) to serve it from its own ServeDir. If the
-          # bind mount went stale or rsync hit the wrong path, the
-          # container falls back to SPA (text/html) and this fails —
-          # before the user discovers it via the browser.
-          #
-          # SSH_HOST is the deploy target, not the public HTTPS hostname,
-          # so we hit the in-container port over loopback rather than
-          # public 443 (which has a different cert / SNI).
-          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            'curl -fsS --max-time 10 http://localhost:3103/' | cmp - web-dist/index.html
-          BUNDLE=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' web-dist/index.html | head -1)
-          echo "==> verifying $BUNDLE via host localhost:3103 (webapi-fc)"
-          CT=$(ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
-            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            "curl -sIo /dev/null -w '%{content_type}' 'http://localhost:3103/assets/$BUNDLE'")
-          echo "==> content-type: $CT"
-          case "$CT" in
-            application/javascript*|text/javascript*) echo "==> bundle served — deploy ok" ;;
-            *) echo "==> ERROR: bundle not served (got '$CT'). Bind mount likely inactive on host." >&2; exit 1 ;;
-          esac
+        env:
+          WEB_HOST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+        run: bash scripts/check-web-bundle.sh web-dist ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$WEB_HOST"
 
       - name: verify web service health and mailbox readiness
         shell: bash

@@ -516,13 +516,7 @@ if [ "${SKIP_WEB:-0}" != 1 ]; then
     #
     # Old chunks are small and immutable; the prune below keeps the
     # directory from growing without bound.
-    # Vite names the entry after its input. Read the module script URL, not
-    # one of the modulepreload links in the same document.
-    BUNDLE=$(sed -nE '/<script [^>]*type="module"/s@.* src="(/assets/[A-Za-z0-9_-]+\.js)".*@\1@p' web/dist/index.html)
-    if [[ ! "$BUNDLE" =~ ^/assets/[A-Za-z0-9_-]+\.js$ || ! -s "web/dist$BUNDLE" ]]; then
-        echo "Cannot identify the built web entry module in web/dist/index.html" >&2
-        exit 1
-    fi
+    bash scripts/check-web-bundle.sh web/dist
     rsync -az --exclude='/index.html' -e ssh web/dist/ "$PROD:/apps/mailrs/web/"
     # Keep index.html exact: it is the one unhashed file, and a stale copy
     # would serve the previous build's chunk graph to new visitors.
@@ -550,24 +544,7 @@ if [ "${SKIP_WEB:-0}" != 1 ]; then
         exit 1
     fi
 
-    # Ask the container to serve the hash vite just emitted. A stale bind
-    # mount or a wrong rsync path makes ServeDir fall through to the SPA
-    # index and answer text/html — which looks like a working site while
-    # serving the previous bundle.
-    if ! ssh "$PROD" "curl -fsS http://localhost:3103/" | cmp -s web/dist/index.html -; then
-        echo "Served web entry page differs from this build" >&2
-        exit 1
-    fi
-    if ! ssh "$PROD" "curl -fsS 'http://localhost:3103$BUNDLE'" | cmp -s "web/dist$BUNDLE" -; then
-        echo "Served web entry module differs from this build: $BUNDLE" >&2
-        exit 1
-    fi
-    CT=$(ssh "$PROD" "curl -fsSI -o /dev/null -w '%{content_type}' 'http://localhost:3103$BUNDLE'" || true)
-    echo "    bundle $BUNDLE -> $CT"
-    case "$CT" in
-        application/javascript*|text/javascript*) echo "    web bundle served ✓" ;;
-        *) echo "!! web bundle NOT served (got '$CT') — the browser is still on the old build"; exit 1 ;;
-    esac
+    bash scripts/check-web-bundle.sh web/dist ssh "$PROD"
 else
     echo "!! [5/6] SKIP_WEB=1 — prod keeps the bundle it already has"
 fi
