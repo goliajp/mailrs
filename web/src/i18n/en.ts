@@ -151,7 +151,8 @@ export const en = {
   'compose.forwarded': 'Forwarded',
   'compose.forwardPlaceholder': 'Add a message…',
   'compose.fromOriginal': 'From the original',
-  'compose.inlineImageUnavailable': 'A pasted image is unavailable. Remove it or paste it again before sending.',
+  'compose.inlineImageUnavailable':
+    'A pasted image is unavailable. Remove it or paste it again before sending.',
   'compose.mode.forward': 'Forward',
   'compose.mode.reply': 'Reply',
   'compose.mode.replyAll': word('en', 'compose.mode.replyAll'),

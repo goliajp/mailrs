@@ -148,7 +148,8 @@ export const ja: Record<Key, string> = {
   'compose.forwarded': '転送しました',
   'compose.forwardPlaceholder': 'メッセージを追加…',
   'compose.fromOriginal': '元のメールから',
-  'compose.inlineImageUnavailable': '貼り付けた画像を読み込めません。送信する前に、画像を削除するか、もう一度貼り付けてください。',
+  'compose.inlineImageUnavailable':
+    '貼り付けた画像を読み込めません。送信する前に、画像を削除するか、もう一度貼り付けてください。',
   'compose.mode.forward': '転送',
   'compose.mode.reply': '返信',
   'compose.mode.replyAll': word('ja', 'compose.mode.replyAll'),
