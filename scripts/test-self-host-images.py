@@ -66,6 +66,32 @@ class RecoveryImageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not record the source Compose project"):
                 tool["verify"](directory, expected_project="mail-production")
 
+    def test_directory_bind_links_resolve_in_the_container(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host = Path(directory)
+            certs = host / "certs"
+            archive = host / "archive"
+            certs.mkdir()
+            archive.mkdir()
+            actual = archive / "chain.pem"
+            actual.write_text("test certificate")
+            (certs / "current").symlink_to("../archive")
+            (certs / "absolute.pem").symlink_to("/archive/chain.pem")
+            mounts = [{"type": "bind", "source": str(certs), "target": "/certs"}]
+            def resolve(path):
+                return tool["bound_file"]({"volumes": mounts}, path)
+            with self.assertRaisesRegex(ValueError, "missing installation file"):
+                resolve("/certs/current/chain.pem")
+            mounts.append({"type": "bind", "source": str(archive), "target": "/archive"})
+            self.assertEqual(resolve("/certs/current/chain.pem"), actual)
+            self.assertEqual(resolve("/certs/absolute.pem"), actual)
+            (certs / "loop").symlink_to("loop")
+            with self.assertRaisesRegex(ValueError, "symbolic links"):
+                resolve("/certs/loop")
+            mounts.append({"type": "volume", "target": "/archive/chain.pem"})
+            with self.assertRaisesRegex(ValueError, "missing installation file"):
+                resolve("/certs/absolute.pem")
+
     paths = [(["index", "arm-manifest", "arm-config"], "linux/arm64"),
              (["index", "amd-manifest", "amd-config"], "linux/amd64")]
 

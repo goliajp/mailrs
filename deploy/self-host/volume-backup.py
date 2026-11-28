@@ -417,16 +417,35 @@ def check_target(manifest, images, domains):
 
 
 def bound_file(service, container_path):
+    # A link inside a directory bind is followed by the container. Its
+    # parent and absolute targets may be on different host filesystems.
     path = Path(container_path)
-    for mount in sorted(service.get("volumes", []), key=lambda m: len(m["target"]), reverse=True):
-        target = Path(mount["target"])
-        if target == path or target in path.parents:
-            if mount["type"] == "bind":
-                local = Path(mount["source"]) / path.relative_to(target)
-                if local.is_file():
-                    return local
+    mounts = {Path(m["target"]): m for m in service.get("volumes", [])}
+    current = Path("/")
+    pending = list(path.parts[1:]) if path.is_absolute() else []
+    links = 0
+    while pending:
+        part = pending.pop(0)
+        if part == "..":
+            current = current.parent
+            continue
+        current /= part
+        target = next((p for p in (current, *current.parents) if p in mounts), None)
+        if target is None or mounts[target]["type"] != "bind":
+            continue
+        local = Path(mounts[target]["source"]) / current.relative_to(target)
+        if current != target and local.is_symlink():
+            links += 1
+            if links > 40:
+                raise ValueError(f"too many symbolic links in installation file mounted at {container_path}")
+            dest = local.readlink()
+            current = Path("/") if dest.is_absolute() else current.parent
+            pending = list(dest.parts[1:] if dest.is_absolute() else dest.parts) + pending
+        elif not pending and local.is_file():
+            return local
+        elif pending and not local.is_dir():
             break
-    raise ValueError(f"missing installation file mounted at {container_path}")
+    raise ValueError(f"missing installation file mounted at {container_path}; check the bind mounts and link targets")
 
 
 def check_mail_certificate(service_name, cert, hostname, key):
