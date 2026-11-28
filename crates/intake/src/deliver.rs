@@ -164,6 +164,8 @@ impl<C: Core + ?Sized> Inbound<'_, C> {
             };
         match self.write_copy(addr, &subfolder) {
             Ok(true) => {
+                #[cfg(feature = "abort-hook")]
+                crate::abort_hook::before_ingest(self.body);
                 tracing::info!(recipient = %addr, %subfolder, "sieve: fileinto");
                 self.core.ingest(
                     addr,

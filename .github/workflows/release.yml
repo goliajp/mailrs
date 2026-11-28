@@ -77,6 +77,11 @@ jobs:
         # calibrated, ubuntu CI runners are too slow + variable.
         run: cargo test --workspace --no-fail-fast -- --skip _under_budget
 
+      - name: Verify Sieve delivery after a process abort and folder rename
+        run: |
+          ulimit -c 0
+          cargo test -p mailrs-fastcore --features abort-hook --lib protocols::tests::spool_restart
+
       - name: install bun
         uses: oven-sh/setup-bun@v2
         with:

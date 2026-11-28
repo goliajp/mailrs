@@ -8,6 +8,8 @@ mod pop3;
 mod scan_outage;
 mod seen;
 mod sieve;
+#[cfg(all(feature = "abort-hook", unix))]
+mod spool_restart;
 mod subscriptions;
 mod trash;
 mod uidvalidity;
