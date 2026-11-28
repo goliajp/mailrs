@@ -78,7 +78,12 @@ object InviteRepeat {
         val at = start?.let { runCatching { Instant.parse(it) }.getOrNull() }
         if (zone != null && at != null) {
             if (zone.normalized() == reader.normalized() || zone.id == reader.id) return null
-            val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone).format(at)
+            val format = if (at.atZone(reader).toLocalDate() == at.atZone(zone).toLocalDate()) {
+                DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+            } else {
+                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            }
+            val time = format.withLocale(locale).withZone(zone).format(at)
             val abbreviation = DateTimeFormatter.ofPattern("zzz", Locale.US).withZone(zone).format(at)
             return "$time $abbreviation"
         }
@@ -86,7 +91,13 @@ object InviteRepeat {
         val tzName = zoneNameOf(invite.dtstart) ?: return null
         val wall = invite.next?.organiserLocal ?: wallClockOf(invite.dtstart) ?: return null
         if (!InviteRules.zoneDiffers(tzName, reader)) return null
-        return "${wall.drop(11).take(5)} $tzName"
+        val day = runCatching { LocalDate.parse(wall.take(10)) }.getOrNull()
+        val clock = wall.drop(11).take(5)
+        if (at != null && day != null && day != at.atZone(reader).toLocalDate()) {
+            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day)
+            return "$date $clock $tzName"
+        }
+        return "$clock $tzName"
     }
 
     /**

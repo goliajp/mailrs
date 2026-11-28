@@ -65,6 +65,13 @@ class InviteRepeatTest {
         hour(before, "14:00", "2:00")
         assertTrue("got $before", before!!.startsWith("Next:"))
         assertTrue("got $before", before.endsWith("PDT"))
+        assertTrue(before.substringAfter(" · ").contains("Oct 29, 2026"))
+        val sameDay = InviteRepeat.organiserClock(payload(BEFORE_CHANGE).next!!.start,
+            payload(BEFORE_CHANGE), ZoneId.of("Pacific/Honolulu"), Locale.US)
+        assertFalse(sameDay!!.contains("Oct"))
+        val fallback = payload(BEFORE_CHANGE).copy(organiserZone = null)
+        assertTrue(InviteRepeat.organiserClock(fallback.next!!.start, fallback, TOKYO, Locale.US)!!
+            .contains("Oct 29, 2026"))
         val after = InviteRepeat.whenLine(payload(AFTER_CHANGE), TOKYO, Locale.US)
         hour(after, "15:00", "3:00")
         assertTrue("got $after", after!!.endsWith("PST"))
@@ -126,11 +133,11 @@ class InviteRepeatTest {
     fun the_next_meeting_says_when_it_ends() {
         val line = InviteRepeat.whenLine(payload(AFTER_CHANGE), TOKYO, Locale.US)!!
         assertTrue("got $line", line.contains(" → "))
-        val (start, rest) = line.split(" → ")
+        val (start, end) = line.substringBefore(" · ").split(" → ")
         hour(start, "15:00", "3:00")
         // the same day, so the end is a time and not a second date
-        assertFalse("got $line", rest.contains("2026"))
-        hour(rest, "16:00", "4:00")
+        assertFalse("got $line", end.contains("2026"))
+        hour(end, "16:00", "4:00")
         assertTrue("got $line", line.endsWith("PST"))
     }
 
