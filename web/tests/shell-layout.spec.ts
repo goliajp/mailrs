@@ -298,3 +298,27 @@ for (const configured of [true, false, undefined]) {
     )
   })
 }
+
+test('a second mailbox opens without the previous search or compose window', async ({ page }) => {
+  await openMail(page)
+  const search = page.getByPlaceholder('Search mail')
+  await search.fill('first mailbox search')
+  await page.getByRole('button', { name: 'Compose', exact: true }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Compose' })).toBeVisible()
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 204 }))
+  await page.getByRole('button', { name: 'Sign out (a@golia.jp)' }).click()
+  const confirmation = page.getByRole('dialog', { name: /sign out/i })
+  await expect(confirmation).toHaveCount(1)
+  await confirmation.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.waitForURL('**/login')
+  const address = 'second@example.test'
+  await page.route('**/api/auth/login', route => route.fulfill({ json: { address, token: 'fixture' } }))
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { address } }))
+  await page.locator('#login-email').fill(address)
+  await page.locator('#login-password').fill('second test passphrase')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out (second@example.test)' }).waitFor()
+  await page.locator('aside a[href="/mail"]').click()
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('dialog', { name: 'Compose' })).toHaveCount(0)
+})

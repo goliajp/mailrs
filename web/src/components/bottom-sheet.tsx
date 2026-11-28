@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { MobileModal } from '@/components/mobile-modal'
 
 type BottomSheetProps = {
+  ariaLabel?: string
   children: React.ReactNode
   onClose: () => void
   open: boolean
@@ -10,7 +11,7 @@ type BottomSheetProps = {
 
 // mobile: slide-up bottom sheet with drag-to-dismiss
 // md+: standard centered modal (delegates to MobileModal)
-export function BottomSheet({ children, onClose, open }: BottomSheetProps) {
+export function BottomSheet({ ariaLabel, children, onClose, open }: BottomSheetProps) {
   const [dragOffset, setDragOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
   const startY = useRef(0)
@@ -43,7 +44,12 @@ export function BottomSheet({ children, onClose, open }: BottomSheetProps) {
   return (
     <>
       {/* mobile: bottom sheet */}
-      <MobileModal className="items-end md:items-center" onClose={onClose} open>
+      <MobileModal
+        ariaLabel={ariaLabel}
+        className="items-end md:items-center"
+        onClose={onClose}
+        open
+      >
         <div
           className="bg-surface animate-slide-up w-full rounded-t-2xl shadow-xl md:mx-4 md:max-w-lg md:rounded-lg md:rounded-t-lg"
           onClick={(e) => e.stopPropagation()}

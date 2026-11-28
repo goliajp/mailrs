@@ -1,5 +1,11 @@
 import { atom } from 'jotai'
 
+import { clearMailboxCache } from '@/lib/query-client'
+
+import { composerWindowsAtom } from './composer-windows'
+import { inboxSectionAtom } from './inbox-sections'
+import * as ui from './ui'
+
 export type AuthInfo = {
   accessible_domains: string[]
   address: string
@@ -91,7 +97,35 @@ export const signedInAtom = atom((get) => get(baseAuthAtom) !== null)
 
 export const authAtom = atom(
   (get) => get(baseAuthAtom),
-  (_get, set, value: AuthInfo | null) => {
+  (get, set, value: AuthInfo | null) => {
+    const previous = get(baseAuthAtom)
+    if (previous && previous.address !== value?.address) {
+      clearMailboxCache()
+      set(composerWindowsAtom, [])
+      set(inboxSectionAtom, null)
+      set(ui.activeListAtom, 'inbox')
+      set(ui.activeLabelAtom, null)
+      set(ui.pickedItemAtom, null)
+      set(ui.labelPickerAtom, null)
+      set(ui.snoozePickerAtom, null)
+      set(ui.sendStatusFilterAtom, null)
+      set(ui.composingNewAtom, false)
+      set(ui.searchQueryAtom, '')
+      set(ui.categoryFilterAtom, null)
+      set(ui.selectedDomainsAtom, [])
+      set(ui.selectedAccountsAtom, null)
+      set(ui.mobileViewAtom, 'list')
+      set(ui.batchModeAtom, false)
+      set(ui.selectedThreadIdsAtom, new Set())
+      set(ui.importanceSectionAtom, null)
+      set(ui.stickyUnreadIdsAtom, new Set())
+      set(ui.threadShortcutAtom, null)
+      set(ui.lastUndoAtom, null)
+      set(ui.composeReplySourceAtom, null)
+      set(ui.composeDraftSourceAtom, null)
+      set(ui.composeRedraftSourceAtom, null)
+      set(ui.composeCarrySourceAtom, null)
+    }
     saveAuth(value)
     set(baseAuthAtom, value)
   }

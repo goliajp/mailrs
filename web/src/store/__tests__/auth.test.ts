@@ -3,7 +3,11 @@ import type { AuthInfo } from '../auth'
 import { createStore } from 'jotai/vanilla'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { queryClient } from '@/lib/query-client'
+
 import { authAtom, signedInAtom } from '../auth'
+import { composerWindowsAtom } from '../composer-windows'
+import { lastUndoAtom, searchQueryAtom, selectedDomainsAtom } from '../ui'
 
 const STORAGE_KEY = 'mailrs_auth'
 
@@ -74,6 +78,29 @@ describe('authAtom', () => {
     store.set(authAtom, sampleAuth)
     expect(store.get(authAtom)).toEqual(sampleAuth)
   })
+
+  it.each([null, { ...sampleAuth, address: 'other@example.test' }])(
+    'clears mailbox selections and open composers on sign-out or account change',
+    (next) => {
+      const store = createStore()
+      store.set(authAtom, sampleAuth)
+      queryClient.setQueryData(['mailbox-probe'], 'private subject')
+      store.set(searchQueryAtom, 'private search')
+      store.set(selectedDomainsAtom, ['example.com'])
+      store.set(composerWindowsAtom, [{ id: 'open', minimized: true, start: { kind: 'new' } }])
+      store.set(lastUndoAtom, { action: 'archive', threadId: 'private-thread' })
+
+      store.set(authAtom, { ...sampleAuth, display_name: 'Updated profile' })
+      expect(store.get(searchQueryAtom)).toBe('private search')
+      expect(store.get(composerWindowsAtom)).toHaveLength(1)
+      store.set(authAtom, next)
+      expect(store.get(searchQueryAtom)).toBe('')
+      expect(store.get(selectedDomainsAtom)).toEqual([])
+      expect(store.get(composerWindowsAtom)).toEqual([])
+      expect(store.get(lastUndoAtom)).toBeNull()
+      expect(queryClient.getQueryData(['mailbox-probe'])).toBeUndefined()
+    }
+  )
 
   it('removes localStorage key when set to null', () => {
     mockStorage.setItem(STORAGE_KEY, JSON.stringify(sampleAuth))

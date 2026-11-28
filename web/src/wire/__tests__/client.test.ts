@@ -2,6 +2,7 @@ import { getDefaultStore } from 'jotai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { chosenLangAtom } from '@/i18n'
+import { PERSIST_KEY, queryClient } from '@/lib/query-client'
 import { z } from '@/lib/zod'
 
 import { wireFetch } from '../client'
@@ -71,10 +72,14 @@ describe('wireFetch', () => {
       'fetch',
       vi.fn(async () => new Response('{}', { status: 401 }))
     )
+    queryClient.setQueryData(['private-thread'], 'private subject')
+    localStorage.setItem(PERSIST_KEY, 'old mailbox')
     const loc = { hash: '', href: '', pathname: '/chat', search: '' }
     vi.stubGlobal('location', loc as unknown as Location)
 
     await expect(wireFetch(SCHEMA, { path: '/hi' })).rejects.toThrow()
+    expect(queryClient.getQueryData(['private-thread'])).toBeUndefined()
+    expect(localStorage.getItem(PERSIST_KEY)).toBeNull()
     expect(loc.href).toContain('/login')
     // The page the user was on comes back after logging in.
     expect(loc.href).toContain('return_to=%2Fchat')

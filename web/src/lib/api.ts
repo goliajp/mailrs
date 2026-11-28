@@ -168,6 +168,7 @@ export async function recordFeedback(
 }
 
 import { http } from '@/lib/http'
+import { clearMailboxCache } from '@/lib/query-client'
 
 // Drop the stale token and bounce to /login, but preserve the current
 // URL via ?return_to= so the user lands back on the same view after
@@ -185,6 +186,7 @@ import { http } from '@/lib/http'
  */
 export function redirectToLogin(): void {
   if (typeof window === 'undefined') return
+  clearMailboxCache()
   localStorage.removeItem('mailrs_auth')
   const here = window.location.pathname + window.location.search + window.location.hash
   // Don't loop if we're already on /login (avoid replacing return_to of

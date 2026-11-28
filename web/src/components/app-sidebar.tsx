@@ -149,10 +149,6 @@ export function AppSidebar() {
             <LogOut className="h-5 w-5" />
           </button>
         </div>
-
-        {showLogoutConfirm && (
-          <LogoutConfirmDialog onCancel={() => setShowLogoutConfirm(false)} onConfirm={doLogout} />
-        )}
       </aside>
 
       {/* mobile: bottom tab bar */}
@@ -193,11 +189,10 @@ export function AppSidebar() {
           <LogOut className="h-5 w-5" />
           <span>{t('nav.signOut')}</span>
         </button>
-
-        {showLogoutConfirm && (
-          <LogoutConfirmDialog onCancel={() => setShowLogoutConfirm(false)} onConfirm={doLogout} />
-        )}
       </nav>
+      {showLogoutConfirm && (
+        <LogoutConfirmDialog onCancel={() => setShowLogoutConfirm(false)} onConfirm={doLogout} />
+      )}
     </>
   )
 }
@@ -211,7 +206,7 @@ function LogoutConfirmDialog({
 }) {
   const t = useT()
   return (
-    <BottomSheet onClose={onCancel} open>
+    <BottomSheet ariaLabel={t('sidebar.signOutTitle')} onClose={onCancel} open>
       <h3 className="text-fg text-base font-semibold">{t('sidebar.signOutTitle')}</h3>
       <p className="text-fg-secondary mt-2 text-sm">{t('sidebar.signOutBody')}</p>
       <div className="mt-5 flex justify-end gap-2">

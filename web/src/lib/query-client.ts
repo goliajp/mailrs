@@ -67,6 +67,12 @@ export const persister = createSyncStoragePersister({
   throttleTime: 1000,
 })
 
+/** Forget mail from a session that has ended or changed owners. */
+export function clearMailboxCache() {
+  queryClient.clear()
+  void persister.removeClient()
+}
+
 /** The buster: a change in the wire shapes discards the cache written with the old ones. */
 export const persistBuster = `wire-${WIRE_SCHEMA_VERSION}`
 
