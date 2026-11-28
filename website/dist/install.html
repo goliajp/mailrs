@@ -123,6 +123,17 @@
 python3 check-client-settings.py \
   --outlook-discovery \
   example.org mail.example.org</code></pre>
+      <details><summary>Troubleshoot Thunderbird or Outlook setup</summary>
+        <p>Run the direct check for the client that failed. Use the same email domain and mail hostname you tested above.</p>
+<pre><code>python3 check-client-settings.py \
+  --thunderbird-mailhost \
+  example.org mail.example.org
+python3 check-client-settings.py \
+  --outlook-mailhost \
+  example.org mail.example.org</code></pre>
+        <p>If the direct check passes, check where the email domain and its discovery subdomain point. A Thunderbird URL that opens your website needs a route to the XML settings. For Outlook, a 405 response means the endpoint rejected the request method. Check that the discovery route accepts POST and forwards its body to Mailrs.</p>
+        <p>If the direct check also fails, start with the mail hostname and the error printed by the checker. For example, Outlook should return the requested full email address as the login. If it returns <code>%EMAILADDRESS%</code>, check the server version and the proxy on the mail host. Users can connect with the <a href="guide.html#mail-app">manual IMAP and SMTP settings</a> while you restore discovery.</p>
+      </details>
       <p><strong>Apple Mail.</strong> Before distributing profiles, run the following check with your domain and mail hostname. It verifies that two mailbox profiles can be identified separately and that downloading the same mailbox again keeps its identifier.</p>
 <pre><code>python3 check-client-settings.py --mail-apps example.org mail.example.org</code></pre>
       <p>Download each user’s profile as described in the kit’s installation guide. Check the email address and both server names before giving it to the user.</p>
