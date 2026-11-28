@@ -22,6 +22,7 @@ cd "$OUT"
 openssl req -x509 -newkey rsa:2048 -sha256 -days 2 -nodes \
     -keyout ca.key -out ca.pem \
     -subj "/CN=mailrs test CA/O=mailrs tests" \
+    -addext "subjectKeyIdentifier=hash" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
 
@@ -33,6 +34,8 @@ openssl req -newkey rsa:2048 -sha256 -nodes \
 
 cat > server.ext <<'EXT'
 basicConstraints=CA:FALSE
+authorityKeyIdentifier=keyid:always
+subjectKeyIdentifier=hash
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2
@@ -55,6 +58,7 @@ cat server.pem ca.pem > server-chain.pem
 openssl req -x509 -newkey rsa:2048 -sha256 -days 2 -nodes \
     -keyout rogue-ca.key -out rogue-ca.pem \
     -subj "/CN=nobody's CA/O=untrusted" \
+    -addext "subjectKeyIdentifier=hash" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
 
