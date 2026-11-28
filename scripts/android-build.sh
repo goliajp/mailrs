@@ -85,22 +85,7 @@ STUB_PID=""
 #
 # A lock turns that into one line. It holds a pid, so a lock left by a
 # crashed run is not a lock at all.
-STUB_LOCK=/tmp/mailrs-stub.lock
-claim_stub_or_refuse() {
-    if [ -f "$STUB_LOCK" ]; then
-        holder=$(cat "$STUB_LOCK" 2>/dev/null || echo "")
-        if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
-            echo "!! the test stub is in use by pid $holder — the other suite is running." >&2
-            echo "!! run them one at a time: killing it now would fail every test in that run." >&2
-            exit 1
-        fi
-    fi
-    echo $$ > "$STUB_LOCK"
-}
-release_stub_lock() {
-    [ -f "$STUB_LOCK" ] && [ "$(cat "$STUB_LOCK" 2>/dev/null)" = "$$" ] && rm -f "$STUB_LOCK"
-    return 0
-}
+. scripts/mobile-stub-lock.sh
 
 # A developer may already have forwards on a running emulator. Restore each
 # prior destination only while our own mapping is still installed.
@@ -203,7 +188,7 @@ start_stub() {
 stop_stub() {
     [ -n "$STUB_PID" ] && stop_recorded "$STUB_PIDFILE"
     [ -n "$MAIL_STUB_PID" ] && stop_recorded "$MAIL_STUB_PIDFILE"
-    release_stub_lock
+    mobile_stub_lock release
 }
 finish_run() {
     if [ -n "$shot_run" ]; then
@@ -225,7 +210,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 emulator_up() {
-    claim_stub_or_refuse
+    mobile_stub_lock claim
     if [ "$(adb -s "$EMULATOR_SERIAL" get-state 2>/dev/null || true)" = "device" ]; then
         avd=$(adb -s "$EMULATOR_SERIAL" emu avd name | tr -d '\r' | head -n 1)
         if [ "$avd" != "sim-mailrs-android" ]; then

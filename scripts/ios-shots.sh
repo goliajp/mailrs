@@ -35,6 +35,9 @@ UDID=$(xcrun simctl list devices -j \
   | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'), ''))")
 [ -n "$UDID" ] || { echo "!! no simulator named $SIM_NAME — run ./scripts/ios-build.sh test once"; exit 1; }
 
+. ../scripts/mobile-stub-lock.sh
+mobile_stub_lock claim
+trap 'mobile_stub_lock release' EXIT
 xcodegen generate >/dev/null
 
 # `test`, not `test-without-building`. The faster verb runs whatever
@@ -48,13 +51,7 @@ xcodegen generate >/dev/null
 # yesterday's data.
 # The stub is shared with ios-build.sh and android-build.sh: take the
 # same pid lock they do, and stop a leftover only by the pid it recorded.
-STUB_LOCK=/tmp/mailrs-stub.lock
 STUB_PIDFILE=/tmp/mailrs-stub-api.pid
-if [ -f "$STUB_LOCK" ] && kill -0 "$(cat "$STUB_LOCK" 2>/dev/null)" 2>/dev/null; then
-    echo "!! the test stub is in use by pid $(cat "$STUB_LOCK") — another suite is running" >&2
-    exit 1
-fi
-echo $$ > "$STUB_LOCK"
 if [ -f "$STUB_PIDFILE" ]; then
     kill "$(cat "$STUB_PIDFILE")" 2>/dev/null || true
     sleep 0.2
@@ -79,7 +76,7 @@ cleanup() {
     if [ "$simulator_started" = 1 ]; then
         xcrun simctl shutdown "$UDID" || echo "Could not shut down $SIM_NAME ($UDID)" >&2
     fi
-    if [ "$(cat "$STUB_LOCK" 2>/dev/null)" = "$$" ]; then rm -f "$STUB_LOCK"; fi
+    mobile_stub_lock release
 }
 trap cleanup EXIT
 trap 'exit 130' INT
