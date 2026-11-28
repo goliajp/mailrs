@@ -119,6 +119,13 @@ class PublishedSettingsTests(unittest.TestCase):
                     "<SSL>on</SSL><LoginName>%EMAILADDRESS%</LoginName></Protocol>").encode()
         xml += b"</Account></Response></Autodiscover>"
         checker["verify_outlook"](xml, "mail.example.org")
+        for protocol in (b"IMAP", b"SMTP"):
+            marker = b"<Type>" + protocol + b"</Type>"
+            forced_spa = xml.replace(marker, marker + b"<SPA>on</SPA>")
+            with self.subTest(protocol=protocol), self.assertRaisesRegex(ValueError, "Secure Password Authentication"):
+                checker["verify_outlook"](forced_spa, "mail.example.org")
+        with self.assertRaisesRegex(ValueError, "generic template"):
+            checker["verify_outlook"](xml, "mail.example.org", "reader@example.org")
         check = checker["check_outlook_discovery"]
         opener = Mock()
         actual = b"client-setup-check@example.org"

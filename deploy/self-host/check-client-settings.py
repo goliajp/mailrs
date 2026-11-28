@@ -137,8 +137,14 @@ def verify_outlook(document, mailhost, login="%EMAILADDRESS%"):
         server = account.find(f"a:Protocol[a:Type='{protocol}']", namespace)
         for field, expected in (("Server", mailhost), ("Port", port), ("SSL", "on"),
                                 ("LoginName", login)):
-            if server is None or server.findtext(f"a:{field}", namespaces=namespace) != expected:
-                raise ValueError(f"Outlook {protocol} {field} must be {expected}")
+            actual = server.findtext(f"a:{field}", namespaces=namespace) if server is not None else None
+            if actual != expected:
+                message = f"Outlook {protocol} {field} must be {expected}"
+                if field == "LoginName" and actual == "%EMAILADDRESS%":
+                    message += "; the server returned the generic template for a mailbox request"
+                raise ValueError(message)
+        if server.findtext("a:SPA", default="off", namespaces=namespace).strip().lower() != "off":
+            raise ValueError(f"Outlook {protocol} settings must disable Secure Password Authentication (SPA)")
 
 
 def probe_addresses(domain):
