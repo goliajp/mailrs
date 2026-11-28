@@ -1018,7 +1018,13 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
     run([*setup, ADMIN_ADDRESS], env=stack.env)
     refused = subprocess.run([*setup, ADDRESS], env=stack.env, capture_output=True, text=True)
     if not refused.returncode or "already has an administrator" not in refused.stderr:
-        raise RuntimeError("unexpected result setting up a second administrator")
+        raise RuntimeError(f"unexpected result setting up a second administrator: {refused.stderr.strip()}")
+    roles = {"core", "receiver", "web"}
+    active = stack.compose("ps", "--services", "--status", "running", *sorted(roles), capture_output=True, text=True)
+    missing = roles.difference(active.stdout.splitlines())
+    if missing:
+        raise RuntimeError(f"services missing after refusing a second administrator: {', '.join(sorted(missing))}\n"
+                           f"{refused.stderr.strip()}")
     admin_token = stack.login(password, ADMIN_ADDRESS)
     if check_browser:
         from self_host_browser import browser_check
