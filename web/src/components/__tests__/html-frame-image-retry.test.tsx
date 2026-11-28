@@ -125,6 +125,19 @@ describe('images the server fetches while the reader waits', () => {
     served.stop()
   })
 
+  it('shows a terminal image status when the server cannot queue the download', async () => {
+    vi.mocked(wirePrefetchThreadImages).mockRejectedValueOnce(new Error('Service unavailable'))
+    const { root } = frame(ONE)
+    const served = serveImages(root, () => null)
+    try {
+      await screen.findByText('Some images could not be loaded')
+      expect(screen.queryByText('Loading images')).toBeNull()
+      expect(wirePrefetchThreadImages).toHaveBeenCalledTimes(1)
+    } finally {
+      served.stop()
+    }
+  })
+
   it('an image that loaded is not asked for again', async () => {
     const start = Date.now()
     const { root } = frame(TWO)

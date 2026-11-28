@@ -40,14 +40,19 @@ export function useRemoteImages(
     })
     if (imagesOf) {
       const ask = (request: Promise<'junk' | 'queued'>) => {
-        void request.then((answer) => {
-          if (gone) return
-          if (answer === 'junk') {
-            setNote('held')
-            return
+        void request.then(
+          (answer) => {
+            if (gone) return
+            if (answer === 'junk') {
+              setNote('held')
+              return
+            }
+            retry.start()
+          },
+          () => {
+            if (!gone) setNote('missing')
           }
-          retry.start()
-        })
+        )
       }
       let asked = false
       watchMissing(root, (imgs) => {
