@@ -40,11 +40,13 @@ def running_problems(name, expected, config_hash, executable=None):
 
 
 def verify_web_build(version, commit, postgres):
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+    if commit is not None and not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("invalid release commit in the installation kit")
     health = json.loads(docker("compose", "exec", "-T", "web", "curl", "-fsS", "--max-time", "10",
                                "http://localhost:3100/api/health"))
-    if not isinstance(health, dict) or (health.get("version"), health.get("commit")) != (version, commit):
+    if not isinstance(health, dict) or health.get("version") != version:
+        raise ValueError(f"web: the running service did not report release {version}")
+    if commit is not None and health.get("commit") != commit:
         raise ValueError(f"web: the running service did not report release {version} at {commit}")
     expected_pg = True if postgres else None
     if (health.get("ok") is not True or health.get("kevy") is not True
@@ -155,10 +157,11 @@ def main():
     if problems:
         raise ValueError("\n".join(problems))
     commit_file = kit / "COMMIT"
-    if args.running and commit_file.exists():
-        commit = commit_file.read_text(encoding="ascii").strip()
+    if args.running:
+        commit = commit_file.read_text(encoding="ascii").strip() if commit_file.exists() else None
         verify_web_build(version, commit, postgres)
-        print(f"Running web service reports {version} at {commit} with healthy {selected} storage.")
+        revision = f" at {commit}" if commit is not None else ""
+        print(f"Running web service reports {version}{revision} with healthy {selected} storage.")
     print(f"Mailrs {version}: all five Mailrs service images match the release configuration.")
     if args.running:
         print(f"Verified {5 + len(storage)} healthy Compose services against their configured images and service settings.")

@@ -218,6 +218,16 @@ class ConfigureTests(unittest.TestCase):
                     else:
                         verify("3.0.0", commit, postgres)
 
+            # A kit without revision metadata still verifies the service and its stores.
+            for changes in ({"commit": None}, {"version": "older"}, {"kevy": False}, {"spool": None}):
+                with self.subTest(postgres=postgres, no_revision=changes), patch.dict(
+                        verify.__globals__, docker=lambda *args: json.dumps(dict(healthy, **changes))):
+                    if changes == {"commit": None}:
+                        verify("3.0.0", None, postgres)
+                    else:
+                        with self.assertRaises(ValueError):
+                            verify("3.0.0", None, postgres)
+
             with patch.dict(verify.__globals__, docker=lambda *args: json.dumps(dict(healthy, spool={"unresolved": 2}))):
                 with patch("sys.stderr", new_callable=io.StringIO) as warning:
                     verify("3.0.0", commit, postgres)
