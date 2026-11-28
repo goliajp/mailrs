@@ -92,7 +92,7 @@ footer .wordmark { font-size: 1.12rem }
 #release-download.kit-links .button { color: white }
 .host-requirements { padding-inline-start: 1.3rem; color: var(--muted) }
 .host-requirements li + li { margin-top: .65rem }
-.guide h3[id] { scroll-margin-top: 1rem }
+.guide h3[id], .guide table[id] { scroll-margin-top: 1rem }
 .guide section h3 { margin: 1.4rem 0 .45rem }
 .guide section { padding-block: 1.6rem; border-top: 1px solid var(--line) }
 .guide h2 { margin-bottom: .7rem; font-size: 2rem }
@@ -101,7 +101,7 @@ footer .wordmark { font-size: 1.12rem }
 .guide th, .guide td { text-align: left; border-bottom: 1px solid var(--line); padding: .5rem .3rem }
 .guide th { font-weight: 550 }
 .guide a { display: inline-block; margin-top: .5rem; color: var(--red) }
-.guide p a { display: inline; margin: 0 }
+.guide p a, .guide li a { display: inline; margin: 0 }
 .guide code { overflow-wrap: anywhere; color: var(--ink) }
 .guide code.flag { white-space: nowrap }
 @media (max-width: 850px) {
@@ -131,7 +131,7 @@ footer .wordmark { font-size: 1.12rem }
 }
 .actions { display: flex; align-items: center; gap: .85rem 1.15rem; flex-wrap: wrap }
 .actions > a + a { font-weight: 600; font-size: .95rem }
-.guide p a { display: inline; margin: 0 }
+.guide p a, .guide li a { display: inline; margin: 0 }
 .guide pre { max-width: 100%; padding: 1rem; overflow-x: auto; background: #f3f4ee; border-left: 2px solid #737966; font-size: .87rem; line-height: 1.55 }
 .guide pre code { white-space: pre-wrap; overflow-wrap: anywhere }
 .guide dt { font-weight: 600; margin-top: .75rem }

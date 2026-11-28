@@ -42,8 +42,7 @@
     </section>
     <section id="mail-app"><h2>In another mail app</h2>
       <p>For a hosted <strong>@golia.ai</strong> or <strong>@golia.jp</strong> mailbox, choose manual setup in Thunderbird or Outlook, then select IMAP. For a self-hosted mailbox, start with your full email address and use manual setup if the app cannot find your server.</p>
-      <p>The mail hostname can differ from the domain in your email address. For a hosted mailbox, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
-      <table><caption>Mail connection settings</caption>
+      <table id="mail-connection-settings"><caption>Mail connection settings</caption>
         <thead><tr><th scope="col">Service</th><th scope="col">Port</th><th scope="col">Encryption</th></tr></thead>
         <tbody>
           <tr><th scope="row">Incoming IMAP</th><td>993</td><td>SSL/TLS</td></tr>
@@ -51,12 +50,13 @@
           <tr><th scope="row">SMTP alternative</th><td>587</td><td>STARTTLS</td></tr>
         </tbody>
       </table>
+      <p>The mail hostname can differ from the domain in your email address. For a hosted mailbox, enter <code>mail.golia.ai</code> as both the incoming and outgoing server. For a self-hosted mailbox, enter the public mail hostname supplied by your administrator.</p>
       <p>Use port 465 for outgoing mail. If you use port 587, select STARTTLS. Enable outgoing authentication and enter your full email address as the username for both servers.</p>
       <p>If Outlook fills in an incorrect username or shows <code>%EMAILADDRESS%</code>, choose manual IMAP setup and use the server settings above. Enter your full address for both incoming and outgoing mail. Leave Secure Password Authentication (SPA) off if your version of Outlook offers it.</p>
       <h3 id="app-password">Get an app password</h3>
       <ol>
-        <li>Sign in to webmail and open <strong>Settings → Security → App passwords</strong>.</li>
-        <li>Enter a name for this device and choose <strong>Create</strong>. Copy the password while it is visible.</li>
+        <li>For a hosted mailbox, open <a href="https://mail.golia.ai/settings?tab=security">webmail Security settings</a>. For a self-hosted mailbox, sign in on your own server and open <strong>Settings → Security</strong>.</li>
+        <li>Under <strong>App passwords</strong>, enter a name for this device and choose <strong>Create</strong>. Copy the password while it is visible.</li>
         <li>In your mail app, use that password for both incoming and outgoing mail. If asked for the authentication method, choose <strong>Normal password</strong>.</li>
       </ol>
       <p>If you can receive mail but cannot send, check the outgoing server’s username, password, port and encryption. If the app reports a certificate error, confirm the hostname with your administrator. When you retire the device, revoke its app password in webmail.</p>
@@ -75,7 +75,7 @@
     </section>
     <section id="apple-mail"><h2>Apple Mail</h2>
       <p>On iPhone, iPad or Mac, add a mail account and choose <strong>Other</strong> if asked for a provider. For a hosted mailbox, choose IMAP and use <code>mail.golia.ai</code> for both servers. Enter your full email address and a device-specific <a href="#app-password">app password</a> for incoming and outgoing mail.</p>
-      <p>See the <a href="#mail-app">manual IMAP and SMTP settings</a> for ports and encryption. You can add another hosted mailbox the same way.</p>
+      <p>See the <a href="#mail-connection-settings">manual IMAP and SMTP settings</a> for ports and encryption. You can add another hosted mailbox the same way.</p>
       <p>For a self-hosted mailbox, use the hostname supplied by your administrator. If they provide an Apple configuration profile, review the mailbox address and server names in your device’s settings before installing it.</p>
     </section>
     <section id="dav"><h2>Calendar and contacts</h2>

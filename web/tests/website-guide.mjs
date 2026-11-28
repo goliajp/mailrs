@@ -59,12 +59,19 @@ test('Apple Mail setup leads to device credentials and verified manual settings'
     const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
     const guide = new URL('../../website/dist/guide.html#apple-mail', import.meta.url).href
     const section = page.locator('#apple-mail')
-    for (const [name, hash] of [['app password', '#app-password'], ['manual IMAP and SMTP settings', '#mail-app']]) {
+    for (const [name, hash] of [['app password', '#app-password'], ['manual IMAP and SMTP settings', '#mail-connection-settings']]) {
       await page.goto(guide)
       assert.equal(await section.getByText('mail.golia.ai', { exact: true }).count(), 1)
       await section.getByRole('link', { name, exact: true }).click()
       assert.equal(new URL(page.url()).hash, hash)
-      assert.ok(await page.locator(hash).isVisible())
+      if (hash === '#mail-connection-settings') {
+        const table = await page.getByRole('table', { name: 'Mail connection settings' }).boundingBox()
+        assert.ok(table.y >= 0 && table.y + table.height <= 640)
+      } else {
+        const hosted = page.getByRole('link', { name: 'webmail Security settings' })
+        assert.equal(await hosted.getAttribute('href'), 'https://mail.golia.ai/settings?tab=security')
+        assert.ok(await page.getByText('For a self-hosted mailbox, sign in on your own server', { exact: false }).isVisible())
+      }
     }
   } finally {
     await browser.close()
