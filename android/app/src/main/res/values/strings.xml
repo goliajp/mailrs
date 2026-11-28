@@ -32,7 +32,7 @@
     <string name="list_junk">Junk</string>
     <string name="list_junk_empty">No junk mail</string>
     <string name="list_review">Review</string>
-    <string name="list_review_empty">Nothing held. No one is currently trying to defraud you.</string>
+    <string name="list_review_empty">No messages to review.</string>
     <string name="list_trash">Trash</string>
     <string name="list_trash_empty">Trash is empty</string>
     <string name="list_label">Label</string>

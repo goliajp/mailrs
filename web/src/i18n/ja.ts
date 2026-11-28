@@ -51,7 +51,7 @@ export const ja: Record<Key, string> = {
   'list.np': word('ja', 'list.np'),
   'list.np.empty': 'ここには何もありません',
   'list.quarantine': word('ja', 'list.quarantine'),
-  'list.quarantine.empty': '保留中のメールはありません。現在、詐欺の試みはありません。',
+  'list.quarantine.empty': '確認待ちのメールはありません。',
   'list.recalled':
     '受信済みの {count} 件の会話を確認待ちに移しました：送信者について新しい情報がありました',
   'list.recalledOpen': '確認待ちを開く',

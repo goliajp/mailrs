@@ -5484,18 +5484,18 @@
         }
       }
     },
-    "Nothing held. No one is currently trying to defraud you.": {
+    "No messages to review.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保留中のメールはありません。現在、詐欺の試みはありません"
+            "value": "確認待ちのメールはありません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有扣下的信，目前没有人在试图骗你"
+            "value": "没有待审邮件。"
           }
         }
       }

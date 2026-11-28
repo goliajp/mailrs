@@ -51,7 +51,7 @@ export const zh: Record<Key, string> = {
   'list.np': word('zh', 'list.np'),
   'list.np.empty': '这里没有内容',
   'list.quarantine': word('zh', 'list.quarantine'),
-  'list.quarantine.empty': '没有扣下的信，目前没有人在试图骗你',
+  'list.quarantine.empty': '没有待审邮件。',
   'list.recalled': '收到过的 {count} 个会话已移至待审：发件人有了新的信誉记录',
   'list.recalledOpen': '打开待审',
   'list.search.empty': '没有找到结果',

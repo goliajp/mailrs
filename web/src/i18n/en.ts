@@ -54,7 +54,7 @@ export const en = {
   'list.np': word('en', 'list.np'),
   'list.np.empty': 'Nothing here',
   'list.quarantine': word('en', 'list.quarantine'),
-  'list.quarantine.empty': 'Nothing held. No one is currently trying to defraud you.',
+  'list.quarantine.empty': 'No messages to review.',
   'list.recalled':
     '{count} conversation(s) you had were moved to Review: new information about the sender',
   'list.recalledOpen': 'Open Review',

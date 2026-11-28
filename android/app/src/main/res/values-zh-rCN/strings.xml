@@ -27,7 +27,7 @@
     <string name="list_junk">垃圾邮件</string>
     <string name="list_junk_empty">没有垃圾邮件</string>
     <string name="list_review">待审</string>
-    <string name="list_review_empty">没有扣下的信，目前没有人在试图骗你</string>
+    <string name="list_review_empty">没有待审邮件。</string>
     <string name="list_trash">已删除邮件</string>
     <string name="list_trash_empty">「已删除邮件」是空的</string>
     <string name="list_label">标签</string>

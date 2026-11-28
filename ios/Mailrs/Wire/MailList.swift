@@ -190,7 +190,7 @@ enum MailList: String, CaseIterable, Identifiable, Sendable {
         case .pinned: "Nothing pinned"
         case .snoozed: "Nothing snoozed"
         case .all: "No mail"
-        case .review: "Nothing held. No one is currently trying to defraud you."
+        case .review: "No messages to review."
         case .trash: "Trash is empty"
         case .label: "No conversations with this label"
         case .send: "Nothing sent yet"
