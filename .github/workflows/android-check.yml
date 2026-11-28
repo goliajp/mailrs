@@ -18,9 +18,9 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - run: ./scripts/android-build.sh check
-      - name: Build the unsigned release APK
+      - name: Build the unsigned release APK and app bundle
         working-directory: android
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease :app:bundleRelease
       - name: Save Android test and lint reports
         if: always()
         uses: actions/upload-artifact@v4

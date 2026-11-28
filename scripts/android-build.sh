@@ -9,6 +9,7 @@
 #   ./scripts/android-build.sh                # build + unit + instrumented
 #   ./scripts/android-build.sh build          # compile only
 #   ./scripts/android-build.sh check          # lint + unit tests (no device)
+#   ./scripts/android-build.sh release        # signed APK and Android App Bundle
 #   ./scripts/android-build.sh device         # install on the phone
 #   ./scripts/android-build.sh test <filter>  # one class or method
 #
@@ -327,14 +328,16 @@ case "$MODE" in
         MAILRS_ANDROID_KEYSTORE_PASSWORD=$(devops secrets get mailrs.android.release-keystore-password | tr -d '\n')
         export MAILRS_ANDROID_KEYSTORE_PASSWORD
         export MAILRS_ANDROID_KEYSTORE_FILE="$keystore"
-        (cd android && ./gradlew --no-daemon :app:assembleRelease)
+        (cd android && ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease)
+        say "[2/2] verify APK and app bundle signatures"
+        out=android/app/build/outputs/apk/release/app-release.apk
+        bundle=android/app/build/outputs/bundle/release/app-release.aab
+        tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+        "$tools/apksigner" verify --print-certs "$out"
+        jarsigner -verify -strict -keystore "$keystore" -storepass:env MAILRS_ANDROID_KEYSTORE_PASSWORD "$bundle" mailrs
         rm -f "$keystore"
         unset MAILRS_ANDROID_KEYSTORE_PASSWORD MAILRS_ANDROID_KEYSTORE_FILE MAILRS_ANDROID_VERSION_CODE
-        say "[2/2] verify the signature"
-        out=android/app/build/outputs/apk/release/app-release.apk
-        tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-        "$tools/apksigner" verify --print-certs "$out" | grep -E "Signer: certificate (DN|SHA-256 digest)"
-        shasum -a 256 "$out"
+        shasum -a 256 "$out" "$bundle"
         # `sed -n 1p` reads to the end; `head -1` closed the pipe early and
         # pipefail turned the SIGPIPE into exit 141 after a good build
         "$tools/aapt2" dump badging "$out" | sed -n 1p
