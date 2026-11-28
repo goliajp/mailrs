@@ -108,6 +108,12 @@ def release_images(contents, version):
     return images[expected[0]].removeprefix("ghcr.io/goliajp/mailrs:"), images[expected[1]]
 
 
+EXISTING_ENV = (
+    "This installation already has a .env file. Keep it and the existing dkim/mail.key.\n"
+    "If setup was interrupted, follow ‘Resume an interrupted setup’ in README.md.\n"
+)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--domain", required=True, type=dns_name, help="domain for email addresses")
@@ -123,7 +129,7 @@ def main():
     install = Path(__file__).resolve().parent
     env = install / ".env"
     if os.path.lexists(env):
-        parser.exit(1, "This installation already has a .env file. To change its settings, edit it directly.\n")
+        parser.exit(1, EXISTING_ENV)
     version = args.version
     if version is None:
         version_file = install / "VERSION"
@@ -170,7 +176,10 @@ def main():
         contents += ("COMPOSE_FILE=compose.yml:compose.pg.yml\n"
                      f"MAILRS_PG_CORE_IMAGE={pg_image}\n"
                      f"MAILRS_PG_PASSWORD={secrets.token_hex(32)}\n")
-    write_new(env, contents.encode())
+    try:
+        write_new(env, contents.encode())
+    except FileExistsError:
+        parser.exit(1, EXISTING_ENV)
     backend = "PostgreSQL 18" if pg_image else "Kevy"
     print(f"Configured {args.hostname} for {args.domain} with {backend} mailbox storage.")
     if image_list == bundled_images and not args.pg_core_image:

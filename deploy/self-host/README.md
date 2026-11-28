@@ -117,6 +117,18 @@ From the installation directory, check the certificate files before starting the
 python3 check-tls.py mail.example.org
 ```
 
+### Resume an interrupted setup
+
+In the same `deploy/self-host` directory, check whether `.env` exists. If it is absent, correct the error and repeat the original configuration command with the same domain, hostname and storage choice. Setup reuses a valid `dkim/mail.key` left by the first attempt.
+
+If `.env` exists, keep it in place. Check the saved mail domain, hostname and storage selection without printing credentials:
+
+```sh
+grep -E '^(MAILRS_DOMAIN|MAILRS_HOSTNAME|COMPOSE_FILE)=' .env
+```
+
+A fresh Kevy configuration omits `COMPOSE_FILE`. PostgreSQL setup writes `COMPOSE_FILE=compose.yml:compose.pg.yml`. Confirm these settings match the intended installation. To recover the public DNS record, run `python3 check-dkim.py example.org --print-record` with the saved mail domain. If the key is missing from an existing deployment, recover it from the installation backup before continuing. Once the DNS and certificate checks above pass, [start the server](#start-the-server).
+
 ## Start the server
 
 From a release kit with bundled image digests, run the check for the storage you selected. For default Kevy, use `python3 check-release.py --expect-backend kevy --check-configured-volumes`. For PostgreSQL 18, use `python3 check-release.py --expect-backend postgres --check-configured-volumes`. Resolve any mismatch before starting the services. If the wrong backend appears, check whether the shell overrides the kit’s `COMPOSE_FILE`.

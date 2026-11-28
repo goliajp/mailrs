@@ -318,6 +318,8 @@ class ConfigureTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as workers:
             runs = list(workers.map(lambda _: self.configure(), range(2)))
         self.assertEqual(sum(run.returncode == 0 for run in runs), 1)
+        loser = next(run for run in runs if run.returncode != 0)
+        self.assertIn(b"Resume an interrupted setup", loser.stderr)
         settings = self.env.read_bytes()
         material = self.key.read_bytes()
         self.assertEqual(material.splitlines()[0], b"-----BEGIN PRIVATE KEY-----")  # alt:allow-secret (format label)
@@ -333,6 +335,21 @@ class ConfigureTests(unittest.TestCase):
         self.env.unlink()
         self.assertEqual(self.configure().returncode, 0)
         self.assertEqual(self.key.read_bytes(), material)
+
+    def test_retry_after_certificate_directory_failure_reuses_generated_key(self):
+        certs = self.install / "certs"
+        certs.touch()
+        first = self.configure("--postgres")
+        self.assertNotEqual(first.returncode, 0)
+        self.assertFalse(self.env.exists())
+        material = self.key.read_bytes()
+
+        certs.unlink()
+        retry = self.configure("--postgres")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertTrue(certs.is_dir())
+        self.assertEqual(self.key.read_bytes(), material)
+        self.assertIn("COMPOSE_FILE=compose.yml:compose.pg.yml", self.env.read_text())
 
     def test_retry_preserves_unusable_imported_key_until_repaired(self):
         self.key.parent.mkdir()
