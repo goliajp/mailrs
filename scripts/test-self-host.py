@@ -1284,7 +1284,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         check_duplicate_mailbox(stack, password, tls, delivered)
     send_reply(stack, password, tls, DELIVERY_ID)
     if verify_forwards and not upgrade_to:
-        check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid))
+        check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid, subject="Forwarding check"))
     if check_ranges and not upgrade_to:
         check_imap_ranges(stack, password, tls)
     if check_subscriptions:
@@ -1448,7 +1448,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         deliver_from_peer(stack, password, tls, after_upgrade_id)
         send_reply(stack, password, tls, after_upgrade_id)
         if verify_forwards:
-            check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid))
+            check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid, subject="Forwarding check"))
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
     volume_backup(restored, "preflight", backup, expected_domain="example.test")

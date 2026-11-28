@@ -58,7 +58,7 @@ try {
       await page.locator('a[href="/mail"]:visible').first().click()
       await page.waitForURL((url) => url.pathname === '/mail')
       await page.getByPlaceholder('Search mail').fill('Delivery check')
-      await page.getByRole('button', { name: 'sender: Delivery check', exact: true }).click()
+      await page.getByRole('button', { name: /^sender: Delivery check(?:,|$)/ }).click()
     })(),
   ])
   const body = await thread.json()
