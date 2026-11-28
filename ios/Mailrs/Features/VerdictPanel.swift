@@ -44,7 +44,7 @@ struct VerdictPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     title(verdict.quarantined)
                         .font(.footnote.weight(.semibold))
-                    Text("Kept, not deleted — this is the evidence an abuse report is built from.")
+                    Text("The original message is available for review.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -230,7 +230,7 @@ struct VerdictPanel: View {
         case "transport": Text("Did it come from where it says?")
         case "identity": Text("Is the name it shows a claim it can make?")
         case "provenance": Text("Did a real mail client write it?")
-        case "content": Text("Does it read like the fraud it is?")
+        case "content": Text("Does the message contain signs of fraud?")
         default: EmptyView()
         }
     }

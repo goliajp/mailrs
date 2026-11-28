@@ -432,7 +432,7 @@
     <string name="reply_attribution_short">%1$s さんは書きました：</string>
     <string name="verdict_held">保留中：詐欺の疑い</string>
     <string name="verdict_examined">確認済み: 不審な点があります</string>
-    <string name="verdict_kept">削除せずに保管しています。不正利用の報告に使う証拠です</string>
+    <string name="verdict_kept">元のメールを確認できます</string>
     <string name="verdict_placement">ここにある理由</string>
     <string name="verdict_clean">問題は見つかりませんでした</string>
     <string name="verdict_layer_transport">経路</string>
@@ -442,7 +442,7 @@
     <string name="verdict_question_transport">名乗っている場所から届いたか</string>
     <string name="verdict_question_identity">表示している名前を名乗れる送信者か</string>
     <string name="verdict_question_provenance">実在のメールソフトが書いたものか</string>
-    <string name="verdict_question_content">詐欺らしい内容か</string>
+    <string name="verdict_question_content">本文に詐欺を疑う点があるか</string>
     <string name="verdict_not_fraud">これは詐欺ではありません</string>
     <string name="verdict_rules">ルール %1$s</string>
     <string name="link_warning_confirm">このリンクは見た目どおりの場所に行かない可能性があります。\n\n%1$s\n\nそれでも開きますか？</string>

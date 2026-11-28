@@ -3,10 +3,10 @@ import { word } from '@/i18n/wording'
 /** Why a message was judged as it was: the verdict panel and link warnings. */
 export const reasonsEn = {
   'fraud.examined': 'Examined: something looked wrong',
-  'fraud.kept': 'Kept, not deleted — this is the evidence an abuse report is built from.',
+  'fraud.kept': 'The original message is available for review.',
   'fraud.layer.clean': 'Nothing found.',
   'fraud.layer.content': 'Content',
-  'fraud.layer.content.question': 'Does it read like the fraud it is?',
+  'fraud.layer.content.question': 'Does the message contain signs of fraud?',
   'fraud.layer.identity': 'Identity',
   'fraud.layer.identity.question': 'Is the name it shows a claim it can make?',
   'fraud.layer.provenance': 'Provenance',

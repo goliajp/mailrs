@@ -4,10 +4,10 @@ import { word } from '@/i18n/wording'
 
 export const reasonsZh: Record<ReasonsKey, string> = {
   'fraud.examined': '已检查：有可疑之处',
-  'fraud.kept': '保留、不删除：举报滥用时要用它作证据',
+  'fraud.kept': '原始邮件已保留，可供核查。',
   'fraud.layer.clean': '没有发现问题',
   'fraud.layer.content': '内容',
-  'fraud.layer.content.question': '内容像不像诈骗？',
+  'fraud.layer.content.question': '邮件内容中有哪些可疑迹象？',
   'fraud.layer.identity': '身份',
   'fraud.layer.identity.question': '它显示的名字是否属实？',
   'fraud.layer.provenance': '来源',

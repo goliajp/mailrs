@@ -2706,18 +2706,18 @@
         }
       }
     },
-    "Does it read like the fraud it is?": {
+    "Does the message contain signs of fraud?": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "詐欺らしい内容か"
+            "value": "本文に詐欺を疑う点があるか"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容像不像诈骗？"
+            "value": "邮件内容中有哪些可疑迹象？"
           }
         }
       }
@@ -3762,18 +3762,18 @@
         }
       }
     },
-    "Kept, not deleted — this is the evidence an abuse report is built from.": {
+    "The original message is available for review.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除せずに保管しています。不正利用の報告に使う証拠です"
+            "value": "元のメールを確認できます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保留、不删除：举报滥用时要用它作证据"
+            "value": "原始邮件已保留，可供核查。"
           }
         }
       }
