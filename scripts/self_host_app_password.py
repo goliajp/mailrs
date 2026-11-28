@@ -7,13 +7,16 @@ import secrets
 import smtplib
 import subprocess
 import sys
+from email import policy
+from email.parser import BytesParser
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import self_host_authenticator as authenticator
+from self_host_peer import peer_message, verify_dkim
 
 
-def check_jmap_device(stack, address, authorization, expected_status):
+def check_jmap_device(stack, address, authorization, expected_status, *, send=False):
     expect_access = expected_status == 200
     # Exercise the proxy-to-web hop from the trusted loopback address. Feed
     # the device credential to curl on stdin so it stays out of process lists.
@@ -47,6 +50,41 @@ def check_jmap_device(stack, address, authorization, expected_status):
                 or not any(folder.get("role") == "inbox" for folder in result["list"])):
             raise RuntimeError("JMAP could not open the advertised account's mailbox directory")
 
+        if send:
+            drafts = next(folder["id"] for folder in result["list"] if folder.get("role") == "drafts")
+            check_jmap_submission(stack, request, address, drafts)
+
+
+def check_jmap_submission(stack, request, address, drafts):
+    using = ["urn:ietf:params:jmap:" + capability for capability in ("core", "mail", "submission")]
+
+    def call(methods):
+        return request("/jmap/api/", {"using": using, "methodCalls": methods})["methodResponses"]
+
+    identities, = call([["Identity/get", {"accountId": address}, "identities"]])
+    identity = next(item["id"] for item in identities[1]["list"] if item["email"] == address)
+    subject = "JMAP delivery " + secrets.token_hex(8)
+    recipient = "reader@sender.example.test"
+    body = "Delivery from a JMAP mail app."
+    draft = {"mailboxIds": {drafts: True}, "keywords": {"$draft": True},
+             "from": [{"email": address}], "to": [{"email": recipient}], "subject": subject,
+             "textBody": [{"partId": "1", "type": "text/plain"}], "bodyValues": {"1": {"value": body}}}
+    saved, sent = call([
+        ["Email/set", {"accountId": address, "create": {"d": draft}}, "draft"],
+        ["EmailSubmission/set", {"accountId": address, "create": {"s": {"emailId": "#d", "identityId": identity}}}, "send"],
+    ])
+    for response, method, key in ((saved, "Email/set", "d"), (sent, "EmailSubmission/set", "s")):
+        if response[0] != method or not response[1].get("created", {}).get(key, {}).get("id"):
+            raise RuntimeError(f"JMAP {method} did not confirm creation")
+    raw = peer_message(stack, "Subject", subject)
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    part = received.get_body(preferencelist=("plain",))
+    if (received["From"].addresses[0].addr_spec != address or received["To"].addresses[0].addr_spec != recipient
+            or part is None or body not in part.get_content()):
+        raise RuntimeError("the JMAP submission changed before delivery")
+    verify_dkim(raw, stack.install)
+    print("JMAP draft submitted and signed message received by the SMTP peer.", flush=True)
+
 
 def check_app_password(stack, tls):
     address = "device-check@" + stack.env["MAILRS_DOMAIN"]
@@ -72,7 +110,7 @@ def check_app_password(stack, tls):
     if "password" in entry:
         raise RuntimeError("device directory returned a password")
 
-    def clients(state):
+    def clients(state, *, send=False):
         expect_access = state == "active"
         unavailable = state == "unavailable"
         with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
@@ -99,7 +137,7 @@ def check_app_password(stack, tls):
                     raise RuntimeError("SMTP unexpectedly accepted the device password")
         basic = base64.b64encode(f"{address}:{device}".encode()).decode()
         failure_status = 503 if unavailable else 401
-        check_jmap_device(stack, address, "Basic " + basic, 200 if expect_access else failure_status)
+        check_jmap_device(stack, address, "Basic " + basic, 200 if expect_access else failure_status, send=send)
         req = Request(origin + "/dav/", method="PROPFIND", headers={"Depth": "0", "Authorization": "Basic " + basic})
         try:
             with urlopen(req, timeout=10) as reply:
@@ -109,7 +147,7 @@ def check_app_password(stack, tls):
         if status != (207 if expect_access else failure_status):
             raise RuntimeError(f"DAV returned {status} for the device password")
 
-    clients("active")
+    clients("active", send=True)
     stack.compose("stop", "kevy")
     stack.start()
     clients("active")

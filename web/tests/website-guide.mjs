@@ -35,6 +35,24 @@ for (const { file, menu, link, hash } of guides) {
   })
 }
 
+test('a JMAP user can find the session URL and the device password instructions', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+    await page.goto(new URL('../../website/dist/guide.html#jmap', import.meta.url).href)
+    const section = page.locator('#jmap')
+    const endpoint = section.getByText('https://mail.golia.ai/.well-known/jmap', { exact: true })
+    assert.ok(await endpoint.isVisible())
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await section.getByRole('link', { name: 'app password for this device' }).click()
+    assert.equal(new URL(page.url()).hash, '#app-password')
+    const heading = await page.getByRole('heading', { name: 'Get an app password' }).boundingBox()
+    assert.ok(heading.y >= 0 && heading.y + heading.height <= 640)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('the hosted Apple Mail form submits only the full mailbox address', async () => {
   const browser = await chromium.launch()
   try {

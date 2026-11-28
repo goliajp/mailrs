@@ -21,6 +21,7 @@
         <a href="#authenticator">Two-step verification</a>
         <a href="#mobile">iPhone and Android</a>
         <a href="#mail-app">IMAP and SMTP</a>
+        <a href="#jmap">JMAP</a>
         <a href="#apple-mail">Apple Mail</a>
         <a href="#dav">Calendar and contacts</a>
         <a href="#recovery">Account recovery</a>
@@ -51,7 +52,7 @@
       </table>
       <p>Use port 465 for outgoing mail. If you use port 587, select STARTTLS. Enable outgoing authentication and enter your full email address as the username for both servers.</p>
       <p>If Outlook fills in an incorrect username or shows <code>%EMAILADDRESS%</code>, choose manual IMAP setup and use the server settings above. Enter your full address for both incoming and outgoing mail. Leave Secure Password Authentication (SPA) off if your version of Outlook offers it.</p>
-      <h3>Get an app password</h3>
+      <h3 id="app-password">Get an app password</h3>
       <ol>
         <li>Sign in to webmail and open <strong>Settings → Security → App passwords</strong>.</li>
         <li>Enter a name for this device and choose <strong>Create</strong>. Copy the password while it is visible.</li>
@@ -64,6 +65,11 @@
       <p>To rename a personal folder, choose an unused name in your mail app. Its subfolders move with it. If your server declines the rename, choose the final folder names before copying mail.</p>
       <p>To hide a folder, open your mail app’s folder subscriptions and unsubscribe from it. Apps that show subscribed folders will hide it across your account. Your messages stay in the folder, and you can subscribe again at any time.</p>
       <p>To delete a personal folder, first copy any messages you want to keep to another folder. Deletion removes messages held only in that folder. Subfolders and copies elsewhere stay available. If your server declines deletion, you can still hide the folder through subscriptions.</p>
+    </section>
+    <section id="jmap"><h2>In a JMAP mail app</h2>
+      <p>Choose JMAP when adding the account. For a hosted mailbox, enter <code>https://mail.golia.ai</code> as the server. If the app asks for a session URL, enter <code>https://mail.golia.ai/.well-known/jmap</code>.</p>
+      <p>For a self-hosted mailbox, use your webmail address. If the app needs a session URL, ask your administrator for the address of the server’s <code>/.well-known/jmap</code> endpoint.</p>
+      <p>Sign in with your full mailbox address and an <a href="#app-password">app password for this device</a>. Open your inbox and send a message to confirm the account is ready.</p>
     </section>
     <section id="apple-mail"><h2>Apple Mail</h2>
       <p>For your first <strong>mail.golia.ai</strong> mailbox on an iPhone, iPad or Mac, download a profile to set up incoming and outgoing mail.</p>
