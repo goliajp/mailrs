@@ -30,7 +30,7 @@ enum CredentialStore {
     /// nothing in any log, which reads as a broken runner rather than
     /// as a dialog waiting for a person.
     private static var isDriven: Bool {
-        ProcessInfo.processInfo.arguments.contains("-mailrsBaseURL")
+        UITestLaunchArguments.current.contains("-mailrsBaseURL")
     }
 
     /// The address of the last **successful** sign-in.

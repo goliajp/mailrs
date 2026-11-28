@@ -27,7 +27,7 @@ struct MailCache {
     /// to call the second half.
     static func bootstrap() -> MailCache {
         let cache = MailCache()
-        if ProcessInfo.processInfo.arguments.contains("-mailrsFreshCache") {
+        if UITestLaunchArguments.current.contains("-mailrsFreshCache") {
             cache.clear()
             AccountStore.forgetEverything()
         }

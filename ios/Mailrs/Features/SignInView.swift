@@ -246,7 +246,7 @@ struct SignInView: View {
                 // sheet is a system prompt no test can answer, and a
                 // credential left on the simulator by an earlier run
                 // otherwise hides the field the sign-in test types into.
-                guard !ProcessInfo.processInfo.arguments.contains("-mailrsBaseURL") else {
+                guard !UITestLaunchArguments.current.contains("-mailrsBaseURL") else {
                     return
                 }
                 showsPassword = !(BiometricLock.isAvailable

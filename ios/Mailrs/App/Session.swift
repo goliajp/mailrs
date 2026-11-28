@@ -204,7 +204,7 @@ final class Session {
         // straight into the inbox, and the next test looks for a
         // sign-in form that is not there — which is exactly how the
         // first run of these tests failed.
-        if ProcessInfo.processInfo.arguments.contains("-mailrsSignedOut") {
+        if UITestLaunchArguments.current.contains("-mailrsSignedOut") {
             TokenStore.clear()
             return
         }
@@ -214,9 +214,8 @@ final class Session {
         // system process — not by this app and not by SpringBoard — so it
         // sits over the inbox where no test can dismiss it and every row
         // underneath is genuinely untappable.
-        if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-mailrsToken"),
-           index + 1 < ProcessInfo.processInfo.arguments.count {
-            let client = MailrsClient(baseURL: baseURL, token: ProcessInfo.processInfo.arguments[index + 1])
+        if let token = launchValue("-mailrsToken") {
+            let client = MailrsClient(baseURL: baseURL, token: token)
             await adopt(client)
             state = .signedIn(address: "me@golia.jp", displayName: "Test")
             // Through loadConversations, not an inline fetch: the badge

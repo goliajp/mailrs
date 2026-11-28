@@ -16,7 +16,7 @@ import UserNotifications
 @MainActor
 enum PushRegistrar {
     static var isUnderTest: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
+        let arguments = UITestLaunchArguments.current
         return arguments.contains("-mailrsSignedOut") || arguments.contains("-mailrsToken")
     }
 
@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             // The UI tests' stand-in for a tapped banner: a response
             // cannot be built outside the system, so the route a tap
             // would set is set directly, and everything after it is real.
-            let arguments = ProcessInfo.processInfo.arguments
+            let arguments = UITestLaunchArguments.current
             if let at = arguments.firstIndex(of: "-mailrsNotificationTap"), at + 1 < arguments.count {
                 NotificationRoute.shared.threadId = arguments[at + 1]
             }

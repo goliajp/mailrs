@@ -21,7 +21,7 @@ struct RootView: View {
     /// never locks. The prompt is a system sheet no test can answer, so
     /// leaving it in would wedge the suite rather than exercise it.
     private var lockEnabled: Bool {
-        guard !ProcessInfo.processInfo.arguments.contains("-mailrsBaseURL") else { return false }
+        guard !UITestLaunchArguments.current.contains("-mailrsBaseURL") else { return false }
         return preferences.requiresBiometrics
     }
 

@@ -67,7 +67,7 @@ struct AttachMenu: View {
             } label: {
                 Label("Choose a file", systemImage: "folder")
             }
-            if ProcessInfo.processInfo.arguments.contains("-mailrsToken") {
+            if UITestLaunchArguments.current.contains("-mailrsToken") {
                 // Test-only: the system pickers are separate processes
                 // XCUITest cannot reach, so the wire path gets its own
                 // way in.

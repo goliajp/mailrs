@@ -5,7 +5,7 @@ import Observation
 ///
 /// A free function so stored-property initialisers can call it.
 func launchValue(
-    _ flag: String, in arguments: [String] = ProcessInfo.processInfo.arguments
+    _ flag: String, in arguments: [String] = UITestLaunchArguments.current
 ) -> String? {
     guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else {
         return nil
@@ -20,7 +20,7 @@ func launchValue(
 @Observable
 @MainActor
 final class ServerStore {
-    static let shared = ServerStore.forLaunch(arguments: ProcessInfo.processInfo.arguments)
+    static let shared = ServerStore.forLaunch(arguments: UITestLaunchArguments.current)
 
     private(set) var list: ServerList
     private let defaults: UserDefaults
@@ -61,7 +61,7 @@ final class ServerStore {
     /// Where the app points when it starts: the server that last signed
     /// in. A driven run starts at its stub instead, unless it asked to
     /// keep its list and that list remembers a sign-in.
-    func launchURL(arguments: [String] = ProcessInfo.processInfo.arguments) -> URL {
+    func launchURL(arguments: [String] = UITestLaunchArguments.current) -> URL {
         let builtIn = URL(string: ServerList.builtIn.address)!
         let remembered = URL(string: list.preselected.address) ?? builtIn
         guard let stub = launchValue("-mailrsBaseURL", in: arguments).flatMap(URL.init(string:)) else {

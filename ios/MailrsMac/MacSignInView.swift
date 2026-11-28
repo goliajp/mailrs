@@ -172,7 +172,7 @@ struct MacSignInView: View {
         // prompt is a system panel no test can answer, and a credential
         // left behind by an earlier run otherwise hides the field the
         // sign-in test types into.
-        guard !ProcessInfo.processInfo.arguments.contains("-mailrsBaseURL") else { return }
+        guard !UITestLaunchArguments.current.contains("-mailrsBaseURL") else { return }
         showsPassword = !(BiometricLock.isAvailable && CredentialStore.has(address: last, on: session.baseURL))
     }
 
