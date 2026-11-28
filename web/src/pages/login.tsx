@@ -74,6 +74,7 @@ export function Login() {
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
   const mode = searchParams.get('mode')
+  const externalProfile = useRef<AbortController | null>(null)
   const signInRequest = useRef<AbortController | null>(null)
   useEffect(() => () => signInRequest.current?.abort(), [mode])
 
@@ -83,6 +84,7 @@ export function Login() {
     mode: 'forgot-password' | 'reset-code',
     contact: null | ResetContact = null
   ) => {
+    externalProfile.current?.abort()
     signInRequest.current?.abort()
     setLoading(false)
     setCleared(contact)
@@ -115,24 +117,23 @@ export function Login() {
   // sent the browser here. The profile comes from the cookie, never the URL.
   useEffect(() => {
     if (externalResult !== 'ok') return
-    wireGetMe()
+    const request = new AbortController()
+    externalProfile.current = request
+    wireGetMe(request.signal)
       .then((me) => {
-        setAuth({
-          accessible_domains: me.accessible_domains,
-          address: me.address,
-          display_name: me.display_name,
-          is_admin: me.is_admin,
-          is_super: me.is_super,
-          mock_mail_enabled: me.mock_mail_enabled,
-          permissions: me.permissions,
-        })
+        if (request.signal.aborted) return
+        setAuth(me)
         navigate('/', { replace: true })
       })
-      .catch(() => navigate('/login?external=failed', { replace: true }))
+      .catch(() => {
+        if (!request.signal.aborted) navigate('/login?external=failed', { replace: true })
+      })
+    return () => request.abort()
   }, [externalResult, setAuth, navigate])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    externalProfile.current?.abort()
     if (signInRequest.current && !signInRequest.current.signal.aborted) return
     const request = new AbortController()
     signInRequest.current = request

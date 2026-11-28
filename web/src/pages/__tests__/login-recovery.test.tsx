@@ -3,11 +3,17 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Login } from '@/pages/login'
-import { wireForgotPassword, wireLogin, wireResetPasswordWithCode } from '@/wire/endpoints/auth'
+import {
+  wireForgotPassword,
+  wireGetMe,
+  wireLogin,
+  wireResetPasswordWithCode,
+} from '@/wire/endpoints/auth'
 import { WireErrorException } from '@/wire/errors'
 
 vi.mock('@/wire/endpoints/auth', () => ({
   wireForgotPassword: vi.fn(),
+  wireGetMe: vi.fn(),
   wireLogin: vi.fn(),
   wireResetPasswordWithCode: vi.fn(),
   wireExternalProviders: async () => [],
@@ -208,3 +214,42 @@ it('opens the mailbox when the browser cannot save the remembered email', async 
     vi.unstubAllGlobals()
   }
 })
+
+it.each(['accepted', 'failed'])(
+  'keeps recovery open after a late %s external profile',
+  async (outcome) => {
+    let finish!: () => void
+    vi.mocked(wireGetMe).mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          finish = () =>
+            outcome === 'accepted'
+              ? resolve({
+                  accessible_domains: [],
+                  address: 'first@example.test',
+                  display_name: '',
+                  is_admin: false,
+                  is_reset_issuer: false,
+                  is_super: false,
+                  mock_mail_enabled: false,
+                  permissions: [],
+                  send_as: [],
+                })
+              : reject(new Error('offline'))
+        })
+    )
+    render(
+      <MemoryRouter initialEntries={['/login?external=ok']}>
+        <Routes>
+          <Route element={<Login />} path="/login" />
+          <Route element={<p>First mailbox</p>} path="/" />
+        </Routes>
+      </MemoryRouter>
+    )
+    openRecovery('second@example.test')
+    await act(async () => finish())
+    expect(screen.getByLabelText<HTMLInputElement>('Account Email').value).toBe(
+      'second@example.test'
+    )
+  }
+)

@@ -1,4 +1,4 @@
-import { useSetAtom } from 'jotai'
+import { useStore } from 'jotai'
 import { useEffect, useState } from 'react'
 
 import { authAtom } from '@/store/auth'
@@ -17,25 +17,22 @@ import { wireGetMe } from '@/wire/endpoints/auth'
  * it is not.
  */
 export function useRefreshProfile(): boolean {
-  const setAuth = useSetAtom(authAtom)
+  const store = useStore()
   const [settled, setSettled] = useState(false)
   useEffect(() => {
-    wireGetMe()
-      .then((me) =>
-        setAuth({
-          accessible_domains: me.accessible_domains,
-          address: me.address,
-          display_name: me.display_name,
-          is_admin: me.is_admin,
-          is_reset_issuer: me.is_reset_issuer,
-          is_super: me.is_super,
-          mock_mail_enabled: me.mock_mail_enabled,
-          permissions: me.permissions,
-          send_as: me.send_as,
-        })
-      )
+    const request = new AbortController()
+    const owner = store.get(authAtom)?.address
+    wireGetMe(request.signal)
+      .then((me) => {
+        if (!request.signal.aborted && store.get(authAtom)?.address === owner) {
+          store.set(authAtom, me)
+        }
+      })
       .catch(() => {})
-      .finally(() => setSettled(true))
-  }, [setAuth])
+      .finally(() => {
+        if (!request.signal.aborted) setSettled(true)
+      })
+    return () => request.abort()
+  }, [store])
   return settled
 }

@@ -49,8 +49,8 @@ export const wireGetOidcConfig = (): Promise<WireOidcConfig> =>
  * `wireFetch`: the login page calls it to ask whether a cookie session
  * exists, and a 401 there means "not yet", not "send to the login page".
  */
-export async function wireGetMe(): Promise<WireAuthMe> {
-  const res = await http('/api/auth/me')
+export async function wireGetMe(signal?: AbortSignal): Promise<WireAuthMe> {
+  const res = await http('/api/auth/me', { signal })
   if (!res.ok) throw new Error(`auth/me ${res.status}`)
   const raw = await res.json()
   return authMeSchema.parse(raw)
