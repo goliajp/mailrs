@@ -547,9 +547,9 @@ If a public check fails, run the same requests directly against the web service 
 
 ```sh
 web_address=$(docker compose port web 3100)
-for path in /.well-known/caldav /.well-known/carddav /dav/; do
+for dav_path in /.well-known/caldav /.well-known/carddav /dav/; do
     curl --silent --show-error --dump-header - --output /dev/null \
-        --request PROPFIND --header 'Depth: 0' "http://${web_address}${path}"
+        --request PROPFIND --header 'Depth: 0' "http://${web_address}${dav_path}"
 done
 ```
 
