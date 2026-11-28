@@ -95,7 +95,7 @@ export function FraudVerdictPanel({
       </ul>
 
       <div className="border-border flex items-center justify-between gap-2 border-t px-3 py-1.5">
-        <span className="text-fg-muted font-mono text-[10px]">
+        <span className="text-fg-muted min-w-0 font-mono text-[10px] wrap-anywhere">
           {t('fraud.rules', { version: verdict.rules_version })}
         </span>
         {verdict.quarantined && (

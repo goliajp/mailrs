@@ -358,7 +358,7 @@ for (const phone of PHONES) {
             verdict: {
               layers: [{ detail: '', name: 'content', outcome: 'fail', reasons: [], score: 2 }],
               quarantined: true,
-              rules_version: '1',
+              rules_version: 'lua:' + 'a'.repeat(64),
               score: 2,
             },
           },
@@ -367,6 +367,8 @@ for (const phone of PHONES) {
       await page.goto('/mail')
       await openFirstRow(page)
       await expect(page.getByTestId('verdict-layer-content')).toBeVisible()
+      const release = page.getByRole('button', { name: 'This is not fraud' })
+      await expect(release).toBeInViewport({ ratio: 1 })
     })
 
     test('tapping the middle of a thread opens it and marks it read once', async ({
