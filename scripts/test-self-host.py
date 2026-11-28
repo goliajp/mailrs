@@ -218,6 +218,52 @@ def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS):
         return delivered
 
 
+def check_invite_reply(stack, password, tls):
+    organizer = "chair@sender.example.test"
+    event_uid = secrets.token_hex(8) + "@sender.example.test"
+    topic = "Installation meeting " + event_uid.split("@")[0]
+    calendar = "\r\n".join([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mailrs//EN", "METHOD:REQUEST",
+        "BEGIN:VEVENT", f"UID:{event_uid}", "SEQUENCE:3", "DTSTAMP:20261128T000000Z",
+        "DTSTART:20261201T100000Z", "DTEND:20261201T103000Z", f"SUMMARY:{topic}",
+        f"ORGANIZER:mailto:{organizer}", f"ATTENDEE;RSVP=TRUE:mailto:{ADDRESS}",
+        "END:VEVENT", "END:VCALENDAR", "",
+    ])
+    letter = EmailMessage(policy=policy.SMTP)
+    letter["From"], letter["To"], letter["Subject"] = organizer, ADDRESS, topic
+    letter["Message-ID"] = f"<{event_uid}>"
+    letter.set_content(topic)
+    letter.add_alternative(calendar, subtype="calendar", params={"method": "REQUEST"})
+    with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
+        peer.starttls(context=tls)
+        if peer.send_message(letter):
+            raise RuntimeError("the invitation recipient was refused")
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
+        imap.login(ADDRESS, password)
+        _, uid, _ = delivery_record(imap, letter["Message-ID"])
+    url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/invites/{uid.decode('ascii')}/rsvp"
+    headers = {"Authorization": "Bearer " + stack.login(password), "Content-Type": "application/json"}
+    with urlopen(Request(url, b'{"partstat":"ACCEPTED"}', headers), timeout=15) as response:
+        if response.status != 200 or json.load(response).get("success") is not True:
+            raise RuntimeError("the reader's meeting reply was not queued")
+    raw = peer_message(stack, "Subject", "Accepted: " + topic)
+    verify_dkim(raw, stack.install)
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    if ([a.addr_spec for a in received["To"].addresses] != [organizer]
+            or [a.addr_spec for a in received["From"].addresses] != [ADDRESS]):
+        raise RuntimeError("the meeting reply has the wrong organizer or reader")
+    parts = [p for p in received.walk() if p.get_content_type() == "text/calendar"]
+    if len(parts) != 1 or parts[0].get_param("method", "").upper() != "REPLY":
+        raise RuntimeError("the organizer did not receive a calendar reply")
+    fields = re.sub(r"\r?\n[ \t]", "", parts[0].get_content()).splitlines()
+    attendees = [line.upper() for line in fields if line.upper().startswith("ATTENDEE;")]
+    if (not {"METHOD:REPLY", f"UID:{event_uid}", "SEQUENCE:3"}.issubset(fields)
+            or len(attendees) != 1 or not attendees[0].endswith(":MAILTO:" + ADDRESS.upper())
+            or "PARTSTAT=ACCEPTED" not in attendees[0].split(":")[0].split(";")):
+        raise RuntimeError("the reply differs from the original event or the reader's answer")
+    print("The organizer received the signed meeting reply with the original UID and sequence.", flush=True)
+
+
 def read_delivery(imap, message_id=DELIVERY_ID):
     _, _, delivered = delivery_record(imap, message_id)
     return delivered
@@ -1074,7 +1120,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.compose("down", "-v", "--remove-orphans")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1447,6 +1493,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                               deleted_parent=check_delete)
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
+    if check_invites:
+        check_invite_reply(restored, password, tls)
     verify_public_ports(restored, tls, check_pop3)
     restored.compose("stop")
     # Exercise the volume guard with new containers that reuse the restored data.
@@ -1483,6 +1531,7 @@ def main():
                         help="verify pre-upgrade events and contacts, edit them after upgrade, and check the originals after rollback")
     parser.add_argument("--check-dav", action="store_true", help="discover the calendar and address book, save an event and contact and verify them after fresh-install recovery")
     parser.add_argument("--check-tls-renewal", action="store_true", help="verify automatic certificate renewal with active IMAP and SMTP sessions")
+    parser.add_argument("--check-invite-reply", action="store_true", help="receive a meeting invitation after restore and verify the signed calendar reply at the organizer")
     parser.add_argument("--check-imap-subscriptions", action="store_true", help="verify saved folder subscriptions through cold restore; both releases must support subscriptions in an upgrade exercise")
     parser.add_argument("--check-drafts", action="store_true", help="verify a native-format edit of a web draft with a binary attachment on the target release and after fresh-install recovery")
     parser.add_argument("--check-imap-delete", action="store_true", help="delete a populated parent before backup and verify its child and mail export after restore")
@@ -1573,7 +1622,7 @@ def main():
                 if args.upgrade_pg_core_image:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply)
         except Exception:
             stack.report_failure()
             restored.report_failure()
