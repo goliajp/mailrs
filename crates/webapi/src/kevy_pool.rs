@@ -1,36 +1,9 @@
 //! Pooled blocking connections to the shared kevy-server.
 //!
-//! Every `with_kevy` call used to open a TCP connection, and most of them
-//! also spawned an OS thread to do it on — there were eight definitions of
-//! that helper across this crate with two different bodies, and seven of them
-//! ran `std::thread::spawn(…).join()` per call. Two per-operation costs
-//! stacked, paid per kevy op rather than per request, on 201 call sites.
-//!
-//! The session path pays it on **every authenticated request**: resolving a
-//! bearer token reads the session out of the shared store, so a connect (and
-//! a thread) sat in front of every endpoint in the API.
-//!
-//! Connections round-robin across the pool so concurrent tasks do not
-//! serialize on one RESP socket, open lazily so an unreachable server
-//! surfaces as a per-op error rather than a boot failure, and are dropped on
-//! error so the next use reconnects — which is what makes a kevy-server
-//! restart transparent instead of sticky.
-//!
-//! Three sites are deliberately left un-pooled, with reasons rather than by
-//! omission. `handlers::events` holds one connection per kevy shard for the
-//! life of the process and blocks on it — a pooled connection handed back
-//! between reads could be desynced mid-frame by another caller, and there is
-//! nothing to amortize since the connect happens once. The three in
-//! `handlers::auth::session` are per-login rather than per-request, sit behind
-//! argon2, and converting them means wrapping a long statement sequence into
-//! a closure at each site: structural risk for no measurable gain.
-//!
-//! This is the second copy of this shape in the tree; the first is
-//! `crates/receiver/src/kevy_net.rs`, whose `KevyNetClient` this follows
-//! closely. By `steel-cement-stone` a second instance is the signal to lift
-//! it into shared steel — it is business-agnostic and would publish cleanly.
-//! Not done here: that is a new crate boundary, and this change is already
-//! touching 201 call sites.
+//! Connections open on demand and requests rotate between slots. A read-only
+//! ping verifies a reused connection before the caller runs. A disconnect
+//! retires other sockets from the same generation. A caller may change data
+//! or consume a credential, so its operation is never replayed.
 
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -93,36 +66,20 @@ pub fn with_conn<F, T>(f: F) -> io::Result<T>
 where
     F: FnOnce(&mut Connection) -> io::Result<T>,
 {
-    with_pool(false, f)
-}
-
-/// Validate a reused socket before a sign-in reads credentials. A failed probe
-/// retires other connections to that server. The caller's operation runs once.
-pub(crate) fn with_checked_conn<T>(
-    f: impl FnOnce(&mut Connection) -> io::Result<T>,
-) -> io::Result<T> {
-    with_pool(true, f)
-}
-
-fn with_pool<T>(check: bool, f: impl FnOnce(&mut Connection) -> io::Result<T>) -> io::Result<T> {
     let p = pool()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "MAILRS_KEVY_URL is unset"))?;
-    p.run(check, f)
+    p.run(f)
 }
 
 impl Pool {
-    fn run<T>(
-        &self,
-        check: bool,
-        f: impl FnOnce(&mut Connection) -> io::Result<T>,
-    ) -> io::Result<T> {
+    fn run<T>(&self, f: impl FnOnce(&mut Connection) -> io::Result<T>) -> io::Result<T> {
         let idx = self.next.fetch_add(1, Ordering::Relaxed) % self.slots.len();
         let mut slot = self.slots[idx].lock().unwrap_or_else(|e| e.into_inner());
         let generation = self.generation.load(Ordering::Acquire);
         if let Some((opened, conn)) = slot.as_mut() {
             if *opened != generation {
                 *slot = None;
-            } else if check && conn.ping().is_err() {
+            } else if conn.ping().is_err() {
                 self.retire(generation);
                 *slot = None;
             }
@@ -188,21 +145,18 @@ mod tests {
             generation: AtomicUsize::new(0),
         };
 
-        pool.run(true, |c| Ok(c.set(b"session", b"active")?))
-            .unwrap();
-        let session = pool.run(false, |c| Ok(c.get(b"session")?)).unwrap();
+        pool.run(|c| Ok(c.set(b"session", b"active")?)).unwrap();
+        let session = pool.run(|c| Ok(c.get(b"session")?)).unwrap();
         assert_eq!(session.as_deref(), Some(b"active".as_slice()));
 
         // A failed operation must never be repeated on another connection.
         assert!(
-            pool.run(false, |_| Err::<(), _>(
-                io::ErrorKind::ConnectionReset.into()
-            ))
-            .is_err()
+            pool.run(|_| Err::<(), _>(io::ErrorKind::ConnectionReset.into()))
+                .is_err()
         );
         pool.url = url;
         assert!(
-            pool.run(true, |_| -> io::Result<()> { panic!("store unavailable") })
+            pool.run(|_| -> io::Result<()> { panic!("store unavailable") })
                 .is_err()
         );
     }

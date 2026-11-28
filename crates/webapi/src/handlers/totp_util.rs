@@ -105,7 +105,7 @@ pub enum SecondFactor {
 pub fn second_factor(address: &str, code: Option<&str>) -> Result<SecondFactor, StatusCode> {
     let key = mailrs_core_sidestate::keys::credentials::totp_key(address);
     crate::handlers::kevy_util::off_reactor(|| {
-        crate::kevy_pool::with_checked_conn(|c| {
+        crate::kevy_pool::with_conn(|c| {
             let secret = c.hget(key.as_bytes(), b"secret")?;
             let enabled = c.hget(key.as_bytes(), b"enabled")?;
             let (Some(secret), Some(b"1")) = (secret, enabled.as_deref()) else {
