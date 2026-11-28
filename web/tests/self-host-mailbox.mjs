@@ -23,15 +23,33 @@ async function capture(name, target = page) {
     await target.screenshot({ path: join(directory, name + '.png') })
   }
 }
-async function send(action) {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (res) => new URL(res.url()).pathname === '/api/mail/send' && res.request().method() === 'POST'
-    ),
-    action(),
-  ])
-  if (!response.ok()) throw new Error(`Web submission returned HTTP ${response.status()}`)
-  return response.json()
+async function send(label, action) {
+  const started = Date.now()
+  const events = []
+  const record = (request, state) => {
+    const path = new URL(request.url()).pathname
+    if (['/api/mail/drafts', '/api/mail/send', '/api/mail/send-multipart'].includes(path)) {
+      events.push(`${Date.now() - started}ms ${request.method()} ${path} ${state}`)
+    }
+  }
+  const sent = (request) => record(request, 'started')
+  const answered = (response) => record(response.request(), response.status())
+  const failed = (request) => record(request, 'network failure')
+  page.on('request', sent).on('response', answered).on('requestfailed', failed)
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (res) => new URL(res.url()).pathname === '/api/mail/send' && res.request().method() === 'POST'
+      ),
+      action(),
+    ])
+    if (!response.ok()) throw new Error(`HTTP ${response.status()}`)
+    return await response.json()
+  } catch (error) {
+    throw new Error(`${label}: ${events.join(', ') || 'no draft or submission requests observed'}`, { cause: error })
+  } finally {
+    page.off('request', sent).off('response', answered).off('requestfailed', failed)
+  }
 }
 async function signIn(target, mailbox, secret) {
   await target.goto(`https://${host}/login`)
@@ -70,7 +88,7 @@ try {
   await original.getByRole('button', { name: 'Reply', exact: true }).click()
   const reply = page.locator('textarea:visible').first()
   await reply.fill('Reply from the restored inbox.')
-  const { message_id: replyId } = await send(() => reply.press('ControlOrMeta+Enter'))
+  const { message_id: replyId } = await send('Reply from the restored inbox', () => reply.press('ControlOrMeta+Enter'))
   if (!replyId) throw new Error('The submitted reply has no Message-ID')
   await page.goto(`https://${host}/`)
   await page.locator('[aria-keyshortcuts="C"]').first().click()
@@ -79,7 +97,7 @@ try {
   await to.press('Tab')
   await page.getByLabel('Subject', { exact: true }).fill(subject)
   await page.locator('textarea:visible').first().fill('Sent from the web inbox.')
-  await send(() => page.getByRole('button', { exact: true, name: 'Send' }).click())
+  await send('New message from webmail', () => page.getByRole('button', { exact: true, name: 'Send' }).click())
   if (draftFields) {
     await page.goto(`https://${host}/mail`)
     await checkRestoredDraft(page, draftFields)
