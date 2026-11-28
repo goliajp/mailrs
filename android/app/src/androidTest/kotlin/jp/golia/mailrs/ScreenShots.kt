@@ -9,6 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
@@ -63,6 +65,15 @@ abstract class ScreenShots(private val tag: String, private val theme: String) :
         assumeTrue(InstrumentationRegistry.getArguments().getString("shots") == "true")
         signIn()
         waitForTag("list.conversations", "the inbox never listed")
+        waitForTag("row.conversation", "no messages appeared in the inbox")
+        // The IME belongs to the system and can still be sliding out after Compose is idle.
+        compose.waitUntil(5_000) {
+            compose.runOnUiThread {
+                ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                    ?.getInsets(WindowInsetsCompat.Type.ime())?.bottom == 0
+            }
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
         shot("1-inbox")
         compose.onNodeWithTag("button.folders").performClick()
         waitForTag("drawer.lists", "the drawer never opened")
