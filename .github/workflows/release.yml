@@ -471,7 +471,7 @@ jobs:
           fi
           "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" \
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
-            --check-pop3 --check-imap-subscriptions "$folder_check" --recovery-messages 4 \
+            --check-drafts --check-pop3 --check-imap-subscriptions "$folder_check" --recovery-messages 4 \
             --expect-release-commit "$GITHUB_SHA"
 
   deploy:

@@ -39,7 +39,7 @@ from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
 from self_host_peer import check_forwarding, peer_message, verify_dkim, verify_mobile_submission
-from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery
+from self_host_recovery import ADMIN_ADDRESS, MEMBER_ADDRESS, check_code_recovery, check_email_recovery, verify_recovered_project
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = "reader@example.test"
@@ -1370,6 +1370,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup, expected_domain="example.test")
     volumes_restored = time.monotonic()
     restored.start()
+    verify_recovered_project(restored)
     if saved_draft:
         verify_draft(restored, token, *saved_draft)
         print("Cold recovery preserved the edited draft and its attachment bytes.", flush=True)

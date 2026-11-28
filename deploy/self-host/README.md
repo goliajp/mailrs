@@ -705,6 +705,30 @@ An HTTP 503 means the comparison could not read the storage. Check the mounted v
 
 ### Move public traffic to the recovered host
 
+Keep the recovered project selected after you leave the recovery shell. In that shell, record the running core container and the two Compose settings:
+
+```sh
+recovered_core=$(docker compose ps --quiet core)
+recovered_services=$(docker compose config --hash '*')
+printf 'COMPOSE_PROJECT_NAME=%s\nCOMPOSE_FILE=%s\n' "$COMPOSE_PROJECT_NAME" "$COMPOSE_FILE"
+```
+
+Edit the recovered installation’s private `.env` and set those two entries to the printed values, replacing any previous values for the same keys. Keep the archived-image override last and retain any site-specific files. Use this directory and the same settings for the service manager and scheduled backups. Before cutover, check that a shell without the temporary overrides finds the same running core:
+
+```sh
+(
+  unset COMPOSE_PROJECT_NAME COMPOSE_FILE
+  current_services=$(docker compose config --hash '*') &&
+    current_core=$(docker compose ps --quiet core) &&
+    test -n "$recovered_services" &&
+    test "$(printf '%s\n' "$current_services" | sort)" = "$(printf '%s\n' "$recovered_services" | sort)" &&
+    test -n "$recovered_core" && test "$current_core" = "$recovered_core" &&
+    docker compose ps
+)
+```
+
+If the check fails, verify the directory, project name and file list before starting or recreating any service. When upgrading the recovered host, keep its project name and volume mappings and remove the archived-image override from the configured file list as you switch to the target release.
+
 For a planned move, keep the original installation stopped from the final cold backup through cutover. If it resumed service after a rehearsal backup, take a new cold backup and restore that copy into a fresh project. Record the UTC cutoff so you can account for the last mail and account changes on the original host.
 
 Access rights, passwords, sessions and device credentials return to their state at the backup cutoff. Before enabling public access, compare the restored account directory with your incident and change records. Reapply any administrator removals, password resets and credential revocations made since that cutoff. Sign in with an authorized administrator to check the directory and audit log, then confirm that an ordinary mailbox has no administrative access.
@@ -862,7 +886,7 @@ For installations that serve POP3 over TLS, add `--check-pop3` to the exercise. 
 
 For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. For an upgrade and rollback exercise, both versions must support saved subscriptions.
 
-Add `--check-drafts` to save a web-format draft with a divider and binary attachment, then update its recipient and subject using the native apps’ request format. The exercise reopens the draft and checks the editor boundaries and the downloaded file byte for byte. Fresh-install rehearsals repeat the checks after cold recovery. With `--check-web-mail`, Chromium also reopens the recovered draft and downloads its attachment from the composer. Upgrade rehearsals run the edit on the upgraded release.
+Add `--check-drafts` to save a web-format draft with a divider and binary attachment, then update its recipient and subject using the native apps’ request format. The exercise reopens the draft and checks the editor boundaries and the downloaded file byte for byte. Fresh-install rehearsals repeat the checks after cold recovery. With `--check-web-mail` or `--check-browser`, Chromium also reopens the recovered draft and downloads its attachment from the composer. The release workflow runs this check from the downloadable kit on amd64 and arm64 with both mailbox backends. Upgrade rehearsals run the edit on the upgraded release.
 
 For releases with the DMARC failure report, add `--check-reports` to verify that a stored message quoting a delivery report is counted as ordinary mail. Add `--check-imap-ranges` to verify that IMAP clients can select the newest UID and fetch overlapping ranges without duplicate messages. During an upgrade exercise both checks run against the target core. To check the release identity, add `--expect-release-commit COMMIT` with the full commit from the release tag. The exercise checks that both the web service and the mailbox core report the chosen release version and full source commit. A version match alone can occur when two candidate images were built from different revisions. The exercise enrolls an authenticator and temporarily stops shared Kevy in the disposable installation. It checks that sign-in fails during the outage, that the first password sign-in after restart requests the second factor, and that an authenticator code works. It also verifies that a recovery code works exactly once. While two-step sign-in is enabled, it creates a device password, verifies IMAP, SMTP, DAV and JMAP access, revokes it and checks that all four services reject new logins with that password. The JMAP check reads the session at `/.well-known/jmap`, checks the advertised public API URL, and lists the account’s inbox.
 
@@ -873,7 +897,7 @@ To verify webmail from the unpacked kit, install Caddy and Node.js on the test h
 ```sh
 npm install --prefix web --no-package-lock
 web/node_modules/.bin/playwright install chromium
-python scripts/test-self-host.py --kit-backend kevy --pull --check-web-mail
+python scripts/test-self-host.py --kit-backend kevy --pull --check-web-mail --check-drafts
 ```
 
 On Linux, use `playwright install --with-deps chromium` with the same executable if browser system libraries are missing. After the cold restore, Chromium signs in through HTTPS and opens a message delivered before backup. It opens Reply on that message, sends the reply with the keyboard shortcut, then composes a separate message. The isolated SMTP recipient checks both messages’ addresses, bodies and DKIM signatures. It also checks that the reply refers to the original Message-ID. Use `--check-browser` with the default public webmail URL to exercise the administrator queue, password recovery link and mobile SMTP monitor. The monitor check opens a real connection, compares the commands and replies with the live event stream, and verifies the session disappears after QUIT.

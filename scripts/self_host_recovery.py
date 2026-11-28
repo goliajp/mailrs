@@ -1,9 +1,10 @@
-"""Verify both password recovery paths on a provisioned mailbox."""
+"""Verify mailbox access recovery and the restored installation’s Compose settings."""
 from email import policy
 from email.parser import BytesParser
 from html.parser import HTMLParser
 import json
 import secrets
+import subprocess
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -12,6 +13,26 @@ from self_host_peer import peer_message, verify_dkim
 
 ADMIN_ADDRESS = "admin@example.test"
 MEMBER_ADDRESS = "member@example.test"
+
+
+def verify_recovered_project(stack):
+    """A new shell must still select the recovered project and its image overrides."""
+    checks = {}
+    for args in (("config", "--hash", "*"), ("ps", "--quiet", "core")):
+        checks[args] = stack.compose(*args, capture_output=True, text=True).stdout.splitlines()
+    env_file = stack.install / ".env"
+    settings = ("COMPOSE_PROJECT_NAME", "COMPOSE_FILE")
+    lines = [line for line in env_file.read_text().splitlines() if line.partition("=")[0] not in settings]
+    lines.extend(f"{key}={stack.env[key]}" for key in settings)
+    env_file.write_text("\n".join(lines) + "\n")
+    fresh = {k: v for k, v in stack.env.items() if k not in settings}
+
+    for args, expected in checks.items():
+        actual = subprocess.check_output(["docker", "compose", *args], cwd=stack.install,
+                                         env=fresh, text=True).splitlines()
+        if not expected or sorted(actual) != sorted(expected):
+            raise RuntimeError("the installation .env did not select the recovered services and core container")
+    print("A fresh shell selected the recovered core container and the same service configuration.", flush=True)
 
 
 class MailLinks(HTMLParser):
