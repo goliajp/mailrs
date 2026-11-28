@@ -91,6 +91,7 @@ class ConfigureTests(unittest.TestCase):
                           'case "$*" in *"{{.Health}}"*) printf "%s\\n" "${HEALTH:-core running healthy}"; exit 0;; esac\n'
                           'echo "$2" >> calls\n'
                           'if [ "$2" = "$FAIL" ]; then exit 17; fi\n'
+                          'if [ "$2" = exec ]; then for arg do :; done; echo "$arg" > lookup; printf "%s" "${LOOKUP:-200}"; fi\n'
                           'if [ "$2" = ps ]; then printf "%s\\n" "${STATES:-web running\nreceiver running\ncore running}"; fi\n'
                           'if [ "$2" = stop ] || [ "$2" = start ]; then echo "$*" >> changed; fi\n'
                           'if [ "$2" = run ]; then for arg do :; done; echo "$arg" > grant-address; fi\n'
@@ -116,6 +117,16 @@ class ConfigureTests(unittest.TestCase):
                 record = self.install / "calls"
                 self.assertEqual(record.read_text().splitlines(), calls)
                 record.unlink()
+
+        for status, message in [("404", "Mailbox not found"), ("503", "HTTP 503")]:
+            failed = subprocess.run([sys.executable, script, "first+ops@BÜCHER.example"],
+                                    env=dict(env, LOOKUP=status), capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn(message, failed.stderr)
+            self.assertEqual((self.install / "calls").read_text().splitlines(), ["exec"])
+            self.assertEqual((self.install / "lookup").read_text().strip(),
+                             "http://localhost:3301/v1/admin/accounts/first%2Bops%40xn--bcher-kva.example/credentials")
+            (self.install / "calls").unlink()
 
         changed = self.install / "changed"
         incomplete = subprocess.run([sys.executable, script, "reader@example.org"],

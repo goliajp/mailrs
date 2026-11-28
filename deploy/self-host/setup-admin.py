@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 
 from configure import mailbox_address
 
@@ -32,9 +33,21 @@ def main():
 
 def grant(address):
     compose = ["docker", "compose"]
-    if subprocess.run([*compose, "exec", "-T", "core", "sh", "-ec",
-                       "command -v mailrs-bootstrap-admin >/dev/null"]).returncode:
-        sys.exit("Check that the core is running and its image includes mailrs-bootstrap-admin.")
+    # HEAD checks this exact account without returning its record.
+    url = "http://localhost:3301/v1/admin/accounts/" + quote(address, safe="") + "/credentials"
+    probe = subprocess.run([
+        *compose, "exec", "-T", "core", "sh", "-ec",
+        'command -v mailrs-bootstrap-admin >/dev/null && '
+        'curl --silent --show-error --head --max-time 10 --output /dev/null '
+        '--write-out "%{http_code}" -H "Authorization: Bearer $MAILRS_CORE_API_SECRET" "$1"',
+        "setup-admin", url,
+    ], capture_output=True, text=True)
+    if probe.returncode:
+        sys.exit("Check that the core is running and its image includes curl and mailrs-bootstrap-admin.")
+    if probe.stdout.strip() == "404":
+        sys.exit("Mailbox not found. Check the exact address or create it with create-mailbox.py first.")
+    if probe.stdout.strip() != "200":
+        sys.exit(f"Could not verify the mailbox (HTTP {probe.stdout.strip()}). Check the core service.")
 
     roles = ["web", "receiver", "core"]
     status = subprocess.check_output([*compose, "ps", "--all", "--format", "{{.Service}} {{.State}}",

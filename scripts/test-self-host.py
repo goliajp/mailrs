@@ -1135,10 +1135,22 @@ def verify_image(stack):
 
 
 def check_admin_setup(stack, reader_token, tls, check_browser):
+    setup = [sys.executable, stack.install / "setup-admin.py"]
+    def running_services():
+        ids = stack.compose("ps", "-q", "core", "receiver", "web", capture_output=True, text=True).stdout.split()
+        if len(ids) != 3:
+            raise RuntimeError("expected core, receiver and web to be running")
+        return sorted(run(["docker", "inspect", "--format", "{{.Id}} {{.State.StartedAt}}", *ids],
+                          env=stack.env, capture_output=True, text=True).stdout.splitlines())
+
+    before = running_services()
+    unknown = subprocess.run([*setup, "uncreated+admin@example.test"], env=stack.env, capture_output=True, text=True)
+    if not unknown.returncode or "Mailbox not found" not in unknown.stderr or running_services() != before:
+        raise RuntimeError("administrator setup must refuse a missing mailbox before stopping services")
+    print("Unknown administrator address refused; core, receiver and web stayed up.", flush=True)
     password = secrets.token_urlsafe(32)
     run([sys.executable, stack.install / "create-mailbox.py", ADMIN_ADDRESS, "--name", "Administrator"],
         env=stack.env, start_new_session=True, text=True, input=f"{password}\n{password}\n")
-    setup = [sys.executable, stack.install / "setup-admin.py"]
     command = ("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin", "core")
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         stack.compose("stop", "web", "receiver", "core")
