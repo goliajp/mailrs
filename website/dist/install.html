@@ -171,7 +171,7 @@ python3 check-client-settings.py \
 <pre><code>python3 volume-backup.py verify /mnt/backups/mailrs-data \
   --images /mnt/backups/mailrs-recovery-images \
   --expect-domain example.org</code></pre>
-        Check the reported project, domain and backup time. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
+        If your production and rehearsal installations use the same domain, add <code>--expect-project</code> with the production Compose project name. On older kits, compare the source project with your backup records. Check the backup time. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
         <dt>Restore on an isolated host</dt>
         <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.</dd>
         <dt>Verify the recovered mailbox</dt>
@@ -182,7 +182,7 @@ python3 check-client-settings.py \
     </section>
     <section id="upgrade"><h2>Upgrade an installation</h2>
       <p>Unpack the target kit in a separate directory. Follow <span id="release-upgrade-guide">“Upgrade and roll back”</span> in the kit’s <code>deploy/self-host/README.md</code>. Rehearse the change on a recovered copy before scheduling the upgrade.</p>
-      <p>Keep the existing Compose project name and take a cold backup before changing images. After startup, verify the running images, open an older message and exchange new mail before reopening traffic. For rollback, restore the saved images, configuration and pre-upgrade volumes in a fresh project.</p></section>
+      <p>Keep the existing Compose project name. Before changing images, take a cold backup and <a href="#recovery">verify the off-host copy</a> you would use for rollback. After startup, verify the running images, open an older message and exchange new mail before reopening traffic. For rollback, restore the saved images, configuration and pre-upgrade volumes in a fresh project.</p></section>
     <section id="postgresql"><h2>Optional PostgreSQL mailbox core</h2><p>For a new installation, run this command from <code>deploy/self-host</code> with your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org --postgres</code></pre>
       <p>Continue with <a href="#dkim">publishing your DKIM key</a>. The kit selects the PostgreSQL 18 core for the same Mailrs version. Use <code>--pg-core-image</code> to pin an image digest or supply your own build. The installation kit starts PostgreSQL on the private Compose network and generates its database password.</p><p>Maildir holds message bodies and attachments. Shared Kevy holds sessions and queue state. The kit’s backup tool saves those two volumes along with the PostgreSQL data volume. See “Optional PostgreSQL 18 mailbox storage” in the kit’s README for installation and recovery.</p></section>

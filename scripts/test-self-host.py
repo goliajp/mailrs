@@ -210,7 +210,7 @@ class Stack:
         return user["token"]
 
 
-def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None, allow_rotation=False, override_dir=None):
+def volume_backup(stack, operation, directory, expected_error=None, expected_domain=None, image_directory=None, allow_rotation=False, override_dir=None, expected_project=None):
     command = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", operation, directory]
     if allow_rotation:
         command.append("--allow-dkim-rotation")
@@ -220,6 +220,8 @@ def volume_backup(stack, operation, directory, expected_error=None, expected_dom
         command.extend(["--images", image_directory])
     if expected_domain is not None:
         command.extend(["--expect-domain", expected_domain])
+    if expected_project is not None:
+        command.extend(["--expect-project", expected_project])
     if expected_error is None:
         run(command, cwd=stack.install, env=stack.env)
         return
@@ -1462,7 +1464,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup,
                "--images", image_directory]
-    run([*checker, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
+    run([*checker, "--expect-project", stack.project, "--expect-domain", "EXAMPLE.TEST"], cwd=backup, env=dict(os.environ, PATH=""))
     manifest_path = backup / "manifest.json"
     manifest_text = manifest_path.read_text()
     legacy = json.loads(manifest_text)
@@ -1545,7 +1547,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid, subject="Forwarding check"))
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
-    volume_backup(restored, "preflight", backup, expected_domain="example.test")
+    volume_backup(restored, "preflight", backup, expected_domain="example.test", expected_project=stack.project)
     dkim = restored.install / "dkim/mail.key"
     saved_key = dkim.with_suffix(".saved")
     dkim.rename(saved_key)
@@ -1612,8 +1614,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         volume_backup(restored, "restore", backup, expected_error="sender image ID differs")
     finally:
         manifest_path.write_text(manifest_text)
+    volume_backup(restored, "restore", backup, expected_project=restored.project,
+                  expected_error="differs from expected project")
     recovery_started = time.monotonic()
-    volume_backup(restored, "restore", backup, expected_domain="example.test")
+    volume_backup(restored, "restore", backup, expected_domain="example.test", expected_project=stack.project)
     volumes_restored = time.monotonic()
     restored.start()
     verify_recovered_project(restored)

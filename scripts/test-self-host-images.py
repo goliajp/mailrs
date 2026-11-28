@@ -45,6 +45,27 @@ class RecoveryImageTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "differ from the backup"):
                         tool["check_target"](manifest, images, ["another.example"])
 
+    def test_expected_project_distinguishes_backups_of_the_same_domain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            images = dict.fromkeys(("core", "kevy"), "sha256:" + "1" * 64)
+            sums = {}
+            for name in ("mailbox", "shared"):
+                (directory / f"{name}.tar").write_bytes(name.encode())
+                sums[name] = hashlib.sha256(name.encode()).hexdigest()
+            manifest = {"format": 1, "images": images, "sha256": sums,
+                        "source": {"project": "mail-production", "domains": ["example.org"]}}
+            path = directory / "manifest.json"
+            path.write_text(json.dumps(manifest))
+            tool["verify"](directory, "example.org", expected_project="mail-production")
+            with self.assertRaisesRegex(ValueError, "differs from expected project"):
+                tool["verify"](directory, "example.org", expected_project="mail-rehearsal")
+            del manifest["source"]
+            path.write_text(json.dumps(manifest))
+            tool["verify"](directory)
+            with self.assertRaisesRegex(ValueError, "does not record the source Compose project"):
+                tool["verify"](directory, expected_project="mail-production")
+
     paths = [(["index", "arm-manifest", "arm-config"], "linux/arm64"),
              (["index", "amd-manifest", "amd-config"], "linux/amd64")]
 

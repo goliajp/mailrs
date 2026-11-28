@@ -323,7 +323,7 @@ def backup(directory, volumes, images, source, sender, image_directory=None, *, 
     }, indent=2) + "\n")
 
 
-def verify(directory, expected_domain=None, image_directory=None):
+def verify(directory, expected_domain=None, image_directory=None, *, expected_project=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     if not isinstance(manifest, dict) or manifest.get("format") not in (1, 2, 3, 4, 5):
         raise ValueError("unsupported backup manifest format")
@@ -368,6 +368,11 @@ def verify(directory, expected_domain=None, image_directory=None):
             raise ValueError("invalid backup source")
         print(f"Backup project {source['project']!r}, domains {source['domains']!r}, "
               f"started {manifest.get('started_at')!r}")
+    if expected_project is not None:
+        if source is None:
+            raise ValueError("backup does not record the source Compose project")
+        if source["project"] != expected_project:
+            raise ValueError(f"backup source project {source['project']!r} differs from expected project {expected_project!r}")
     if expected_domain:
         recorded = {ascii_domain(d.strip()) for d in source["domains"]} if source else set()
         if ascii_domain(expected_domain.strip()) not in recorded:
@@ -484,8 +489,8 @@ def check_restore_subpaths(manifest, subpaths):
                              f"{subpaths.get(store)!r}; match the source mount before restoring")
 
 
-def preflight(directory, expected_domain, allow_rotation=False):
-    manifest = verify(directory, expected_domain)
+def preflight(directory, expected_domain, allow_rotation=False, *, expected_project=None):
+    manifest = verify(directory, expected_domain, expected_project=expected_project)
     config = json.loads(output("docker", "compose", "config", "--format", "json"))
     services = config["services"]
     core = services["core"]
@@ -513,8 +518,8 @@ def preflight(directory, expected_domain, allow_rotation=False):
     check_core_runtime(images["core"], core.get("platform") or os.environ.get("DOCKER_DEFAULT_PLATFORM"))
 
 
-def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False, *, subpaths):
-    manifest = verify(directory, expected_domain)
+def restore(directory, volumes, images, domains, sender, expected_domain=None, allow_rotation=False, *, subpaths, expected_project=None):
+    manifest = verify(directory, expected_domain, expected_project=expected_project)
     check_target(manifest, images, domains)
     check_restore_subpaths(manifest, subpaths)
     if manifest.get("dkim_public_sha256") is not None or allow_rotation:
@@ -553,6 +558,7 @@ def main():
     parser.add_argument("operation", choices=("backup", "verify", "preflight", "restore", "save-images", "load-images"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expect-domain", help="require the backup to identify this email domain")
+    parser.add_argument("--expect-project", help="require the source Compose project recorded in the backup")
     parser.add_argument("--override-dir", type=Path, help="write compose.images.json here when loading recovery images")
     parser.add_argument("--images", type=Path, help="match a save-images directory to the data backup during backup or verify")
     parser.add_argument("--allow-dkim-rotation", action="store_true",
@@ -566,20 +572,23 @@ def main():
         parser.error("--images is for backup or verify")
     if args.expect_domain is not None and (args.operation in ("backup", "save-images", "load-images") or not args.expect_domain.strip()):
         parser.error("--expect-domain requires verify, preflight or restore and a nonempty domain")
+    if args.expect_project is not None and (args.operation not in ("verify", "preflight", "restore") or not args.expect_project.strip()):
+        parser.error("--expect-project requires verify, preflight or restore and a nonempty source project")
     os.umask(0o077)
     if args.operation == "save-images":
         save_images(args.directory)
     elif args.operation == "load-images":
         load_images(args.directory, args.override_dir)
     elif args.operation == "verify":
-        verify(args.directory, args.expect_domain, args.images)
+        verify(args.directory, args.expect_domain, args.images, expected_project=args.expect_project)
     elif args.operation == "preflight":
-        preflight(args.directory, args.expect_domain, args.allow_dkim_rotation)
+        preflight(args.directory, args.expect_domain, args.allow_dkim_rotation, expected_project=args.expect_project)
     else:
         restoring = args.operation == "restore"
         volumes, images, source, sender, subpaths = stores(restoring)
         if restoring:
-            restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain, args.allow_dkim_rotation, subpaths=subpaths)
+            restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain,
+                    args.allow_dkim_rotation, subpaths=subpaths, expected_project=args.expect_project)
         else:
             backup(args.directory, volumes, images, source, sender, args.images, subpaths=subpaths)
     print(f"{args.operation} complete: {args.directory}")
