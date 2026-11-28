@@ -22,6 +22,7 @@ async fn a_pasted_image_is_sent_inside_the_message() {
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
         std::env::set_var("MAILRS_MAILDIR", tmp.path());
+        std::env::set_var("MAILRS_PUBLIC_BASE_URL", "https://mail.example.test");
     }
     let live = live::start(&kevy).await;
     live.add_account(ALICE, "pw").await;
@@ -87,18 +88,20 @@ async fn a_pasted_image_is_sent_inside_the_message() {
     // of the queue so the sender can replace the image.
     c.del(&[mailrs_core_sidestate::families::inline_images::key(&id).as_bytes()])
         .unwrap();
-    let (status, result) = live
-        .call(
-            Method::POST,
-            "/api/mail/send",
-            &alice,
-            Some(json!({
-                "from": ALICE, "to": ["bob@elsewhere.test"], "subject": "retry",
-                "body": "look", "html_body": format!("<img src=\"{url}\">"),
-            })),
-        )
-        .await;
-    assert_eq!(status, 409);
-    assert_eq!(result["code"], "inline_image_unavailable");
+    for image_url in [url.clone(), format!("https://mail.example.test{url}")] {
+        let (status, result) = live
+            .call(
+                Method::POST,
+                "/api/mail/send",
+                &alice,
+                Some(json!({
+                    "from": ALICE, "to": ["bob@elsewhere.test"], "subject": "retry",
+                    "body": "look", "html_body": format!("<img src=\"{image_url}\">"),
+                })),
+            )
+            .await;
+        assert_eq!(status, 409);
+        assert_eq!(result["code"], "inline_image_unavailable");
+    }
     assert_eq!(c.keys(ob::JOB_PATTERN).unwrap().len(), 1);
 }

@@ -245,7 +245,9 @@ pub(crate) fn embed_uploads(
         let Some((content_type, body)) =
             image.filter(|(ct, body)| !body.is_empty() && is_inert_image(ct))
         else {
-            if parts.html_body[range].starts_with(UPLOAD_PATH) {
+            let src = &parts.html_body[range];
+            let local = src.strip_prefix(&crate::public_base_url()).unwrap_or(src);
+            if local.starts_with(UPLOAD_PATH) {
                 return Err(SendError::with_body(
                     StatusCode::CONFLICT,
                     serde_json::json!({
