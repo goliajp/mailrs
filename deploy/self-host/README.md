@@ -905,7 +905,7 @@ Add `--check-forwarding` to confirm forwarding with a disposable destination mai
 
 For installations that serve POP3 over TLS, add `--check-pop3` to the exercise. It retrieves a delivered message over port 995 before and after recovery, compares its contents with the IMAP copy and checks that the POP3 unique ID stays the same. Clients use this ID to recognize mail they already downloaded.
 
-For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. For an upgrade and rollback exercise, both versions must support saved subscriptions.
+For releases that save IMAP subscriptions, add `--check-imap-subscriptions` to the recovery exercise. It hides Trash before backup, opens the restored folder, and checks that it can be shown again. Combine it with `--check-imap-hierarchy` to repeat the check on a personal subfolder containing messages and attachments in a second account. For an upgrade and rollback exercise, both versions must support saved subscriptions.
 
 Add `--check-drafts` to save a web-format draft with a divider and binary attachment, then update its recipient and subject using the native apps’ request format. The exercise reopens the draft and checks the editor boundaries and the downloaded file byte for byte. Fresh-install rehearsals repeat the checks after cold recovery. With `--check-web-mail` or `--check-browser`, Chromium also reopens the recovered draft and downloads its attachment from the composer. The release workflow runs this check from the downloadable kit on amd64 and arm64 with both mailbox backends. Upgrade rehearsals run the edit on the upgraded release.
 

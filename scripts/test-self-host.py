@@ -488,30 +488,32 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
             raise RuntimeError("the SMTP-delivered message changed")
 
 
-def change_trash_subscription(stack, password, tls, *, subscribe):
-    """Check the previous subscription before changing it in a fresh IMAPS session."""
+def change_subscription(stack, address, password, tls, folder, *, subscribe):
+    """Check the saved state in a new IMAPS session before changing it."""
+    name = folder.strip('"')
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
-        imap.login(ADDRESS, password)
+        imap.login(address, password)
 
         def visible(command):
-            status, rows = command('""', "Trash")
+            status, rows = command('""', folder)
             if status != "OK":
-                raise RuntimeError("cannot list the Trash folder")
+                raise RuntimeError(f"cannot list {name}")
             if rows == [None]:
                 return False
-            if len(rows) != 1 or rows[0].rsplit(b" ", 1)[-1] not in (b"Trash", b'"Trash"'):
-                raise RuntimeError(f"unexpected Trash folder listing: {rows!r}")
+            expected = name.encode()
+            if len(rows) != 1 or rows[0].partition(b' "/" ')[2] not in (expected, b'"' + expected + b'"'):
+                raise RuntimeError(f"unexpected listing for {name}: {rows!r}")
             return True
 
-        if not visible(imap.list):
-            raise RuntimeError("the Trash folder is missing")
-        if visible(imap.lsub) == subscribe:
-            raise RuntimeError("unexpected saved Trash subscription")
+        if not visible(imap.list) or visible(imap.lsub) == subscribe:
+            raise RuntimeError(f"unexpected saved folder or subscription for {name}")
+        if imap.select(folder, readonly=True)[0] != "OK":
+            raise RuntimeError(f"cannot open {name} before changing its subscription")
         command = imap.subscribe if subscribe else imap.unsubscribe
-        if command("Trash")[0] != "OK" or visible(imap.lsub) != subscribe:
-            raise RuntimeError("changing the Trash subscription did not update the subscribed folder list")
-        if imap.select("Trash", readonly=True)[0] != "OK":
-            raise RuntimeError("Trash cannot be opened after changing its subscription")
+        if command(folder)[0] != "OK" or visible(imap.lsub) != subscribe:
+            raise RuntimeError(f"changing the subscription did not update the listing for {name}")
+        if imap.select(folder, readonly=True)[0] != "OK":
+            raise RuntimeError(f"cannot open {name} after changing its subscription")
 
 
 def check_imap_ranges(stack, password, tls):
@@ -1150,7 +1152,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if check_ranges and not upgrade_to:
         check_imap_ranges(stack, password, tls)
     if check_subscriptions:
-        change_trash_subscription(stack, password, tls, subscribe=False)
+        change_subscription(stack, ADDRESS, password, tls, "Trash", subscribe=False)
     if check_ios:
         check_ios_mailbox(stack, password)
     if check_android:
@@ -1179,6 +1181,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                                                 folder=old_folder)
             if reused_sample.uid_validity == sample.uid_validity:
                 raise RuntimeError("reusing the renamed folder name retained its old UIDVALIDITY")
+        if check_subscriptions and sample.folder != "INBOX":
+            change_subscription(stack, sample_address, sample_password, tls, sample.folder, subscribe=False)
         samples = [group for group in (sample, dotted_sample, reused_sample) if group]
         if expected_commit and not upgrade_to:
             sample_token = stack.login(sample_password, sample_address)
@@ -1270,6 +1274,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_dashboard_storage(stack, token)
         verify_mailbox(stack, password, token, tls, message, delivered)
         if samples:
+            if check_subscriptions and sample.folder != "INBOX":
+                change_subscription(stack, sample_address, sample_password, tls, sample.folder, subscribe=True)
+                print(f"Verified saved subscription and reopened {sample.folder}.", flush=True)
             recovery_sample.verify_mailbox_sample(stack, sample_address, sample_password, tls, samples,
                                                   deleted_parent=check_delete)
             print("Upgraded mailbox preserved the pre-upgrade sample.", flush=True)
@@ -1294,7 +1301,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if check_ranges:
             check_imap_ranges(stack, password, tls)
         if check_subscriptions:
-            change_trash_subscription(stack, password, tls, subscribe=True)
+            change_subscription(stack, ADDRESS, password, tls, "Trash", subscribe=True)
         if initial_schema is not None and pg_schema_version(stack) < initial_schema:
             raise RuntimeError("upgraded core opened an older database schema")
         after_upgrade_id = "<after-upgrade@sender.example.test>"
@@ -1395,7 +1402,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")
         print("POP3S returned the original unique ID and message bytes after cold recovery.", flush=True)
     if check_subscriptions:
-        change_trash_subscription(restored, password, tls, subscribe=True)
+        change_subscription(restored, ADDRESS, password, tls, "Trash", subscribe=True)
         print("Restored the saved Trash subscription and made the folder visible again.", flush=True)
     mailbox_verified = time.monotonic()
     verify_reply(restored, queued_reply)
@@ -1433,6 +1440,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     mail_exchange_verified = time.monotonic()
     sample_result = {}
     if samples:
+        if check_subscriptions and sample.folder != "INBOX":
+            change_subscription(restored, sample_address, sample_password, tls, sample.folder, subscribe=True)
+            print(f"Verified saved subscription and reopened {sample.folder}.", flush=True)
         recovery_sample.verify_mailbox_sample(restored, sample_address, sample_password, tls, samples,
                                               deleted_parent=check_delete)
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
