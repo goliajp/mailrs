@@ -88,8 +88,8 @@ for (const [label, latest, pages, expected] of [
   }, [], missingChecksum],
   ['only the checksum was uploaded', { ...stable, assets: [asset(name + '.sha256')] }, [], missingArchive],
   ['empty release catalog', 404, [[]], /No stable server/],
-  ['API unavailable', null, [], /Find the archive/],
-  ['catalog unavailable after web release', web, [null], /Find the archive/],
+  ['API unavailable', null, [], /Couldn’t check/],
+  ['catalog unavailable after web release', web, [null], /Couldn’t check/],
 ]) {
   test(label, async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -194,3 +194,47 @@ for (const [label, latest, pages, expected] of [
     }
   })
 }
+
+test('retrying the release lookup keeps the installation guide open', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  try {
+    let requests = 0
+    await page.route(api, route => {
+      requests++
+      return requests < 3 ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ json: stable })
+    })
+    await page.goto(url)
+    const slot = page.locator('#release-download')
+    const retry = slot.getByRole('button', { name: 'Try again' })
+    await retry.waitFor({ timeout: 2500 })
+    await retry.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Try again')
+    await page.keyboard.press('Enter')
+    const archive = slot.getByRole('link', { name: download })
+    await archive.waitFor()
+    assert.equal(await archive.getAttribute('href'), stable.assets[0].browser_download_url)
+    assert.ok(await archive.evaluate(a => a === document.activeElement))
+    assert.equal(requests, 3)
+    assert.equal(await page.locator('#server-download').isVisible(), true)
+  } finally {
+    await page.close()
+  }
+})
+
+test('a stalled release catalog leaves the releases link reachable', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.clock.install()
+    const intercepted = page.waitForRequest(api)
+    await page.route(api, () => {})
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await intercepted
+    await page.clock.fastForward(10_001)
+    const catalog = page.locator('#release-download').getByRole('link', { name: 'Browse releases' })
+    await catalog.waitFor({ timeout: 2500 })
+    assert.equal(await catalog.getAttribute('href'), releases)
+  } finally {
+    await page.close()
+  }
+})

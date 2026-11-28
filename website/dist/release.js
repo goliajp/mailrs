@@ -1,5 +1,5 @@
 // Separate web releases can appear ahead of the latest server release.
-(async () => {
+(async function loadRelease() {
   const releases = 'https://github.com/goliajp/mailrs/releases';
   const api = 'https://api.github.com/repos/goliajp/mailrs/releases';
   const slot = document.getElementById('release-download');
@@ -28,7 +28,11 @@
       ' for a server version with both the installation archive and its SHA-256 checksum.');
     details.before(notice);
   }
-  const request = url => fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  const request = url => fetch(url, {
+    credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal,
+  });
 
   async function latestServer() {
     const latest = await request(api + '/latest');
@@ -49,8 +53,10 @@
     }
   }
 
+  let retryHadFocus = false;
   try {
     const release = await latestServer();
+    retryHadFocus = document.activeElement === slot.querySelector('button');
     if (!release) {
       showAvailability('No stable server release is available.', link('Browse releases', releases));
       return;
@@ -95,7 +101,24 @@
     slot.replaceChildren(download, link('SHA-256 checksum', base + archive + '.sha256'),
       link('Installation guide', guide));
   } catch {
-    // Keep the static link when the catalog cannot be read.
+    retryHadFocus = document.activeElement === slot.querySelector('button');
+    const status = document.createElement('span');
+    status.className = 'kit-status';
+    status.textContent = 'Couldn’t check the latest installation kit.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.addEventListener('click', () => {
+      if (retry.getAttribute('aria-disabled') === 'true') return;
+      retry.setAttribute('aria-disabled', 'true');
+      retry.textContent = 'Checking…';
+      loadRelease();
+    });
+    slot.className = 'kit-links';
+    slot.replaceChildren(status, link('Browse releases', releases), retry);
+  } finally {
+    clearTimeout(timeout);
+    if (retryHadFocus) (slot.querySelector('button') || slot.querySelector('a'))?.focus();
   }
 })();
 

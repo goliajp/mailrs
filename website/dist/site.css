@@ -86,6 +86,8 @@ footer .wordmark { font-size: 1.12rem }
 .guide #release-download { margin-bottom: .75rem }
 #release-download.kit-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem }
 #release-download.kit-links a { display: inline-flex; align-items: center; min-height: 44px }
+#release-download button { min-height: 44px; padding: 0 .5rem; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer }
+#release-download button[aria-disabled="true"] { color: var(--muted); cursor: wait }
 #release-download .kit-status { flex-basis: 100% }
 #release-download.kit-links .button { color: white }
 .host-requirements { padding-inline-start: 1.3rem; color: var(--muted) }
