@@ -580,6 +580,13 @@ def verify_dashboard_folders(stack, token, samples):
             raise RuntimeError(f"Web folder {name!r} differs from the IMAP sample, expected {expected}")
 
 
+def verify_sample_dashboard(stack, address, password, samples):
+    token = stack.login(password, address)
+    verify_dashboard_total(stack, token, sum(len(sample.uids) for sample in samples))
+    verify_dashboard_folders(stack, token, samples)
+    print(f"Web mailbox total and {len(samples)} folder counts match the IMAP inventory.", flush=True)
+
+
 def verify_dashboard_storage(stack, token):
     api = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     auth = {"Authorization": f"Bearer {token}"}
@@ -1347,9 +1354,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if check_delete:
             recovery_sample.delete_parent(stack, sample_address, sample_password, tls, sample)
         if expected_commit and not upgrade_to:
-            sample_token = stack.login(sample_password, sample_address)
-            verify_dashboard_total(stack, sample_token, sum(len(group.uids) for group in samples))
-            verify_dashboard_folders(stack, sample_token, samples)
+            verify_sample_dashboard(stack, sample_address, sample_password, samples)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
         seed_pg_inventory(stack, tls)
     if check_admin:
@@ -1439,6 +1444,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                 print(f"Verified saved subscription and reopened {sample.folder}.", flush=True)
             recovery_sample.verify_mailbox_sample(stack, sample_address, sample_password, tls, samples,
                                                   deleted_parent=check_delete)
+            if expected_commit:
+                verify_sample_dashboard(stack, sample_address, sample_password, samples)
             print("Upgraded mailbox preserved the pre-upgrade sample.", flush=True)
         if check_admin:
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
@@ -1612,6 +1619,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             print(f"Verified saved subscription and reopened {sample.folder}.", flush=True)
         recovery_sample.verify_mailbox_sample(restored, sample_address, sample_password, tls, samples,
                                               deleted_parent=check_delete)
+        if expected_commit and not upgrade_to:
+            verify_sample_dashboard(restored, sample_address, sample_password, samples)
         sample_result = {"sample_folder": sample.folder.strip('"'), "sample_messages": len(sample.uids), "sample_message_bytes": sample.total_bytes,
                          "restore_to_verified_sample_seconds": round(time.monotonic() - recovery_started, 2)}
     if check_invites:
