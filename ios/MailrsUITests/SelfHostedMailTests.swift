@@ -46,10 +46,19 @@ final class SelfHostedMailTests: MailrsUITestCase {
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Delivery check")).firstMatch
         row.tap()
         XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
-        let body = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "Hello from the SMTP peer.")
-        ).firstMatch
+        let incomingText = "Hello from the SMTP peer."
+        let preview = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "collapsed-", incomingText
+        )).firstMatch
+        if preview.exists {
+            preview.tap()
+            XCTAssertTrue(preview.waitForNonExistence(timeout: 5))
+        }
+        let body = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", incomingText
+        )).firstMatch
         XCTAssertTrue(body.waitForExistence(timeout: 15))
+        XCTAssertTrue(body.isHittable, "the received message body is off screen")
         capture(app, "Incoming message")
 
         app.navigationBars.buttons.firstMatch.tap()
