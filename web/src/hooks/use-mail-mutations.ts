@@ -9,10 +9,10 @@ import {
   cancelConversationFetches,
   invalidateBucketMove,
   invalidateMail,
-  invalidateMailAggregatesOnly,
   type MutationContext,
   patchConversationFields,
   patchConversations,
+  refreshAfterReadChange,
   removeStickyUnread,
   rollbackConversations,
 } from '@/lib/mail-cache'
@@ -283,7 +283,7 @@ export function useMarkReadMutation() {
     // stick when I click fast" user complaint.
     // categories ARE server-computed aggregates that the client
     // cannot derive locally; they still need invalidation.
-    onSettled: () => invalidateMailAggregatesOnly(),
+    onSettled: () => refreshAfterReadChange(),
   })
 }
 
@@ -306,7 +306,7 @@ export function useMarkUnreadMutation() {
     // Same as useMarkReadMutation: optimistic patch matches server state;
     // skip the conversations refetch that would race against in-flight
     // server processing.
-    onSettled: () => invalidateMailAggregatesOnly(),
+    onSettled: () => refreshAfterReadChange(),
   })
 }
 

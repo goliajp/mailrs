@@ -20,7 +20,7 @@
 
 import type { ConversationSummary } from '@/lib/types'
 
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -349,6 +349,32 @@ describe('mutation matrix — optimistic patch reaches every screen', () => {
       expect(findRow(key, 't-target')).toBeUndefined()
     }
   })
+})
+
+it('marking a thread read resumes the open list refresh for newly arrived mail', async () => {
+  const existing = makeConvo('opened')
+  const fresh = makeConvo('arrived')
+  queryClient.setQueryData(INBOX_KEY, { pageParams: [undefined], pages: [[existing]] })
+  const fetchList = vi
+    .fn<() => Promise<Pages>>()
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValue({
+      pageParams: [undefined],
+      pages: [[fresh, { ...existing, unread_count: 0 }]],
+    })
+  const observer = new QueryObserver(queryClient, { queryFn: fetchList, queryKey: INBOX_KEY })
+  const unsubscribe = observer.subscribe(() => {})
+  try {
+    void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
+    expect(fetchList).toHaveBeenCalledTimes(1)
+    vi.mocked(wire.wireMarkThreadRead).mockResolvedValue(undefined as never)
+    const { result } = renderHook(() => useMarkReadMutation(), { wrapper })
+    await result.current.mutateAsync({ threadId: 'opened' })
+    await waitFor(() => expect(findRow(INBOX_KEY, 'arrived')).toBeDefined())
+    expect(findRow(INBOX_KEY, 'opened')?.unread_count).toBe(0)
+  } finally {
+    unsubscribe()
+  }
 })
 
 describe('mutation matrix — rollback on wire error restores every screen', () => {

@@ -103,20 +103,6 @@ export function invalidateMail() {
   queryClient.invalidateQueries({ queryKey: conversationKeys.all() }).catch(() => {})
 }
 
-// Invalidates only the small server-computed aggregate (categories) —
-// leaves the conversations list cache alone. Used by mark-read /
-// mark-unread, where the optimistic patch already matches what the
-// server returns; a list refetch races against the post-POST
-// processing window and can flip the row back to unread for 100-500 ms.
-export function invalidateMailAggregatesOnly() {
-  queryClient.invalidateQueries({ queryKey: mailKeys.categories([]) }).catch(() => {})
-  // v2.1 phase-3 — cover the non-paginated `list` sub-namespace so
-  // dashboard / sidebar aggregates recompute. The `infinite` cache is
-  // left alone here (mark-read's optimistic patch already matches
-  // server truth; a race-refetch would flicker rows back to unread).
-  queryClient.invalidateQueries({ queryKey: conversationKeys.lists() }).catch(() => {})
-}
-
 /**
  * When this tab last patched a list optimistically, in epoch ms. The
  * server reports that change back as `MailboxChanged`, and refetching
@@ -190,6 +176,24 @@ export function patchConversations(
     }
   }
   return snapshots
+}
+
+/** Keep read-state edits local unless an open list was already waiting for fresh mail. */
+export function refreshAfterReadChange() {
+  queryClient.invalidateQueries({ queryKey: mailKeys.categories([]) }).catch(() => {})
+  queryClient.invalidateQueries({ queryKey: conversationKeys.lists() }).catch(() => {})
+  // The optimistic edit cancels in-flight list requests. Resume a refresh
+  // requested by a mailbox event, which can contain rows the edit never saw.
+  queryClient
+    .refetchQueries(
+      {
+        queryKey: conversationKeys.infinites(),
+        type: 'active',
+        predicate: (query) => query.state.isInvalidated,
+      },
+      { cancelRefetch: false }
+    )
+    .catch(() => {})
 }
 
 export function removeStickyUnread(threadId: string) {
