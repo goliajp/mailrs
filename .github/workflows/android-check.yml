@@ -5,7 +5,7 @@ on:
 
 jobs:
   android:
-    name: Android localization, lint and unit tests
+    name: Android checks and release build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -18,6 +18,9 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - run: ./scripts/android-build.sh check
+      - name: Build the unsigned release APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease
       - name: Save Android test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
