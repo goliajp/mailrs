@@ -286,6 +286,14 @@ jobs:
               .[0] | .Os == "linux" and .Architecture == $arch and
               .Config.Labels["org.opencontainers.image.version"] == $version and
               .Config.Labels["org.opencontainers.image.revision"] == $commit'
+            docker run --rm --network none --read-only --entrypoint sh "$image" -eu -c '
+              test "$(id -u):$(id -g)" = 10001:10001
+              for tool in /usr/local/bin/mailrs-*; do
+                test -x "$tool" || { echo "Not executable: $tool" >&2; exit 1; }
+                deps=$(ldd "$tool")
+                case "$deps" in *"not found"*) printf "%s\n%s\n" "$tool" "$deps" >&2; exit 1;; esac
+                echo "Verified runtime dependencies for $tool"
+              done'
           done
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-pg-bayes-bootstrap.py" "$version@$app" "$REGISTRY/$IMAGE_NAME-pg-core@$pg"
