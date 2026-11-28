@@ -69,11 +69,16 @@
       <p>Install the certificate chain at <code>certs/fullchain.pem</code> and its private key at <code>certs/privkey.pem</code>. If your certificate manager links to files elsewhere on the host, copy the certificate and key into <code>certs/</code>. The containers can only follow links whose targets are available inside their mounts. Follow the kit’s README to set the file permissions and configure SPF and DMARC for your domain.</p>
       <p>On the mail host, verify the certificate and key before startup. Use your public mail hostname. Kits with this command can check the files before you change DNS.</p>
 <pre><code>python3 check-tls.py mail.example.org</code></pre></section>
-    <section id="verify"><h2>Start and verify</h2><p>From <code>deploy/self-host</code>, run the pre-start check printed by setup for your chosen backend. The volume check confirms that the mail services share the same writable mailbox volume and that each storage service has its own volume. If the check reports a mount inside a data directory, such as <code>/data/.spool</code>, the parent volume backup would omit the files in that mount. Back them up separately before changing the layout. When upgrading, keep the existing Compose project name so it reuses your volumes.</p>
+    <section id="verify"><h2>Start and verify</h2>
+      <p>In <code>deploy/self-host</code>, run the pre-start check printed by setup. Once it passes, start the services and check their status. For an upgrade, keep the existing Compose project name so the services reuse your volumes.</p>
 <pre><code>docker compose config --quiet &amp;&amp;
   docker compose up -d --wait &amp;&amp;
   docker compose ps</code></pre>
-      <p>Once the services are healthy, run <code>python3 check-release.py --running</code> if your kit includes the release checker. Use the backend-specific command when setup prints one. A configuration mismatch means a running container still has different settings. Review your Compose files and <code>.env</code>, apply the intended settings with <code>docker compose up -d --wait</code>, then repeat the check.</p>
+      <p>When the services show <code>healthy</code>, run the release check printed by setup. It compares the running containers with the images and settings in your kit.</p>
+      <details><summary>If a storage or release check fails</summary>
+        <p>The mail services must share a writable mailbox volume. Shared Kevy and PostgreSQL each need their own volume. If the check reports a mount inside a data directory, such as <code>/data/.spool</code>, the parent volume backup can omit files there. Back up the nested mount before changing the layout.</p>
+        <p>If <code>python3 check-release.py --running</code> reports a configuration mismatch, review the Compose files and <code>.env</code>. Apply the intended settings with <code>docker compose up -d --wait</code>, then repeat the check with the backend option printed by setup.</p>
+      </details>
       <p>Check that the mailbox core is ready to accept requests.</p>
 <pre><code>curl -fsS http://127.0.0.1:3100/api/readiness</code></pre>
       <p>Look for <code>"status":"ready"</code> in the JSON response. To check the storage services, run the health check on the mail host.</p>

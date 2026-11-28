@@ -141,3 +141,6 @@ footer .wordmark { font-size: 1.12rem }
 .shell-example button:hover, .shell-example button:focus-visible { color: var(--ink); text-decoration: underline }
 .guide .shell-example pre { min-width: 0; margin: 0; border: 0; padding-top: 0 }
 
+@media (max-width: 360px) {
+  .guide .shell-example pre { padding-inline: .5rem }
+}
