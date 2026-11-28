@@ -94,15 +94,14 @@ pub async fn forgot_password(
         return Ok(StatusCode::NO_CONTENT);
     }
     let stored = account_recovery_email(&state, &req.address).await;
-    let matches = stored
+    let Some(recovery_email) = stored
         .as_deref()
-        .filter(|s| !s.is_empty())
-        .is_some_and(|s| s.eq_ignore_ascii_case(req.recovery_email.trim()));
-    if !matches {
+        .map(str::trim)
+        .filter(|address| address.eq_ignore_ascii_case(req.recovery_email.trim()))
+    else {
         tracing::debug!(address = %req.address, "forgot-password: recovery address mismatch");
         return Ok(StatusCode::NO_CONTENT);
-    }
-    let recovery_email = req.recovery_email.trim().to_string();
+    };
 
     let token = random_hex(24);
     let Some(reset_link) = reset_link(&crate::public_base_url(), &token) else {
@@ -161,7 +160,7 @@ pub async fn forgot_password(
     // A send failure is logged, not surfaced: the response must look the
     // same whether or not mail went out.
     if let Err(status) = super::prefs::send_system_mail(
-        &recovery_email,
+        recovery_email,
         "Password reset request",
         &text_body,
         &html_body,

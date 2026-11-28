@@ -202,4 +202,19 @@ async fn sessions_are_listed_and_ended_and_the_owner_is_told() {
     let mut to: Vec<&str> = recovery.iter().map(|(r, _)| r.as_str()).collect();
     to.sort();
     assert_eq!(to, ["alice.backup@elsewhere.example", ALICE], "{told:?}");
+
+    let response = live
+        .http
+        .post(format!("{}/api/auth/forgot-password", live.base))
+        .json(&json!({ "address": ALICE, "recovery_email": "Alice.Backup@elsewhere.example" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 204);
+    let recipients: Vec<_> = notices(&kevy)
+        .into_iter()
+        .filter(|(_, subject)| subject.contains("Password reset request"))
+        .map(|(recipient, _)| recipient)
+        .collect();
+    assert_eq!(recipients, ["alice.backup@elsewhere.example"]);
 }
