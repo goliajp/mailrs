@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -95,17 +98,25 @@ class DraftSurvivesDeathTest {
         assertEquals("a@x.test", draft.to)
     }
 
-    /** Nothing is kept once the composer is closed. */
+    /** A failed save keeps the recovery copy until the user confirms discard. */
     @Test
-    fun leaving_the_composer_clears_what_was_kept() {
+    fun discarding_after_a_failed_save_clears_the_recovery_copy() {
         val saved = SavedStateHandle()
         val vm = viewModel(saved)
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
             vm.compose()
             vm.editDraft(subject = "gone in a moment")
             vm.cancelCompose()
         }
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        val failed = runBlocking { withTimeout(5_000) { vm.state.first { it.unsavedDraftId != null } } }
+        val id = requireNotNull(failed.unsavedDraftId)
+        instrumentation.waitForIdleSync()
+        val recovery = SavedStateHandle(mapOf(MailViewModel.DRAFT_KEY to saved.get<String>(MailViewModel.DRAFT_KEY)))
+        assertEquals("gone in a moment", viewModel(recovery).state.value.composing?.subject)
+        instrumentation.runOnMainSync { vm.leaveUnsavedDraft(id) }
+        instrumentation.waitForIdleSync()
+        assertNull(vm.state.value.composing)
         assertNull(saved.get<String>(MailViewModel.DRAFT_KEY))
     }
 }
