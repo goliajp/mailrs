@@ -11,7 +11,7 @@ import { WireErrorException } from '@/wire/errors'
 
 export function ResetPassword() {
   const t = useT()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -40,7 +40,11 @@ export function ResetPassword() {
       await wireResetPassword(token, password)
       setSuccess(true)
     } catch (e) {
-      setError(resetErrorText(e, t))
+      if (e instanceof WireErrorException && e.detail.kind === 'auth') {
+        setSearchParams({}, { replace: true })
+      } else {
+        setError(resetErrorText(e, t))
+      }
     } finally {
       setLoading(false)
     }
@@ -53,7 +57,10 @@ export function ResetPassword() {
         <Alert role="alert" variant="danger">
           {t('reset.badToken')}
         </Alert>
-        <div className="text-center">
+        <div className="flex flex-col items-center gap-2">
+          <Link className="text-accent text-sm hover:underline" to="/login?mode=forgot-password">
+            {t('reset.requestNewLink')}
+          </Link>
           <Link className="text-accent text-sm hover:underline" to="/login">
             {t('reset.backToSignIn')}
           </Link>

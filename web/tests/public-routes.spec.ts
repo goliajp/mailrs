@@ -186,6 +186,20 @@ test('an emailed reset link stays open while signed out', async ({ page }) => {
   expect(privateRequests).toEqual([])
 })
 
+test('an expired email link offers a fresh recovery request', async ({ page }) => {
+  await page.route('**/api/auth/reset-password', route => route.fulfill({ status: 401 }))
+  await page.goto('/reset-password?token=expired-fixture')
+  await page.locator('#reset-password').fill('example-long-password')
+  await page.locator('#reset-confirm').fill('example-long-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(page).toHaveURL(url => url.pathname === '/reset-password' && !url.search)
+  await expect(page.getByRole('alert')).toContainText('reset link')
+  await page.getByRole('link', { name: 'Request a new reset link' }).click()
+  await expect(page.locator('#forgot-email')).toBeVisible()
+  await expect(page.locator('#forgot-recovery')).toBeVisible()
+  await expect(page).toHaveURL(/\/login\?mode=forgot-password$/)
+})
+
 test('password recovery counts Unicode characters before submitting', async ({ page }) => {
   let submitted = 0
   await page.route('**/api/auth/reset-password', (route) => {

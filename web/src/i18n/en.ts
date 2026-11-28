@@ -383,7 +383,7 @@ export const en = {
   'reset.backToSignIn': 'Back to sign in',
   'reset.badCode':
     'That code does not work: it may be mistyped, used up, or replaced by a newer one. Ask {contact} for a new code.',
-  'reset.badToken': 'Invalid or missing reset token',
+  'reset.badToken': 'This password reset link is incomplete or no longer valid.',
   'reset.byAdmin':
     'Your password was reset by an administrator. Ask {contact} for a reset code, then set a new password here.',
   'reset.code': 'Reset code',
@@ -398,6 +398,7 @@ export const en = {
   'reset.newPassword': 'New password',
   'reset.newPasswordAgain': 'New password again',
   'reset.passwordHelp': 'At least 12 characters',
+  'reset.requestNewLink': 'Request a new reset link',
   'reset.resetting': 'Resetting…',
   'reset.setNew': 'Set a new password',
   'reset.setNewButton': 'Set new password',

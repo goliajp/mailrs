@@ -12,6 +12,7 @@ import { http } from '@/lib/http'
 import { z } from '@/lib/zod'
 
 import { wireFetch } from '../client'
+import { WireErrorException } from '../errors'
 import {
   authMeSchema,
   confirmRefusalSchema,
@@ -115,6 +116,10 @@ export async function wireResetPassword(token: string, newPassword: string): Pro
     body: { new_password: newPassword, token },
     method: 'POST',
     path: '/auth/reset-password',
+    onUnauthorized: () => {
+      // This public endpoint checks the emailed link independently of the mailbox session.
+      throw new WireErrorException({ kind: 'auth' })
+    },
   })
 }
 

@@ -367,7 +367,7 @@ export const zh: Record<Key, string> = {
   'reset.backToSignIn': '返回登录',
   'reset.badCode':
     '这个重置码不能用：可能输错了、已经用过，或者已被更新的码取代。请向{contact}要一个新码。',
-  'reset.badToken': '重置链接无效或不完整',
+  'reset.badToken': '密码重置链接不完整或已失效。',
   'reset.byAdmin': '你的密码已被管理员重置。请向{contact}要一个重置码，然后在这里设置新密码。',
   'reset.code': '重置码',
   'reset.codeHelp': '10 位，由管理员当面给你',
@@ -380,6 +380,7 @@ export const zh: Record<Key, string> = {
   'reset.newPassword': '新密码',
   'reset.newPasswordAgain': '再输一次新密码',
   'reset.passwordHelp': '至少 12 位',
+  'reset.requestNewLink': '申请新的重置链接',
   'reset.resetting': '正在重置…',
   'reset.setNew': '设置新密码',
   'reset.setNewButton': '设置新密码',

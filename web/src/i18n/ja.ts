@@ -385,7 +385,7 @@ export const ja: Record<Key, string> = {
   'reset.backToSignIn': 'サインインに戻る',
   'reset.badCode':
     'このコードは使えません。入力ミス、使用済み、または新しいコードに置き換えられた可能性があります。{contact}に新しいコードをもらってください。',
-  'reset.badToken': '再設定リンクが無効か不完全です',
+  'reset.badToken': 'このパスワード再設定リンクは不完全か、すでに無効になっています。',
   'reset.byAdmin':
     'パスワードは管理者によってリセットされました。{contact}に再設定コードをもらい、ここで新しいパスワードを設定してください。',
   'reset.code': '再設定コード',
@@ -401,6 +401,7 @@ export const ja: Record<Key, string> = {
   'reset.newPassword': '新しいパスワード',
   'reset.newPasswordAgain': '新しいパスワード（確認）',
   'reset.passwordHelp': '12 文字以上',
+  'reset.requestNewLink': '新しい再設定リンクをリクエスト',
   'reset.resetting': '再設定しています…',
   'reset.setNew': '新しいパスワードを設定',
   'reset.setNewButton': '新しいパスワードを設定',
