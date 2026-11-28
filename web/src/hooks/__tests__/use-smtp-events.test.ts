@@ -242,22 +242,28 @@ describe('useSmtpEvents', () => {
     expect(result.current.connections.get(1)?.tls).toBe(true)
   })
 
-  it('reconnects on close', async () => {
-    await renderSmtpEvents()
+  it('discards stale live sessions on reconnect and retains the event history', async () => {
+    const { result } = await renderSmtpEvents()
 
     const firstWs = mockWs
+    const opened = { addr: '127.0.0.1:12345', id: 1, tls: false, type: 'ConnectionOpened' } as const
+    sendEvent(opened)
 
     act(() => {
       firstWs.onclose?.()
     })
 
-    // retry timeout is 2000ms
+    expect(result.current.connections.size).toBe(0)
+    expect(result.current.events).toEqual([opened])
     act(() => {
       vi.advanceTimersByTime(2000)
     })
 
-    // a new WebSocket should have been constructed
     expect(mockWs).not.toBe(firstWs)
+    act(() => firstWs.onmessage?.({ data: JSON.stringify(opened) }))
+    expect(result.current.connections.size).toBe(0)
+    sendEvent({ ...opened, id: 2 })
+    expect([...result.current.connections.keys()]).toEqual([2])
   })
 
   it('polls status on mount', async () => {

@@ -117,17 +117,21 @@ export function useSmtpEvents() {
       ws = socket
 
       ws.onopen = () => {
+        if (ws !== socket) return
         setConnected(true)
         retryDelay = 1000
       }
       ws.onclose = () => {
         if (ws !== socket) return
         setConnected(false)
+        // A session can close while the event stream is unavailable.
+        setConnections(new Map())
         retryTimeout = setTimeout(connect, retryDelay)
         retryDelay = Math.min(retryDelay * 2, RETRY_MAX)
       }
       ws.onerror = () => socket.close()
       ws.onmessage = (msg) => {
+        if (ws !== socket) return
         try {
           const event = JSON.parse(msg.data) as SmtpEvent
           handleEvent(event)
