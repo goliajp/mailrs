@@ -16,7 +16,11 @@
         <item name="postSplashScreenTheme">@style/Theme.Mailrs</item>
     </style>
 
+    <bool name="light_system_bar_background">true</bool>
+
     <style name="Theme.Mailrs" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">@bool/light_system_bar_background</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bar_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
 </resources>
