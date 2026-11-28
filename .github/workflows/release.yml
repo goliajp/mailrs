@@ -18,6 +18,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  android:
+    uses: ./.github/workflows/android-check.yml
+
   gate:
     outputs:
       playwright-version: ${{ steps.browser-version.outputs.version }}
@@ -138,7 +141,7 @@ jobs:
   # Build each digest on its native Linux architecture before assembling the release manifest.
   docker:
     name: docker build (${{ matrix.platform }})
-    needs: gate
+    needs: [gate, android]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
