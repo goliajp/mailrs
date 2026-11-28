@@ -31,6 +31,7 @@ struct RowDateText: View {
     let epochSeconds: Int64
     var style: Style = .ladder
 
+    @Environment(\.theme) private var theme
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.locale) private var locale
@@ -39,7 +40,7 @@ struct RowDateText: View {
     var body: some View {
         Text(verbatim: text)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.fgSecondary)
             // A date is one line or it is nothing. Squeezed between a
             // sender name and two badges, `Aug 5, 2025 at 10:20 PM`
             // wrapped to **one character per line** and ran down the

@@ -30,6 +30,7 @@ struct ThreadHeader: View {
         return names.joined(separator: ", ")
     }
 
+    @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Two keys rather than one with a plural rule: the catalog holds
@@ -82,7 +83,7 @@ struct ThreadHeader: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.fgSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)

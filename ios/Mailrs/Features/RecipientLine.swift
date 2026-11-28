@@ -7,6 +7,7 @@ struct RecipientLine: View {
     let recipients: String
     let myAddress: String
     @State private var expanded = false
+    @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -24,7 +25,7 @@ struct RecipientLine: View {
     private var whole: some View {
         Text("To: \(recipients)")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.fgSecondary)
             .lineLimit(lineLimit)
             .truncationMode(.middle)
     }
@@ -51,7 +52,7 @@ struct RecipientLine: View {
             .layoutPriority(1)
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(theme.fgSecondary)
     }
 
     private func names(_ summary: RecipientSummary) -> String {
