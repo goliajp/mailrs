@@ -17,6 +17,16 @@
     status.className = 'kit-status';
     slot.className = 'kit-links';
     slot.replaceChildren(status, releaseLink, link('Sign in to webmail', 'https://mail.golia.ai/'));
+    const preparation = document.getElementById('kit-preparation');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Use a kit you already downloaded';
+    preparation.before(details);
+    details.append(summary, preparation);
+    const notice = document.createElement('p');
+    notice.append('For a new installation, check ', link('Mailrs releases', releases),
+      ' for a server version with both the installation archive and its SHA-256 checksum.');
+    details.before(notice);
   }
   const request = url => fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
 

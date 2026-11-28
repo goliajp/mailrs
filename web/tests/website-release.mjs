@@ -145,6 +145,15 @@ for (const [label, latest, pages, expected] of [
         assert.equal(failed.status, 22)
         assert.equal(failed.stdout.trim(), stable.assets[0].browser_download_url)
       }
+      const previousKit = page.locator('summary', { hasText: 'Use a kit you already downloaded' })
+      const unavailable = expected === missingChecksum || expected === missingArchive || expected.source === 'No stable server'
+      assert.equal(await previousKit.count(), unavailable ? 1 : 0)
+      if (unavailable) {
+        assert.equal(await page.locator('#release-unpack').isVisible(), false)
+        await previousKit.focus()
+        await page.keyboard.press('Enter')
+      }
+      assert.equal(await page.locator('#release-unpack').isVisible(), true)
       const instructions = await page.locator('#release-unpack').textContent()
       if (expected === download) {
         const kitLinks = await slot.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().height))

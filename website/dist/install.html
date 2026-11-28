@@ -42,16 +42,18 @@
       </ul>
     </section>
     <section id="configure"><h2>Configure your installation</h2>
-      <p>On your Linux server, start in an empty directory. Put the installation archive and its matching checksum there.</p>
-      <details id="server-download" hidden>
-        <summary>Download directly on the server</summary>
+      <div id="kit-preparation">
+        <p>On your Linux server, start in an empty directory. Put the installation archive and its matching checksum there.</p>
+        <details id="server-download" hidden>
+          <summary>Download directly on the server</summary>
 <pre><code id="release-fetch"></code></pre>
-      </details>
-      <p>Verify the archive and open the setup directory. If the checksum differs, download both files again from the same release.</p>
+        </details>
+        <p>Verify the archive and open the setup directory. If the checksum differs, download both files again from the same release.</p>
 <pre><code id="release-unpack">sha256sum mailrs-self-host-*.tar.gz |
   cmp - mailrs-self-host-*.tar.gz.sha256 &amp;&amp;
   tar -xzf mailrs-self-host-*.tar.gz &amp;&amp;
   cd mailrs-self-host-*/deploy/self-host</code></pre>
+      </div>
       <p>If you are replacing a mail server, check the <code>d=</code> domain and <code>s=</code> selector in a recent outgoing message’s <code>DKIM-Signature</code> header. If it already signs for your domain with <code>s=mail</code>, follow the kit’s key migration instructions before running setup. Replacing that DNS key while the old server still uses it can break verification for mail in transit.</p>
       <p>Choose your mailbox storage before running setup. The default uses embedded Kevy for mailbox metadata and Maildir for message bodies. Shared Kevy stores sessions and delivery queues. For PostgreSQL 18, use the <a href="#postgresql">PostgreSQL setup command</a>. For Kevy, run the command below with your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
