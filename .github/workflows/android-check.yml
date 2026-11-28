@@ -21,6 +21,14 @@ jobs:
       - name: Build the unsigned release APK and app bundle
         working-directory: android
         run: ./gradlew :app:assembleRelease :app:bundleRelease
+      - name: Validate the release app bundle
+        working-directory: android
+        run: |
+          jar="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --location --silent --show-error --retry 2 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum --check
+          java -jar "$jar" validate --bundle=app/build/outputs/bundle/release/app-release.aab
       - name: Save Android test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
