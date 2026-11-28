@@ -69,6 +69,29 @@ class PublishedSettingsTests(unittest.TestCase):
             with self.subTest(field=field), patch.dict(mail, {field: value}), self.assertRaises(ValueError):
                 check()
 
+    def test_apple_profile_must_change_with_the_requested_mailbox(self):
+        check = checker["check_mail_apps"]
+        first, second = checker["probe_addresses"]("example.org")
+        mail = {"PayloadType": "com.apple.mail.managed", "EmailAccountType": "EmailTypeIMAP", "EmailAddress": first}
+        for direction, port in (("Incoming", 993), ("Outgoing", 465)):
+            for field, value in (("HostName", "mail.example.org"), ("PortNumber", port),
+                                 ("Username", first), ("Authentication", "EmailAuthPassword"), ("UseSSL", True)):
+                mail[direction + "MailServer" + field] = value
+        profile = plistlib.dumps({"PayloadType": "Configuration", "PayloadContent": [mail]})
+
+        def cached_response(url, timeout):
+            response = BytesIO(profile)
+            response.headers = Message()
+            response.headers["Content-Type"] = "application/x-apple-aspen-config"
+            return response
+
+        opener = Mock()
+        opener.open.side_effect = cached_response
+        with patch.dict(check.__globals__, verify_outlook=Mock(), check_outlook_discovery=Mock()):
+            with self.assertRaisesRegex(ValueError, "Apple account address differs") as error:
+                check("https://mail.example.org", "mail.example.org", "example.org", opener=opener)
+        self.assertIn(second.replace("@", "%40"), str(error.exception))
+
     def test_mail_app_check_reports_failed_template_profile_and_mailbox_request(self):
         check = checker["check_mail_apps"]
         response = BytesIO(b"<html/>")
