@@ -6,3 +6,4 @@ DerivedData/
 *.xcuserstate
 .DS_Store
 .shots/
+.shots-tmp.*/

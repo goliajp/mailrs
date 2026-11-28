@@ -62,25 +62,51 @@ fi
 MAILRS_STUB_REAL="${MAILRS_STUB_REAL:-}" python3 Testing/stub-api.py "$STUB_PORT" >/tmp/mailrs-ios-shots-stub.log 2>&1 &
 STUB_PID=$!
 echo "$STUB_PID" > "$STUB_PIDFILE"
+simulator_started=0
+original_size=''
+original_appearance=''
+staging=''
 cleanup() {
+    if [ -n "$staging" ]; then rm -rf "$staging"; fi
     kill "$STUB_PID" 2>/dev/null || true
     rm -f "$STUB_PIDFILE"
-    [ "$(cat "$STUB_LOCK" 2>/dev/null)" = "$$" ] && rm -f "$STUB_LOCK"
-    xcrun simctl ui "$UDID" content_size large >/dev/null 2>&1 || true
-    xcrun simctl ui "$UDID" appearance dark >/dev/null 2>&1 || true
+    if [ -n "$original_size" ]; then
+        xcrun simctl ui "$UDID" content_size "$original_size" || echo "Could not restore text size" >&2
+    fi
+    if [ -n "$original_appearance" ]; then
+        xcrun simctl ui "$UDID" appearance "$original_appearance" || echo "Could not restore appearance" >&2
+    fi
+    if [ "$simulator_started" = 1 ]; then
+        xcrun simctl shutdown "$UDID" || echo "Could not shut down $SIM_NAME ($UDID)" >&2
+    fi
+    if [ "$(cat "$STUB_LOCK" 2>/dev/null)" = "$$" ]; then rm -f "$STUB_LOCK"; fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 for _ in $(seq 1 20); do
     curl -fsS -o /dev/null "http://127.0.0.1:$STUB_PORT/api/conversations" && break
     sleep 0.25
 done
 
-xcrun simctl boot "$UDID" 2>/dev/null || true
+if ! kill -0 "$STUB_PID" 2>/dev/null || ! curl -fsS -o /dev/null "http://127.0.0.1:$STUB_PORT/api/conversations"; then
+    echo "The screenshot test service could not start on port $STUB_PORT." >&2
+    exit 1
+fi
+if xcrun simctl boot "$UDID" 2>/dev/null; then simulator_started=1; fi
+xcrun simctl bootstatus "$UDID"
+original_size=$(xcrun simctl ui "$UDID" content_size)
+original_appearance=$(xcrun simctl ui "$UDID" appearance)
+case "$original_size:$original_appearance" in
+    *unknown*|*unsupported*) original_size=''; original_appearance=''; echo "Cannot read simulator UI settings" >&2; exit 1 ;;
+esac
 xcrun simctl ui "$UDID" content_size "$SIZE"
 xcrun simctl ui "$UDID" appearance "$APPEARANCE"
 
-RESULT=$(mktemp -d)/shots.xcresult
+staging=$(mktemp -d "$PWD/.shots-tmp.XXXXXXXX")
+RESULT="$staging/shots.xcresult"
+exported="$staging/export"
 # `TEST_RUNNER_` prefix, not a bare variable. The tests run in a process
 # on the simulator, which does not inherit this shell's environment;
 # xcodebuild strips the prefix and passes the rest through to the
@@ -94,12 +120,12 @@ TEST_RUNNER_MAILRS_SHOTS=1 TEST_RUNNER_MAILRS_SHOTS_APPEARANCE="$APPEARANCE" \
   test 2>&1 \
   | awk '/✔|✘|error:|\*\* TEST/ { print; fflush() }'
 
-rm -rf "$OUT" && mkdir -p "$OUT"
-xcrun xcresulttool export attachments --path "$RESULT" --output-path "$OUT" >/dev/null
+mkdir "$exported"
+xcrun xcresulttool export attachments --path "$RESULT" --output-path "$exported" >/dev/null
 
 # The exporter names files by a uuid and puts the human name in the
 # manifest; renaming here is what makes the directory readable.
-python3 - "$OUT" <<'PY'
+python3 - "$exported" <<'PY'
 import json, os, sys, shutil
 out = sys.argv[1]
 manifest = os.path.join(out, "manifest.json")
@@ -124,7 +150,7 @@ for entry in json.load(open(manifest)):
 os.remove(manifest)
 PY
 
-COUNT=$(find "$OUT" -type f -name '*.png' | wc -l | tr -d ' ')
+COUNT=$(find "$exported" -type f -name '*.png' | wc -l | tr -d ' ')
 # Zero is a failure, not a result. The first version of this script
 # reported success having taken no pictures at all, which is the same
 # shape as a gate that cannot come out red.
@@ -132,5 +158,7 @@ if [ "$COUNT" -eq 0 ]; then
     echo "!! no shots — did LayoutShotTests skip? it needs TEST_RUNNER_MAILRS_SHOTS=1"
     exit 1
 fi
+rm -rf "$OUT"
+mv "$exported" "$OUT"
 echo "==> $COUNT shots — size=$SIZE appearance=$APPEARANCE language=$LANGUAGE — in ios/.shots/"
 ls "$OUT"
