@@ -139,6 +139,12 @@ jobs:
           WEB_HOST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
         run: bash scripts/check-web-bundle.sh web-dist ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$WEB_HOST"
 
+      - name: verify the web bundle through public HTTPS
+        run: bash scripts/check-web-bundle.sh web-dist --public-url https://mail.golia.ai
+
+      - name: verify public mail client and DAV discovery
+        run: bash scripts/check-hosted-discovery.sh
+
       - name: verify web service health and mailbox readiness
         shell: bash
         run: |

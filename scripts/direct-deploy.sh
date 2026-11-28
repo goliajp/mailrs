@@ -548,6 +548,7 @@ if [ "${SKIP_WEB:-0}" != 1 ]; then
     fi
 
     bash scripts/check-web-bundle.sh web/dist ssh "$PROD"
+    bash scripts/check-web-bundle.sh web/dist --public-url https://mail.golia.ai
 else
     echo "!! [5/6] SKIP_WEB=1 — prod keeps the bundle it already has"
 fi
