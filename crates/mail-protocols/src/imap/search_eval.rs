@@ -1,8 +1,7 @@
 //! SEARCH / SORT evaluation over a selected mailbox.
 //!
-//! Header keys look at the first 16 KB of a message, TEXT / BODY at all
-//! of it. The caller reads the bytes once per message per command, and
-//! only when a key or sort criterion looks inside the message.
+//! Header keys scan fields up to the body separator. The caller reads each message once per
+//! command, and only for keys or sort criteria that use its content.
 
 use mailrs_imap_proto::SearchKey;
 
@@ -24,51 +23,39 @@ impl<'a, K> MsgView<'a, K> {
         self.msg
     }
 
-    fn head(&self) -> &[u8] {
-        &self.raw[..self.raw.len().min(16 * 1024)]
-    }
-
     fn full(&self) -> &[u8] {
         self.raw
     }
 
-    /// Case-insensitive unfolded header lookup.
+    fn header_values<'b>(&'b self, name: &'b str) -> impl Iterator<Item = String> + 'b {
+        mailrs_rfc5322::Message::new(self.raw)
+            .headers()
+            .filter(move |field| field.name.eq_ignore_ascii_case(name))
+            .map(|field| {
+                let unfolded;
+                let value = if field.value.contains(&b'\n') {
+                    unfolded = field
+                        .value
+                        .split(|&b| b == b'\n')
+                        .map(<[u8]>::trim_ascii)
+                        .collect::<Vec<_>>()
+                        .join(&b' ');
+                    &unfolded[..]
+                } else {
+                    field.value.trim_ascii()
+                };
+                mailrs_rfc2047::decode(value).into_owned()
+            })
+    }
+
     pub fn header(&self, name: &str) -> Option<String> {
-        let text = String::from_utf8_lossy(self.head());
-        let head_end = text.find("\r\n\r\n").or_else(|| text.find("\n\n"));
-        let head = &text[..head_end.unwrap_or(text.len())];
-        let mut lines: Vec<String> = Vec::new();
-        let mut cur = String::new();
-        for line in head.split('\n') {
-            let line = line.trim_end_matches('\r');
-            if line.starts_with(' ') || line.starts_with('\t') {
-                cur.push(' ');
-                cur.push_str(line.trim_start());
-            } else {
-                if !cur.is_empty() {
-                    lines.push(std::mem::take(&mut cur));
-                }
-                cur.push_str(line);
-            }
-        }
-        if !cur.is_empty() {
-            lines.push(cur);
-        }
-        let want = name.to_ascii_lowercase();
-        for l in &lines {
-            if let Some((n, v)) = l.split_once(':')
-                && n.trim().to_ascii_lowercase() == want
-            {
-                return Some(v.trim().to_string());
-            }
-        }
-        None
+        self.header_values(name).next()
     }
 
     fn header_contains(&self, name: &str, needle: &str) -> bool {
-        self.header(name)
-            .map(|v| v.to_lowercase().contains(&needle.to_lowercase()))
-            .unwrap_or(false)
+        let needle = needle.to_lowercase();
+        self.header_values(name)
+            .any(|value| value.to_lowercase().contains(&needle))
     }
 
     fn sent_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
@@ -117,13 +104,7 @@ pub fn matches_in_mailbox<K>(key: &SearchKey, v: &MsgView<'_, K>, highest_uid: u
         SearchKey::From(s) => v.header_contains("From", s),
         SearchKey::To(s) => v.header_contains("To", s),
         SearchKey::Subject(s) => v.header_contains("Subject", s),
-        SearchKey::Header(name, s) => {
-            if s.is_empty() {
-                v.header(name).is_some()
-            } else {
-                v.header_contains(name, s)
-            }
-        }
+        SearchKey::Header(name, s) => v.header_contains(name, s),
         SearchKey::Text(s) => {
             let hay = String::from_utf8_lossy(v.full()).to_lowercase();
             hay.contains(&s.to_lowercase())
@@ -326,6 +307,30 @@ mod tests {
             modseq: 1,
             key: (),
         }
+    }
+
+    #[test]
+    fn search_all_header_occurrences_up_to_body_separator() {
+        let padding = format!("X-Pad: {}\r\n", "x".repeat(750)).repeat(24);
+        let raw = format!(
+            "Received: first\r\n{padding}Received: second\r\n\tby relay\r\nSubject: =?utf-8?Q?Livraison_?=\r\n =?utf-8?Q?confirm=C3=A9e?=\r\nX-Empty:\r\n\r\nX-Body: hidden"
+        );
+        let message = msg(1, 0, raw.len() as u64);
+        let view = MsgView::new(&message, raw.as_bytes());
+        for (field, text, expected) in [
+            ("received", "second by RELAY", true),
+            ("Received", "first second", false),
+            ("Subject", "livraison confirmée", true),
+            ("X-Empty", "", true),
+            ("X-Body", "", false),
+        ] {
+            assert_eq!(
+                matches(&SearchKey::Header(field.into(), text.into()), &view),
+                expected,
+                "{field} {text}"
+            );
+        }
+        assert_eq!(view.header("Received").as_deref(), Some("first"));
     }
 
     #[test]

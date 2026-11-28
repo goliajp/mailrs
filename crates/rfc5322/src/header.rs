@@ -44,35 +44,20 @@ impl<'a> Iterator for HeaderIter<'a> {
     type Item = Header<'a>;
 
     fn next(&mut self) -> Option<Header<'a>> {
-        let start = self.cursor;
-        if start >= self.bytes.len() {
-            return None;
-        }
-
-        // Find end of this logical header line (handles RFC 5322 §3.2.2
-        // line folding: continuation lines starting with WSP belong
-        // to this header).
-        let (line_end, after_crlf) = match find_unfolded_line_end(self.bytes, start) {
-            Some(pair) => pair,
-            None => {
-                // Trailing partial header at EOF — emit it.
+        while self.cursor < self.bytes.len() {
+            let start = self.cursor;
+            let (end, next) = find_unfolded_line_end(self.bytes, start)
+                .unwrap_or((self.bytes.len(), self.bytes.len()));
+            if end == start {
                 self.cursor = self.bytes.len();
-                let line = &self.bytes[start..];
-                if line.is_empty() {
-                    return None;
-                }
-                return parse_header_line(self.bytes, start, self.bytes.len());
+                break;
             }
-        };
-
-        // Empty line (CRLF or LF only) marks the body boundary.
-        if line_end == start {
-            self.cursor = self.bytes.len(); // stop after this point
-            return None;
+            self.cursor = next;
+            if let Some(field) = parse_header_line(self.bytes, start, end) {
+                return Some(field);
+            }
         }
-
-        self.cursor = after_crlf;
-        parse_header_line(self.bytes, start, line_end)
+        None
     }
 }
 
@@ -101,7 +86,7 @@ pub(crate) fn find_unfolded_line_end(bytes: &[u8], start: usize) -> Option<(usiz
 
         let next = lf_abs + 1;
         // Is the next line a continuation? (starts with SP or HTAB)
-        if next < bytes.len() && (bytes[next] == b' ' || bytes[next] == b'\t') {
+        if content_end > start && next < bytes.len() && matches!(bytes[next], b' ' | b'\t') {
             // Continuation — keep scanning; the LF we found is part of
             // this logical line.
             i = next;
@@ -141,6 +126,15 @@ fn parse_header_line(bytes: &[u8], start: usize, line_end: usize) -> Option<Head
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headers_skip_malformed_lines_and_stop_before_indented_body() {
+        let raw = b"Malformed\r\nSubject: found\r\n\r\n indented text\r\nX-Body: hidden\r\n";
+        let fields = crate::Message::new(raw).headers().collect::<Vec<_>>();
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].name, "Subject");
+        assert_eq!(fields[0].value, b"found");
+    }
 
     #[test]
     fn unfolded_line_end_handles_lf() {

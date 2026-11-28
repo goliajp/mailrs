@@ -4806,6 +4806,7 @@ dependencies = [
  "mailrs-imap-format",
  "mailrs-imap-proto",
  "mailrs-maildir",
+ "mailrs-rfc2047",
  "mailrs-rfc5322",
  "mailrs-sieve",
  "mailrs-smtp-proto",

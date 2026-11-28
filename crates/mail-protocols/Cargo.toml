@@ -14,6 +14,7 @@ mailrs-imap-proto = { path = "../imap-proto", version = "3" }
 mailrs-imap-codec = { path = "../imap-codec" }
 mailrs-imap-format = { path = "../imap-format" }
 mailrs-maildir = { path = "../storage-maildir" }
+mailrs-rfc2047 = { path = "../rfc2047", version = "1" }
 mailrs-rfc5322 = { path = "../rfc5322", version = "1" }
 # SASL PLAIN decoding for IMAP AUTHENTICATE
 mailrs-smtp-proto = { path = "../smtp-proto", version = "1" }
