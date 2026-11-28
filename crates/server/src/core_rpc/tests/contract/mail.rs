@@ -201,6 +201,13 @@ pub(super) fn arrivals() -> Vec<Arrival<'static>> {
 }
 
 pub(super) async fn seed(c: &Cores, d: &mut Diffs) {
+    // Real delivery creates the account Maildir before indexing its first UID.
+    // A populated index with no Maildir represents unavailable storage.
+    for user in [ALICE, BOB] {
+        let home = mailrs_intake::maildir::mailbox_dir(&c.fastcore_state.maildir_root, user)
+            .expect("valid fixture account");
+        mailrs_maildir::Maildir::create(home).expect("fixture Maildir");
+    }
     for a in arrivals() {
         let req = a.request();
         d.both(
