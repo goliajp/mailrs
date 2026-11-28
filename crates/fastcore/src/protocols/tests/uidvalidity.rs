@@ -193,6 +193,20 @@ async fn a_failed_subtree_rename_keeps_every_child_in_its_original_location() {
     }
     std::fs::remove_file(child.join("new")).unwrap();
     std::fs::rename(&offline, child.join("new")).unwrap();
+    for part in ["cur", "tmp"] {
+        let path = child.join(part);
+        std::fs::rename(&path, &offline).unwrap();
+        let reply = c.cmd("RENAME Travel Filed").await;
+        assert!(super::tagged(&reply).contains(" NO "), "{part}: {reply}");
+        std::fs::rename(&offline, &path).unwrap();
+        let list = c.cmd("LIST \"\" *").await;
+        assert!(
+            list.contains("Travel/East")
+                && list.contains("Travel/West")
+                && !list.contains("Filed/"),
+            "{list}"
+        );
+    }
     let key = format!("mailrs:user:{USER}:imap:uidvalidity:Travel/West");
     let store = dir.state.mailbox.store_ref();
     let original = store.get(key.as_bytes()).unwrap().unwrap();

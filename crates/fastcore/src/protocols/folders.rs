@@ -111,6 +111,7 @@ impl RealAccount {
         let mut catalog = Catalog::load(&home)?;
         for (index, name) in changes {
             let m = &boxes[index];
+            check_maildir(&m.path)?;
             catalog.generation = catalog.generation.max(self.uidvalidity(m)?);
             let component = m
                 .path
