@@ -128,6 +128,8 @@ pub enum ProtocolCheck {
     TryAccountPassword,
     /// Not an app password, and this account takes app passwords only.
     AppOnly,
+    /// The configured store could not establish which credentials are allowed.
+    Unavailable,
 }
 
 /// The guard every login entry point asks.
@@ -475,9 +477,9 @@ pub fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
-/// What a guard does when its store fails: allow, and say so loudly.
+/// Report a failure to consult the shared guard store.
 pub fn store_unavailable(op: &'static str, error: &io::Error) {
-    tracing::error!(event = "auth_guard_unavailable", op, error = %error, "login guard store unreachable; letting the attempt through");
+    tracing::error!(event = "auth_guard_unavailable", op, error = %error, "login guard store operation failed");
 }
 
 #[cfg(test)]

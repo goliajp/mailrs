@@ -86,6 +86,10 @@ fn channel(protocol: Protocol) -> Channel {
 fn locked_text(protocol: Protocol, verdict: Verdict) -> String {
     let minutes = verdict.retry_after_minutes();
     let text = format!("Too many failed sign-in attempts, try again in {minutes} minutes");
+    temporary_refusal(protocol, &text)
+}
+
+fn temporary_refusal(protocol: Protocol, text: &str) -> String {
     match protocol {
         Protocol::Imap => format!("[UNAVAILABLE] {text}"),
         Protocol::Pop3 => format!("[SYS/TEMP] {text}"),
@@ -151,6 +155,12 @@ impl<D: Directory> Directory for Guarded<D> {
                     .record(event(Credential::AppPassword, Outcome::BadPassword))
                     .await;
                 return Err(Error::Refused(app_only_text(protocol)));
+            }
+            ProtocolCheck::Unavailable => {
+                return Err(Error::Refused(temporary_refusal(
+                    protocol,
+                    "Sign-in temporarily unavailable",
+                )));
             }
             ProtocolCheck::TryAccountPassword => {}
         }

@@ -778,6 +778,8 @@ When both releases support CalDAV and CardDAV discovery, add `--check-dav-upgrad
 
 Choose the mailbox backend when creating the installation. Changing the Compose file on an existing instance does not transfer its mailbox metadata. For a new installation you can use PostgreSQL 18 for mailbox metadata. Maildir still holds message bodies and attachments, and the shared Kevy service still holds cross-service state. The default installation above uses Kevy for mailbox metadata.
 
+Both mailbox backends use shared Kevy to verify device passwords and account sign-in policies. If that service is unavailable, new mail-client password sign-ins return a temporary error. Restore the shared Kevy service and retry with the same credentials.
+
 For releases that publish the PostgreSQL core, select its matching version before creating any mailboxes. From the unpacked kit's `deploy/self-host` directory:
 
 ```sh

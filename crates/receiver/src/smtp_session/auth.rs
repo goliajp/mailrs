@@ -147,6 +147,16 @@ where
             username,
         });
         Response::auth_ok()
+    } else if app == ProtocolCheck::Unavailable {
+        Response::new(
+            454,
+            Some(mailrs_smtp_proto::EnhancedCode {
+                class: 4,
+                subject: 7,
+                detail: 0,
+            }),
+            "Sign-in temporarily unavailable",
+        )
     } else if app == ProtocolCheck::AppOnly {
         ctx.auth_guard.failed(source, &username).await;
         let mut e = event(Outcome::BadPassword);

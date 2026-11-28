@@ -222,13 +222,11 @@ impl LoginGuard for Arc<KevyLoginGuard> {
             secret.to_string(),
             self.protocol_default,
         );
-        // a store that cannot be read tries the account password, as a
-        // sign-in did before app passwords existed
         self.run("protocol_password", move |c, _, now| {
             crate::app_passwords::check(c, &account, &secret, default, now as i64)
         })
         .await
-        .unwrap_or(crate::login::ProtocolCheck::TryAccountPassword)
+        .unwrap_or(crate::login::ProtocolCheck::Unavailable)
     }
 
     async fn check(&self, source: IpAddr, account: &str) -> Verdict {
@@ -385,7 +383,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_unreachable_server_lets_logins_through() {
+    async fn unavailable_store_preserves_rate_limit_fallback_but_cannot_authorize_credentials() {
         let g: Arc<dyn LoginGuard> = Arc::new(KevyLoginGuard::new(
             "kevy://127.0.0.1:1",
             LoginPolicy::default(),
@@ -395,5 +393,9 @@ mod tests {
             g.failed(ip, "a@x.test").await;
         }
         assert_eq!(g.check(ip, "a@x.test").await, Verdict::Allowed);
+        assert_eq!(
+            g.protocol_password("a@x.test", "fixture").await,
+            crate::login::ProtocolCheck::Unavailable
+        );
     }
 }

@@ -96,6 +96,7 @@ pub(crate) async fn basic_or_session(
                 axum::body::Body::from(mailrs_auth_guard::password::app_only_notice());
             return resp;
         }
+        ProtocolCheck::Unavailable => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
         ProtocolCheck::TryAccountPassword => {}
     }
     match crate::handlers::auth::password::verify(&state, &address, &password).await {
