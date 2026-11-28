@@ -25,6 +25,7 @@
         <a href="#first-mailbox">First mailbox</a>
         <a href="#administrator">First administrator</a>
         <a href="#desktop">Desktop clients</a>
+        <a href="#jmap">JMAP sign-in</a>
         <a href="#dav">Calendar and contacts</a>
         <a href="#cutover">Delivery and MX</a>
         <a href="#renewal">Certificate renewal</a>
@@ -150,6 +151,15 @@ python3 check-client-settings.py \
       <p><strong>Apple Mail.</strong> Before distributing profiles, run the following check with your domain and mail hostname. It verifies that two mailbox profiles can be identified separately and that downloading the same mailbox again keeps its identifier.</p>
 <pre><code>python3 check-client-settings.py --mail-apps example.org mail.example.org</code></pre>
       <p>Download each user’s profile as described in the kit’s installation guide. Check the email address and both server names before giving it to the user.</p>
+    </section>
+    <section id="jmap"><h2>Verify JMAP sign-in</h2>
+      <p>From outside your network, run this command in the kit’s <code>deploy/self-host</code> directory. Replace the example domain and mail hostname with yours.</p>
+<pre><code>python3 \
+  check-client-settings.py \
+  --jmap \
+  example.org mail.example.org</code></pre>
+      <p>The session URL should return HTTP 401 with a Basic authentication challenge before you enter credentials. If you see your website or a sign-in page, route <code>/.well-known/jmap</code> to Mailrs. If the challenge is missing, check that your proxy forwards <code>WWW-Authenticate</code>.</p>
+      <p>To check a mailbox, follow the <a href="guide.html#jmap">JMAP app setup instructions</a>.</p>
     </section>
     <section id="dav"><h2>Verify calendar and contact discovery</h2>
       <p>From outside your network, run the following command from the kit’s <code>deploy/self-host</code> directory. Replace the example with your public mail hostname.</p>
