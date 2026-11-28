@@ -15,6 +15,15 @@ const FILE: &str = "mailrs-folder-catalog.json";
 pub(crate) struct Catalog {
     pub folders: BTreeMap<String, Folder>,
     pub generation: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleting: Option<Deletion>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Deletion {
+    pub component: String,
+    pub staging: String,
+    pub cleaned: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -28,7 +37,22 @@ impl Catalog {
         match File::open(home.join(FILE)) {
             Ok(file) => {
                 let catalog: Self = serde_json::from_reader(file)?;
-                for component in catalog.folders.keys() {
+                if let Some(pending) = &catalog.deleting
+                    && (!pending.staging.starts_with("imap-delete-")
+                        || Path::new(&pending.staging)
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            != Some(pending.staging.as_str()))
+                {
+                    return Err(io::Error::other(
+                        "invalid folder deletion staging directory",
+                    ));
+                }
+                for component in catalog
+                    .folders
+                    .keys()
+                    .chain(catalog.deleting.iter().map(|d| &d.component))
+                {
                     if !component.starts_with('.')
                         || component.contains('\0')
                         || Path::new(component).file_name().and_then(|n| n.to_str())

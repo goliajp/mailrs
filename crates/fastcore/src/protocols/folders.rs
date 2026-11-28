@@ -25,7 +25,7 @@ impl RealAccount {
         Ok(self.maildir_root.join(relative))
     }
 
-    fn lock_home(&self) -> Result<(PathBuf, File)> {
+    pub(super) fn lock_home(&self) -> Result<(PathBuf, File)> {
         let home = self.mailbox_path()?;
         let established = backend::has_maildir_history(&self.state, &self.user)?;
         if !established && !home.try_exists()? {
@@ -45,6 +45,7 @@ impl RealAccount {
         } else {
             mailrs_maildir::Maildir::create(&home)?;
         }
+        self.finish_folder_deletion(&home)?;
         Ok((home, lock))
     }
 

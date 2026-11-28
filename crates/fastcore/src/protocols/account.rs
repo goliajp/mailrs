@@ -85,6 +85,13 @@ impl Account for FastcoreAccount {
         account.create_folder(name)
     }
 
+    async fn delete_folder(&self, folder: &FcMailbox) -> Result<bool> {
+        let Self::Real(account) = self else {
+            return refused();
+        };
+        account.delete_personal_folder(folder)
+    }
+
     async fn rename_folder(&self, from: &str, to: &str) -> Result<bool> {
         let Self::Real(account) = self else {
             return refused();

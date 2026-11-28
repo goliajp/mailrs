@@ -141,3 +141,171 @@ async fn move_retires_the_source_from_the_conversation_index() {
     );
     assert!(store.user_message_facts(USER, &mid).unwrap().is_none());
 }
+
+#[tokio::test]
+async fn deleting_a_parent_preserves_children_and_other_indexed_copies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    for cmd in [
+        "CREATE Receipts",
+        "CREATE Receipts/Child",
+        "RENAME Receipts Filed",
+    ] {
+        assert!(tagged(&c.cmd(cmd).await).contains(" OK "));
+    }
+    for (name, mid) in [("one", "only@test"), ("two", "shared@test")] {
+        let raw = format!("Message-ID: <{mid}>\r\nSubject: receipt\r\n\r\n{name}\r\n");
+        std::fs::write(home.join(".Receipts/new").join(name), raw.as_bytes()).unwrap();
+        crate::ingest_delivered_file(
+            &dir.state,
+            USER,
+            &format!(".Receipts/{name}"),
+            raw.as_bytes(),
+            "Filed",
+            None,
+        );
+    }
+    c.cmd("SELECT Filed").await;
+    let copied = c.cmd("COPY 2 Filed/Child").await;
+    assert!(tagged(&copied).contains(" OK "), "{copied}");
+    let reply = c.cmd("DELETE Filed").await;
+    assert!(tagged(&reply).contains("OK DELETE"), "{reply}");
+    let store = &dir.state.mailbox;
+    assert!(
+        store
+            .user_message_facts(USER, "only@test")
+            .unwrap()
+            .is_none()
+    );
+    let kept = store
+        .user_message_facts(USER, "shared@test")
+        .unwrap()
+        .unwrap();
+    assert!(
+        mailrs_maildir::find(&home, &kept.blob_ref)
+            .unwrap()
+            .is_some()
+    );
+    assert!(!home.join(".Receipts").exists());
+    assert!(c.cmd("CREATE Filed").await.contains("OK CREATE"));
+    let stale = c.cmd("STORE 1 +FLAGS (\\Deleted)").await;
+    assert!(tagged(&stale).contains(" NO "), "{stale}");
+    let child = c.cmd("SELECT Filed/Child").await;
+    assert!(child.contains("* 1 EXISTS"), "{child}");
+}
+
+#[tokio::test]
+async fn login_finishes_a_detached_folder_after_copy_storage_recovers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let dir = directory(state(), tmp.path());
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    for name in ["Old", "Keep"] {
+        assert!(c.cmd(&format!("CREATE {name}")).await.contains("OK CREATE"));
+        let raw = b"Message-ID: <stored@test>\r\nSubject: stored\r\n\r\nmail\r\n";
+        std::fs::write(home.join(format!(".{name}/new/file")), raw).unwrap();
+        crate::ingest_delivered_file(&dir.state, USER, &format!(".{name}/file"), raw, name, None);
+    }
+    let keep = home.join(".Keep");
+    let offline = home.join("offline");
+    std::fs::rename(&keep, &offline).unwrap();
+    let reply = c.cmd("DELETE Old").await;
+    assert!(tagged(&reply).contains(" NO "), "{reply}");
+    assert!(!home.join(".Old").exists());
+    let catalog = crate::imap::backend::catalog::Catalog::load(&home).unwrap();
+    let staging = home.join(catalog.deleting.unwrap().staging);
+    assert!(staging.join("maildir/new/file").is_file());
+    std::fs::rename(offline, keep).unwrap();
+    drop(c);
+
+    let mut later = Imap::connect(&dir).await;
+    assert!(tagged(&later.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await).contains(" OK "));
+    assert!(!staging.exists());
+    assert!(
+        crate::imap::backend::catalog::Catalog::load(&home)
+            .unwrap()
+            .deleting
+            .is_none()
+    );
+    assert_eq!(
+        dir.state
+            .mailbox
+            .message_files(USER, "stored@test")
+            .unwrap(),
+        [".Keep/file"]
+    );
+    assert!(later.cmd("SELECT Keep").await.contains("* 1 EXISTS"));
+    assert!(later.cmd("CREATE Old").await.contains("OK CREATE"));
+}
+
+#[cfg(all(feature = "abort-hook", unix))]
+#[tokio::test]
+async fn a_new_process_finishes_deletion_after_the_maildir_is_detached() {
+    use std::os::unix::process::ExitStatusExt;
+    const ROOT: &str = "MAILRS_TEST_DETACHED_FOLDER_ROOT";
+    const ABORT: &str = "MAILRS_TEST_ABORT_DETACHED_FOLDER";
+    if let Some(path) = std::env::var_os(ROOT) {
+        let root = std::path::Path::new(&path);
+        let db = root.join("kevy");
+        std::fs::create_dir_all(&db).unwrap();
+        let store =
+            kevy_embedded::Store::open(kevy_embedded::Config::default().with_persist(db)).unwrap();
+        let state = crate::FastcoreState::new(mailrs_mailbox_kevy::KevyMailboxStore::new(
+            std::sync::Arc::new(store),
+        ));
+        let dir = directory(state, root);
+        let mut c = Imap::connect(&dir).await;
+        assert!(tagged(&c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await).contains(" OK "));
+        if std::env::var_os(ABORT).is_some() {
+            assert!(c.cmd("CREATE Old").await.contains("OK CREATE"));
+            let raw = b"Message-ID: <crash@test>\r\nSubject: receipt\r\n\r\nreceipt";
+            std::fs::write(root.join("golia.example.test/alice/.Old/new/file"), raw).unwrap();
+            crate::ingest_delivered_file(&dir.state, USER, ".Old/file", raw, "Old", None);
+            assert!(
+                dir.state
+                    .mailbox
+                    .user_message_facts(USER, "crash@test")
+                    .unwrap()
+                    .is_some()
+            );
+            c.cmd("DELETE Old").await;
+            panic!("DELETE returned before interruption");
+        }
+        assert!(
+            dir.state
+                .mailbox
+                .user_message_facts(USER, "crash@test")
+                .unwrap()
+                .is_none()
+        );
+        assert!(tagged(&c.cmd("SELECT Old").await).contains(" NO "));
+        assert!(c.cmd("CREATE Old").await.contains("OK CREATE"));
+        assert!(c.cmd("SELECT Old").await.contains("* 0 EXISTS"));
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &[]);
+    let run = |abort: bool| {
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "protocols::tests::moves::a_new_process_finishes_deletion_after_the_maildir_is_detached"])
+            .current_dir(tmp.path()).env(ROOT, tmp.path()).env_remove(ABORT);
+        if abort {
+            command.env(ABORT, "1");
+        }
+        command.status().unwrap()
+    };
+    assert_eq!(run(true).signal(), Some(6));
+    let pending = crate::imap::backend::catalog::Catalog::load(&home)
+        .unwrap()
+        .deleting
+        .unwrap();
+    let staging = home.join(pending.staging);
+    assert!(staging.join("maildir/new/file").is_file());
+    assert!(!home.join(".Old").exists());
+    assert!(run(false).success());
+    assert!(!staging.exists());
+}

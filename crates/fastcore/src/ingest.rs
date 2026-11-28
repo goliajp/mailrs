@@ -89,13 +89,6 @@ pub(crate) fn ingest_delivered_file(
     effects::after_store(state.net_conn(), addr, &a, held, in_review);
 }
 
-/// Whether stored `blob_ref` names maildir file `bare`, wherever it has
-/// moved since: `cur/` with flags appended, or a folder.
-fn same_file(blob_ref: &str, bare: &str) -> bool {
-    let name = blob_ref.rsplit('/').next().unwrap_or(blob_ref);
-    name.split(':').next() == bare.split(':').next()
-}
-
 /// The writes to this store. Returns whether the thread was held as fraud.
 pub(crate) fn store_arrival(
     state: &Arc<FastcoreState>,
@@ -115,7 +108,10 @@ pub(crate) fn store_arrival(
         .user_message_facts(addr, &a.message_id)
         .ok()
         .flatten()
-        .filter(|p| same_file(&p.blob_ref, bare));
+        .filter(|p| {
+            mailrs_maildir::body_key(&p.blob_ref)
+                .is_some_and(|known| Some(known) == mailrs_maildir::body_key(blob_ref))
+        });
     let (uid, flags) = match &prior {
         Some(p) => (p.uid, p.flags),
         None => {

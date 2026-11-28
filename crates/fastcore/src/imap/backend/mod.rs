@@ -204,6 +204,13 @@ fn discover_mailboxes(
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
+        if catalog
+            .deleting
+            .as_ref()
+            .is_some_and(|d| d.component == name)
+        {
+            continue;
+        }
         if !name.starts_with('.') || name == "." || name == ".." {
             continue;
         }

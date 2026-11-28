@@ -36,34 +36,39 @@ impl RealAccount {
     /// it at another copy still on disk, and decide what is left of its
     /// conversation's section again.
     pub(super) fn forget(&self, doomed: &Doomed) {
+        if let Err(error) = self.forget_file(doomed, None) {
+            tracing::warn!(%error, user = %self.user, message_id = %doomed.message_id,
+                "removed message still indexed");
+        }
+    }
+
+    pub(super) fn forget_file(
+        &self,
+        doomed: &Doomed,
+        removed_folder: Option<&Path>,
+    ) -> io::Result<()> {
         let home = self.home();
         let on_disk = |name: &str| {
             let (dir, id) = mailrs_maildir::locate(&home, name)
                 .ok_or_else(|| std::io::Error::other("invalid indexed Maildir reference"))?;
+            if Some(dir.path()) == removed_folder {
+                return Ok(false);
+            }
             if dir.path_of(&id)?.is_some() {
                 return Ok(true);
             }
             dir.check_delivery_directories()?;
             Ok(false)
         };
-        let result = self.state.mailbox.try_forget_message_file(
+        if let Forgotten::Message { thread_id } = self.state.mailbox.try_forget_message_file(
             &self.user,
             &doomed.message_id,
             &doomed.blob_ref,
             on_disk,
-        );
-        match result {
-            Ok(Forgotten::Message { thread_id }) => {
-                crate::sections::refold(&self.state, &self.user, &thread_id, &home);
-            }
-            Ok(_) => {}
-            Err(e) => tracing::warn!(
-                error = %e,
-                user = %self.user,
-                message_id = %doomed.message_id,
-                "removed message still indexed"
-            ),
+        )? {
+            crate::sections::refold(&self.state, &self.user, &thread_id, &home);
         }
+        Ok(())
     }
 
     fn home(&self) -> PathBuf {
