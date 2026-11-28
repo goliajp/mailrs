@@ -78,3 +78,41 @@ async fn an_expunge_cannot_announce_mail_hidden_by_an_outage_or_flag_change() {
     let r = c.cmd("SELECT INBOX").await;
     assert!(r.contains("* 1 EXISTS"), "{r}");
 }
+
+#[tokio::test]
+async fn two_sessions_confirming_one_expunge_leave_one_deletion_in_the_audit_log() {
+    use mailrs_core_sidestate::families::audit::{AuditFact, DELETED_FOREVER};
+    use mailrs_core_sidestate::keys::admin::AUDIT_LOG;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = inbox(tmp.path(), &["cur/1700000001.M1P1.h:2,T"]);
+    let mut state = state();
+    let url = "mem://imap-two-sessions-expunge-audit";
+    let mut audit = kevy_client::Connection::connect(url).unwrap();
+    state.net_url = Some(url.into());
+    let dir = directory(state, tmp.path());
+    let mut first = Imap::connect(&dir).await;
+    let mut second = Imap::connect(&dir).await;
+    for client in [&mut first, &mut second] {
+        client.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+        let response = client.cmd("SELECT INBOX").await;
+        assert!(response.contains("* 1 EXISTS"), "{response}");
+    }
+    for client in [&mut first, &mut second] {
+        let response = client.cmd("EXPUNGE").await;
+        assert!(response.contains("* 1 EXPUNGE"), "{response}");
+        assert!(tagged(&response).contains("OK EXPUNGE"), "{response}");
+    }
+    assert!(!home.join("cur/1700000001.M1P1.h:2,T").exists());
+    let rows = audit.lrange(AUDIT_LOG, 0, -1).unwrap();
+    let deletes: Vec<_> = rows
+        .iter()
+        .map(|r| serde_json::from_slice::<AuditFact>(r).unwrap())
+        .filter(|row| row.action == DELETED_FOREVER)
+        .collect();
+    assert_eq!(deletes.len(), 1);
+    assert_eq!(deletes[0].actor, USER);
+    assert_eq!(
+        deletes[0].detail,
+        "messages=1 via=imap credential=password_or_app_password"
+    );
+}

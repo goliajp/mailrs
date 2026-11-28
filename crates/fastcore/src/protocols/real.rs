@@ -139,24 +139,6 @@ impl RealAccount {
         Ok(Filed { uidvalidity, uid })
     }
 
-    /// Deleted for good, with the audit row every way of doing that writes:
-    /// the conversations are read before the files go.
-    pub(crate) fn expunge(&self, mailbox: &FcMailbox, doomed: &[Message<PathBuf>]) -> Expunged {
-        let convs: Vec<Option<String>> = doomed
-            .iter()
-            .map(|m| self.conversation_of(m).ok().flatten())
-            .collect();
-        let out = self.expunge_files(mailbox, doomed);
-        let gone: Vec<Option<String>> = doomed
-            .iter()
-            .zip(convs)
-            .filter(|(m, _)| out.removed.contains(&m.uid))
-            .map(|(_, c)| c)
-            .collect();
-        self.audit_deleted(&gone, "imap");
-        out
-    }
-
     /// The audit rows for messages of `conversations` deleted for good by
     /// a password login. A failed write is logged: the files are gone.
     pub(crate) fn audit_deleted(&self, conversations: &[Option<String>], via: &str) {
@@ -186,15 +168,18 @@ impl RealAccount {
         }
     }
 
-    fn expunge_files(&self, mailbox: &FcMailbox, doomed: &[Message<PathBuf>]) -> Expunged {
+    pub(crate) fn expunge(&self, mailbox: &FcMailbox, doomed: &[Message<PathBuf>]) -> Expunged {
         let mut out = Expunged::default();
+        let mut deleted = Vec::new();
         for m in doomed {
             let removed = super::forget::Doomed::read(mailbox, &m.key).and_then(|known| {
+                let conversation = self.conversation_of(m).ok().flatten();
                 backend::remove_message(&self.state, &self.user, &to_imap(m))?;
-                Ok(known)
+                Ok((known, conversation))
             });
             match removed {
-                Ok(known) => {
+                Ok((known, conversation)) => {
+                    deleted.push(conversation);
                     let ms = backend::bump_modseq(&self.state, &self.user);
                     backend::record_vanished(
                         &self.state,
@@ -219,6 +204,7 @@ impl RealAccount {
             }
             out.removed.push(m.uid);
         }
+        self.audit_deleted(&deleted, "imap");
         out
     }
 
