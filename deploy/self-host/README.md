@@ -65,6 +65,16 @@ python3 check-dkim.py example.org
 
 Replace `example.org` with your mail domain. An `OK` confirms that the TXT record seen by the host’s resolver matches the local signing key and permits email signatures using RSA with SHA-256. If your DNS provider adds an `h=` or `s=` restriction, check that it includes `sha256` and `email` (or the wildcard service), respectively. If the value differs, check the record name and the published key before switching mail traffic. [DKIM key record fields](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.1)
 
+If your mail host uses private DNS, check what a resolver outside that network sees as well. Run the first command on an external machine. Copy the resulting DNS response to the installation directory, then run the second command there. Keep the signing key on the mail host.
+
+```sh
+dig +noall +comments +answer TXT mail._domainkey.example.org. > dkim-answer.txt
+```
+
+```sh
+python3 check-dkim.py example.org --stdin < dkim-answer.txt
+```
+
 ### Set up sender authentication
 
 For a new domain whose only outbound server sends from the addresses of `mail.example.org`, the following DNS zone entries authorize that host and request DMARC aggregate reports. Replace the names with your own. Create the reporting mailbox or alias before publishing the DMARC record.

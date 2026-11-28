@@ -12,7 +12,7 @@ import sys
 from configure import dkim_record, dkim_value, dns_name, signing_public_key
 
 
-def published_key(answer):
+def published_key(answer, owner):
     status = re.search(r"^;; ->>HEADER<<-.*?status: (\w+),", answer, re.MULTILINE)
     if not status:
         raise ValueError("DNS resolver returned no response header")
@@ -20,13 +20,27 @@ def published_key(answer):
         raise ValueError("record name does not exist; check the name and DNS propagation")
     if status[1] != "NOERROR":
         raise ValueError(f"DNS resolver returned {status[1]}; check the resolver or retry")
-    records = []
+    aliases = {}
+    text_records = {}
     for line in answer.splitlines():
         fields = line.split(None, 4)
-        if len(fields) == 5 and fields[2:4] == ["IN", "TXT"]:
-            records.append(fields[4])
+        if len(fields) != 5 or fields[2] != "IN":
+            continue
+        name = fields[0].lower()
+        if fields[3] == "TXT":
+            text_records.setdefault(name, []).append(fields[4])
+        elif fields[3] == "CNAME":
+            aliases.setdefault(name, set()).add(fields[4].strip().lower())
+    name = owner.lower()
+    seen = set()
+    while name in aliases:
+        if name in seen or len(aliases[name]) != 1 or name in text_records:
+            raise ValueError(f"invalid CNAME chain for {owner}")
+        seen.add(name)
+        name = next(iter(aliases[name]))
+    records = text_records.get(name, [])
     if not records:
-        raise ValueError("no TXT record found; check the selector and DNS propagation")
+        raise ValueError(f"no TXT record found for {owner}; check the selector and DNS propagation")
     if len(records) > 1:
         raise ValueError("found multiple TXT records; publish the quoted pieces as one TXT record")
     tags = {}
@@ -62,6 +76,8 @@ def main():
                         help="print the TXT value for a DNS provider’s single value field")
     output.add_argument("--print-record", action="store_true",
                         help="print the public TXT record for the installed key without querying DNS")
+    output.add_argument("--stdin", action="store_true",
+                        help="verify dig +noall +comments +answer output from another machine")
     args = parser.parse_args()
     owner = f"mail._domainkey.{args.domain}."
     key = Path(__file__).resolve().parent / "dkim/mail.key"
@@ -73,11 +89,11 @@ def main():
         print(dkim_record(args.domain, public))
         return
     try:
-        answer = subprocess.check_output(
+        answer = sys.stdin.read() if args.stdin else subprocess.check_output(
             ["dig", "+noall", "+comments", "+answer", "+time=3", "+tries=2", "TXT", owner],
             text=True,
         )
-        if published_key(answer) != public:
+        if published_key(answer, owner) != public:
             raise ValueError("published public key differs from dkim/mail.key")
     except FileNotFoundError:
         sys.exit("Install the dig DNS utility on the mail host and run the check again.")

@@ -395,6 +395,29 @@ class ConfigureTests(unittest.TestCase):
                 self.assertIn(expected.encode(), result.stdout + result.stderr)
                 self.assertNotIn(private, result.stdout + result.stderr)
 
+    def test_external_dkim_answer_belongs_to_the_requested_selector(self):
+        checker = self.install / "check-dkim.py"
+        shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", checker)
+        configured = self.configure()
+        self.assertEqual(configured.returncode, 0)
+        record = configured.stdout.decode().splitlines()[-1].replace(" IN TXT ", " 300 IN TXT ", 1)
+        owner = "mail._domainkey.example.org."
+        alias = "key.provider.example."
+        foreign = record.replace(owner, alias)
+        header = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1"
+        for records, expected in [
+            ([record], True),
+            ([foreign], False),
+            ([f"{owner} 60 IN CNAME {alias.upper()}", foreign], True),
+            ([f"{owner} 60 IN CNAME {alias}", f"{alias} 60 IN CNAME {owner}"], False),
+            ([record, record], False),
+            ([], False),
+        ]:
+            with self.subTest(records=len(records), expected=expected):
+                result = subprocess.run([sys.executable, checker, "example.org", "--stdin"],
+                                        input="\n".join([header, *records]), text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+
     def test_postgres_selection_keeps_its_password_private(self):
         image = "registry.example.test/mailrs-pg-core:stable"
         result = self.configure("--pg-core-image", image)
