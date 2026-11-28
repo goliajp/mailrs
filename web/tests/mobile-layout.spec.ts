@@ -347,6 +347,28 @@ for (const phone of PHONES) {
       expect(writes.filter((w) => w.endsWith('/read'))).toEqual([])
     })
 
+    test('opening held mail shows the message review on the phone', async ({ page }) => {
+      await stubApi(page)
+      await page.route('**/api/conversations/t1', (route) =>
+        route.fulfill({ json: [{ ...MESSAGES[0], message_id: 'held-message' }] })
+      )
+      await page.route('**/api/messages/held-message/fraud-verdict', (route) =>
+        route.fulfill({
+          json: {
+            verdict: {
+              layers: [{ detail: '', name: 'content', outcome: 'fail', reasons: [], score: 2 }],
+              quarantined: true,
+              rules_version: '1',
+              score: 2,
+            },
+          },
+        })
+      )
+      await page.goto('/mail')
+      await openFirstRow(page)
+      await expect(page.getByTestId('verdict-layer-content')).toBeVisible()
+    })
+
     test('tapping the middle of a thread opens it and marks it read once', async ({
       page,
     }, info) => {

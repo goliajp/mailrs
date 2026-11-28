@@ -7,6 +7,8 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowLeft, Mail, MessageSquare, Reply } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { CallbackNumberNotice } from '@/components/callback-number-notice'
+import { FraudVerdictPanel } from '@/components/fraud-verdict-panel'
 import { InviteCard } from '@/components/invite-card'
 import { MessageBubble } from '@/components/message-bubble'
 import { ReplyBox, type ReplyMode } from '@/components/reply-box'
@@ -329,6 +331,11 @@ function MobileThreadView() {
                 </div>
               </div>
             </div>
+
+            <FraudVerdictPanel messageId={selectedMsg.message_id} threadId={selectedId} />
+            {extractEmail(selectedMsg.sender) !== myEmail && (
+              <CallbackNumberNotice conversation={messages} message={selectedMsg} />
+            )}
 
             {/* The meeting, above the body — it is what the message is
                 about and the HTML around it is packaging. The phone
