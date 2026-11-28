@@ -102,7 +102,7 @@ python3 check-client-settings.py \
       <p>Follow the <a href="guide.html#dav">calendar and contacts setup steps</a> with a test mailbox to confirm that changes sync between devices.</p></section>
     <section id="cutover"><h2>Verify delivery and switch your MX</h2><ol>
       <li>Send a message from the new mailbox to an address you control at another provider. Check the received message's authentication results for SPF and DKIM.</li>
-      <li>While the old MX is active, have a test SMTP peer deliver directly to your new hostname. Confirm the message appears in the new inbox.</li>
+      <li>While the old MX is active, send directly to the new hostname on port 25 from an external mail host you control. Use a unique subject, record the final SMTP queue ID, then find the message in the new inbox. The kit includes <span id="release-delivery-guide">mailbox delivery checks in <code>deploy/self-host/README.md</code></span>.</li>
       <li>Once both checks pass, point your email domain's MX at the new hostname. Reply from the external account after its provider sees the DNS change and check the new inbox. Monitor the old server for mail during DNS propagation.</li>
     </ol></section>
     <section id="renewal"><h2>Renew the mail certificate</h2><p>Follow “Renew the mail certificate” in the kit’s README to check and install the renewed key pair. The mail services in this kit check the files once a minute. Reload your HTTPS proxy separately. Keep the previous certificate and key until verification succeeds.</p>

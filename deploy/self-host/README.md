@@ -246,7 +246,28 @@ python3 create-mailbox.py reader@example.org --name Reader
 
 Use an address on the configured email domain. If the command reports that the domain is not served, compare the address with `MAILRS_DOMAIN` in your installation. An address already in use or awaiting deletion is reserved. Repeating the command preserves the existing mailbox and password.
 
-Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment. To test incoming delivery before changing an existing MX, have a test SMTP peer deliver directly to the new host. Once ready, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
+Sign in at your HTTPS hostname. Send to a mailbox at another provider and inspect the delivered message's authentication results for SPF and DKIM alignment.
+
+### Test incoming mail before switching MX
+
+On an external mail host you control that can send on TCP 25, deliver one message straight to the new hostname. Use an envelope sender belonging to your test domain, from a host authorized to send for that domain, and a recipient you have already created on Mailrs. The example uses curl with SMTP and TLS support. It connects to the named host even while the recipient domain’s MX still points to the old server.
+
+```sh
+host=mail.example.org
+sender=operator@sender.example.net
+recipient=reader@example.org
+probe=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+printf '%s\r\n' "From: $sender" "To: $recipient" \
+  "Date: $(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')" \
+  "Message-ID: <$probe@${sender#*@}>" "Subject: Mailrs delivery check $probe" \
+  '' "Direct delivery to $host." |
+  curl --disable --silent --show-error --verbose --ssl-reqd --max-time 60 \
+    --url "smtp://$host:25" --mail-from "$sender" --mail-rcpt "$recipient" --upload-file -
+```
+
+Record the final SMTP reply after the message body. Look for the unique subject in the recipient’s new mailbox. If the sender sees a timeout after uploading the message, check the mailbox and receiver logs before repeating the test.
+
+After confirming both directions, point the domain's MX to the new host (for example, `example.org. IN MX 10 mail.example.org.`). Check `dig +short MX example.org`, reply from the external mailbox, and confirm the reply arrives. Move it or mark it read and check that the change appears on another device.
 
 If the test message does not arrive, ask the sending administrator for the final SMTP reply after the message body and its timestamp. Mailrs replies with `250 2.0.0 OK: queued as <id>` after writing the message to its incoming queue. To trace that acceptance in the installation directory, replace `QUEUE_ID` below with the ID from the reply. Take the `file` value from the matching receiver entry and use it in the second command.
 

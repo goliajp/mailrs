@@ -106,14 +106,19 @@ for (const [label, latest, pages, expected] of [
       await slot.filter({ hasText: expected }).waitFor()
       const position = await slot.boundingBox()
       assert.ok(position && position.y + position.height <= 844, 'kit availability is visible before scrolling')
+      const delivery = page.locator('#release-delivery-guide a')
       const recovery = page.locator('#release-recovery-guide a')
       const upgrade = page.locator('#release-upgrade-guide a')
       if (expected === download) {
+        assert.equal(await delivery.getAttribute('href'),
+          'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md#create-and-check-a-mailbox')
         assert.equal(await recovery.getAttribute('href'),
           'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md#backup-and-recovery')
         assert.equal(await upgrade.getAttribute('href'),
           'https://github.com/goliajp/mailrs/blob/v2.30.0/deploy/self-host/README.md#upgrade-and-roll-back')
       } else {
+        assert.equal(await delivery.count(), 0)
+        assert.match(await page.locator('#cutover').textContent(), /deploy\/self-host\/README\.md/)
         assert.equal(await recovery.count(), 0)
         assert.match(await page.locator('#recovery').textContent(), /deploy\/self-host\/README\.md/)
         assert.equal(await upgrade.count(), 0)
