@@ -93,8 +93,6 @@ object SettingsWire {
 // every field written, defaults included: the vacation reply's `enabled` and `days` have no default on the server
 internal val settingsWrites = kotlinx.serialization.json.Json { encodeDefaults = true; explicitNulls = false }
 
-private fun seg(s: String) = java.net.URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
-
 suspend fun MailrsClient.notifyPrefs() = one(get("/api/notify"), SettingsWire.NotifyPrefs.serializer())
 
 suspend fun MailrsClient.saveNotifyPrefs(p: SettingsWire.NotifyPrefs) =
@@ -104,21 +102,21 @@ suspend fun MailrsClient.notifyOverrides() = one(get("/api/notify/overrides"), S
 
 /** `always`, `never`, or null to go back to the mode's rule. */
 suspend fun MailrsClient.notifySender(address: String, value: String?) =
-    call("PUT", "/api/notify/senders/" + seg(address), settingsWrites.encodeToString(SettingsWire.OverrideBody.serializer(), SettingsWire.OverrideBody(value)))
+    call("PUT", "/api/notify/senders/" + pathSegment(address), settingsWrites.encodeToString(SettingsWire.OverrideBody.serializer(), SettingsWire.OverrideBody(value)))
 
 /** `follow`, `mute`, or null to go back to the mode's rule. */
 suspend fun MailrsClient.notifyThread(threadId: String, value: String?) =
-    call("PUT", "/api/notify/threads/" + seg(threadId), settingsWrites.encodeToString(SettingsWire.OverrideBody.serializer(), SettingsWire.OverrideBody(value)))
+    call("PUT", "/api/notify/threads/" + pathSegment(threadId), settingsWrites.encodeToString(SettingsWire.OverrideBody.serializer(), SettingsWire.OverrideBody(value)))
 
 suspend fun MailrsClient.signedInSessions() = decode(get("/api/auth/sessions"), SettingsWire.SignedInSession.serializer())
 
-suspend fun MailrsClient.endSession(id: String) = call("DELETE", "/api/auth/sessions/" + seg(id))
+suspend fun MailrsClient.endSession(id: String) = call("DELETE", "/api/auth/sessions/" + pathSegment(id))
 
 suspend fun MailrsClient.endOtherSessions() = one(call("POST", "/api/auth/sessions/end-others", "{}"), SettingsWire.Ended.serializer())
 
 suspend fun MailrsClient.appPasswords() = decode(get("/api/auth/app-passwords"), SettingsWire.AppPassword.serializer())
 
-suspend fun MailrsClient.revokeAppPassword(id: String) = call("DELETE", "/api/auth/app-passwords/" + seg(id))
+suspend fun MailrsClient.revokeAppPassword(id: String) = call("DELETE", "/api/auth/app-passwords/" + pathSegment(id))
 
 suspend fun MailrsClient.vacation() = one(get("/api/settings/vacation"), SettingsWire.Vacation.serializer())
 

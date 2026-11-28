@@ -45,14 +45,12 @@ class MainActivity : ComponentActivity() {
      * along the focus path, and a screen that has just opened holds no
      * focus at all — the key reached nothing.
      */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE &&
-            event.action == android.view.KeyEvent.ACTION_UP
-        ) {
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             onBackPressedDispatcher.onBackPressed()
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyUp(keyCode, event)
     }
 
     /**

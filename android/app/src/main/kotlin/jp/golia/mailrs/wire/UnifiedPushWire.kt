@@ -44,8 +44,6 @@ object UnifiedPushWire {
     data class Registered(val id: String)
 }
 
-private fun idSegment(id: String) = java.net.URLEncoder.encode(id, Charsets.UTF_8).replace("+", "%20")
-
 suspend fun MailrsClient.unifiedPushState() = one(get("/api/push/unifiedpush"), UnifiedPushWire.State.serializer())
 
 suspend fun MailrsClient.registerUnifiedPush(body: UnifiedPushWire.Register) =
@@ -54,4 +52,4 @@ suspend fun MailrsClient.registerUnifiedPush(body: UnifiedPushWire.Register) =
         UnifiedPushWire.Registered.serializer(),
     )
 
-suspend fun MailrsClient.unregisterUnifiedPush(id: String) = call("DELETE", "/api/push/unifiedpush/${idSegment(id)}")
+suspend fun MailrsClient.unregisterUnifiedPush(id: String) = call("DELETE", "/api/push/unifiedpush/${pathSegment(id)}")

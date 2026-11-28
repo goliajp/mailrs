@@ -368,6 +368,8 @@ class MailrsClient(private val store: TokenStore) {
 
     internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
+    internal fun pathSegment(value: String) = enc(value).replace("+", "%20")
+
     /** `mail.golia.jp` and `https://mail.golia.jp/` mean the same thing. */
     internal fun normalise(server: String): String {
         val trimmed = server.trim().removeSuffix("/")
