@@ -11,7 +11,7 @@
 //! [`TTL`]. A state that is no longer kept answers `cannotCalculateChanges`
 //! and the client syncs from scratch, which RFC 8620 §5.2 allows.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -225,38 +225,92 @@ fn order_key(user: &str) -> String {
 /// Keep `snap` under its state unless it already is, and let the oldest
 /// beyond [`KEEP`] go.
 pub fn remember(user: &str, state: &str, snap: &Snapshot) -> Result<(), JmapMethodError> {
-    let (user, state, bytes) = (user.to_string(), state.to_string(), snap.encode());
-    crate::handlers::kevy_util::with_kevy(move |c| {
-        let order_key = order_key(&user);
-        let held = c.get(order_key.as_bytes())?.unwrap_or_default();
-        let mut states: Vec<String> = String::from_utf8_lossy(&held)
-            .lines()
-            .filter(|l| !l.is_empty())
-            .map(str::to_string)
-            .collect();
-        if states.first() == Some(&state) {
+    crate::handlers::kevy_util::with_kevy(|c| keep_snapshot(c, user, state, snap, *KEEP))
+        .map_err(|_| super::ctx::fail("snapshot store unavailable"))
+}
+
+fn keep_snapshot(
+    conn: &mut kevy_client::Connection,
+    user: &str,
+    state: &str,
+    snap: &Snapshot,
+    keep: usize,
+) -> std::io::Result<()> {
+    if matches!(conn, kevy_client::Connection::Remote(_)) {
+        let ring = ring_key(user);
+        let ring = ring.as_bytes();
+        let current = conn.pipeline(|p| {
+            p.cmd(&[b"HGET", ring, b"order"]);
+            p.cmd(&[b"HEXISTS", ring, state.as_bytes()]);
+        })?;
+        if let [kevy_client::Reply::Bulk(order), kevy_client::Reply::Int(1)] = current.as_slice()
+            && order.split(|b| *b == b'\n').next() == Some(state.as_bytes())
+        {
             return Ok(());
         }
-        states.retain(|s| *s != state);
-        states.insert(0, state.clone());
-        let gone: Vec<String> = states.split_off(states.len().min(*KEEP));
-        c.set_with_ttl(snapshot_key(&user, &state).as_bytes(), &bytes, TTL)?;
-        c.set_with_ttl(order_key.as_bytes(), states.join("\n").as_bytes(), TTL)?;
-        if !gone.is_empty() {
-            let keys: Vec<String> = gone.iter().map(|s| snapshot_key(&user, s)).collect();
-            let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_bytes()).collect();
-            c.del(&refs)?;
-        }
-        Ok(())
-    })
-    .map_err(|_| super::ctx::fail("snapshot store unavailable"))
+        let bytes = snap.encode();
+        let replies = conn.pipeline(|p| {
+            p.cmd(&[
+                b"EVAL",
+                include_bytes!("keep_snapshot.lua"),
+                b"1",
+                ring,
+                state.as_bytes(),
+                &bytes,
+                keep.to_string().as_bytes(),
+                TTL.as_secs().to_string().as_bytes(),
+            ]);
+        })?;
+        return match replies.as_slice() {
+            [kevy_client::Reply::Int(1)] => Ok(()),
+            _ => Err(std::io::Error::other("snapshot update failed")),
+        };
+    }
+    // Only embedded stores share this process. They have no scripting engine.
+    static EMBEDDED_WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = EMBEDDED_WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    let order = order_key(user);
+    let key = snapshot_key(user, state);
+    let held = conn.get(order.as_bytes())?.unwrap_or_default();
+    let held = String::from_utf8_lossy(&held);
+    let mut states: Vec<_> = held.lines().filter(|s| !s.is_empty()).collect();
+    if states.first() == Some(&state) && conn.exists(&[key.as_bytes()])? != 0 {
+        return Ok(());
+    }
+    states.retain(|s| *s != state);
+    states.insert(0, state);
+    let gone: Vec<_> = states
+        .drain(keep.min(states.len())..)
+        .map(|s| snapshot_key(user, s))
+        .collect();
+    conn.set_with_ttl(key.as_bytes(), &snap.encode(), TTL)?;
+    conn.set_with_ttl(order.as_bytes(), states.join("\n").as_bytes(), TTL)?;
+    if !gone.is_empty() {
+        conn.del(&gone.iter().map(|k| k.as_bytes()).collect::<Vec<_>>())?;
+    }
+    Ok(())
+}
+
+// Within the same account-purge pattern as the earlier individual snapshot keys.
+fn ring_key(user: &str) -> String {
+    format!("mailrs:jmap:snapshot:{user}:ring-v2")
 }
 
 /// The snapshot a state names, if it is still kept.
 pub fn recall(user: &str, state: &str) -> Result<Option<Snapshot>, JmapMethodError> {
-    let key = snapshot_key(user, state);
-    let bytes = crate::handlers::kevy_util::with_kevy(move |c| Ok(c.get(key.as_bytes())?))
-        .map_err(|_| super::ctx::fail("snapshot store unavailable"))?;
+    if state.len() != 16 || !state.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(None);
+    }
+    let bytes = crate::handlers::kevy_util::with_kevy(|c| {
+        if matches!(c, kevy_client::Connection::Remote(_))
+            && let Some(value) = c.hget(ring_key(user).as_bytes(), state.as_bytes())?
+        {
+            return Ok(Some(value));
+        }
+        // Older webapi processes and embedded stores use individual keys.
+        Ok(c.get(snapshot_key(user, state).as_bytes())?)
+    })
+    .map_err(|_| super::ctx::fail("snapshot store unavailable"))?;
     Ok(bytes.and_then(|b| Snapshot::decode(&b)))
 }
 
@@ -274,25 +328,11 @@ pub struct Now {
     pub state: String,
 }
 
-/// Snapshot `view` and keep it. In-process memory skips the store when
-/// the state is the one last kept for this user.
+/// Report a state only after verifying that its snapshot is in the shared store.
 pub fn now(user: &str, view: &View, mailboxes: &[(String, Value)]) -> Result<Now, JmapMethodError> {
-    use std::sync::{Mutex, OnceLock};
-    static LAST: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let snapshot = Snapshot::of(view, mailboxes);
     let state = snapshot.state();
-    let last = LAST.get_or_init(|| Mutex::new(HashMap::new()));
-    let known = last
-        .lock()
-        .map_err(|_| super::ctx::fail("state cache poisoned"))?
-        .get(user)
-        .is_some_and(|s| *s == state);
-    if !known {
-        remember(user, &state, &snapshot)?;
-        last.lock()
-            .map_err(|_| super::ctx::fail("state cache poisoned"))?
-            .insert(user.to_string(), state.clone());
-    }
+    remember(user, &state, &snapshot)?;
     Ok(Now { snapshot, state })
 }
 
@@ -351,6 +391,65 @@ mod tests {
         assert_eq!(m.destroyed, ["L1"]);
         assert_eq!(emails(&new, &new).len(), 0);
         assert_eq!(touched(&e).into_iter().collect::<Vec<_>>(), [2, 3, 4]);
+    }
+
+    #[tokio::test]
+    async fn concurrent_snapshots_are_bounded_and_missing_snapshots_are_recreated() {
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        exercise_retention(&url);
+    }
+
+    #[test]
+    fn embedded_snapshots_are_bounded_and_missing_snapshots_are_recreated() {
+        exercise_retention("mem://jmap-snapshot-retention");
+    }
+
+    fn exercise_retention(url: &str) {
+        let mut c = kevy_client::Connection::connect(url).unwrap();
+        let user = "retention@example.test";
+        let gate = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for uid in 0..8 {
+                let gate = &gate;
+                scope.spawn(move || {
+                    let mut c = kevy_client::Connection::connect(url).unwrap();
+                    let snap = snap(&[(uid, 1, 1)], &[]);
+                    gate.wait();
+                    keep_snapshot(&mut c, user, &snap.state(), &snap, 3).unwrap();
+                });
+            }
+        });
+        let ring = ring_key(user);
+        let remote = matches!(c, kevy_client::Connection::Remote(_));
+        let held = if remote {
+            c.hget(ring.as_bytes(), b"order").unwrap()
+        } else {
+            c.get(order_key(user).as_bytes()).unwrap()
+        };
+        let retained = String::from_utf8(held.unwrap()).unwrap();
+        assert_eq!(retained.lines().count(), 3);
+        for uid in 0..8 {
+            let snap = snap(&[(uid, 1, 1)], &[]);
+            let state = snap.state();
+            let key = snapshot_key(user, &state);
+            let get = |c: &mut kevy_client::Connection| {
+                if remote {
+                    c.hget(ring.as_bytes(), state.as_bytes()).unwrap()
+                } else {
+                    c.get(key.as_bytes()).unwrap()
+                }
+            };
+            assert_eq!(get(&mut c).is_some(), retained.lines().any(|s| s == state));
+            if retained.lines().next() == Some(&state) {
+                if remote {
+                    c.hdel(ring.as_bytes(), &[state.as_bytes()]).unwrap();
+                } else {
+                    c.del(&[key.as_bytes()]).unwrap();
+                }
+                keep_snapshot(&mut c, user, &state, &snap, 3).unwrap();
+                assert_eq!(get(&mut c), Some(snap.encode()));
+            }
+        }
     }
 
     /// A RESP command to the kevy-server at `url`, its reply as text.
@@ -422,7 +521,7 @@ mod tests {
         let (rss0, used) = tokio::task::spawn_blocking(move || {
             let rss0 = server_rss_kib(&id);
             remember("measure@x.test", &one.state(), &one).expect("kept");
-            let key = snapshot_key("measure@x.test", &one.state());
+            let key = ring_key("measure@x.test");
             let used = resp(&url_c, &["MEMORY", "USAGE", &key]);
             (rss0, used)
         })

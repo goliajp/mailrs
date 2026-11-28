@@ -498,6 +498,8 @@ If the check receives HTML or HTTP 200, verify that the proxy forwards `/.well-k
 
 Enter the HTTPS webmail hostname in the client. If it requests a session URL, use `https://mail.example.org/.well-known/jmap`. Sign in with the full mailbox address and a device-specific app password. Open the inbox to confirm the client can reach the API URL advertised by the server. If password sign-in returns HTTP 403, check that the TLS proxy sets `X-Forwarded-Proto: https` and that its peer address is in `MAILRS_TRUSTED_PROXIES`.
 
+A JMAP client that has been offline can need a full sync. By default Mailrs keeps the last 16 mailbox snapshots for each account in shared Kevy, for up to 30 days. If the client asks for changes since an expired or evicted snapshot, Mailrs returns `cannotCalculateChanges`. The client should fetch the current mailbox state and resume incremental sync from there. Mail and flags remain in the mailbox. A rollback to an older web API can also require a full sync.
+
 ### Check email recovery
 
 Ask a test mailbox owner to add a recovery email under **Settings → Account**, then sign out and choose **Forgot password?**. Verify that the message reaches the registered recovery inbox and that its link opens the public webmail address. Set a new password and sign in to the original mailbox.

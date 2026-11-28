@@ -182,10 +182,43 @@ async fn scenario() {
 
     // a keyword, then a move: the id stays, the change is seen
     let s1 = state_of(&live, &alice).await;
+    // An unchanged mailbox can outlive the snapshot TTL while webapi stays up.
+    let mut store = kevy_client::Connection::connect(&kevy).expect("snapshot store");
+    let key = format!("mailrs:jmap:snapshot:{ALICE}:ring-v2");
+    let replies = store
+        .pipeline(|p| {
+            p.cmd(&[b"HTTL", key.as_bytes(), b"FIELDS", b"1", s1.as_bytes()]);
+            p.cmd(&[
+                b"HEXPIRE",
+                key.as_bytes(),
+                b"0",
+                b"FIELDS",
+                b"1",
+                s1.as_bytes(),
+            ]);
+        })
+        .expect("expire snapshot");
+    use kevy_client::Reply;
+    assert!(
+        matches!(&replies[0], Reply::Array(values) if matches!(values.as_slice(), [Reply::Int(ttl)] if *ttl > 0 && *ttl <= 30 * 24 * 3600))
+    );
+    assert!(store.hget(key.as_bytes(), s1.as_bytes()).unwrap().is_none());
+    assert_eq!(state_of(&live, &alice).await, s1);
     client
         .email_set_keyword(&id, "$seen", true)
         .await
         .expect("seen");
+    let changes = client.email_changes(&s1, None).await.expect("changes");
+    assert_eq!(changes.updated(), std::slice::from_ref(&id));
+    // A client last synchronized against the previous webapi storage layout.
+    let previous = store.hget(key.as_bytes(), s1.as_bytes()).unwrap().unwrap();
+    store
+        .set(
+            format!("mailrs:jmap:snapshot:{ALICE}:{s1}").as_bytes(),
+            &previous,
+        )
+        .unwrap();
+    assert_eq!(store.hdel(key.as_bytes(), &[s1.as_bytes()]).unwrap(), 1);
     let changes = client.email_changes(&s1, None).await.expect("changes");
     assert_eq!(changes.updated(), std::slice::from_ref(&id));
     client

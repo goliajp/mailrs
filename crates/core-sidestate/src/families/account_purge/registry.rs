@@ -127,6 +127,8 @@ pub const OWNED: &[Owned] = &[
     net("inline-uploaded:{user}", Shape::Key(|a| format!("inline-uploaded:{}", a.to_lowercase()))),
     net("mailrs:jmap:snapshots:{user}", Shape::Key(|a| format!("mailrs:jmap:snapshots:{a}"))),
     net("mailrs:jmap:snapshot:{user}:*", Shape::Globs(|a| under("mailrs:jmap:snapshot:", a, ":"))),
+    net("mailrs:jmap:snapshots:{user}/submission", Shape::Key(|a| format!("mailrs:jmap:snapshots:{a}/submission"))),
+    net("mailrs:jmap:snapshot:{user}/submission:*", Shape::Globs(|a| under("mailrs:jmap:snapshot:", a, "/submission:"))),
     net("admin:account:{user}:overrides", Shape::Key(|a| format!("admin:account:{a}:overrides"))),
     // people, calendar
     net("mailrs:contact:{user}:*", Shape::Globs(|a| vec![contacts::contact_key(&glob_escape(a), "*")])),
