@@ -1493,7 +1493,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit and not upgrade_to:
             expected_web = release_version or restored.env["MAILRS_VERSION"].split("@", 1)[0]
         operator = {"address": ADMIN_ADDRESS, "password": admin_password} if check_admin and expected_web else None
-        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, draft_subject=backup_draft_fields["subject"] if saved_draft else None)
+        check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, draft_fields=backup_draft_fields if saved_draft else None)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
             raise RuntimeError("cold recovery changed the delivered message’s POP3 unique ID")

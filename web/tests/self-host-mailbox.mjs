@@ -5,7 +5,7 @@ import process from 'node:process'
 import { chromium } from 'playwright'
 import { checkRestoredDraft } from './self-host-draft.mjs'
 
-const { address, draftSubject, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
+const { address, draftFields, expectedVersion, host, operator, password, pin, port, subject } = JSON.parse(
   readFileSync(0, 'utf8')
 )
 const browser = await chromium.launch({
@@ -58,9 +58,9 @@ try {
   await page.getByLabel('Subject', { exact: true }).fill(subject)
   await page.locator('textarea:visible').first().fill('Sent from the web inbox.')
   await send(() => page.getByRole('button', { exact: true, name: 'Send' }).click())
-  if (draftSubject) {
+  if (draftFields) {
     await page.goto(`https://${host}/mail`)
-    await checkRestoredDraft(page, draftSubject)
+    await checkRestoredDraft(page, draftFields)
     await capture('web-restored-draft')
   }
   if (expectedVersion) {
