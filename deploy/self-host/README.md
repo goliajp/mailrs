@@ -455,7 +455,7 @@ curl --fail --show-error --get 'https://mail.example.org/.well-known/apple-mobil
   --data-urlencode 'emailaddress=reader@example.org' --output mailrs.mobileconfig
 ```
 
-Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Profiles that show the mailbox address in their display name identify each mailbox and server separately. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
+Check the email address and both server names in the profile before distributing it. The downloaded profile is unsigned. If your organization signs profiles, apply its usual signing process before distribution. Before distributing profiles to users with several mailboxes, run `python3 check-client-settings.py --mail-apps example.org mail.example.org`. It checks the IMAP and SMTP settings for two addresses, verifies that their profiles have different identifiers, and downloads the first again to confirm its identifier stays the same. If both addresses get the same identifier, add the second mailbox manually until the server is updated. When replacing a profile from an older release named simply `mailrs`, verify the new account synchronizes and remove the old profile through your usual device-management process. Check for local drafts or unsent messages before removing an account.
 
 ### Connect a JMAP mail client
 

@@ -97,7 +97,9 @@
 python3 check-client-settings.py \
   --outlook-discovery \
   example.org mail.example.org</code></pre>
-      <p><strong>Apple Mail.</strong> The installation guide explains how to download a configuration profile for one mailbox. Check its email address and server names before giving it to the user.</p>
+      <p><strong>Apple Mail.</strong> Before distributing profiles, run the following check with your domain and mail hostname. It verifies that two mailbox profiles can be identified separately and that downloading the same mailbox again keeps its identifier.</p>
+<pre><code>python3 check-client-settings.py --mail-apps example.org mail.example.org</code></pre>
+      <p>Download each user’s profile as described in the kit’s installation guide. Check the email address and both server names before giving it to the user.</p>
     </section>
     <section id="dav"><h2>Verify calendar and contact discovery</h2>
       <p>From outside your network, run the following command from the kit’s <code>deploy/self-host</code> directory. Replace the example with your public mail hostname.</p>
