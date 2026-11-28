@@ -489,7 +489,7 @@
     <string name="settings_masks_load_failed">The masked addresses could not be loaded</string>
     <string name="settings_mask_create_failed">The masked address was not created</string>
     <string name="settings_file_sender_failed">The sender\'s mail was not filed</string>
-    <string name="settings_file_sender_done">Filed. %1$d conversations moved</string>
+    <string name="settings_file_sender_done">Conversations moved: %1$d</string>
     <string name="settings_mail_privacy">Mail and privacy</string>
     <string name="settings_images">Images in messages</string>
     <string name="settings_notifications">Notifications</string>
@@ -538,7 +538,7 @@
     <string name="app_passwords_last_used">Last used %1$s</string>
     <string name="vacation_enabled">Reply while I\'m away</string>
     <string name="vacation_needs_text">Write the reply on the web first</string>
-    <string name="vacation_interval">One reply per sender every %1$d days</string>
+    <string name="vacation_interval">Days between replies to the same sender: %1$d</string>
     <string name="masked_for_site">For which site</string>
     <string name="masked_create">New masked address</string>
     <string name="masked_none">No masked addresses</string>
