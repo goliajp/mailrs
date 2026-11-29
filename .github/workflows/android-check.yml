@@ -81,8 +81,25 @@ jobs:
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum --check
           bundle=app/build/outputs/bundle/release/app-release.aab
           java -jar "$jar" validate --bundle="$bundle"
-          version_code=$(java -jar "$jar" dump manifest --bundle="$bundle" --xpath='/manifest/@android:versionCode')
-          test "$version_code" = "$MAILRS_ANDROID_VERSION_CODE"
+          java -jar "$jar" dump manifest --bundle="$bundle" > "$RUNNER_TEMP/mailrs-bundle-manifest.xml"
+          python3 - <<'PYTHON'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          manifest = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "mailrs-bundle-manifest.xml").getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          assert manifest.get("package") == "jp.golia.mailrs"
+          assert manifest.get(ns + "versionCode") == os.environ["MAILRS_ANDROID_VERSION_CODE"]
+          app = manifest.find("application")
+          for attribute, expected in (
+              ("allowBackup", "false"),
+              ("fullBackupContent", "false"),
+              ("dataExtractionRules", "@xml/data_extraction_rules"),
+              ("networkSecurityConfig", "@xml/network_security_config"),
+          ):
+              assert app.get(ns + attribute) == expected, attribute
+          assert app.get(ns + "debuggable", "false") == "false", "debuggable"
+          PYTHON
           java -jar "$jar" build-apks --bundle="$bundle" --mode=universal --output="$RUNNER_TEMP/mailrs.apks"
           unzip -p "$RUNNER_TEMP/mailrs.apks" universal.apk > "$RUNNER_TEMP/mailrs-universal.apk"
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
