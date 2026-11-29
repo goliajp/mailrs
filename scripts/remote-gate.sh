@@ -107,11 +107,31 @@ if [[ -d target && ! -L target ]] && ! mountpoint -q target; then
     rm -rf -- target/debug target/release target/doc
 fi
 mkdir -p target
+# Serialize admission through loop attachment. Kernel loop devices are visible
+# across mount namespaces, including images whose backing path was unlinked.
+fs_device=$(findmnt --noheadings --raw --output MAJ:MIN --target .)
+exec 9>"/run/lock/mailrs-gate-scratch-${fs_device}.lock"
+flock -x 9
+space=$(df -B1 --output=size,used,avail .)
+read -r total used available <<< "${space##*$'\n'}"
+requested=$((ceiling * 1024 * 1024 * 1024))
+reserved=0
+loops=$(losetup --list --noheadings --output NAME,BACK-MAJ:MIN)
+while read -r loop backing; do
+    [[ $backing == "$fs_device" ]] || continue
+    capacity=$(blockdev --getsize64 "$loop")
+    reserved=$((reserved + capacity))
+done <<< "$loops"
+if (( requested > available || (used + reserved + requested) * 5 >= total * 4 )); then
+    echo "Scratch admission refused (bytes): size=$total used=$used available=$available active_loop_limits=$reserved requested=$requested; projected use must be below 80%" >&2
+    exit 75
+fi
 disk=$(mktemp .gate-disk.XXXXXXXX)
 trap 'rm -f -- "$disk"; rmdir .mailrs-gate-running' EXIT
 truncate -s "${ceiling}G" "$disk"
 mkfs.ext4 -q -m 0 "$disk"
 mount -o loop "$disk" target
+exec 9>&-
 rm -- "$disk"
 export CARGO_TARGET_DIR="$PWD/target" CARGO_INCREMENTAL=0
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
