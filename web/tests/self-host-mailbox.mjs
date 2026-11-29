@@ -54,8 +54,8 @@ async function send(label, action) {
     page.off('request', sent).off('response', answered).off('requestfailed', failed)
   }
 }
-async function signIn(target, mailbox, secret) {
-  await target.goto(`https://${host}/login`)
+async function signIn(target, mailbox, secret, entry = '/login') {
+  await target.goto(`https://${host}${entry}`)
   await target.locator('#login-email').fill(mailbox)
   await target.locator('#login-password').fill(secret)
   const isLogin = request => request.method() === 'POST' &&
@@ -91,7 +91,10 @@ async function signIn(target, mailbox, secret) {
 let failurePage = page
 try {
   page.setDefaultTimeout(15000)
-  await signIn(page, address, password)
+  const securityEntry = '/settings?tab=security#account'
+  await signIn(page, address, password, securityEntry)
+  await page.waitForURL(`https://${host}${securityEntry}`)
+  await page.getByRole('tab', { name: 'Security', selected: true }).waitFor()
   await page.locator('a[href="/mail"]:visible').first().click()
   await page.waitForURL((url) => url.pathname === '/mail')
   await page.getByPlaceholder('Search mail').fill('Delivery check')
