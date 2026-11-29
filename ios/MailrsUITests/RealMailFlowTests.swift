@@ -1,21 +1,8 @@
 import Foundation
 import XCTest
 
-/// The whole of it, through the screens: add a mailbox somewhere else,
-/// fetch from it, write a message, send it — against a **real mail
-/// server over TLS**.
-///
-/// `MailboxFlowTests` checks everything up to the connection, because
-/// when it was written there was no IMAP to connect to. There is now:
-/// `ios/Testing/tls-mail-stub.py`, reached over a real socket with a
-/// certificate the simulator has been told to trust (the app is not
-/// modified; see `scripts/ios-build.sh`). So the last hole in this
-/// repo's own coverage accounting closes here — **no test on any
-/// platform had ever gone through "write → send" in the interface.**
-///
-/// Skipped when the stub is not listening, so a run from Xcode without
-/// the script does not report a failure about a server that was never
-/// started.
+/// Connects an external mailbox, fetches a known IMAP message, and sends
+/// through the TLS servers started by scripts/ios-build.sh.
 final class RealMailFlowTests: MailrsUITestCase {
     private let imaps = 9993
     private let submission = 9587
@@ -64,7 +51,7 @@ final class RealMailFlowTests: MailrsUITestCase {
     private func app0() -> XCUIApplication { XCUIApplication() }
 
     /// Add the account through the form, then fetch, then send.
-    func testAMailboxIsAddedFetchedFromAndSentThrough() throws {
+    func testAMailboxIsAddedFetchedFromAndSentThrough() async throws {
         try XCTSkipUnless(stubIsUp(imaps), "the TLS mail stub is not listening")
         let app = launch(signedIn: true)
         openMailboxes(app)
@@ -111,7 +98,7 @@ final class RealMailFlowTests: MailrsUITestCase {
         // The compose sheet dismissing is a fact about the sheet. What
         // has to be true is that a message crossed the socket, and the
         // only place that is knowable is the server — so this asks it.
-        let before = receivedCount()
+        let before = try await receipts().count
 
         // Out of the accounts sheet and into the mail itself: two
         // different screens, reached from the same settings section
@@ -120,10 +107,13 @@ final class RealMailFlowTests: MailrsUITestCase {
         app.buttons["accounts.done"].tap()
         scrollTo(app, button: "Other mail")
         app.buttons["Other mail"].tap()
-        XCTAssertTrue(
-            app.buttons["mailboxes.sync"].waitForExistence(timeout: 15)
-                || app.buttons["mail.compose"].waitForExistence(timeout: 5),
-            "the mail list never appeared after adding the account")
+        let fetch = app.buttons["mailboxes.sync"]
+        XCTAssertTrue(fetch.waitForExistence(timeout: 15))
+        fetch.tap()
+        let fetched = element(app, "mailboxes.row.\(id)/INBOX/1001")
+        XCTAssertTrue(fetched.waitForExistence(timeout: 20), "IMAP message 1001 never appeared")
+        XCTAssertTrue(fetched.label.contains("会議"), "the fetched subject was not decoded")
+
         XCTAssertTrue(
             app.buttons["mail.compose"].waitForExistence(timeout: 10),
             "there was no way to write a message")
@@ -151,32 +141,26 @@ final class RealMailFlowTests: MailrsUITestCase {
             app.staticTexts["compose.failure"].waitForExistence(timeout: 20),
             "the send failed: \(app.staticTexts["compose.failure"].label)")
 
-        var arrived = before
-        for _ in 0..<40 where arrived == before {
-            Thread.sleep(forTimeInterval: 0.5)
-            arrived = receivedCount()
+        var received = try await receipts()
+        for _ in 0..<40 where received.count == before {
+            try await Task.sleep(for: .milliseconds(500))
+            received = try await receipts()
         }
-        XCTAssertEqual(
-            arrived, before + 1,
-            "the composer said it sent, and nothing reached the server")
-        XCTAssertTrue(
-            lastReceived().contains("Subject: Lunch"),
-            "what arrived was not the message that was written")
+        XCTAssertEqual(received.count, before + 1)
+        XCTAssertTrue(received.last.contains("Subject: Lunch"))
     }
 
-    /// How many messages the mail stub has taken, over its plain-HTTP
-    /// window. Not TLS: this is the test asking the server what it saw,
-    /// which is a different conversation from the one under test.
-    private func receivedCount() -> Int { probe()["count"] as? Int ?? -1 }
+    private struct Receipts: Decodable {
+        let count: Int
+        let last: String
+    }
 
-    private func lastReceived() -> String { probe()["last"] as? String ?? "" }
-
-    private func probe() -> [String: Any] {
-        guard let url = URL(string: "http://127.0.0.1:9995/received"),
-            let data = try? Data(contentsOf: url),
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return [:] }
-        return json
+    private func receipts() async throws -> Receipts {
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:9995/received"))
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let http = try XCTUnwrap(response as? HTTPURLResponse)
+        XCTAssertEqual(http.statusCode, 200)
+        return try JSONDecoder().decode(Receipts.self, from: data)
     }
 
     /// `MailAccount.id(for:)`, spelled again here because a UI test
