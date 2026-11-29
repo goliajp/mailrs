@@ -91,6 +91,7 @@ fi
 # Costs milliseconds and compiles nothing, so it runs before the build
 # rather than after a ten-minute suite.
 ../scripts/check-ios-l10n.sh
+../scripts/test-ios-push-entitlement.sh
 
 . ../scripts/mobile-stub-lock.sh
 if [ "${1:-}" != "self-host" ]; then
