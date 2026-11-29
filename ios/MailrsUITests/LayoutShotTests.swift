@@ -362,9 +362,23 @@ final class LayoutShotTests: MailrsUITestCase {
     }
 
     func testPhotographsSignIn() {
-        let app = launch(signedIn: false, language: language, appearance: appearance)
-        Thread.sleep(forTimeInterval: 2)
+        let app = launchForSignInScreenshot()
         shoot(app, "70-sign-in")
+    }
+
+    func launchForSignInScreenshot() -> XCUIApplication {
+        let app = launch(
+            signedIn: false, language: language, appearance: appearance,
+            extraArguments: ["-mailrs.lastAddress:http://localhost:6039", ""])
+        let server = app.buttons["sign-in-server"]
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        server.tap()
+        app.buttons["server.row.GoliaMail"].tap()
+        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.label.contains("GoliaMail"))
+        let address = app.textFields["you@example.com"]
+        XCTAssertEqual(address.value as? String, address.placeholderValue)
+        return app
     }
 
     /// The Trash's name in the run's language, to find it in the menu.

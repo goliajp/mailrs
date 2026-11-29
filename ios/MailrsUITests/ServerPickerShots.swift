@@ -4,17 +4,8 @@ import XCTest
 /// the screenshot lane: `scripts/ios-shots.sh large light en testPhotographsServerPicker`.
 extension LayoutShotTests {
     func testPhotographsServerPicker() {
-        let environment = ProcessInfo.processInfo.environment
-        let app = launch(
-            signedIn: false, language: environment["MAILRS_SHOTS_LANGUAGE"],
-            appearance: environment["MAILRS_SHOTS_APPEARANCE"])
+        let app = launchForSignInScreenshot()
         let line = app.buttons["sign-in-server"]
-        XCTAssertTrue(line.waitForExistence(timeout: 10), "the sign-in screen has no server line")
-        line.tap()
-        XCTAssertTrue(app.buttons["server.row.GoliaMail"].waitForExistence(timeout: 5))
-        app.buttons["server.row.GoliaMail"].tap()
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 1)
         picture(app, "80-sign-in-server")
 
         line.tap()
