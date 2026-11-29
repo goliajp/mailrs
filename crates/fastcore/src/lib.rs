@@ -2,7 +2,7 @@
 //! `mailrs-core-api` server surface. Phase 8.
 //!
 //! Environment:
-//! - `MAILRS_FASTCORE_BIND` — listen address (default `0.0.0.0:3301`,
+//! - `MAILRS_FASTCORE_BIND` — listen address (default `[::]:3301`,
 //!   one above the monolith's core-rpc :3300 so both can coexist)
 //! - `MAILRS_KEVY_DATA_DIR` — kevy persist dir (default
 //!   `/data/kevy-fastcore`)

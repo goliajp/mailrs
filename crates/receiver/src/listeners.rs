@@ -60,15 +60,19 @@ pub(crate) async fn listen(ctx: Arc<ConnectionContext>, cfg: &ReceiverConfig) ->
     let plain = |ctx: Arc<ConnectionContext>| {
         move |stream, addr| handle_plain_connection(stream, addr, ctx.clone())
     };
+    let bind_ip = std::env::var("MAILRS_SMTP_BIND_IP")
+        .unwrap_or_else(|_| "::".into())
+        .parse::<std::net::IpAddr>()
+        .expect("MAILRS_SMTP_BIND_IP must be an IPv4 or IPv6 address");
     let smtp = spawn_plain(
-        format!("0.0.0.0:{}", cfg.smtp_port),
+        SocketAddr::new(bind_ip, cfg.smtp_port).to_string(),
         "smtp",
         rx.clone(),
         plain(ctx.clone()),
     )
     .await;
     let submission = spawn_plain(
-        format!("0.0.0.0:{}", cfg.submission_port),
+        SocketAddr::new(bind_ip, cfg.submission_port).to_string(),
         "submission",
         rx.clone(),
         only_from(
@@ -84,7 +88,15 @@ pub(crate) async fn listen(ctx: Arc<ConnectionContext>, cfg: &ReceiverConfig) ->
         let c = ctx.clone();
         let tls = move |stream, addr| handle_tls_connection(stream, addr, c.clone());
         let tls = only_from(allow, denials, ctx.clone(), tls);
-        smtps = Some(spawn_plain(format!("0.0.0.0:{}", cfg.smtps_port), "smtps", rx, tls).await);
+        smtps = Some(
+            spawn_plain(
+                SocketAddr::new(bind_ip, cfg.smtps_port).to_string(),
+                "smtps",
+                rx,
+                tls,
+            )
+            .await,
+        );
     }
     Receiver {
         smtp,
@@ -204,6 +216,10 @@ where
                 }
                 accept = listener.accept() => match accept {
                     Ok((stream, peer)) => {
+                        let peer = match peer.ip().to_canonical() {
+                            std::net::IpAddr::V4(ip) => SocketAddr::new(ip.into(), peer.port()),
+                            _ => peer,
+                        };
                         let h = handler.clone();
                         tokio::spawn(async move { h(stream, peer).await });
                     }
@@ -236,5 +252,27 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("still accepting after the sender was dropped");
+    }
+}
+
+#[cfg(test)]
+mod dual_stack_tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn smtp_accepts_ipv4_and_ipv6_on_one_port() {
+        let (_stop, rx) = watch::channel(false);
+        let addr = spawn_plain("[::]:0".into(), "test", rx, |mut socket, peer| async move {
+            let family = if peer.is_ipv4() { b"4" } else { b"6" };
+            tokio::io::AsyncWriteExt::write_all(&mut socket, family)
+                .await
+                .unwrap();
+        })
+        .await;
+        for (host, expected) in [("127.0.0.1", b'4'), ("::1", b'6')] {
+            let mut stream = TcpStream::connect((host, addr.port())).await.unwrap();
+            assert_eq!(stream.read_u8().await.unwrap(), expected);
+        }
     }
 }

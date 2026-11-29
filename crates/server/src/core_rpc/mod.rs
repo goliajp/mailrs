@@ -3,7 +3,7 @@
 //! Wraps `Arc<PgMailboxStore>`, `Arc<DomainStore>` and the rest of this
 //! process's state into a `Handler` impl from `mailrs_core_api::server`,
 //! mounts the per-method routes, binds `MAILRS_CORE_RPC_ADDR` (default
-//! `0.0.0.0:3300`) and checks `Authorization: Bearer <MAILRS_CORE_API_SECRET>`
+//! `[::]:3300`) and checks `Authorization: Bearer <MAILRS_CORE_API_SECRET>`
 //! on authenticated routes.
 
 mod account_store;
@@ -179,7 +179,7 @@ impl CoreRpcState {
 
 /// Spawn the `mailrs-core-api` server on the bind address from env.
 ///
-/// `MAILRS_CORE_RPC_ADDR` (default `0.0.0.0:3300`) — listen address.
+/// `MAILRS_CORE_RPC_ADDR` (default `[::]:3300`) — listen address.
 /// `MAILRS_CORE_API_SECRET` — shared bearer secret for authenticated
 /// routes. Required: the process exits when it is unset or blank.
 ///
@@ -192,7 +192,7 @@ pub fn spawn_core_rpc(
     on_listening: impl FnOnce() + Send + 'static,
 ) -> tokio::task::JoinHandle<()> {
     let addr = std::env::var("MAILRS_CORE_RPC_ADDR")
-        .unwrap_or_else(|_| format!("0.0.0.0:{}", mailrs_core_api::DEFAULT_CORE_RPC_PORT));
+        .unwrap_or_else(|_| format!("[::]:{}", mailrs_core_api::DEFAULT_CORE_RPC_PORT));
 
     let secret = match mailrs_core_api::required_auth_secret() {
         Ok(s) => s,

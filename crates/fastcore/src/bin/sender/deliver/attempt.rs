@@ -59,15 +59,15 @@ impl Attempt<'_> {
             return None;
         }
         tracing::info!(mx = %mx.exchange, priority = mx.priority, recipient = %self.recipient, "attempt");
-        let conn = match SmtpConnection::connect_with_timeout(&mx.exchange, 25, self.timeouts).await
-        {
-            Ok(c) => c,
-            Err(e) => {
-                *last_err = format!("connect {}: {e}", mx.exchange);
-                tracing::warn!(err = %last_err, "connect failed, next MX");
-                return None;
-            }
-        };
+        let conn =
+            match SmtpConnection::connect_mx(self.domain, &mx.exchange, 25, self.timeouts).await {
+                Ok(c) => c,
+                Err(e) => {
+                    *last_err = format!("connect {}: {e}", mx.exchange);
+                    tracing::warn!(err = %last_err, "connect failed, next MX");
+                    return None;
+                }
+            };
 
         // First EHLO (plain).
         let mut conn = conn;
@@ -211,7 +211,7 @@ impl Attempt<'_> {
             "STARTTLS handshake failed, downgrading to plaintext"
         );
         let mut plain =
-            match SmtpConnection::connect_with_timeout(&mx.exchange, 25, self.timeouts).await {
+            match SmtpConnection::connect_mx(self.domain, &mx.exchange, 25, self.timeouts).await {
                 Ok(c) => c,
                 Err(e) => {
                     *last_err = format!("plaintext reconnect {}: {e}", mx.exchange);

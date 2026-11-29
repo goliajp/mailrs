@@ -116,7 +116,7 @@ impl Config {
         }
         let hours: i64 = number("MAILRS_OPS_MAINTENANCE_ALERT_HOURS", 4)?;
         Ok(Self {
-            bind: var("MAILRS_OPS_BIND").unwrap_or_else(|| "0.0.0.0:3600".into()),
+            bind: var("MAILRS_OPS_BIND").unwrap_or_else(|| "[::]:3600".into()),
             data_dir: PathBuf::from(var("MAILRS_OPS_DATA_DIR").unwrap_or_else(|| "/data".into())),
             interval_secs,
             group_secs: number("MAILRS_OPS_GROUP_SECS", 30)?,

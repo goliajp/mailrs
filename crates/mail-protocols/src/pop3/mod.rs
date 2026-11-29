@@ -22,7 +22,7 @@ use crate::listen;
 use maildrop::Maildrop;
 use mailrs_auth_guard::signins::{ENDED, SignedIn, ended};
 
-/// Plaintext POP3 on `MAILRS_POP3_BIND` (default `0.0.0.0:110`). Without
+/// Plaintext POP3 on `MAILRS_POP3_BIND` (default `[::]:110`). Without
 /// a certificate (dev) STLS is not offered and USER / PASS work in clear.
 pub async fn spawn<D: Directory>(dir: Arc<D>, tls: Option<TlsState>) {
     let Some(listener) = listen::bind(listen::POP3).await else {
@@ -48,7 +48,7 @@ pub async fn serve_plain<D: Directory>(listener: TcpListener, dir: Arc<D>, tls: 
     .await;
 }
 
-/// Implicit-TLS POP3S on `MAILRS_POP3S_BIND` (default `0.0.0.0:995`).
+/// Implicit-TLS POP3S on `MAILRS_POP3S_BIND` (default `[::]:995`).
 pub async fn spawn_tls<D: Directory>(dir: Arc<D>, tls: TlsState) {
     let Some(listener) = listen::bind(listen::POP3S).await else {
         return;

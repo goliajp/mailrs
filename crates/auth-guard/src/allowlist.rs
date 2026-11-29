@@ -67,6 +67,7 @@ impl DenialLog {
 
     /// Whether this refusal is the first from `ip` in the window.
     pub fn first(&self, ip: IpAddr, now: u64) -> bool {
+        let ip = crate::normalize_ip(ip);
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         if last.len() > 10_000 {
             last.retain(|_, at| now.saturating_sub(*at) < Self::WINDOW_SECS);

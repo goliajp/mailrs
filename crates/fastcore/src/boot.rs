@@ -63,7 +63,7 @@ pub async fn run() {
     crate::protocols::spawn(state.clone(), tls);
     tasks::spawn_outbound_feeds(&state);
 
-    let addr = std::env::var("MAILRS_FASTCORE_BIND").unwrap_or_else(|_| "0.0.0.0:3301".into());
+    let addr = std::env::var("MAILRS_FASTCORE_BIND").unwrap_or_else(|_| "[::]:3301".into());
 
     let app = build_router(state);
 

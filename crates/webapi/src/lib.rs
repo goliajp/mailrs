@@ -94,7 +94,7 @@ impl WebState {
         let secret = std::env::var(mailrs_core_api::AUTH_SECRET_ENV)
             .expect("MAILRS_CORE_API_SECRET required for webapi");
         let core = Arc::new(mailrs_core_api::client::Client::new(base, secret));
-        let bind_addr = std::env::var("MAILRS_WEB_BIND").unwrap_or_else(|_| "0.0.0.0:3100".into());
+        let bind_addr = std::env::var("MAILRS_WEB_BIND").unwrap_or_else(|_| "[::]:3100".into());
         // Constructed exactly as the monolith does it, from the same env
         // vars, so the two lanes answer from the same provider or from
         // neither.

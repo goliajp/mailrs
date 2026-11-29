@@ -70,7 +70,11 @@ impl<'a> ConnectChecks<'a> {
                 .increment(1);
             return None;
         }
-        if !self.rate_limiter.check(&ip.to_string()).await {
+        if !self
+            .rate_limiter
+            .check(&mailrs_auth_guard::normalize_ip(ip).to_string())
+            .await
+        {
             return Some(Refusal {
                 reply: Response::rate_limited().format(),
                 reason: "rate limited".into(),
@@ -127,6 +131,20 @@ mod tests {
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn ipv6_admission_counts_a_prefix_together() {
+        let lists = lists();
+        let rate = one_connection_each();
+        let checks = ConnectChecks {
+            lists: &lists,
+            rate_limiter: &rate,
+            dnsbl: None,
+        };
+        assert!(checks.refusal(ip("2001:db8:1:2::1")).await.is_none());
+        assert!(checks.refusal(ip("2001:db8:1:2::2")).await.is_some());
+        assert!(checks.refusal(ip("2001:db8:1:3::1")).await.is_none());
     }
 
     #[tokio::test]

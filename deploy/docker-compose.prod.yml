@@ -46,8 +46,8 @@ x-dkim-identity: &dkim-identity
 # where fastcore's IMAP listeners bind, and so the ports webapi-fc's
 # autoconfig tells mail apps to use. one definition so they cannot differ.
 x-imap-listeners: &imap-listeners
-  MAILRS_IMAP_BIND: 0.0.0.0:143
-  MAILRS_IMAPS_BIND: 0.0.0.0:993
+  MAILRS_IMAP_BIND: "${MAILRS_IMAP_BIND:-[::]:143}"
+  MAILRS_IMAPS_BIND: "${MAILRS_IMAPS_BIND:-[::]:993}"
 
 # a password an administrator cleared: whom a sign-in to the account is told
 # to ask (fastcore's IMAP, POP3 and ManageSieve, the receiver's SMTP), and
@@ -122,6 +122,7 @@ services:
       - path: ./ops/receiver.env
         required: false
     environment:
+      MAILRS_SMTP_BIND_IP: "${MAILRS_SMTP_BIND_IP:-::}"
       <<: [*password-reset, *fraud-policy, *ops-report]
       MAILRS_OPS_STATE_DIR: /data/ops/receiver
       MAILRS_HOSTNAME: mail.golia.ai
@@ -193,6 +194,7 @@ services:
         required: false
     ports:
       - "127.0.0.1:3201:3301"
+      - "[::1]:3201:3301"
       - "143:143"
       - "993:993"
       - "110:110"
@@ -200,6 +202,7 @@ services:
       # the web UI, and an open port would only be one more place to guess
       # passwords
       - "127.0.0.1:4190:4190"
+      - "[::1]:4190:4190"
       - "995:995"
     # The flush on the way out decides whether the next replay is clean,
     # and a SIGKILL in the middle of it leaves a torn frame at the AOF
@@ -211,7 +214,7 @@ services:
     # wants the core secret, which the fetcher does not have
     networks: [default, fetch]
     environment:
-      MAILRS_FASTCORE_BIND: 0.0.0.0:3301
+      MAILRS_FASTCORE_BIND: "${MAILRS_FASTCORE_BIND:-[::]:3301}"
       <<: [*imap-listeners, *password-reset, *fraud-policy, *web-push, *ops-report, *ops-operators]
       MAILRS_KEVY_DATA_DIR: /data/kevy-fastcore
       MAILRS_OPS_STATE_DIR: /data/ops/fastcore
@@ -315,6 +318,7 @@ services:
         required: false
     ports:
       - "127.0.0.1:3103:3100"
+      - "[::1]:3103:3100"
     environment:
       # whichever core runs answers here: fastcore, or the SQL core when
       # docker-compose.pg-core.yml is layered on this file
@@ -339,7 +343,7 @@ services:
       MAILRS_SECURITY_ALERT_FROM: noreply@golia.jp
       MAILRS_SECURITY_ALERT_LANG: zh
       MAILRS_SECURITY_ALERT_UTC_OFFSET: "+09:00"
-      MAILRS_WEB_BIND: 0.0.0.0:3100
+      MAILRS_WEB_BIND: "${MAILRS_WEB_BIND:-[::]:3100}"
       # /metrics answers only `Authorization: Bearer <this>`; empty turns it
       # off (404), since the reverse proxy forwards the path publicly
       MAILRS_METRICS_TOKEN: ${MAILRS_METRICS_TOKEN:-}
@@ -397,6 +401,7 @@ services:
       - path: ./ops/sender.env
         required: false
     environment:
+      MAILRS_SMTP_OUTBOUND_IPV6: ${MAILRS_SMTP_OUTBOUND_IPV6:-off}
       MAILRS_OPS_STATE_DIR: /data/ops/sender
       MAILRS_KEVY_URL: kevy://kevy-server:6379
       # EHLO name must match the PTR of the sending IP (FCrDNS).
@@ -555,7 +560,7 @@ services:
         required: false
     environment:
       <<: *fraud-policy
-      MAILRS_OPS_BIND: 0.0.0.0:3600
+      MAILRS_OPS_BIND: "${MAILRS_OPS_BIND:-[::]:3600}"
       MAILRS_OPS_DATA_DIR: /data
       MAILRS_OPS_FASTCORE_URL: http://fastcore:3301
       MAILRS_OPS_WEBAPI_URL: http://webapi-fc:3100
@@ -634,6 +639,7 @@ volumes:
 # must not come back with another gateway.
 networks:
   default:
+    enable_ipv6: ${MAILRS_NETWORK_IPV6:-false}
     ipam:
       config:
         - subnet: 172.18.0.0/16

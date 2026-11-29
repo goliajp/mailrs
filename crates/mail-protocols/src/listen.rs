@@ -63,27 +63,27 @@ pub struct Listener {
 
 pub const IMAP: Listener = Listener {
     var: "MAILRS_IMAP_BIND",
-    default: "0.0.0.0:143",
+    default: "[::]:143",
     name: "imap",
 };
 pub const IMAPS: Listener = Listener {
     var: "MAILRS_IMAPS_BIND",
-    default: "0.0.0.0:993",
+    default: "[::]:993",
     name: "imaps",
 };
 pub const POP3: Listener = Listener {
     var: "MAILRS_POP3_BIND",
-    default: "0.0.0.0:110",
+    default: "[::]:110",
     name: "pop3",
 };
 pub const POP3S: Listener = Listener {
     var: "MAILRS_POP3S_BIND",
-    default: "0.0.0.0:995",
+    default: "[::]:995",
     name: "pop3s",
 };
 pub const MANAGESIEVE: Listener = Listener {
     var: "MAILRS_MANAGESIEVE_BIND",
-    default: "0.0.0.0:4190",
+    default: "[::]:4190",
     name: "managesieve",
 };
 
@@ -151,7 +151,7 @@ where
             }
             continue;
         }
-        tracing::debug!(%peer, "{name}: connection open");
+        tracing::debug!(source_network = %mailrs_auth_guard::normalize_ip(peer.ip()), "{name}: connection open");
         tokio::spawn(crate::guard::serving(peer.ip(), handle(sock, peer)));
     }
 }

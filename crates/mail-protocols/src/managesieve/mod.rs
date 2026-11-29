@@ -30,7 +30,7 @@ use script::{read_script_literal, sanitize};
 const SCRIPT_NAME: &str = "mailrs";
 
 /// Plaintext ManageSieve on `MAILRS_MANAGESIEVE_BIND` (default
-/// `0.0.0.0:4190`). Without a certificate (dev) STARTTLS is not offered
+/// `[::]:4190`). Without a certificate (dev) STARTTLS is not offered
 /// and AUTHENTICATE works in clear.
 pub async fn spawn<D: Directory>(dir: Arc<D>, tls: Option<TlsState>) {
     let bound = listen::bind(listen::MANAGESIEVE).await;

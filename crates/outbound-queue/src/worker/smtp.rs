@@ -80,7 +80,9 @@ pub async fn try_deliver_via_mx_with_tls(
         }
     };
 
-    let mut smtp = mailrs_smtp_client::SmtpConnection::connect(mx_host, port).await?;
+    let mut smtp =
+        mailrs_smtp_client::SmtpConnection::connect_mx(domain, mx_host, port, &Default::default())
+            .await?;
     let ehlo_resp = smtp.ehlo(hostname).await?;
 
     if !ehlo_resp.is_positive() {
@@ -168,7 +170,13 @@ pub async fn try_deliver_via_mx_with_tls(
                     "STARTTLS handshake failed for {mx_host} ({}): {source}; reconnecting in plain",
                     outcome.as_str()
                 );
-                smtp = mailrs_smtp_client::SmtpConnection::connect(mx_host, port).await?;
+                smtp = mailrs_smtp_client::SmtpConnection::connect_mx(
+                    domain,
+                    mx_host,
+                    port,
+                    &Default::default(),
+                )
+                .await?;
                 let resp = smtp.ehlo(hostname).await?;
                 if !resp.is_positive() {
                     return Err(format!("EHLO rejected on reconnect: {}", resp.message()).into());

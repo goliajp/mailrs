@@ -101,6 +101,26 @@ impl SmtpConnection {
             .await
             .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "connect timeout"))??;
 
+        Self::read_greeting(tcp, timeouts).await
+    }
+
+    /// Connect to an MX, remembering the reachable address family for this recipient domain.
+    pub async fn connect_mx(
+        domain: &str,
+        host: &str,
+        port: u16,
+        timeouts: &TimeoutConfig,
+    ) -> io::Result<Self> {
+        let tcp = tokio::time::timeout(
+            timeouts.connect,
+            crate::mx_connect::connect(domain, host, port),
+        )
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "MX connect timeout"))??;
+        Self::read_greeting(tcp, timeouts).await
+    }
+
+    async fn read_greeting(tcp: TcpStream, timeouts: &TimeoutConfig) -> io::Result<Self> {
         let mut conn = Self {
             stream: BufStream::new(Transport::Plain(tcp)),
             command_timeout: timeouts.command,

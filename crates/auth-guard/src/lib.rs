@@ -146,7 +146,7 @@ pub fn lockout_duration(
 /// shared kevy-server) can key its lockout state identically and keep
 /// the same evasion-resistance.
 pub fn normalize_ip(ip: IpAddr) -> IpAddr {
-    match ip {
+    match ip.to_canonical() {
         IpAddr::V6(v6) => {
             let segments = v6.segments();
             let masked = std::net::Ipv6Addr::new(

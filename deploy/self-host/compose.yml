@@ -37,13 +37,13 @@ services:
     entrypoint: [mailrs-fastcore]
     environment:
       <<: [*client, *tls]
-      MAILRS_FASTCORE_BIND: 0.0.0.0:3301
+      MAILRS_FASTCORE_BIND: "${MAILRS_FASTCORE_BIND:-[::]:3301}"
       MAILRS_KEVY_DATA_DIR: /data/kevy-fastcore
       MAILRS_ALIAS_STORE_BACKEND: network
       MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads
       MAILRS_FETCH_URL: http://fetch:3500/fetch
-      MAILRS_IMAP_BIND: 0.0.0.0:143
-      MAILRS_IMAPS_BIND: 0.0.0.0:993
+      MAILRS_IMAP_BIND: "${MAILRS_IMAP_BIND:-[::]:143}"
+      MAILRS_IMAPS_BIND: "${MAILRS_IMAPS_BIND:-[::]:993}"
     volumes:
       - mailbox:/data
       - ./certs:/certs:ro
@@ -61,6 +61,7 @@ services:
     image: *image
     entrypoint: [mailrs-receiver]
     environment:
+      MAILRS_SMTP_BIND_IP: "${MAILRS_SMTP_BIND_IP:-::}"
       <<: [*client, *tls]
       MAILRS_ANTISPAM_ENABLED: "true"
       MAILRS_OPS_STATE_DIR: /data/ops/receiver
@@ -85,12 +86,12 @@ services:
       MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
       MAILRS_RESET_CODE_KEY:
       MAILRS_TRUSTED_PROXIES: ${MAILRS_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
-      MAILRS_WEB_BIND: 0.0.0.0:3100
+      MAILRS_WEB_BIND: "${MAILRS_WEB_BIND:-[::]:3100}"
       MAILRS_WEB_STATIC_DIR: /opt/mailrs/web
       MAILRS_JMAP_UPLOAD_DIR: /data/jmap-uploads
       MAILRS_DKIM_DOMAIN: ${MAILRS_DOMAIN}
       MAILRS_DKIM_SELECTOR: mail
-    ports: ["127.0.0.1:3100:3100"]
+    ports: ["127.0.0.1:3100:3100", "[::1]:3100:3100"]
     healthcheck:
       test: [CMD, curl, -fsS, -o, /dev/null, "http://localhost:3100/api/readiness"]
       interval: 5s
@@ -105,6 +106,7 @@ services:
     image: *image
     entrypoint: [mailrs-fastcore-sender]
     environment:
+      MAILRS_SMTP_OUTBOUND_IPV6: ${MAILRS_SMTP_OUTBOUND_IPV6:-off}
       <<: *mail
       MAILRS_OPS_STATE_DIR: /data/ops/sender
       MAILRS_HELO_HOSTNAME: ${MAILRS_HOSTNAME}
@@ -148,4 +150,6 @@ volumes:
   mailbox:
   shared:
 networks:
+  default:
+    enable_ipv6: ${MAILRS_NETWORK_IPV6:-false}
   images: {}

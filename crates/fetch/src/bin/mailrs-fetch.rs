@@ -34,7 +34,7 @@ static IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
 #[tokio::main]
 async fn main() {
     let ops = mailrs_ops_report::push::Reporter::start("fetch");
-    let bind = std::env::var("MAILRS_FETCH_BIND").unwrap_or_else(|_| "0.0.0.0:3500".into());
+    let bind = std::env::var("MAILRS_FETCH_BIND").unwrap_or_else(|_| "[::]:3500".into());
     let slots = Arc::new(Semaphore::new(CONCURRENT));
     let app = axum::Router::new()
         .route(

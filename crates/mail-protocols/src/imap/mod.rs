@@ -32,7 +32,7 @@ use crate::listen;
 pub use flags::{flags_to_imap, parse_imap_flags};
 pub use session::{run, run_upgradable};
 
-/// Plaintext IMAP on `MAILRS_IMAP_BIND` (default `0.0.0.0:143`).
+/// Plaintext IMAP on `MAILRS_IMAP_BIND` (default `[::]:143`).
 ///
 /// With a certificate the port offers STARTTLS and refuses to log in
 /// until it is used. Without one (dev) there is no way to encrypt, so
@@ -62,7 +62,7 @@ pub async fn serve_plain<D: Directory>(listener: TcpListener, dir: Arc<D>, tls: 
     .await;
 }
 
-/// Implicit-TLS IMAPS on `MAILRS_IMAPS_BIND` (default `0.0.0.0:993`).
+/// Implicit-TLS IMAPS on `MAILRS_IMAPS_BIND` (default `[::]:993`).
 pub async fn spawn_tls<D: Directory>(dir: Arc<D>, tls: TlsState) {
     let Some(listener) = listen::bind(listen::IMAPS).await else {
         return;

@@ -139,10 +139,12 @@ pub fn shadow(rc: &ReceiveContext) {
 }
 
 /// Record `ip` as having abused this server, at most once a day per
-/// address; private and loopback addresses are not recorded. The write
+/// IPv4 address or IPv6 /64; private and loopback addresses are not recorded. The write
 /// runs off the session's task.
 pub fn record_abuse(ip: std::net::IpAddr, reason: String) {
-    if !public(ip) || !first_today(ip, now()) {
+    let ip = ip.to_canonical();
+    let network = mailrs_auth_guard::normalize_ip(ip);
+    if !public(ip) || !first_today(network, now()) {
         return;
     }
     let Some(kevy) = KEVY.get().cloned() else {
@@ -153,15 +155,23 @@ pub fn record_abuse(ip: std::net::IpAddr, reason: String) {
             id: String::new(),
             at: now(),
             source: mailrs_reputation::Source::Abuse,
-            kind: mailrs_reputation::Kind::Ip,
-            value: ip.to_string(),
+            kind: if network.is_ipv6() {
+                mailrs_reputation::Kind::Cidr
+            } else {
+                mailrs_reputation::Kind::Ip
+            },
+            value: if network.is_ipv6() {
+                format!("{network}/64")
+            } else {
+                network.to_string()
+            },
             stance: mailrs_reputation::Stance::Deny,
             retracts: None,
             reason,
             actor: None,
         };
         if let Err(e) = kevy.with_conn(|c| screening::add_observation(c, o)) {
-            tracing::warn!(event = "screening_failed", stage = "observe", error = %e, %ip, "an abuse observation was not recorded");
+            tracing::warn!(event = "screening_failed", stage = "observe", error = %e, %network, "an abuse observation was not recorded");
         }
     });
 }
