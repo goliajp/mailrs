@@ -124,41 +124,38 @@ final class LayoutShotTests: MailrsUITestCase {
         }
     }
 
-    /// Every real message the stub was given, opened and photographed.
-    ///
-    /// `MAILRS_STUB_REAL` points the stub at mail captured from a live
-    /// mailbox — 600px marketing tables, CJK newsletters, cid images.
-    /// The hand-written fixture is one 760px table; what a reader
-    /// actually gets is more varied than that, and the width fix was
-    /// verified against the fixture alone.
-    func testPhotographsRealMail() {
-        let app = launch(signedIn: true, appearance: appearance)
-        guard app.staticTexts["Quarterly report and the follow-up notes"]
-            .waitForExistence(timeout: 15) else { return }
+    /// Photograph each supplied message only after the thread and its first message open.
+    func testPhotographsRealMail() throws {
+        struct Fixture: Decodable {
+            let key: String
+            let html: Bool
+        }
+        let value = ProcessInfo.processInfo.environment["MAILRS_SHOT_FIXTURES"] ?? "[]"
+        let fixtures = try JSONDecoder().decode([Fixture].self, from: Data(value.utf8))
+        try XCTSkipIf(fixtures.isEmpty, "Set MAILRS_STUB_REAL to a message fixture for this screenshot test.")
 
-        // Matched on the subject, not the stub's key for it: the list
-        // row draws sender, date and subject and no snippet, so the key
-        // never reaches the accessibility label.
-        let mail = [
-            // Not "配送": that subject carries zero-width characters
-            // between its glyphs — the preheader padding 4% of real
-            // HTML mail uses — so a plain substring never matches.
-            ("cid", "完了"), ("cjk", "お部屋探し"), ("darkaware", "Shu Wang"),
-            ("pdf", "Alignment"), ("textonly", "Pixel-7"), ("wide", "OpenClaw"),
-        ]
-        for (key, subject) in mail {
-            let row = app.buttons.containing(
-                NSPredicate(format: "label CONTAINS %@", subject)
-            ).firstMatch
-            guard row.waitForExistence(timeout: 5) else { continue }
+        let app = launch(signedIn: true, appearance: appearance)
+        let knownNames = ["cid", "cjk", "darkaware", "pdf", "textonly", "wide"]
+        for (index, fixture) in fixtures.enumerated() {
+            let key = fixture.key
+            let row = element(app, "row.conversation.real-\(key)")
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "The fixture message was missing from the inbox.")
             row.tap()
-            _ = app.staticTexts.containing(
-                NSPredicate(format: "label BEGINSWITH %@", "To:")
-            ).firstMatch.waitForExistence(timeout: 10)
-            shoot(app, "real-\(key)")
+            let recipient = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "To:")).firstMatch
+            XCTAssertTrue(recipient.waitForExistence(timeout: 10), "The fixture message did not open.")
+            if fixture.html {
+                // The card appears before WebKit has laid out the body at its fitted height.
+                let body = app.webViews.firstMatch
+                let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    body.exists && body.frame.height > 1 && body.isHittable
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [rendered], timeout: 15), .completed,
+                               "The HTML message body did not finish layout.")
+            }
+            let name = knownNames.contains(key) ? key : "message-\(index + 1)"
+            shoot(app, "real-\(name)")
             app.navigationBars.buttons.firstMatch.tap()
-            _ = app.staticTexts["Quarterly report and the follow-up notes"]
-                .waitForExistence(timeout: 10)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "The inbox did not reopen.")
         }
     }
 
@@ -315,11 +312,15 @@ final class LayoutShotTests: MailrsUITestCase {
         shoot(app, "53-lists-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).tap()
 
-        for (name, key) in [("Sent", "54-sent"), ("Junk", "55-junk"), ("Snoozed", "56-empty")] {
+        for (name, key) in [("Sent", "54-sent"), ("Junk", "55-junk"), ("Snoozed", "56-snoozed")] {
             tapInListsMenu(app, listTitle(name))
             Thread.sleep(forTimeInterval: 1.5)
             shoot(app, key)
         }
+        tapInListsMenu(app, "旅行")
+        let emptyLabel = app.staticTexts[listTitle("No conversations with this label")]
+        XCTAssertTrue(emptyLabel.waitForExistence(timeout: 10), "The empty label did not open.")
+        shoot(app, "56-empty")
         tapInListsMenu(app, listTitle("Inbox"))
         _ = row.waitForExistence(timeout: 10)
 

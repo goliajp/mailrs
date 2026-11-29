@@ -11,6 +11,10 @@
 #   ./scripts/ios-shots.sh large dark ja         # Japanese
 #   ./scripts/ios-shots.sh accessibility-extra-extra-extra-large
 #   ./scripts/ios-shots.sh large light zh-Hans testVerdictPanelAndLinkWarning
+#   MAILRS_STUB_REAL=/path/to/messages.json ./scripts/ios-shots.sh large light en testPhotographsRealMail
+#
+# The optional JSON fixture maps a message key to its subject, sender and
+# text or html body. Each entry produces a separate reading-screen image.
 #
 # Writes PNGs to ios/.shots/ (gitignored — they are pictures of a stub,
 # regenerated in a minute, and nothing downstream reads them).
@@ -30,6 +34,25 @@ ONLY="${4:-}"
 SIM_NAME="sim-mailrs"
 STUB_PORT=6039
 OUT="$PWD/.shots"
+
+# The test checks each requested fixture by thread ID, independent of its subject.
+fixtures='[]'
+if [ "$ONLY" = testPhotographsRealMail ] && [ -z "${MAILRS_STUB_REAL:-}" ]; then
+    echo "Set MAILRS_STUB_REAL to the message fixture to photograph." >&2
+    exit 1
+fi
+if [ -n "${MAILRS_STUB_REAL:-}" ]; then
+    fixtures=$(python3 - "$MAILRS_STUB_REAL" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as source:
+    messages = json.load(source)
+if not isinstance(messages, dict) or not messages:
+    raise SystemExit("The message fixture must be a nonempty JSON object.")
+print(json.dumps([{"key": key, "html": bool((messages[key].get("html") or "").strip())}
+                  for key in sorted(messages)]))
+PYTHON
+    )
+fi
 
 UDID=$(xcrun simctl list devices -j \
   | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for v in d.values() for x in v if x['name']=='$SIM_NAME'), ''))")
@@ -109,6 +132,7 @@ exported="$staging/export"
 # xcodebuild strips the prefix and passes the rest through to the
 # runner. Set plainly, the class skipped and the run reported success
 # with nothing in the output directory.
+TEST_RUNNER_MAILRS_SHOT_FIXTURES="$fixtures" \
 TEST_RUNNER_MAILRS_SHOTS=1 TEST_RUNNER_MAILRS_SHOTS_APPEARANCE="$APPEARANCE" \
   TEST_RUNNER_MAILRS_SHOTS_LANGUAGE="$LANGUAGE" xcodebuild -project Mailrs.xcodeproj -scheme Mailrs \
   -destination "id=$UDID" \
@@ -116,6 +140,12 @@ TEST_RUNNER_MAILRS_SHOTS=1 TEST_RUNNER_MAILRS_SHOTS_APPEARANCE="$APPEARANCE" \
   -resultBundlePath "$RESULT" \
   test 2>&1 \
   | awk '/✔|✘|error:|\*\* TEST/ { print; fflush() }'
+
+xcrun xcresulttool get test-results summary --path "$RESULT" | python3 -c '
+import json, sys
+result = json.load(sys.stdin)
+print("Screenshot tests: {passedTests} passed, {failedTests} failed, {skippedTests} skipped.".format(**result))
+'
 
 mkdir "$exported"
 xcrun xcresulttool export attachments --path "$RESULT" --output-path "$exported" >/dev/null
