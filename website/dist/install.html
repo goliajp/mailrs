@@ -236,7 +236,11 @@ python3 volume-backup.py preflight "$backup" --expect-domain example.org --expec
         <dt>Verify the recovered mailbox</dt>
         <dd>Point the webmail hostname at the recovery IP on your test workstation. Sign in, open a saved attachment and exchange mail with a test peer. In a separate browser profile, sign in as the installation’s super administrator and check that the SMTP live monitor at <code>/protocol</code> shows <strong>connected</strong>. Remove the workstation override after testing. Run the kit’s mail port checker with <code class="flag">--address</code> and the recovery IP to verify the ports and certificate before changing DNS.</dd>
         <dt>Move public traffic</dt>
-        <dd>If the sending IP changes, confirm outbound TCP 25 with the provider, set reverse DNS and check SPF for the new address. After cutover, check the sending IP and SPF, DKIM and DMARC results in a message received at an external mailbox.</dd>
+        <dd><p>Before switching traffic, save the recovery shell’s <code>COMPOSE_PROJECT_NAME</code> and <code>COMPOSE_FILE</code> in the recovered installation’s private <code>.env</code>. Replace the old values and keep <code>compose.images.json</code> last. Use the same directory for your service manager and scheduled backups.</p>
+          <p>Run both commands in the recovery shell. Then open a fresh login shell, enter the recovered installation directory and repeat them. The core container ID must be present and match in both shells, and every service must have the same configuration hash. If either differs, check the project name and file list before switching traffic.</p>
+<pre><code>docker compose ps --quiet core
+docker compose config --hash '*' | sort</code></pre>
+          <p>If the sending IP changes, confirm outbound TCP 25 with the provider, set reverse DNS and check SPF for the new address. After cutover, check the sending IP and SPF, DKIM and DMARC results in a message received at an external mailbox.</p></dd>
       </dl>
     </section>
     <section id="upgrade"><h2>Upgrade an installation</h2>
