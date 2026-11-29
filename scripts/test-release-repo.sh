@@ -3,7 +3,13 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 lab=$(mktemp -d)
-trap 'rm -rf -- "$lab"' EXIT
+cleanup() {
+    if [[ -e "$lab/workspace/.alt" ]]; then
+        (cd "$lab/alt" && alt workspace remove release-check) || return 1
+    fi
+    rm -rf -- "$lab"
+}
+trap cleanup EXIT
 git init -qb master "$lab/git"
 cd "$lab/git"
 git config user.name 'Release Test'
