@@ -72,8 +72,17 @@ test('Apple Mail setup leads to device credentials and verified manual settings'
       await section.getByRole('link', { name, exact: true }).click()
       assert.equal(new URL(page.url()).hash, hash)
       if (hash === '#mail-connection-settings') {
-        const table = await page.getByRole('table', { name: 'Mail connection settings' }).boundingBox()
-        assert.ok(table.y >= 0 && table.y + table.height <= 640)
+        const table = page.getByRole('table', { name: 'Mail connection settings' })
+        for (const [service, port, encryption] of [
+          ['Incoming IMAP', '993', 'SSL/TLS'],
+          ['Outgoing SMTP', '465', 'SSL/TLS'],
+          ['SMTP alternative', '587', 'STARTTLS'],
+        ]) {
+          const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: service, exact: true }) })
+          assert.deepEqual(await row.getByRole('cell').allTextContents(), [port, encryption])
+        }
+        const bounds = await table.boundingBox()
+        assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 640)
       } else {
         const hosted = page.getByRole('link', { name: 'webmail Security settings' })
         assert.equal(await hosted.getAttribute('href'), 'https://mail.golia.ai/settings?tab=security')
