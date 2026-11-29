@@ -248,6 +248,25 @@ test('manual downloads distinguish production releases with JavaScript disabled'
   try {
     await page.goto(url)
     const instructions = page.locator('#release-download')
+    const filenames = instructions.locator('li code')
+    assert.deepEqual(await filenames.allTextContents(), [
+      'mailrs-self-host-VERSION.tar.gz',
+      'mailrs-self-host-VERSION.tar.gz.sha256',
+    ])
+    for (const width of [375, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const [archive, checksum] = await filenames.evaluateAll(nodes => nodes.map(node => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return Array.from(range.getClientRects(), rect => ({
+          top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+        }))
+      }))
+      assert.equal(archive.length, 1)
+      assert.equal(checksum.length, 1)
+      assert.ok(archive[0].bottom <= checksum[0].top)
+      assert.ok([archive[0], checksum[0]].every(rect => rect.left >= 0 && rect.right <= width))
+    }
     assert.match(await instructions.innerText(), /stable server version/)
     assert.match(await instructions.innerText(), /Pre-release.*testing/)
     assert.equal(await instructions.getByRole('link').getAttribute('href'), releases)
