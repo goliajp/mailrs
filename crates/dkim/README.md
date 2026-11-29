@@ -4,7 +4,7 @@
 [![docs.rs](https://img.shields.io/docsrs/mailrs-dkim?style=flat-square&logo=docs.rs)](https://docs.rs/mailrs-dkim)
 [![License](https://img.shields.io/crates/l/mailrs-dkim?style=flat-square)](#license)
 
-Verify DKIM signatures on the raw bytes of an email message (RFC 6376).
+Sign and verify DKIM signatures on the raw bytes of an email message.
 Mailrs uses this crate alongside [mailrs-spf](https://crates.io/crates/mailrs-spf)
 to authenticate incoming mail.
 
@@ -25,47 +25,39 @@ async fn check_signature(raw_message: &[u8]) -> Result<mailrs_dkim::DkimResult, 
 }
 ```
 
-## What this crate does (1.0)
+## Verifying incoming mail
 
-- Parse `DKIM-Signature:` headers (all tags: v, a, b, bh, c, d, h,
-  l, q, s, t, x, i, z).
-- Canonicalization: **simple/simple, simple/relaxed, relaxed/simple,
-  relaxed/relaxed** — all four combinations per RFC 6376 §3.4.
-- Body hash computation (SHA-256) with optional length limit (`l=`).
-- Header hash computation over the signed-header list in order,
-  with the DKIM-Signature value itself appended with the `b=` tag
-  cleared (RFC 6376 §3.7).
-- Public-key fetch: TXT at `<selector>._domainkey.<domain>`.
-- Signature verification: **`a=rsa-sha256`** (covers ~99% of
-  real-world DKIM in 2026).
-- Returns the seven RFC 8601 vocabulary values:
-  `none / pass / fail / neutral / temperror / permerror / policy`.
-- Pluggable [`DkimResolver`] async trait — bring your own DNS or
-  use the bundled hickory-backed adapter.
+Pass the original message bytes to the verifier, including the headers,
+blank line and body. It looks up the public key in the DNS TXT record at
+`<selector>._domainkey.<domain>`. Both RSA-SHA256 (RFC 6376) and
+Ed25519-SHA256 (RFC 8463) are supported, with simple or relaxed
+canonicalization for headers and body.
 
-## What this crate does not (yet)
+Use `verify` for the first DKIM signature. Use `verify_all` when a
+sender and a forwarding service may each have signed the same message.
+It returns one result per signature in header order. For example, to
+collect the signing domains whose signatures passed:
 
-- **`a=ed25519-sha256`** (RFC 8463) — modern but rare. Deferred to
-  1.1. The header parser rejects with `UnsupportedAlgorithm`; treat
-  this as `PermError`.
-- **Multiple signatures**: `verify` finds the **first**
-  DKIM-Signature header. Most legitimate mail signs once; some
-  ARC-bridged mail signs multiple times. The trait shape allows a
-  future `verify_all` without breaking changes.
-- **DSN bounce signature verification** — same protocol shape, but
-  the DKIM-Signature is on a different header anchor; future addition.
-- **Author Domain Signing Practices** — historical (RFC 5617),
-  deprecated.
+```rust
+use mailrs_dkim::{verify_all, DkimResolver};
 
-## Why a new crate?
+async fn verified_domains(resolver: &impl DkimResolver, message: &[u8]) -> Vec<String> {
+    verify_all(resolver, message).await.iter()
+        .filter(|signature| signature.is_pass())
+        .map(|signature| signature.domain().to_owned())
+        .collect()
+}
+```
 
-`mail-auth` includes DKIM but bundles it with SPF + DMARC + ARC. We
-want each in a focused crate so:
-- the perf of each step is measurable independently
-- the API shape is tunable per-RFC
-- the crate's transitive deps stay tight per use case
+For a message without a DKIM signature, `verify` returns
+`DkimResult::None` and `verify_all` returns an empty list. For DMARC,
+check each passing signing domain for alignment with the From domain.
 
-`mailrs-spf` shipped first. This is its sibling.
+## Signing outgoing mail
+
+Supply a `DkimSigningKey` and `SignOpts` to `sign`. The result is a
+complete `DKIM-Signature:` header line, including its trailing CRLF.
+Prepend it to the same message bytes that you passed to the signer.
 
 ## Performance
 
