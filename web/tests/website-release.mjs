@@ -18,6 +18,8 @@ const asset = (name) => ({
   size: 15,
   state: 'uploaded',
 })
+const websiteName = 'mailrs-website-2.30.0.tar.gz'
+const websiteAssets = [asset(websiteName), asset(websiteName + '.sha256')]
 const stable = {
   assets: [asset(name), asset(name + '.sha256')],
   draft: false,
@@ -66,6 +68,8 @@ const missingArchive = /installation archive for Mailrs 2\.30\.0 is unavailable/
 const download = /Download Mailrs 2\.30\.0/
 for (const [label, latest, pages, expected] of [
   ['stable kit', stable, [], download],
+  ['website and server assets share a release', { ...stable, assets: [...websiteAssets, ...stable.assets] }, [], download],
+  ['only the website was uploaded', { ...stable, assets: websiteAssets }, [], missingArchive],
   ['web release ahead of server', web, [[web, preview, stable]], download],
   ['server on second page', web, [Array(20).fill(web), [stable]], download],
   ['unmarked candidate ahead of stable', { ...stable, tag_name: 'v3.0.0-rc.3' },
