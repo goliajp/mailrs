@@ -193,9 +193,9 @@ python3 check-client-settings.py \
             <p>From the installation directory, choose new directories on private, encrypted backup storage with room for the images and all volumes. Save the running installation’s images before the maintenance window.</p>
 <pre><code>images=/mnt/backups/mailrs-images-$(date -u +%Y%m%dT%H%M%SZ)
 python3 volume-backup.py save-images "$images"</code></pre>
-            <p>After the image archive succeeds, schedule downtime. In the same shell, stop the installation and back up its volumes. Wait for <code>backup complete</code>.</p>
-<p>While the original core is running, record its Compose project name with your backup inventory.</p>
+            <p>While the original core is running, record its Compose project name with your backup inventory.</p>
 <pre><code>docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$(docker compose ps -q core)"</code></pre>
+            <p>Once the image archive is complete and the project name is recorded, schedule downtime. In the same shell, stop the installation and back up its volumes. Wait for <code>backup complete</code>.</p>
 <pre><code>backup=/mnt/backups/mailrs-data-$(date -u +%Y%m%dT%H%M%SZ)
 docker compose stop &amp;&amp;
   python3 volume-backup.py backup "$backup" --images "$images"</code></pre>
