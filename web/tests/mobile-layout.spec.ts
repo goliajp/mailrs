@@ -245,6 +245,8 @@ test.describe('mail labels on a touch screen', () => {
     const tab = page.getByRole('tablist', { name: 'Mail lists' }).getByRole('tab', { name: 'Notifications and promotions', exact: true })
     await tab.tap()
     await expect(tab).toHaveAttribute('aria-selected', 'true')
+    const lists = page.getByRole('tablist', { name: 'Mail lists' })
+    expect((await lists.boundingBox())?.height).toBeLessThanOrEqual(100)
     await expect(tab).toBeInViewport({ ratio: 1 })
     expect(await tab.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath('notifications-and-promotions.png') })

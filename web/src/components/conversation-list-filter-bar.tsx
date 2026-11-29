@@ -118,7 +118,7 @@ export const FilterBar = memo(function FilterBar() {
           gets more rows, not broken labels. */}
       <div
         aria-label={t('list.tabs')}
-        className="folders:hidden grid flex-1 grid-cols-[repeat(auto-fill,minmax(calc(var(--tab-min)_+_0.75rem),1fr))] gap-1"
+        className="folders:hidden grid min-w-0 flex-1 gap-1 max-sm:auto-cols-max max-sm:grid-flow-col max-sm:grid-rows-[repeat(2,44px)] max-sm:overflow-x-auto sm:grid-cols-[repeat(auto-fill,minmax(calc(var(--tab-min)_+_0.75rem),1fr))]"
         onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', 'horizontal')}
         ref={tabsRef}
         role="tablist"
