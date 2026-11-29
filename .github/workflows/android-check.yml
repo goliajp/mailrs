@@ -34,6 +34,36 @@ jobs:
             echo "Release APK contains a debug network exception" >&2
             exit 1
           fi
+      - name: Check the packaged backup and device transfer rules
+        working-directory: android
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/mailrs-manifest.xml"
+          rules=$(awk '$NF == "xml/data_extraction_rules" { getline; print $3 }' "$RUNNER_TEMP/mailrs-resources.txt")
+          "$analyzer" resources xml --file "$rules" "$apk" > "$RUNNER_TEMP/mailrs-backup.xml"
+          python3 - <<'PYTHON'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          app = ET.parse(tmp / "mailrs-manifest.xml").find("application")
+          ns = "{http://schemas.android.com/apk/res/android}"
+          assert app.get(ns + "allowBackup") == "false"
+          assert app.get(ns + "fullBackupContent") == "false"
+          resources = (tmp / "mailrs-resources.txt").read_text().splitlines()
+          ids = [line.split()[1] for line in resources if line.split()[-1:] == ["xml/data_extraction_rules"]]
+          assert len(ids) == 1
+          assert app.get(ns + "dataExtractionRules") in {"@xml/data_extraction_rules", "@ref/" + ids[0]}
+          rules = ET.parse(tmp / "mailrs-backup.xml").getroot()
+          domains = {"root", "file", "database", "sharedpref", "external",
+                     "device_root", "device_file", "device_database", "device_sharedpref"}
+          for mode in ("cloud-backup", "device-transfer"):
+              entries = rules.find(mode)
+              assert entries is not None, mode
+              assert {(e.tag, e.get("domain"), e.get("path")) for e in entries} == {
+                  ("exclude", domain, ".") for domain in domains}, mode
+          PYTHON
       - name: Validate the release app bundle
         working-directory: android
         run: |
