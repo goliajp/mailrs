@@ -113,6 +113,14 @@ The host provides:
 - `/apps/mailrs/web` — the built web client (`cd web && bun run build`);
 - `/apps/mailrs/kevy.toml` — the `kevy-server` configuration (`deploy/kevy.toml`).
 
+The hosted backup service’s default encrypted archive contains the embedded
+Kevy store, Maildir, shared Kevy data and DKIM keys. During recovery, also
+account for accepted mail awaiting delivery in `/data/.spool` and JMAP
+uploads in `/data/jmap-uploads`. Both are outside the default archive.
+Before a hosted upgrade, retain a consistent snapshot of the complete data
+volumes and the host configuration listed above. Keep the age decryption
+identity available on the recovery machine.
+
 For iOS notifications, the core defaults to the APNs sandbox used by Xcode
 development builds. For TestFlight or App Store builds, set
 `MAILRS_APNS_ENDPOINT=https://api.push.apple.com` in the host’s `.env`
