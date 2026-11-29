@@ -78,8 +78,7 @@ print(here[0]['hardwareProperties']['udid'] if here else '')
     fi
     APP=/tmp/mailrs-device/Build/Products/Debug-iphoneos/Mailrs.app
     [ -d "$APP" ] || { echo "!! no built app at $APP"; exit 1; }
-    if ! push_environment=$(codesign -d --xml --entitlements - "$APP" 2>/dev/null |
-        plutil -extract aps-environment raw -o - -) || [[ $push_environment != development ]]; then
+    if ! ../scripts/check-ios-push-entitlement.sh "$APP" development; then
         echo "!! The signed Debug app needs the development APNs entitlement." >&2
         echo "!! Check the App ID push capability and the development profile used by Xcode." >&2
         exit 1
