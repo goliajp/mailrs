@@ -191,6 +191,14 @@ The Mac interface suite needs a logged-in desktop session that permits
 Xcode UI automation. The iPhone and iPad targets require iOS or iPadOS 18
 or later. The Mac target requires macOS 26 or later.
 
+The iPhone and Android suites skip the installed-server test when run on their
+own. To verify delivery against a running Mailrs installation, follow
+[Rehearse an installation](deploy/self-host/README.md#rehearse-an-installation)
+from a source checkout. Add `--check-ios` or `--check-android` to the
+installation exercise. The app signs in to a temporary mailbox over HTTPS,
+reads mail delivered by an SMTP peer and sends mail back to that peer.
+Run the exercise with each storage backend you intend to ship.
+
 ## Configuration
 
 Every setting is a `MAILRS_*` environment variable. The ones a deployment
