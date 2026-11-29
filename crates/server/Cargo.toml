@@ -3,7 +3,7 @@ name = "mailrs-server"
 version.workspace = true
 edition = "2024"
 license = "Apache-2.0 OR MIT"
-description = "The SQL core (mailrs-pg-core): the core-api, spool drain and mail protocols over PostgreSQL or spg. Not deployed."
+description = "Mailrs SQL core for PostgreSQL, with optional embedded spg support. Serves the core API and mail protocols and processes queued mail."
 publish = false
 
 [lints]
