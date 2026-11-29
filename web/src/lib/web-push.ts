@@ -97,10 +97,15 @@ async function activated(reg: ServiceWorkerRegistration): Promise<void> {
   if (reg.active) return
   const worker = reg.installing ?? reg.waiting
   if (!worker) return
-  await new Promise<void>((done) => {
-    worker.addEventListener('statechange', () => {
-      if (worker.state === 'activated') done()
-    })
+  await new Promise<void>((resolve, reject) => {
+    const onStateChange = () => {
+      if (worker.state !== 'activated' && worker.state !== 'redundant') return
+      worker.removeEventListener('statechange', onStateChange)
+      if (worker.state === 'activated') resolve()
+      else reject(new Error('The push service worker could not activate.'))
+    }
+    worker.addEventListener('statechange', onStateChange)
+    onStateChange()
   })
 }
 

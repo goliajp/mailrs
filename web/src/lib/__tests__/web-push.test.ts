@@ -68,4 +68,25 @@ describe('web push setup', () => {
       resume: true,
     })
   }, 2000)
+
+  it('ends the subscription attempt if the installing worker becomes redundant', async () => {
+    const worker = new EventTarget() as EventTarget & { state: string }
+    worker.state = 'installing'
+    const subscribe = vi.fn()
+    vi.stubGlobal('Notification', { requestPermission: () => Promise.resolve('granted') })
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register: async () => {
+          setTimeout(() => {
+            worker.state = 'redundant'
+            worker.dispatchEvent(new Event('statechange'))
+          }, 0)
+          return { installing: worker, pushManager: { subscribe } }
+        },
+      },
+    })
+    await expect(enableWebPush('BP8A_w')).rejects.toThrow('could not activate')
+    expect(subscribe).not.toHaveBeenCalled()
+  }, 2000)
 })
