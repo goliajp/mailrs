@@ -15,6 +15,15 @@ final class VerdictFlowTests: MailrsUITestCase {
         let panel = element(app, "verdict-panel")
         XCTAssertTrue(panel.waitForExistence(timeout: 15), "no verdict panel on a held message")
         XCTAssertTrue(app.staticTexts["Held: suspected fraud"].exists)
+        let join = element(app, "invite.join")
+        XCTAssertTrue(join.waitForExistence(timeout: 10))
+        XCTAssertLessThan(panel.frame.minY, join.frame.minY,
+                          "The risk assessment should precede the meeting action")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "held-invitation"
+        shot.lifetime = .keepAlways
+        add(shot)
+
         // the rule's own sentence, with the name it carries
         let identity = element(app, "verdict-layer-identity")
         XCTAssertTrue(identity.exists, "no identity layer")

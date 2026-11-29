@@ -282,6 +282,8 @@ struct MessageCard: View {
                 .accessibilityIdentifier("load-images")
             }
 
+            VerdictPanel(messageId: message.messageId, threadId: threadId, verdict: $verdict)
+
             // Above the body, because the meeting is what the message
             // is about and the HTML around it is packaging.
             // One view for both: an invitation when the message
@@ -289,7 +291,6 @@ struct MessageCard: View {
             // prose when it does not — which is most mail about a
             // meeting.
             InviteCard(uid: message.uid, method: message.inviteMethod)
-            VerdictPanel(messageId: message.messageId, threadId: threadId, verdict: $verdict)
             switch MessageContent.body(html: message.htmlBody, text: message.textBody) {
             case .html(let html):
                 TrackersNote(count: TrackingPixels.count(html: html))
