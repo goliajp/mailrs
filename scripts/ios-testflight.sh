@@ -26,27 +26,20 @@ case "$#" in
     *) echo "usage: ios-testflight.sh <version> [--export-only]" >&2; exit 2 ;;
 esac
 TEAM=KF79DRC524
-OUT="/tmp/mailrs-ios-release"
-if "$export_only"; then
-    OUT=$(mktemp -d "${TMPDIR:-/tmp}/mailrs-ios-export.XXXXXXXX")
-fi
+OUT=$(mktemp -d "${TMPDIR:-/tmp}/mailrs-ios-release.XXXXXXXX")
 ARCHIVE="$OUT/Mailrs.xcarchive"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 
-if ! "$export_only"; then
-    rm -rf "$OUT"
-    mkdir -p "$OUT"
-fi
-
-say "[1/3] xcodegen"
+say "Release files: $OUT"
+say "[1/4] xcodegen"
 (cd ios && xcodegen generate --spec project.yml >/dev/null)
 
-say "[2/3] archive $VERSION (${BUILD:-1})"
+say "[2/4] archive $VERSION (${BUILD:-1})"
 (cd ios && xcodebuild -project Mailrs.xcodeproj -scheme Mailrs \
     -configuration Release -destination "generic/platform=iOS" \
-    -archivePath "$ARCHIVE" \
+    -archivePath "$ARCHIVE" -derivedDataPath "$OUT/DerivedData" \
     MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${BUILD:-1}" \
     -allowProvisioningUpdates archive) > "$OUT/archive.log" 2>&1 \
     || { grep -E "error:" "$OUT/archive.log" | sort -u | head; die "archive failed: $OUT/archive.log"; }
@@ -108,9 +101,7 @@ sed -i "" "s|<string>export</string>|<string>upload</string>|" "$OUT/export.plis
     -exportPath "$OUT/upload" -exportOptionsPlist "$OUT/export.plist" \
     -allowProvisioningUpdates) > "$OUT/upload.log" 2>&1 \
     || {
-        grep -iE "error|missingApp|Invalid" "$OUT/upload.log" | sort -u | head -5
-        LOGS=$(ls -dt /var/folders/*/*/T/Mailrs*.xcdistributionlogs 2>/dev/null | head -1)
-        [ -n "$LOGS" ] && grep -ihE "step failed|error" "$LOGS"/*.log 2>/dev/null | tail -5
+        grep -iE "error|missingApp|Invalid" "$OUT/upload.log" | sort -u | head -5 || true
         die "upload failed: $OUT/upload.log"
     }
 grep -q "Upload succeeded" "$OUT/upload.log" || die "no upload confirmation in $OUT/upload.log"
