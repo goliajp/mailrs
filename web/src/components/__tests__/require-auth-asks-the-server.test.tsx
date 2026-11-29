@@ -3,7 +3,7 @@
 
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const me = { answer: null as null | Promise<Record<string, unknown>> | Record<string, unknown> }
@@ -19,12 +19,21 @@ import { authAtom } from '@/store/auth'
 
 afterEach(cleanup)
 
+function LoginPage() {
+  const [params] = useSearchParams()
+  return (
+    <p>
+      login page <span>{params.get('return_to')}</span>
+    </p>
+  )
+}
+
 function show(store = createStore()) {
   return render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={['/mail']}>
+      <MemoryRouter initialEntries={['/mail?folder=Inbox#message']}>
         <Routes>
-          <Route element={<p>login page</p>} path="/login" />
+          <Route element={<LoginPage />} path="/login" />
           <Route
             element={
               <RequireAuth>
@@ -59,6 +68,7 @@ describe('signed-in check', () => {
     me.answer = null
     show()
     expect(await screen.findByText('login page')).toBeDefined()
+    expect(screen.getByText('/mail?folder=Inbox#message')).toBeDefined()
   })
 })
 
