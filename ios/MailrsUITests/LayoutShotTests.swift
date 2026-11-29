@@ -243,16 +243,17 @@ final class LayoutShotTests: MailrsUITestCase {
         armVerdicts()
         openOrdinaryThread(app)
         let panel = element(app, "verdict-panel")
-        _ = panel.waitForExistence(timeout: 15)
+        XCTAssertTrue(panel.waitForExistence(timeout: 15))
         shoot(app, "30-verdict-panel")
         let flagged = app.webViews.links["www.golia.jp/login"]
-        if flagged.waitForExistence(timeout: 10) {
-            bringIntoView(app, flagged, named: "the flagged link")
-            shoot(app, "31-link-warning")
-            flagged.tap()
-            _ = app.alerts.firstMatch.waitForExistence(timeout: 5)
-            shoot(app, "32-link-question")
+        guard flagged.waitForExistence(timeout: 10) else {
+            return XCTFail("The fixture message must contain its flagged link")
         }
+        bringIntoView(app, flagged, named: "the flagged link")
+        shoot(app, "31-link-warning")
+        flagged.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "32-link-question")
     }
 
     /// Switching lists while the first page is out: what the screen shows
