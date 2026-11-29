@@ -121,6 +121,12 @@ Before a hosted upgrade, retain a consistent snapshot of the complete data
 volumes and the host configuration listed above. Keep the age decryption
 identity available on the recovery machine.
 
+Verify the encrypted archive against its saved SHA-256 before restoring.
+Run `mailrs-backup restore ARCHIVE IDENTITY EMPTY_DIRECTORY` in an isolated
+location and wait for a successful exit before using any recovered files.
+An interrupted restore can leave partial files. Retry with a verified
+archive in a fresh empty directory and keep the failed output separate.
+
 For iOS notifications, the core defaults to the APNs sandbox used by Xcode
 development builds. For TestFlight or App Store builds, set
 `MAILRS_APNS_ENDPOINT=https://api.push.apple.com` in the host’s `.env`
