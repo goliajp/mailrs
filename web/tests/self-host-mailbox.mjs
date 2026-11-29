@@ -83,10 +83,13 @@ async function signIn(target, mailbox, secret, entry = '/login') {
     target.off('requestfailed', recordFailure)
   }
   if (!login.ok()) throw new Error(`Sign-in for ${mailbox} returned HTTP ${login.status()}`)
-  const account = await login.json()
-  if (account.requires_totp) throw new Error(`Unexpected authenticator challenge for ${mailbox}`)
-  if (account.address !== mailbox) throw new Error(`Sign-in did not return the expected mailbox ${mailbox}`)
   await target.waitForURL((url) => url.pathname !== '/login')
+  const signedInAddress = await target.evaluate(async () => {
+    const profile = await fetch('/api/auth/me')
+    if (!profile.ok) throw new Error(`Session profile returned HTTP ${profile.status}`)
+    return (await profile.json()).address
+  })
+  if (signedInAddress !== mailbox) throw new Error(`Sign-in did not establish a session for ${mailbox}`)
 }
 let failurePage = page
 try {
