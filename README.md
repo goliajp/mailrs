@@ -117,6 +117,17 @@ The hosted backup service’s default encrypted archive contains the embedded
 Kevy store, Maildir, shared Kevy data and DKIM keys. During recovery, also
 account for accepted mail awaiting delivery in `/data/.spool` and JMAP
 uploads in `/data/jmap-uploads`. Both are outside the default archive.
+
+To include those directories in the scheduled archive, first verify both exist
+on the mailbox volume. Add the following line to `/apps/mailrs/ops/backup.env`,
+preserving any existing settings. The list replaces all default sources.
+Recreate the backup service during the deployment window, then restore a
+new archive in isolation and check sample files from both directories.
+
+```dotenv
+MAILRS_BACKUP_SOURCES=kevy-fastcore=kevy:/data/kevy-fastcore,maildir=maildir:/data/maildir,kevy-server=kevy:/kevy-server,dkim=files:/dkim,spool=files:/data/.spool,jmap-uploads=files:/data/jmap-uploads
+```
+
 Before a hosted upgrade, retain a consistent snapshot of the complete data
 volumes and the host configuration listed above. Keep the age decryption
 identity available on the recovery machine.
