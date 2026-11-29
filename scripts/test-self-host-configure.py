@@ -44,6 +44,15 @@ class ConfigureTests(unittest.TestCase):
                     member = f"mailrs-self-host-{version}/web/tests/{script.name}"
                     self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
 
+    def test_kit_version_fits_both_image_tags(self):
+        for length, accepted in ((125, True), (126, False)):
+            with self.subTest(length=length):
+                version = "1.0.0-" + "x" * (length - 6)
+                result = subprocess.run([sys.executable, ROOT / "scripts/package-self-host.py",
+                                         version, self.install], capture_output=True)
+                self.assertEqual(result.returncode == 0, accepted)
+                self.assertEqual((self.install / f"mailrs-self-host-{version}.tar.gz").exists(), accepted)
+
     def test_kit_readme_identifies_prereleases(self):
         for version, preview in (("3.0.0", False), ("3.0.0-rc.3", True), ("3.0.0-beta.1", True)):
             with self.subTest(version=version):

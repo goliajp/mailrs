@@ -66,6 +66,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", args.version):
         parser.error("expected a release version such as 2.264.0")
+    if len(args.version + "-pg") > 128:
+        parser.error("release version exceeds the image tag limit with the PostgreSQL -pg suffix")
     if args.commit is not None and not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         parser.error("expected a full 40-character lowercase release commit")
     name = f"mailrs-self-host-{args.version}"
