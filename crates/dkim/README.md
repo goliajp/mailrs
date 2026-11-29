@@ -4,27 +4,25 @@
 [![docs.rs](https://img.shields.io/docsrs/mailrs-dkim?style=flat-square&logo=docs.rs)](https://docs.rs/mailrs-dkim)
 [![License](https://img.shields.io/crates/l/mailrs-dkim?style=flat-square)](#license)
 
-RFC 6376 DKIM signature verifier. Pairs with
-[`mailrs-spf`](https://crates.io/crates/mailrs-spf) and
-[`mailrs-rfc5322`](https://crates.io/crates/mailrs-rfc5322) to give
-mailrs full ownership of the inbound email-auth stack — together
-they replace the `mail-auth` umbrella crate with shape we control.
+Verify DKIM signatures on the raw bytes of an email message (RFC 6376).
+Mailrs uses this crate alongside [mailrs-spf](https://crates.io/crates/mailrs-spf)
+to authenticate incoming mail.
 
 ## Quickstart
 
-```rust,ignore
-use mailrs_dkim::{verify, HickoryDkimResolver};
-use hickory_resolver::TokioResolver;
+This example uses the default `hickory` feature and `hickory-resolver` 0.26
+to look up the signing domain’s public key.
 
-# async fn run(raw_message: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-let inner = TokioResolver::builder_tokio()?.build();
-let resolver = HickoryDkimResolver::new(inner);
+```rust,no_run
+# #[cfg(feature = "hickory")]
+async fn check_signature(raw_message: &[u8]) -> Result<mailrs_dkim::DkimResult, Box<dyn std::error::Error>> {
+    use hickory_resolver::TokioResolver;
+    use mailrs_dkim::{verify, HickoryDkimResolver};
 
-let result = verify(&resolver, raw_message).await;
-// Returns mailrs_dkim::DkimResult: Pass / Fail / Neutral / TempError /
-// PermError / None / Policy.
-# Ok(())
-# }
+    let dns = TokioResolver::builder_tokio()?.build()?;
+    let resolver = HickoryDkimResolver::new(dns);
+    Ok(verify(&resolver, raw_message).await)
+}
 ```
 
 ## What this crate does (1.0)
