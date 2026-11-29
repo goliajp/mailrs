@@ -63,19 +63,20 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 # cargo and the tests it started go with it.
 remote_args=(/usr/local/bin/bench-lock heavy --max-wait 1800 --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
-remote_args+=(bash -s -- "$DIR" "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-150}" "${GATE_TEST_SPG:-0}")
-printf -v remote_command ' %q' "${remote_args[@]}"
+remote_args+=(bash -s -- "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-150}" "${GATE_TEST_SPG:-0}")
+printf -v lock_command ' %q' "${remote_args[@]}"
+# SSH starts in the remote user's home. Record this checkout as the lock cwd.
+printf -v remote_command 'mkdir -p -- %q && cd -- %q && exec%s' \
+    "${DIR:-work/mailrs-gate}" "${DIR:-work/mailrs-gate}" "$lock_command"
 # Each argument above was shell-quoted before ssh passes it to the remote shell.
 # shellcheck disable=SC2029
 ssh "$remote_user@$remote_address" "$remote_command" <<'EOF'
 set -euo pipefail
-build_dir=${1:-"$HOME/work/mailrs-gate"}
-stage=$2
-jobs=$3
-ceiling=$4
-test_spg=$5
-mkdir -p "$build_dir"
-cd "$build_dir"
+build_dir=$PWD
+stage=$1
+jobs=$2
+ceiling=$3
+test_spg=$4
 if ! mkdir .mailrs-gate-running; then
     echo "A release gate already owns $build_dir" >&2
     exit 1
