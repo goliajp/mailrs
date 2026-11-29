@@ -11,9 +11,9 @@ name: release-web
 # + seq lets multiple web-only releases land on the same day without
 # colliding with the Rust binary's `v<X.Y.Z>` SemVer.
 #
-# Developer flow:
-#   git flow release start web-v2026.06.08-1
-#   GIT_MERGE_AUTOEDIT=no git flow release finish -p -m "Web release" web-v2026.06.08-1
+# From a clean develop checkout, preview the tag with:
+#   bash scripts/release-tag.sh web-v2026.06.08-1 --dry-run
+# Run the same command without --dry-run to confirm and push the tag.
 
 on:
   push:
