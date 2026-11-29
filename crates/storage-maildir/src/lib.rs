@@ -88,7 +88,7 @@ pub struct MessageId(pub String);
 /// prefix and a flags suffix. Lookups search both delivery directories,
 /// including when the message has moved since the reference was recorded.
 ///
-////// ```
+/// ```
 /// use mailrs_maildir::{locate, MessageId};
 /// let (dir, id) = locate("/data/maildir/x.com/bob", "1234.M5.host").unwrap();
 /// assert_eq!(id, MessageId("1234.M5.host".into()));
