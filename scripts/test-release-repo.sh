@@ -55,4 +55,16 @@ for tree in git alt; do
     [[ -L "$lab/$tree-out/link" && -x "$lab/$tree-out/scripts/release-tag.sh" ]]
 done
 cmp "$lab/git.tar" "$lab/alt.tar"
+cd "$lab/alt"
+alt workspace add release-check "$lab/workspace"
+cd "$lab/workspace"
+source scripts/release-repo.sh
+release_require_clean
+echo parallel > document
+alt add document
+alt commit -m 'Workspace-only change'
+workspace_commit=$(release_head)
+[[ $workspace_commit != "$commit" ]]
+[[ $(release_read_tree show HEAD:document) == parallel ]]
+[[ $(release_read_tree rev-list --count HEAD) == 2 ]]
 echo 'Git and alt both archived the committed tree and refused a dirty release.'
