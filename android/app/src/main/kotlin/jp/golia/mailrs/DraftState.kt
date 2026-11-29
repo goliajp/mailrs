@@ -90,6 +90,9 @@ data class Draft(
     /** The account's templates, read when the composer opens. */
     @kotlinx.serialization.Transient
     val templates: List<jp.golia.mailrs.wire.Template> = emptyList(),
+    /** Start a freshly opened reply above its quoted message. */
+    @kotlinx.serialization.Transient
+    val focusReplyBody: Boolean = false,
 ) {
     /** Nothing typed, nothing quoted and no file kept: not worth saving. */
     val isEmpty: Boolean

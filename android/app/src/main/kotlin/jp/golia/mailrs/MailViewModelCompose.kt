@@ -96,6 +96,7 @@ fun MailViewModel.compose(
                 replyTo.internalDate,
                 replyTo.textBody.orEmpty(),
             ),
+            focusReplyBody = true,
             inReplyTo = replyTo.messageId,
             replyToThreadId = _state.value.open?.threadId,
         )

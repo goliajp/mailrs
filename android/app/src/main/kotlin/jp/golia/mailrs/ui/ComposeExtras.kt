@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -151,7 +153,15 @@ fun ScheduledLine(at: Long?, onClear: () -> Unit) {
 @Composable
 fun MessageBodyEditor(draft: Draft, vm: MailViewModel, modifier: Modifier = Modifier) {
     val theme = LocalTheme.current
-    var field by remember(draft.id) { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
+    val focus = remember { FocusRequester() }
+    val startAboveQuote = remember(draft.id) { draft.focusReplyBody && draft.body.startsWith("\n\n") }
+    var field by remember(draft.id) {
+        val caret = if (startAboveQuote) 0 else draft.body.length
+        mutableStateOf(TextFieldValue(draft.body, TextRange(caret)))
+    }
+    LaunchedEffect(draft.id) {
+        if (startAboveQuote) focus.requestFocus()
+    }
     LaunchedEffect(draft.id, draft.body) {
         // Keyboard edits can reach the view model after this effect was scheduled.
         // Only apply external changes that still belong to the open draft.
@@ -201,6 +211,7 @@ fun MessageBodyEditor(draft: Draft, vm: MailViewModel, modifier: Modifier = Modi
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .focusRequester(focus)
                     .testTag("field.body"),
             )
         }

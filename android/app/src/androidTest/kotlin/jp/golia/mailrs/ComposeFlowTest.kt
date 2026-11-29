@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -71,7 +72,13 @@ class ComposeFlowTest : MailrsUiTest() {
 
         // The recipients and the quoted history are already filled by
         // `ReplyRecipients`; a person types their answer above it.
-        compose.onNodeWithTag("field.body").performTextInput("Thanks — noted.")
+        val editor = compose.onNodeWithTag("field.body")
+        editor.assertIsFocused()
+        val history = editor.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertTrue(history.startsWith("\n\n"))
+        editor.performTextInput("Thanks — noted.")
+        assertEquals("Thanks — noted." + history,
+            editor.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         compose.onNodeWithTag("button.send").performClick()
 
         // Wait for the thread to be back — a positive signal. Waiting
