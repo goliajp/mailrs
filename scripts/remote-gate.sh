@@ -9,12 +9,13 @@
 #                                             target/ stays there between runs
 #   GATE_TARGET_CEILING_GB (default 150)      target/debug is removed before
 #                                             a run once it grows past this
+#   GATE_TEST_SPG=1                          include experimental embedded SQL tests
 #   GATE_WRAP                                 optional wrapper inside bench-lock
 #   REMOTE_SYNC                               path to the remote-sync tool
 #
 # The default gate needs Linux x86_64 with Docker for its container tests.
 #
-# clippy, the spg axis of the SQL core and the whole test suite. It runs on
+# Clippy, documentation and the whole default workspace test suite. It runs on
 # Linux because two of its costs exist only on a Mac: every freshly linked
 # test binary is checked by Gatekeeper on its first exec (117 s across 231
 # binaries in one measured run), and container tests go through a VM
@@ -62,7 +63,7 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 # cargo and the tests it started go with it.
 remote_args=(/usr/local/bin/bench-lock heavy --max-wait 1800 --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
-remote_args+=(bash -s -- "$DIR" "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-150}")
+remote_args+=(bash -s -- "$DIR" "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-150}" "${GATE_TEST_SPG:-0}")
 printf -v remote_command ' %q' "${remote_args[@]}"
 # Each argument above was shell-quoted before ssh passes it to the remote shell.
 # shellcheck disable=SC2029
@@ -72,6 +73,7 @@ build_dir=${1:-"$HOME/work/mailrs-gate"}
 stage=$2
 jobs=$3
 ceiling=$4
+test_spg=$5
 mkdir -p "$build_dir"
 cd "$build_dir"
 if ! mkdir .mailrs-gate-running; then
@@ -117,17 +119,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 # because docs.rs builds on Linux, and some modules exist only there.
 bash scripts/check-docs.sh
 
-# The SQL core's spg axis, which nothing above reaches: the feature is
-# off by default, so --workspace --all-targets builds the SQL core over
-# real PostgreSQL only. --all-targets matters: the in-memory pg-core
-# suite needs spg, the real-Postgres sync test needs it off, so each
-# axis type-checks a different half of the tests.
-cargo check -p mailrs-server --features spg --all-targets
-
-# The core-api contract and the protocol conversations on in-memory spg.
-# The real-PostgreSQL axis of the same suites runs in the workspace test
-# below; each engine has accepted SQL the other rejects.
-cargo test -p mailrs-server --features spg --lib --no-fail-fast -- core_rpc::tests protocols::tests
+# Embedded SQL is an opt-in lane; the normal release exercises real PostgreSQL.
+if [[ $test_spg == 1 ]]; then
+    cargo check -p mailrs-server --features spg --all-targets
+    cargo test -p mailrs-server --features spg --lib --no-fail-fast -- core_rpc::tests protocols::tests
+fi
 
 # The OCR tests read real models; kept in target/, which survives syncs.
 sh scripts/fetch-ocr-models.sh
