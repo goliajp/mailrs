@@ -141,16 +141,18 @@ fun MailViewModel.editDraft(
     subject: String? = null,
     body: String? = null,
 ) {
-    val draft = _state.value.composing ?: return
-    _state.update { it.copy(
-        composing = draft.copy(
+    val id = _state.value.composing?.id ?: return
+    _state.update { state ->
+        val draft = state.composing
+        if (draft == null || draft.id != id) return@update state
+        state.copy(composing = draft.copy(
             to = to ?: draft.to,
             cc = cc ?: draft.cc,
             bcc = bcc ?: draft.bcc,
             subject = subject ?: draft.subject,
             body = body ?: draft.body,
-        ),
-    ) }
+        ))
+    }
 }
 /**
  * @param schedule when it should leave. [SendSchedule.Now] sends at
