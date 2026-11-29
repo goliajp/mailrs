@@ -43,7 +43,7 @@ struct SettingsView: View {
             Form {
                 Section("Account") {
                     LabeledContent("Signed in as", value: session.myAddress)
-                    LabeledContent("Server", value: session.baseURL.host() ?? "—")
+                    LabeledContent("Server", value: ServerAddress.display(session.baseURL.absoluteString))
                     // Not under Administration: a key acts as *this*
                     // account, and revoking one is the account holder's
                     // business rather than an operator's.
