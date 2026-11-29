@@ -60,7 +60,7 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 # took 26 s on a busy runner, 2026-10-21); the whole gate gets 90, enough
 # for a cold build of the workspace. timeout kills its process group, so
 # cargo and the tests it started go with it.
-remote_args=(/usr/local/bin/bench-lock heavy --max-wait 1800 --until "+90m mailrs release gate")
+remote_args=(/usr/local/bin/bench-lock heavy --key mailrs:gate:release --max-wait 1800 --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
 remote_args+=(unshare --mount --propagation private bash -s -- "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-28}" "${GATE_TEST_SPG:-0}")
 printf -v lock_command ' %q' "${remote_args[@]}"
