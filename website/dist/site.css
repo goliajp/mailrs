@@ -111,7 +111,10 @@ footer .wordmark { font-size: 1.12rem }
 }
 @media (max-width: 650px) {
   .wrap, .mast { width: calc(100% - 2rem) }
-  .mast { padding-block: 1rem }
+  .mast { flex-wrap: wrap; gap: .25rem .5rem; padding-block: .65rem }
+  .mast nav { flex-wrap: wrap; gap: .25rem .65rem }
+  .mast a { display: inline-flex; align-items: center; min-height: 44px }
+  .mast nav a { white-space: nowrap }
   .wordmark { font-size: 1.32rem }
   nav a, footer a { font-size: .9rem }
   .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.75rem }
