@@ -159,7 +159,10 @@ manifest = os.path.join(out, "manifest.json")
 if not os.path.exists(manifest):
     print("!! no manifest — the run produced no attachments")
     raise SystemExit(1)
-for entry in json.load(open(manifest)):
+with open(manifest) as source:
+    entries = json.load(source)
+for entry in entries:
+    screenshots = []
     for att in entry.get("attachments", []):
         src = os.path.join(out, att["exportedFileName"])
         name = att.get("suggestedHumanReadableName") or att.get("name") or ""
@@ -179,7 +182,12 @@ for entry in json.load(open(manifest)):
         if target != src and os.path.exists(target):
             raise SystemExit(f"duplicate screenshot name: {stem}")
         shutil.move(src, target)
-os.remove(manifest)
+        att["exportedFileName"] = os.path.basename(target)
+        screenshots.append(att)
+    entry["attachments"] = screenshots
+with open(manifest, "w") as dest:
+    json.dump(entries, dest, indent=2)
+    dest.write("\n")
 PY
 
 COUNT=$(find "$exported" -type f -name '*.png' | wc -l | tr -d ' ')
