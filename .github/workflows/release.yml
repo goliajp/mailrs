@@ -464,6 +464,18 @@ jobs:
             jq -e '.services.fastcore.environment.MAILRS_APNS_ENDPOINT == "https://api.push.apple.com"'
           echo "app-image=$app" >> "$GITHUB_OUTPUT"
 
+      - name: package the public website from the release commit
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          archive="mailrs-website-$version.tar.gz"
+          stamp=$(git show -s --format=%cI "$GITHUB_SHA")
+          git archive --format=tar --mtime="$stamp" "${GITHUB_SHA}:website/dist" | gzip -n > "release-assets/$archive"
+          unpacked=$(mktemp -d)
+          tar -xzf "release-assets/$archive" -C "$unpacked"
+          diff -qr website/dist "$unpacked"
+          (cd release-assets && sha256sum "$archive" > "$archive.sha256")
+
       - uses: actions/upload-artifact@v4
         with:
           name: verified-self-host-release
@@ -771,6 +783,8 @@ jobs:
             release-assets/mailrs-self-host-*.tar.gz
             release-assets/mailrs-self-host-*.tar.gz.sha256
             release-assets/mailrs-images-*.txt
+            release-assets/mailrs-website-*.tar.gz
+            release-assets/mailrs-website-*.tar.gz.sha256
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false
@@ -782,7 +796,8 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           archive="mailrs-self-host-$version.tar.gz"
           base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          for asset in "$archive" "$archive.sha256" "mailrs-images-$version.txt"; do
+          website="mailrs-website-$version.tar.gz"
+          for asset in "$archive" "$archive.sha256" "mailrs-images-$version.txt" "$website" "$website.sha256"; do
             curl --disable --fail --silent --show-error --location --proto '=https' \
               --max-time 20 --retry 3 --retry-all-errors --retry-max-time 45 \
               --output "$RUNNER_TEMP/public-release-asset" "$base/$asset"
