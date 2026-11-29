@@ -82,6 +82,7 @@ targets in their `fuzz/` directories.
 - **Web client** — conversation view with realtime updates; React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query
 - **Apps** — native iOS and Android clients; new mail is announced through APNs on iOS, and on Android through a [UnifiedPush](https://unifiedpush.org) distributor the reader installs (see below), or else by a check about every 15 minutes while the app is closed
 - **MCP** — agents can read conversations, organize mail and send messages according to the permissions on their agent key
+- **Test mailboxes** — on servers with a mock mail domain, use **Mock mail** to create disposable addresses and inspect incoming messages. Administrators can review storage use and adjust retention under **Mail flow → Mock mail**.
 - **Accounts** — Argon2 passwords, TOTP two-factor sign-in, OIDC
 - **AI assistance** — optional, off unless an OpenAI-compatible endpoint is configured (`MAILRS_AI_ANALYSIS_ENABLED`, `MAILRS_LLM_URL`)
 
