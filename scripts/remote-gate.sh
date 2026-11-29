@@ -6,9 +6,8 @@
 #   GATE_JOBS (default unset: all cores)      compile jobs and test threads
 #   GATE_NICE (default 0)                     nice level on the runner
 #   GATE_DIR  (default ~/work/mailrs-gate)     checkout on that host; its
-#                                             target/ stays there between runs
-#   GATE_TARGET_CEILING_GB (default 150)      target/debug is removed before
-#                                             a run once it grows past this
+#                                             target/ is temporary for each run
+#   GATE_TARGET_CEILING_GB (default/max 28)   GiB available to build artifacts
 #   GATE_TEST_SPG=1                          include experimental embedded SQL tests
 #   GATE_WRAP                                 optional wrapper inside bench-lock
 #   REMOTE_SYNC                               path to the remote-sync tool
@@ -63,7 +62,7 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 # cargo and the tests it started go with it.
 remote_args=(/usr/local/bin/bench-lock heavy --max-wait 1800 --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
-remote_args+=(bash -s -- "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-150}" "${GATE_TEST_SPG:-0}")
+remote_args+=(unshare --mount --propagation private bash -s -- "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-28}" "${GATE_TEST_SPG:-0}")
 printf -v lock_command ' %q' "${remote_args[@]}"
 # SSH starts in the remote user's home. Record this checkout as the lock cwd.
 printf -v remote_command 'mkdir -p -- %q && cd -- %q && exec%s' \
@@ -97,15 +96,46 @@ fi
 triple=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
 export "CARGO_TARGET_${triple}_RUNNER=timeout --kill-after=30 10m"
 
-# cargo never deletes an artifact. A change to Cargo.lock or to the set of
-# workspace members gives every downstream crate and test binary a new
-# hash, and the old set stays: on 2026-10-23 target/debug held 678 GB, a
-# full set left behind by each of the 36 lockfile changes since 10-15. A
-# cold build fits in the 90 minutes, so past the ceiling start over.
-if [ -d target/debug ] && [ "$(du -sk target/debug | cut -f1)" -gt $(( $ceiling * 1048576 )) ]; then
-    echo "    target/debug over $ceiling GB; removing it for a cold build"
-    rm -rf target/debug
+# The runner has root and loop devices. Bound the writable Cargo target
+# even if a linker or a failing test grows unexpectedly.
+[[ $ceiling =~ ^[1-9][0-9]*$ ]] && (( ceiling <= 28 )) || {
+    echo "GATE_TARGET_CEILING_GB must be between 1 and 28" >&2
+    exit 2
+}
+# Retire the previous gate's unbounded local artifacts during migration.
+if [[ -d target && ! -L target ]] && ! mountpoint -q target; then
+    rm -rf -- target/debug target/release target/doc
 fi
+mkdir -p target
+disk=$(mktemp .gate-disk.XXXXXXXX)
+trap 'rm -f -- "$disk"; rmdir .mailrs-gate-running' EXIT
+truncate -s "${ceiling}G" "$disk"
+mkfs.ext4 -q -m 0 "$disk"
+mount -o loop "$disk" target
+rm -- "$disk"
+export CARGO_TARGET_DIR="$PWD/target" CARGO_INCREMENTAL=0
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+export CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
+# The backing inode stays allocated until the private mount namespace exits.
+# Record observed high water in bytes for both successful and failed gates.
+peak_file=$(mktemp .gate-peak.XXXXXXXX)
+sample_peak() {
+    local used
+    used=$(df -B1 --output=used target | tail -1)
+    if (( used > $(cat "$peak_file") )); then echo "$used" > "$peak_file"; fi
+}
+echo 0 > "$peak_file"
+(while true; do sample_peak; sleep 5; done) &
+sampler=$!
+finish_gate() {
+    kill "$sampler" 2>/dev/null || true
+    wait "$sampler" 2>/dev/null || true
+    sample_peak
+    echo "Cargo target sampled peak (bytes): $(cat "$peak_file")"
+    rm -f -- "$peak_file"
+    rmdir .mailrs-gate-running
+}
+trap finish_gate EXIT
 
 # testcontainers goes through bollard, which does not pick up the
 # credentials the Docker CLI has, so a cold pull fails with
