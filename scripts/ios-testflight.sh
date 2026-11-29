@@ -68,6 +68,7 @@ cat > "$OUT/export.plist" <<PLIST
     <key>method</key><string>app-store-connect</string>
     <key>teamID</key><string>$TEAM</string>
     <key>destination</key><string>export</string>
+    <key>manageAppVersionAndBuildNumber</key><false/>
     <key>uploadSymbols</key><true/>
 </dict>
 </plist>
@@ -83,6 +84,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 (cd "$WORK" && unzip -q -o "$IPA" 'Payload/Mailrs.app/*')
 APP="$WORK/Payload/Mailrs.app"
+[[ $(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist") == "$VERSION" ]] || die "exported version differs from $VERSION"
+[[ $(plutil -extract CFBundleVersion raw "$APP/Info.plist") == "${BUILD:-1}" ]] || die "exported build differs from ${BUILD:-1}"
 codesign --verify --deep --strict "$APP" || die "invalid app signature"
 scripts/check-ios-push-entitlement.sh "$APP" production || die "signed aps-environment must be production"
 authority=$(codesign -dvv "$APP" 2>&1 | sed -n '/^Authority=/{p;}' | sed -n '1p')
