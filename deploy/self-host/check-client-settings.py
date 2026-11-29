@@ -262,9 +262,11 @@ def check_mail_apps(base, mailhost, domain, *, opener=None):
             errors.append(f"{url}: {error}")
             break
     try:
-        check_outlook_discovery(domain, mailhost, base=base, opener=opener)
+        outlook_url = check_outlook_discovery(domain, mailhost, base=base, opener=opener)
     except ValueError as error:
         errors.append(f"Outlook mailbox request: {error}")
+    else:
+        print(f"{outlook_url} returned the requested Outlook mailbox settings for {domain}.", flush=True)
     if errors:
         raise ValueError("\n".join(errors))
 

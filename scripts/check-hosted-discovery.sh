@@ -19,11 +19,7 @@ for domain in golia.ai golia.jp; do
     fi
     if ! python3 deploy/self-host/check-client-settings.py --outlook-discovery "$domain" mail.golia.ai; then
         discovery_failed=1
-        if python3 deploy/self-host/check-client-settings.py --outlook-mailhost "$domain" mail.golia.ai; then
-            echo "Outlook settings for ${domain} passed on mail.golia.ai. Check the email domain’s DNS and HTTPS POST routing." >&2
-        else
-            echo "Outlook settings for ${domain} also failed on mail.golia.ai. Check the mail host and its proxy first." >&2
-        fi
+        echo "Outlook domain discovery for ${domain} failed. Compare the mail host POST result above with the domain response and check HTTPS routing." >&2
     fi
 done
 if ! python3 deploy/self-host/check-client-settings.py --jmap golia.ai mail.golia.ai; then
