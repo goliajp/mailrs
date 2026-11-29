@@ -99,7 +99,12 @@ def main():
 
     kit = Path(__file__).resolve().parent
     version = (kit / "VERSION").read_text().strip()
-    app, pg = release_images((kit / "release-images.txt").read_text(encoding="ascii"), version)
+    try:
+        image_list = (kit / "release-images.txt").read_text(encoding="ascii")
+    except FileNotFoundError:
+        raise ValueError("This kit is missing release-images.txt. Use the published installation kit "
+                         "for this version to verify the Mailrs image digests.") from None
+    app, pg = release_images(image_list, version)
     config = json.loads(docker("compose", "config", "--format", "json"))
     services = config["services"]
     command = services["core"].get("entrypoint") or []
