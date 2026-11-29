@@ -740,14 +740,14 @@ docker compose up -d --wait &&
 
 During an upgrade window, leave the source stopped after a successful backup and continue with “Upgrade and roll back”.
 
-After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed. Replace `SOURCE_PROJECT` in the recovery commands with the original Compose project from your backup inventory. For older manifests without a recorded project, confirm their origin from the inventory and omit `--expect-project`.
+After copying the backup, check the transferred archives against the manifest on the destination. This check needs Python 3 and read access to the backup. It can run before Docker is installed. Replace `SOURCE_PROJECT` in the recovery commands with the original Compose project from your backup inventory. If an older `manifest.json` has no `source` entry, confirm its project, domains and backup time from your inventory. For that backup, omit both `--expect-project` and `--expect-domain` throughout recovery. Keep `--images` to verify the archived images.
 
 ```sh
 python3 volume-backup.py verify /mnt/backups/REPLACE_WITH_BACKUP_NAME --expect-domain example.org --expect-project SOURCE_PROJECT \
   --images /mnt/backups/mailrs-recovery-images
 ```
 
-The `--images` check reads the transferred image archives and compares the service image IDs with the data backup. If the backup recorded platform image identities, it checks those as well. Omit this option for a data-only check. Replace `example.org` with the email domain you intend to recover. For an internationalized domain, you can use its Unicode spelling or the corresponding ASCII DNS name. Check the printed source project and backup time against your recovery target. For older backups that predate source metadata, confirm their origin using your backup records and omit `--expect-domain`.
+The `--images` check reads the transferred image archives and compares the service image IDs with the data backup. If the backup recorded platform image identities, it checks those as well. Omit this option for a data-only check. Replace `example.org` with the email domain you intend to recover. For an internationalized domain, you can use its Unicode spelling or the corresponding ASCII DNS name. Check the printed source project and backup time against your recovery target.
 
 On an isolated recovery host, restore the saved configuration and keys to the same relative locations and load the saved container images. The recovery override selects the archived CPU architecture for each service. Choose a Docker host that can run those architectures. A recovery onto a different CPU architecture requires working emulation for the archived images. Block outbound SMTP and public inbound traffic on the recovery host while testing, so a recovered queue cannot deliver a second copy. From the restored installation directory, verify the image archive, load it, and add its override after the installation’s Compose files. Keep this shell environment for all recovery commands. The command writes the Compose override in the restored installation directory. The image archive can stay on read-only media.
 

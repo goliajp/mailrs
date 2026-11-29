@@ -213,7 +213,7 @@ docker compose stop &amp;&amp;
 <pre><code>python3 volume-backup.py verify /mnt/backups/mailrs-data \
   --images /mnt/backups/mailrs-recovery-images \
   --expect-domain example.org --expect-project SOURCE_PROJECT</code></pre>
-        For older backups without a recorded project, confirm their origin from your inventory and omit <code>--expect-project</code>. Check the backup time. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
+        Check the source project, email domain and backup time against your inventory. If an older <code>manifest.json</code> has no <code>source</code> entry, confirm those details from your backup records before continuing. For that backup, omit both <code>--expect-project</code> and <code>--expect-domain</code> throughout recovery. Keep <code>--images</code> to verify the archived images. Continue after <code>verify complete</code>. If a checksum differs, copy the affected files again from the original backup and repeat the check.</dd>
         <dt>Restore on an isolated host</dt>
         <dd>Keep public traffic and outbound SMTP blocked during the rehearsal so queued mail stays on the recovery host. Load the saved images for offline recovery. Run <code>volume-backup.py preflight</code> before creating containers. It checks the mail domains, images, TLS hostname and key pair, and DKIM signing key. For older backups that list only storage images, check the application versions separately.
           <details><summary>Start a recovered copy from the saved images</summary>
