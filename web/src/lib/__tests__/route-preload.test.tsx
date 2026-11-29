@@ -9,10 +9,9 @@ import { useCurrentMailFilters } from '@/hooks/use-current-mail-filters'
 import { useConversationsQuery } from '@/hooks/use-mail-queries'
 import { MAIL_LIST_TABS, threadAxesOf } from '@/lib/mail-lists'
 import { queryClient } from '@/lib/query-client'
-import { mailListLoader } from '@/lib/route-loaders'
+import { dashboardLoader, mailListLoader } from '@/lib/route-loaders'
+import { authAtom } from '@/store/auth'
 import { activeListAtom } from '@/store/ui'
-
-vi.mock('@/store/auth', () => ({ getToken: () => 'test-token' }))
 
 /**
  * The `/mail` route preload asks for the page the list on screen asks for,
@@ -26,6 +25,14 @@ describe('mail list route preload', () => {
   let urls: string[] = []
 
   beforeEach(() => {
+    getDefaultStore().set(authAtom, {
+      accessible_domains: [],
+      address: 'reader@example.test',
+      display_name: 'Reader',
+      is_admin: false,
+      is_super: false,
+      permissions: [],
+    })
     urls = []
     queryClient.clear()
     vi.stubGlobal(
@@ -48,11 +55,20 @@ describe('mail list route preload', () => {
   })
 
   afterEach(() => {
+    getDefaultStore().set(authAtom, null)
     vi.unstubAllGlobals()
     getDefaultStore().set(activeListAtom, 'inbox')
   })
 
   const tabs: MailListId[] = MAIL_LIST_TABS.filter((id) => threadAxesOf(id) !== null)
+
+  it('waits for a profile before preloading private mailbox data', async () => {
+    getDefaultStore().set(authAtom, null)
+    await dashboardLoader({ request: new Request('http://mail.test/') })
+    await mailListLoader({ request: new Request('http://mail.test/mail') })
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
+    expect(urls).toHaveLength(0)
+  })
 
   it('covers every tab the conversation list serves', () => {
     expect(tabs).toContain('inbox')

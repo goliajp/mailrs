@@ -27,6 +27,7 @@ import { conversationListKey, listPath } from '@/lib/list-axes'
 import { mailFilterInputsIn, mailFiltersOf } from '@/lib/mail-filters'
 import { queryClient } from '@/lib/query-client'
 import { mailKeys, type MailListFilters } from '@/lib/query-keys'
+import { signedInAtom } from '@/store/auth'
 import { wireFetch } from '@/wire/client'
 import { adminListGet } from '@/wire/endpoints/admin'
 import { wireThreadListResponseSchema } from '@/wire/schemas/conversation'
@@ -35,6 +36,7 @@ import { wireThreadListResponseSchema } from '@/wire/schemas/conversation'
 // action-count query was removed in Phase 1.1, so the dashboard only
 // needs these two. Runs both fetches concurrently.
 export async function dashboardLoader({ request: _request }: { request: Request }) {
+  if (!getDefaultStore().get(signedInAtom)) return null
   const filters: MailListFilters = {
     archived: false,
     category: null,
@@ -59,7 +61,9 @@ export async function dashboardLoader({ request: _request }: { request: Request 
 // hooks inside the component then find an in-flight or resolved
 // promise for the same queryKey and skip the initial fetch.
 export async function mailListLoader({ request: _request }: { request: Request }) {
-  const filters = mailFiltersOf(mailFilterInputsIn(getDefaultStore()))
+  const store = getDefaultStore()
+  if (!store.get(signedInAtom)) return null
+  const filters = mailFiltersOf(mailFilterInputsIn(store))
   // Send and Draft are not served by `/conversations`
   if (!filters) return null
   primeList(filters)

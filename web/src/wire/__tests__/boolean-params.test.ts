@@ -39,6 +39,15 @@ describe('boolean query parameters', () => {
 
   it('the mail list route loader', async () => {
     const { getDefaultStore } = await import('jotai')
+    const { authAtom } = await import('@/store/auth')
+    getDefaultStore().set(authAtom, {
+      accessible_domains: [],
+      address: 'reader@example.test',
+      display_name: 'Reader',
+      is_admin: false,
+      is_super: false,
+      permissions: [],
+    })
     const { activeListAtom } = await import('@/store/ui')
     getDefaultStore().set(activeListAtom, 'unread')
     const { mailListLoader } = await import('@/lib/route-loaders')
@@ -46,6 +55,7 @@ describe('boolean query parameters', () => {
     await vi.waitFor(() => expect(urls.some((u) => u.includes('/conversations?'))).toBe(true))
     const list = urls.find((u) => u.includes('/conversations?')) ?? ''
     expect(flags(list)).toMatchObject({ unread: 'true' })
+    getDefaultStore().set(authAtom, null)
     for (const value of Object.values(flags(list))) expect(value).not.toBe('1')
   })
 })
