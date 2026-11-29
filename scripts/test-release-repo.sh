@@ -24,6 +24,14 @@ for tree in git alt; do
     [[ $(release_head) == "$commit" ]]
     release_require_clean
     bash scripts/release-tag.sh v1.0.0 --dry-run
+    if bash scripts/release-tag.sh v1.0.0 --dry-run unexpected; then
+        echo 'Release accepted trailing arguments' >&2
+        exit 1
+    fi
+    # Argument validation happens before any repository or network command.
+    result=0
+    PATH="$lab/empty-path" "$BASH" scripts/release-tag.sh v1.0.0 --dryrun || result=$?
+    [[ $result == 2 ]]
     bash scripts/release-tag.sh v1.0.0-rc.1 --dry-run
     if bash scripts/release-tag.sh v1.0.0-rc.01 --dry-run; then exit 1; fi
     "$RELEASE_VCS" config user.name 'Release Test'

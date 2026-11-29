@@ -22,9 +22,16 @@
 # --dry-run exists to see what it would do.
 set -euo pipefail
 
-TAG="${1:?usage: release-tag.sh v<X.Y.Z>|web-v<YYYY.MM.DD>-<n> [--dry-run]}"
-DRY_RUN=0
-[ "${2:-}" = "--dry-run" ] && DRY_RUN=1
+if (( $# < 1 || $# > 2 )); then
+    echo "Usage: release-tag.sh TAG [--dry-run]" >&2
+    exit 2
+fi
+TAG=$1
+option=${2-}
+if (( $# == 2 )) && [[ $option != --dry-run ]]; then
+    echo "Unknown release option: $option (expected --dry-run)" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 
 candidate=0
@@ -65,7 +72,7 @@ fi
 
 echo "==> $TAG from develop @ ${release_commit:0:12} — starts $WORKFLOW"
 
-if [ "$DRY_RUN" = 1 ]; then
+if [[ $option == --dry-run ]]; then
     if (( candidate )); then
         echo "==> dry run — would tag $release_commit and push only refs/tags/$TAG"
     else
