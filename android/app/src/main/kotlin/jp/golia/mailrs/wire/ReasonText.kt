@@ -68,6 +68,23 @@ class ReasonText(private val table: Map<String, Entry>) {
     /** The sentence, or the code itself when there is none. */
     fun words(reason: WireVerdict.Reason, lang: Lang): String = text(reason, lang) ?: reason.code
 
+    fun linkWarning(reasons: List<WireVerdict.Reason>, lang: Lang): String =
+        reasons.mapIndexed { index, reason ->
+            val previous = reasons.getOrNull(index - 1)
+            val host = reason.params["host"]
+            if (reason.code == "link-host-listed" && previous?.code == "link-shows-another-host" &&
+                !host.isNullOrEmpty() && previous.params["host"] == host && text(previous, lang)?.contains(host) == true
+            ) {
+                Sentences(
+                    "The destination is on the list of hosts used in fraud.",
+                    "この行き先は詐欺に使われたホストの一覧に載っています。",
+                    "该目标网站在诈骗主机名单上。",
+                ).of(lang)
+            } else {
+                words(reason, lang)
+            }
+        }.joinToString(" ")
+
     private fun sentence(entry: Entry, lang: Lang, params: Map<String, String>): String {
         val withParams = entry.params?.of(lang) ?: return entry.general.of(lang)
         val names = PLACEHOLDER.findAll(withParams).map { it.groupValues[1] }

@@ -63,7 +63,7 @@ internal fun SenderClaimMark(sender: String) {
 internal fun LinkQuestion(target: LinkWarnings.Target, onDone: () -> Unit) {
     val context = LocalContext.current
     val (reasons, lang) = rememberReasons()
-    val why = target.warning.reasons.joinToString(" ") { reasons.words(it, lang) }
+    val why = reasons.linkWarning(target.warning.reasons, lang)
     AlertDialog(
         onDismissRequest = onDone,
         text = { Text(stringResource(R.string.link_warning_confirm, why), modifier = Modifier.testTag("link.question")) },

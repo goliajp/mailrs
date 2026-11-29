@@ -63,6 +63,19 @@ class ReasonTextTest {
     }
 
     @Test
+    fun `combined link warnings retain each destination in every language`() {
+        val first = WireVerdict.Reason("link-shows-another-host", mapOf("shown" to "shown.example", "host" to "target.example"))
+        val listed = WireVerdict.Reason("link-host-listed", mapOf("host" to "target.example"))
+        val other = listed.copy(params = mapOf("host" to "other.example"))
+        for (lang in ReasonText.Lang.entries) {
+            val same = table.linkWarning(listOf(first, listed), lang)
+            assertEquals(1, same.split("target.example").size - 1)
+            assertTrue(same.contains("shown.example"))
+            assertEquals(table.words(first, lang) + " " + table.words(other, lang), table.linkWarning(listOf(first, other), lang))
+        }
+    }
+
+    @Test
     fun `the column follows the interface language`() {
         assertEquals(ReasonText.Lang.Ja, ReasonText.Lang.of("ja"))
         assertEquals(ReasonText.Lang.Zh, ReasonText.Lang.of("zh"))
