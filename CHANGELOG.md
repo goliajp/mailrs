@@ -1,22 +1,21 @@
-# mailrs changelog
+# Mailrs changelog
 
-Release notes for the mailrs mail server. Format follows [Keep a
-Changelog](https://keepachangelog.com/en/1.1.0/). Cycles are dated
-using tag-push UTC dates.
+Server releases use `v<major>.<minor>.<patch>` tags. Web client releases
+use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 
-Two independent tag streams: `v<major>.<minor>.<patch>` for the Rust
-binary + fastcore stack, and `web-v<YYYY.MM.DD>-<seq>` for the React
-web UI. Only the Rust stream is enumerated below; web releases are
-tracked separately in the release-web workflow.
+## Unreleased
 
-## Since v2.0.0 — shipped straight from `develop`
+- Self-hosted administrators can install Mailrs with Kevy or PostgreSQL 18.
+  The [installation guide](deploy/self-host/README.md) covers both storage
+  options, mailbox creation, backup, restore and rollback.
+- Android preserves the complete message body during rapid keyboard input.
+- Android excludes local mailbox data and sign-in credentials from cloud
+  backups and Android device transfers. Sign in again when setting up a new phone.
 
-Per-version enumeration stopped at `v2.0.0` (2026-07-07). Everything
-since has shipped by `scripts/direct-deploy.sh <version>`, which takes
-the version on the command line, and this section kept accumulating
-under a heading that still said "ships as v2.2.0" while production ran
-2.85.0. The notes below are per change, newest first, with the version
-it landed in where that is known.
+## Server and client changes since v2.0.0
+
+The following notes cover changes since July 7, 2026. Individual entries
+identify the deployed version where known.
 
 ### Batch actions in the conversation list
 
