@@ -84,7 +84,7 @@ trap 'rm -rf "$WORK"' EXIT
 (cd "$WORK" && unzip -q -o "$IPA" 'Payload/Mailrs.app/*')
 APP="$WORK/Payload/Mailrs.app"
 codesign --verify --deep --strict "$APP" || die "invalid app signature"
-push_environment=$(codesign -d --entitlements - "$APP" 2>/dev/null |
+push_environment=$(codesign -d --xml --entitlements - "$APP" 2>/dev/null |
     plutil -extract aps-environment raw -o - -) || die "missing signed aps-environment"
 [[ $push_environment == production ]] || die "signed aps-environment must be production"
 authority=$(codesign -dvv "$APP" 2>&1 | sed -n '/^Authority=/{p;}' | sed -n '1p')
