@@ -190,8 +190,8 @@ jobs:
       - name: bun install
         run: bun install --frozen-lockfile
 
-      - name: install chromium
-        run: bunx playwright install --with-deps chromium
+      - name: install Chromium and WebKit
+        run: bunx playwright install --with-deps chromium webkit
 
       - name: check public website navigation and installation downloads
         run: bun run test:website

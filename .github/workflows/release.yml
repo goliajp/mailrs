@@ -110,9 +110,9 @@ jobs:
         working-directory: web
         run: bun run test
 
-      - name: install chromium
+      - name: install Chromium and WebKit
         working-directory: web
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium webkit
 
       - name: check public website navigation and installation downloads
         working-directory: web

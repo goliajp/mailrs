@@ -239,7 +239,10 @@ test.describe('inbox calendar dates', () => {
 test.describe('mail labels on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
 
-  test('select a Chinese label and return to Inbox with the keyboard', async ({ page }) => {
+  test('select a Chinese label and return to Inbox with the keyboard', async ({
+    browserName,
+    page,
+  }) => {
     await stubApi(page)
     const name = '收据 "2026"'
     await page.route('**/api/labels', (route) =>
@@ -256,6 +259,14 @@ test.describe('mail labels on a touch screen', () => {
     await expect(inbox).toHaveAttribute('aria-selected', 'false')
     await expect(inbox).toHaveAttribute('tabindex', '0')
     await label.focus()
+    // WebKitGTK stays on a tapped native button on backward Tab until the
+    // first forward Tab. Check both directions from the label on this port.
+    if (browserName === 'webkit' && process.platform === 'linux') {
+      await page.keyboard.press('Tab')
+      await expect(label).not.toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(label).toBeFocused()
+    }
     for (
       let step = 0;
       step < 5 && !(await inbox.evaluate((el) => el === document.activeElement));
