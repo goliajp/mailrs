@@ -401,7 +401,7 @@ services:
       - path: ./ops/sender.env
         required: false
     environment:
-      MAILRS_SMTP_OUTBOUND_IPV6: ${MAILRS_SMTP_OUTBOUND_IPV6:-off}
+      MAILRS_SMTP_OUTBOUND_IPV6: "off"
       MAILRS_OPS_STATE_DIR: /data/ops/sender
       MAILRS_KEVY_URL: kevy://kevy-server:6379
       # EHLO name must match the PTR of the sending IP (FCrDNS).
@@ -639,10 +639,11 @@ volumes:
 # must not come back with another gateway.
 networks:
   default:
-    enable_ipv6: ${MAILRS_NETWORK_IPV6:-false}
+    enable_ipv6: true
     ipam:
       config:
         - subnet: 172.18.0.0/16
           gateway: 172.18.0.1
+        - subnet: fd4d:6169:6c00:1::/64
   # the image fetcher's, shared with fastcore only
   fetch: {}
