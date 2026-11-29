@@ -201,6 +201,9 @@ fn the_core_is_published_on_the_hosts_loopback_only() {
         "the core's port mapping was not found"
     );
     for p in &core_ports {
-        assert!(p.contains("\"127.0.0.1:"), "published beyond the host: {p}");
+        assert!(
+            p.contains("\"127.0.0.1:") || p.contains("\"[::1]:"),
+            "published beyond the host: {p}"
+        );
     }
 }
