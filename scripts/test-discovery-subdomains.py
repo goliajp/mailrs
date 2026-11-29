@@ -14,8 +14,11 @@ import unittest
 class DiscoverySubdomains(unittest.TestCase):
     def test_documented_sites_forward_client_requests(self):
         readme = Path(__file__).resolve().parents[1] / "deploy/self-host/README.md"
-        sites = re.search(r"```caddyfile\n(autoconfig\.example\.org \{.*?)\n```", readme.read_text(), re.S)[1]
-        apex_handlers = re.search(r"```caddyfile\n(@mail_discovery .*?)\n```", readme.read_text(), re.S)[1]
+        guide = readme.read_text()
+        sites = re.search(r"```caddyfile\n(autoconfig\.example\.org \{.*?)\n```", guide, re.S)[1]
+        apex_handlers = re.search(r"```caddyfile\n(@mail_discovery .*?)\n```", guide, re.S)[1]
+        local_thunderbird = re.search(r"```caddyfile\n(handle /\.well-known/autoconfig.*?)\n```", guide, re.S)[1]
+        local_outlook = re.search(r"```caddyfile\n(@outlook path_regexp.*?)\n```", guide, re.S)[1]
         requests = []
 
         class Origin(BaseHTTPRequestHandler):
@@ -49,6 +52,10 @@ class DiscoverySubdomains(unittest.TestCase):
             sites += (f"\nexample.org:{port} {{\n{tls}\n{apex_handlers}\n"
                       ' handle {\n respond "domain website"\n }\n}\n'
                       f"mail.example.org:{port} {{\n{tls}\n reverse_proxy 127.0.0.1:{origin.server_port}\n}}")
+            local_handlers = (local_outlook + "\n" + local_thunderbird).replace(
+                "127.0.0.1:3100", f"127.0.0.1:{origin.server_port}").replace(
+                "# Keep the domain website’s existing routes and fallback here.", 'respond "local website"')
+            sites += f"\nlocal.example.org:{port} {{\n{tls}\n{local_handlers}\n}}"
             Path(tmp, "Caddyfile").write_text("{\n admin off\n auto_https disable_redirects\n}\n" + sites)
             env = dict(os.environ, XDG_CONFIG_HOME=tmp, XDG_DATA_HOME=tmp)
             worker = Thread(target=origin.serve_forever)
@@ -75,7 +82,13 @@ class DiscoverySubdomains(unittest.TestCase):
                     self.assertEqual(fetch("example.org", "/AutoDiscover/AutoDiscover.xml",
                                            "--header", "Content-Type: text/xml", "--data-binary", body), b"upstream")
                     self.assertEqual(fetch("example.org", "/"), b"domain website")
+                    self.assertEqual(fetch("local.example.org", apex_query), b"upstream")
+                    self.assertEqual(fetch("local.example.org", "/AutoDiscover/AutoDiscover.xml",
+                                           "--header", "Content-Type: text/xml", "--data-binary", body), b"upstream")
+                    self.assertEqual(fetch("local.example.org", "/"), b"local website")
                     self.assertEqual(requests, [("GET", query, b""),
+                                                ("POST", "/autodiscover/autodiscover.xml", body.encode()),
+                                                ("GET", apex_query, b""),
                                                 ("POST", "/autodiscover/autodiscover.xml", body.encode()),
                                                 ("GET", apex_query, b""),
                                                 ("POST", "/autodiscover/autodiscover.xml", body.encode())])
