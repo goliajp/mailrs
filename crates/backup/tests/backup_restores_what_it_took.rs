@@ -39,6 +39,10 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
     // what an operator left in the target long ago
     write(&target.path().join("20260609-pre-cutover/.env"), b"KEEP=me");
 
+    let sample: Vec<u8> = (0u32..16000)
+        .flat_map(|n| sha2::Sha256::digest(n.to_le_bytes()))
+        .collect();
+    write(&d.join("dkim/sample"), &sample);
     let identity = age::x25519::Identity::generate();
     let plan = Plan {
         sources: vec![
@@ -93,6 +97,11 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
     .unwrap();
     let restored = tempfile::tempdir().unwrap();
     let into = restored.path().join("r");
+    let bytes = fs::read(&archive).unwrap();
+    let truncated = restored.path().join("truncated.age");
+    fs::write(&truncated, &bytes[..bytes.len() * 3 / 4]).unwrap();
+    assert!(mailrs_backup::restore(&truncated, key.path(), &into).is_err());
+    assert_eq!(fs::read_dir(&into).unwrap().count(), 0);
     mailrs_backup::restore(&archive, key.path(), &into).unwrap();
     assert_eq!(
         fs::read(into.join("kevy-fastcore/aof-0.aof")).unwrap(),
