@@ -9,6 +9,7 @@
 #
 # Usage:
 #   ./scripts/ios-testflight.sh <version>            # build number 1
+#   ./scripts/ios-testflight.sh <version> --export-only  # inspect a signed IPA locally
 #   BUILD=3 ./scripts/ios-testflight.sh <version>    # a later upload
 #
 # App Store Connect refuses a build number it has already seen, and it
@@ -18,15 +19,26 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${1:?usage: ios-testflight.sh <version>}"
+case "$#" in
+    1) export_only=false ;;
+    2) [[ $2 == --export-only ]] || { echo "unknown option: $2" >&2; exit 2; }
+       export_only=true ;;
+    *) echo "usage: ios-testflight.sh <version> [--export-only]" >&2; exit 2 ;;
+esac
 TEAM=KF79DRC524
 OUT="/tmp/mailrs-ios-release"
+if "$export_only"; then
+    OUT=$(mktemp -d "${TMPDIR:-/tmp}/mailrs-ios-export.XXXXXXXX")
+fi
 ARCHIVE="$OUT/Mailrs.xcarchive"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 
-rm -rf "$OUT"
-mkdir -p "$OUT"
+if ! "$export_only"; then
+    rm -rf "$OUT"
+    mkdir -p "$OUT"
+fi
 
 say "[1/3] xcodegen"
 (cd ios && xcodegen generate --spec project.yml >/dev/null)
@@ -82,6 +94,11 @@ case "$SIGNED" in
 esac
 rm -rf "$WORK"
 say "checked: Apple Distribution, production aps-environment"
+
+if "$export_only"; then
+    say "Verified IPA: $IPA"
+    exit 0
+fi
 
 say "[4/4] upload"
 # The send is a second export of the same archive, with `destination`
