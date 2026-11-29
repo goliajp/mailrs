@@ -1,11 +1,16 @@
 # Architecture
 
-mailrs is a mail server — SMTP in and out, IMAP, POP3, JMAP, ManageSieve,
-CalDAV/CardDAV, a REST and MCP API, and a web client — built as a Cargo
-workspace of 80 crates. Production runs seven mailrs processes from one
-image beside a `kevy-server`. There is no SQL database in that stack:
-message metadata lives in an embedded key-value store, mail bodies are
-Maildir files.
+Mailrs is a Rust workspace that provides SMTP, IMAP, POP3, JMAP,
+ManageSieve, CalDAV/CardDAV, REST and MCP APIs, and a web client.
+The hosted deployment runs seven Mailrs processes from one image alongside
+a shared Kevy server. Its mailbox core stores metadata in embedded Kevy
+and message bodies in Maildir.
+
+Self-hosted installations use the same mailbox storage by default. An
+administrator can select PostgreSQL 18 for mailbox metadata during setup.
+Both configurations use Maildir for message bodies and shared Kevy for
+sessions and outbound queues.
+[PostgreSQL installation and recovery guide](deploy/self-host/README.md#optional-postgresql-18-mailbox-storage).
 
 ## The running system
 
