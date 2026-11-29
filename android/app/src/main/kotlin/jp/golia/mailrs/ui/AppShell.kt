@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.VerticalDivider
@@ -299,7 +300,9 @@ fun MailrsApp(vm: MailViewModel, state: UiState) {
                         // these the rows are controls that do nothing.
                         when {
                             state.mailAccountsOpen -> MailboxesScreen()
-                            state.mergedMailOpen -> MergedMailScreen()
+                            state.mergedMailOpen -> Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                                MergedMailScreen()
+                            }
                             state.settingsPage != null -> SettingsPageScreen(state.settingsPage, state, vm)
                             else -> SettingsScreen(
                                 state = state,

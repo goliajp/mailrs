@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -112,7 +114,13 @@ class RealMailFlowTest : MailrsUiTest() {
         scrollToTag("settings.mergedMail", "settings never listed the other-mail row")
         compose.onNodeWithTag("settings.mergedMail").performClick()
         waitForTag("mail.sync", "the fetch action never appeared")
-        compose.onNodeWithTag("mail.sync").performClick()
+        val statusBarBottom = compose.runOnIdle {
+            val insets = requireNotNull(ViewCompat.getRootWindowInsets(compose.activity.window.decorView))
+            insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        }
+        val fetch = compose.onNodeWithTag("mail.sync")
+        assertTrue("Fetch overlaps the status bar", fetch.fetchSemanticsNode().boundsInWindow.top >= statusBarBottom)
+        fetch.performClick()
         val fetched = "mail.row.$id/INBOX/1001"
         waitForTag(fetched, "IMAP message 1001 never appeared")
         compose.onNodeWithTag(fetched).assertTextContains("会議")
@@ -122,6 +130,8 @@ class RealMailFlowTest : MailrsUiTest() {
         compose.onNodeWithTag("mail.compose").performClick()
 
         waitForTag("compose.to", "the composer never opened")
+        val cancel = compose.onNodeWithTag("compose.cancel")
+        assertTrue("Cancel overlaps the status bar", cancel.fetchSemanticsNode().boundsInWindow.top >= statusBarBottom)
         compose.onNodeWithTag("compose.to").performTextInput("you@example.com")
         compose.onNodeWithTag("compose.subject").performTextInput("Lunch")
         compose.onNodeWithTag("compose.body").performTextInput("Half twelve?")
