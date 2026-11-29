@@ -9,6 +9,7 @@ struct ConversationRow: View {
     let conversation: Wire.Conversation
     /// True while the list is in select mode.
     var isSelecting = false
+    var isHighlighted = false
     @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -36,7 +37,11 @@ struct ConversationRow: View {
     /// weight, the subject's colour and the dot say read or unread.
     private var subjectStyle: HierarchicalShapeStyle {
         if conversation.unreadCount > 0 { return .primary }
-        return .secondary
+        return detailStyle
+    }
+
+    private var detailStyle: HierarchicalShapeStyle {
+        isHighlighted ? .primary : .secondary
     }
 
     private var sender: String {
@@ -108,7 +113,7 @@ struct ConversationRow: View {
                     if conversation.pinned {
                         Image(systemName: "pin.fill")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(detailStyle)
                             .accessibilityLabel("Pinned")
                     }
                     Spacer(minLength: 0)
@@ -126,7 +131,7 @@ struct ConversationRow: View {
                 if !typeSize.isAccessibilitySize, !conversation.snippet.isEmpty {
                     Text(conversation.snippet)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(detailStyle)
                         .lineLimit(1)
                 }
                 // A team conversation says who answers it, so two people
@@ -134,7 +139,7 @@ struct ConversationRow: View {
                 if let who = TeamRow.assignee(conversation) {
                     Text("Assigned to \(who)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(detailStyle)
                         .lineLimit(1)
                 }
             }
@@ -179,7 +184,7 @@ struct ConversationRow: View {
                 name
                 HStack(spacing: 6) {
                     countChip
-                    RowDateText(epochSeconds: conversation.lastDate)
+                    RowDateText(epochSeconds: conversation.lastDate, isHighlighted: isHighlighted)
                     Spacer(minLength: 0)
                 }
             }
@@ -188,7 +193,7 @@ struct ConversationRow: View {
                 name
                 Spacer(minLength: 4)
                 countChip
-                RowDateText(epochSeconds: conversation.lastDate)
+                RowDateText(epochSeconds: conversation.lastDate, isHighlighted: isHighlighted)
             }
         }
     }
@@ -205,7 +210,7 @@ struct ConversationRow: View {
             if extraParticipants > 0 {
                 Text("+\(extraParticipants)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(detailStyle)
             }
             if conversation.importanceLevel == "critical"
                 || conversation.importanceLevel == "important" {
@@ -222,7 +227,7 @@ struct ConversationRow: View {
         if let countLabel {
             Text(countLabel)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(detailStyle)
                 .monospacedDigit()
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)

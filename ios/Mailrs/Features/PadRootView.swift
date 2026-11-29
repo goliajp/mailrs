@@ -174,7 +174,7 @@ struct PadRootView: View {
             // this layout does not push — the whole point is that the
             // list stays where it is.
             List(session.visibleConversations, selection: selectionBinding) { conversation in
-                ConversationRow(conversation: conversation, isSelecting: false)
+                ConversationRow(conversation: conversation, isHighlighted: opened?.threadId == conversation.threadId)
                     .tag(conversation.threadId)
                     .listRowSeparator(
                         ListEdges.top(conversation.threadId == session.visibleConversations.first?.threadId),
