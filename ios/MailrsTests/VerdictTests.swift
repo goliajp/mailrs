@@ -20,6 +20,24 @@ struct ReasonTextTests {
         }
     }
 
+    @Test("combined link warnings identify each destination and keep the fraud warning")
+    func combinedLinkWarnings() {
+        let mismatch = Wire.Reason(code: "link-shows-another-host",
+                                   params: ["shown": "shown.example", "host": "actual.example"])
+        let listed = Wire.Reason(code: "link-host-listed", params: ["host": "actual.example"])
+        let other = Wire.Reason(code: "link-host-listed", params: ["host": "other.example"])
+        let languages: [(ReasonText.Lang, String)] = [(.en, "fraud"), (.ja, "詐欺"), (.zh, "诈骗")]
+        for (lang, risk) in languages {
+            let combined = table.linkWarning([mismatch, listed], lang)
+            #expect(combined.contains("shown.example"))
+            #expect(combined.components(separatedBy: "actual.example").count == 2)
+            #expect(combined.contains(risk))
+            #expect(table.linkWarning([listed], lang) == table.words(listed, lang))
+            #expect(table.linkWarning([mismatch, other], lang)
+                    == table.words(mismatch, lang) + " " + table.words(other, lang))
+        }
+    }
+
     @Test("a reason carrying every fact gets the sentence that names them")
     func paramsSentence() {
         let r = Wire.Reason(code: "claims-our-name", params: ["name": "Golia"])
