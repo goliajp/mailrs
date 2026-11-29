@@ -284,6 +284,14 @@ test('a reply awaiting its receipt stays in flight across a layout change', asyn
 
 test('floating drafts remain editable when the window narrows', async ({ page }) => {
   await app(page)
+  const saved = new Map<number, string>()
+  await page.route('**/api/mail/drafts', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const draft = route.request().postDataJSON() as { body: string; id?: number }
+    const id = draft.id ?? saved.size + 1
+    saved.set(id, draft.body)
+    return route.fulfill({ json: { id, success: true } })
+  })
   for (const subject of ['First draft', 'Second draft']) {
     await page.keyboard.press('c')
     const editor = page.getByRole('dialog').last()
@@ -304,7 +312,10 @@ test('floating drafts remain editable when the window narrows', async ({ page })
     await body.click()
     await expect(body).toBeFocused()
     await body.fill(subject + ' revised')
+    await expect.poll(() => [...saved.values()]).toContain(subject + ' revised')
+    await test.info().attach(subject, { body: await page.screenshot(), contentType: 'image/png' })
   }
+  expect([...saved.values()].sort()).toEqual(['First draft revised', 'Second draft revised'])
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const subject of ['First draft', 'Second draft']) {
