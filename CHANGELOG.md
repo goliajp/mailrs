@@ -1010,11 +1010,10 @@ Session-observed:
   thread-count-of-unread, matching `useCurrentUnreadCount`. Commit
   `a69420b6`.
 
-## Unreleased-web — accumulating on `develop`, ships as **web-v2.1.0**
+## Web client redesign, July 2026
 
-Web-side architectural redesign begun 2026-07-07. The Rust
-binary + fastcore stack landed as `v2.0.0` on 2026-07-07; this
-section covers the web-only redesign that ships next.
+Work on this web client redesign began on July 7, 2026, when the server
+and fastcore stack reached v2.0.0.
 
 ### Web v2.1 — Phase 7-10 (Zod wire boundary complete)
 
