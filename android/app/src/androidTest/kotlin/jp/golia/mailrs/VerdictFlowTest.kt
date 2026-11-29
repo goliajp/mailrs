@@ -80,13 +80,8 @@ class VerdictFlowTest : MailrsUiTest() {
         }
     }
 
-    /**
-     * The iPhone's order on a message that has both: the meeting first,
-     * the verdict under it. And the sender line is a name, not the
-     * address it was sent from.
-     */
     @Test
-    fun the_invite_comes_before_the_verdict_and_the_sender_is_a_name() {
+    fun a_held_invitation_shows_the_warning_before_the_meeting_actions() {
         armVerdicts()
         openOrdinaryThread()
         unfoldAll()
@@ -99,7 +94,7 @@ class VerdictFlowTest : MailrsUiTest() {
         val invite = compose.onAllNodesWithTag("invite.card").fetchSemanticsNodes().first().positionInRoot.y
         val verdict = compose.onAllNodesWithTag("verdict.panel").fetchSemanticsNodes().first().positionInRoot.y
         assertTrue("the card was not placed: $invite", invite > 0f)
-        assertTrue("the verdict ($verdict) sits above the invite ($invite)", invite < verdict)
+        assertTrue("expected the verdict ($verdict) before the invite ($invite)", verdict < invite)
 
         assertTrue("the sender line is not the name", exists("message.header.2", "spoofed"))
         assertTrue("the sender line shows the address", !exists("message.header.2", "spoofed@example.com"))
