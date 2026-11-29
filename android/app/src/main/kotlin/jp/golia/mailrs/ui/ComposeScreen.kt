@@ -102,7 +102,6 @@ fun ComposeScreen(state: UiState, vm: MailViewModel) {
     val cc = draft.cc
     val bcc = draft.bcc
     val subject = draft.subject
-    val body = draft.body
     // `OpenMultipleDocuments`, not `GetContent`: the document picker
     // reaches every provider on the phone — Drive, Files, the camera
     // roll — where `GetContent` is whichever app claims the MIME type,
@@ -337,7 +336,7 @@ fun ComposeScreen(state: UiState, vm: MailViewModel) {
             }
         }
 
-        MessageBodyEditor(body, { vm.editDraft(body = it) }, Modifier.weight(1f).fillMaxWidth())
+        MessageBodyEditor(draft, vm, Modifier.weight(1f).fillMaxWidth())
     }
 }
 

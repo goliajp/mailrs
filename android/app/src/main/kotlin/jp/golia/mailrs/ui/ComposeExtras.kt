@@ -39,10 +39,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import jp.golia.mailrs.Draft
 import jp.golia.mailrs.MailViewModel
 import jp.golia.mailrs.R
 import jp.golia.mailrs.SentNote
 import jp.golia.mailrs.UiState
+import jp.golia.mailrs.editDraft
 import jp.golia.mailrs.sentNoticeShown
 import jp.golia.mailrs.undoSend
 import jp.golia.mailrs.wire.MarkdownFormat
@@ -147,16 +149,25 @@ fun ScheduledLine(at: Long?, onClear: () -> Unit) {
  * its end.
  */
 @Composable
-fun MessageBodyEditor(body: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun MessageBodyEditor(draft: Draft, vm: MailViewModel, modifier: Modifier = Modifier) {
     val theme = LocalTheme.current
-    var field by remember { mutableStateOf(TextFieldValue(body, TextRange(body.length))) }
-    LaunchedEffect(body) {
-        if (field.text != body) field = TextFieldValue(body, TextRange(body.length))
+    var field by remember(draft.id) { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
+    LaunchedEffect(draft.id, draft.body) {
+        // Keyboard edits can reach the view model after this effect was scheduled.
+        // Only apply external changes that still belong to the open draft.
+        val current = vm.state.value.composing ?: return@LaunchedEffect
+        if (current.id == draft.id && current.body != field.text) {
+            field = TextFieldValue(current.body, TextRange(current.body.length))
+        }
+    }
+    fun update(next: TextFieldValue) {
+        val textChanged = next.text != field.text
+        field = next
+        if (textChanged) vm.editDraft(body = next.text)
     }
     fun format(kind: MarkdownFormat.Kind) {
         val edit = MarkdownFormat.apply(field.text, field.selection.min, field.selection.max, kind)
-        field = TextFieldValue(edit.value, TextRange(edit.start, edit.end))
-        onChange(edit.value)
+        update(TextFieldValue(edit.value, TextRange(edit.start, edit.end)))
     }
     Column(modifier) {
         Row(Modifier.padding(horizontal = 4.dp)) {
@@ -183,10 +194,7 @@ fun MessageBodyEditor(body: String, onChange: (String) -> Unit, modifier: Modifi
             }
             BasicTextField(
                 value = field,
-                onValueChange = { next ->
-                    field = next
-                    onChange(next.text)
-                },
+                onValueChange = ::update,
                 textStyle = TextStyle(color = theme.fg, fontSize = 15.sp),
                 cursorBrush = SolidColor(theme.accent),
                 modifier = Modifier
