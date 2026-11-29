@@ -14,12 +14,18 @@ const MIXED: [&str; 5] = [
     "PleaseremitbyOctober31",
 ];
 
+// Cargo sets this for the package under test even when the test binary was
+// reused from a target cache populated by a different checkout.
+fn crate_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+}
+
 fn models() -> PathBuf {
     let dir = std::env::var_os("MAILRS_OCR_MODEL_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/ocr-models")
-        });
+        .unwrap_or_else(|| crate_dir().join("../../target/ocr-models"));
     assert!(
         dir.join("rec.onnx").is_file(),
         "no OCR models in {}: run scripts/fetch-ocr-models.sh",
@@ -29,9 +35,7 @@ fn models() -> PathBuf {
 }
 
 fn fixture(name: &str) -> RgbImage {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name);
+    let path = crate_dir().join("tests/fixtures").join(name);
     input::decode_image(&std::fs::read(path).unwrap(), 4000, 1 << 28).unwrap()
 }
 
