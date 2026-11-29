@@ -131,8 +131,8 @@ test('mail for another tab is there when you switch to it', async ({ page }) => 
   const server = await stub(page)
   await page.goto('/mail')
   await expect(rows(page)).toHaveCount(1)
-  // N & P visited once, so it has a cached list of its own
-  await openTab(page, 'N & P')
+  // Notifications and promotions visited once, so it has a cached list of its own
+  await openTab(page, 'Notifications and promotions')
   await expect(rows(page).filter({ hasText: 'older notification' })).toHaveCount(1)
   await openTab(page, 'Inbox')
   await expect(rows(page).filter({ hasText: 'older inbox mail' })).toHaveCount(1)
@@ -143,14 +143,14 @@ test('mail for another tab is there when you switch to it', async ({ page }) => 
   await page.waitForTimeout(500)
   await openTab(page, 'Unread')
   await expect(rows(page).filter({ hasText: note.subject })).toHaveCount(1)
-  await openTab(page, 'N & P')
+  await openTab(page, 'Notifications and promotions')
   await expect(rows(page).filter({ hasText: note.subject })).toHaveCount(1)
 })
 
-test('mail for the open tab appears in it, for N & P too', async ({ page }) => {
+test('mail for the open tab appears in it, for Notifications and promotions too', async ({ page }) => {
   const server = await stub(page)
   await page.goto('/mail')
-  await openTab(page, 'N & P')
+  await openTab(page, 'Notifications and promotions')
   await expect(rows(page).filter({ hasText: 'older notification' })).toHaveCount(1)
   const note = {
     participants: ['noreply@freee.work'],
@@ -201,7 +201,7 @@ test('Home opens the named list after another folder has been visited', async ({
     thread_id: 'regular',
   })
   await page.goto('/mail')
-  await openTab(page, 'N & P')
+  await openTab(page, 'Notifications and promotions')
   for (const [action, tab] of [
     ['Open inbox', 'Inbox'],
     [/^\d+ Unread$/, 'Unread'],

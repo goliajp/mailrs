@@ -132,7 +132,7 @@ enum MailList: String, CaseIterable, Identifiable, Sendable {
     var titleKey: String {
         switch self {
         case .inbox: "Inbox"
-        case .np: "N & P"
+        case .np: "Notifications and promotions"
         case .unread: "Unread"
         case .starred: "Starred"
         case .junk: "Junk"

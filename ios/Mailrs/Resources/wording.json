@@ -26,12 +26,12 @@
         "zh": "ours"
       },
       "text": {
-        "en": "N & P",
+        "en": "Notifications and promotions",
         "ja": "通知・宣伝",
         "zh": "通知与推广"
       },
       "web": ["list.np"],
-      "ios": ["N & P"],
+      "ios": ["Notifications and promotions"],
       "android": ["list_np"]
     },
     {
