@@ -239,6 +239,17 @@ test.describe('inbox calendar dates', () => {
 test.describe('mail labels on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
 
+  test('shows the full notifications and promotions tab on a narrow phone', async ({ page }, info) => {
+    await stubApi(page)
+    await page.goto('/mail')
+    const tab = page.getByRole('tablist', { name: 'Mail lists' }).getByRole('tab', { name: 'Notifications and promotions', exact: true })
+    await tab.tap()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(tab).toBeInViewport({ ratio: 1 })
+    expect(await tab.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath('notifications-and-promotions.png') })
+  })
+
   test('select a Chinese label and return to Inbox with the keyboard', async ({
     browserName,
     page,
