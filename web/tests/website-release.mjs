@@ -217,6 +217,7 @@ test('retrying the release lookup keeps the installation guide open', async () =
     await retry.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.activeElement?.textContent === 'Try again')
+    assert.ok(await slot.locator('li code').first().isVisible(), 'an unsuccessful retry collapsed the open manual instructions')
     await page.keyboard.press('Enter')
     const archive = slot.getByRole('link', { name: download })
     await archive.waitFor()

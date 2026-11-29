@@ -102,7 +102,12 @@
     slot.replaceChildren(download, link('SHA-256 checksum', base + archive + '.sha256'),
       link('Installation guide', guide));
   } catch {
-    retryHadFocus = document.activeElement === slot.querySelector('button');
+    const pendingRetry = slot.querySelector('button[aria-disabled="true"]');
+    if (pendingRetry) {
+      pendingRetry.removeAttribute('aria-disabled');
+      pendingRetry.textContent = 'Try again';
+      return;
+    }
     const status = document.createElement('span');
     status.className = 'kit-status';
     status.textContent = 'Couldn’t check the latest installation kit.';
