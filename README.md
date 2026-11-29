@@ -38,10 +38,10 @@ Four processes handle the mail path alongside a `kevy-server`:
 | `mailrs-webapi` | REST, JMAP, CalDAV/CardDAV, OIDC sign-in, MCP and the realtime WebSocket; serves the web client |
 | `mailrs-fastcore-sender` | Outbound delivery: DKIM signing, MX and STARTTLS, MTA-STS, retries and DSNs |
 
-There is no SQL database in that stack. Message metadata lives in an
-embedded [kevy](https://github.com/goliajp/kevy) store inside fastcore,
-state the processes share lives in `kevy-server`, and mail bodies are
-Maildir files.
+In the default installation, fastcore stores mailbox metadata in embedded
+[Kevy](https://github.com/goliajp/kevy). The PostgreSQL 18 installation
+stores mailbox metadata in PostgreSQL. Both configurations keep shared
+state in `kevy-server` and mail bodies in Maildir files.
 
 The reference deployment also runs backup, operations monitoring and an
 isolated remote-image fetcher. Most workspace crates are libraries that each own one
@@ -75,13 +75,13 @@ targets in their `fuzz/` directories.
 
 - **SMTP** — inbound and outbound, STARTTLS and implicit TLS, DKIM signing, SPF/DKIM/DMARC/ARC verification, DSNs; reads incoming DMARC aggregate and TLS-RPT reports and sends TLS-RPT reports
 - **IMAP** — with IDLE, CONDSTORE and Dovecot-compatible UID and keyword files
-- **POP3**, **JMAP** (RFC 8620/8621), **ManageSieve** (RFC 5804), **CalDAV/CardDAV** — calendar and contacts apps connect to `https://<host>/dav/` with the account address and password; events and contacts are the same ones the web client shows
+- **POP3**, **JMAP** (RFC 8620/8621), **ManageSieve** (RFC 5804), **CalDAV/CardDAV** — calendar and contacts apps connect to `https://<host>/dav/` with the full mailbox address and a device-specific app password; events and contacts are the same ones the web client shows
 - **Sieve** — server-side filtering
 - **Anti-abuse** — greylisting, DNSBL, rate limits, login lockout, Bayesian spam filtering, inbox/notification/promotion triage, scripted fraud rules that can change without a release
 - **Search** — full text over headers, bodies and attachment text, including OCR of images and scanned PDFs; Chinese and Japanese searchable without a dictionary
 - **Web client** — conversation view with realtime updates; React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query
 - **Apps** — native iOS and Android clients; new mail is announced through APNs on iOS, and on Android through a [UnifiedPush](https://unifiedpush.org) distributor the reader installs (see below), or else by a check about every 15 minutes while the app is closed
-- **MCP** — 125 tools for agents to read, triage and send mail
+- **MCP** — agents can read conversations, organize mail and send messages according to the permissions on their agent key
 - **Accounts** — Argon2 passwords, TOTP two-factor sign-in, OIDC
 - **AI assistance** — optional, off unless an OpenAI-compatible endpoint is configured (`MAILRS_AI_ANALYSIS_ENABLED`, `MAILRS_LLM_URL`)
 
