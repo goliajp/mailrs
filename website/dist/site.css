@@ -37,7 +37,7 @@ h3 { font-size: 1.13rem; line-height: 1.35 }
 .postal-paper { position: relative; width: min(100%, 24rem); aspect-ratio: 1.6; transform: rotate(-7deg); border: 1px solid #bcbaac; background: #fffefa; box-shadow: 0 13px 17px -11px #6d705c; color: #843235 }
 .stamp { position: absolute; width: 18%; aspect-ratio: .84; top: 8%; right: 6%; padding: 2.5%; display: grid; place-items: center; background: #f4ded9; border: 3px dotted #9f4c4d; outline: 4px solid #fff7eb }
 .stamp img { width: 100%; filter: saturate(.8) }
-.postmark { position: absolute; width: 16%; top: 13%; right: 19%; aspect-ratio: 1; border: 3px double #747269; border-radius: 50%; transform: rotate(-12deg); display: grid; align-content: center; text-align: center; color: #626359; font: 600 clamp(.45rem, .8vw, .7rem)/1.1 monospace; letter-spacing: .06em }
+.postmark { position: absolute; width: max(16%, 3rem); top: 6%; right: 29%; aspect-ratio: 1; border: 3px double #747269; border-radius: 50%; transform: rotate(-12deg); display: grid; align-content: center; text-align: center; color: #626359; font: 600 clamp(.45rem, .8vw, .7rem)/1.1 monospace; letter-spacing: .06em }
 .recipient { position: absolute; top: 39%; left: 10%; font-size: clamp(1.55rem, 3vw, 2.7rem); line-height: .99; letter-spacing: -.035em }
 .address-lines { position: absolute; left: 11%; bottom: 11%; height: 9%; width: 54%; border-block: 1px solid #cdcac0 }
 .demo-section { padding-block: clamp(2.8rem, 5vw, 5rem); border-block: 1px solid var(--line); background: var(--paper) }
