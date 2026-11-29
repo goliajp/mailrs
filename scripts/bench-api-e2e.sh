@@ -90,17 +90,15 @@ BASE="http://127.0.0.1:${PORT}"
 # two hours.
 CURL_T=(--connect-timeout 5 -m 30)
 
+# An exported source snapshot can supply its commit through BENCH_COMMIT.
+source scripts/release-repo.sh
+COMMIT="${BENCH_COMMIT:-$("$RELEASE_VCS" rev-parse --short HEAD 2>/dev/null || echo unknown)}"
+
 # Pin the arm's processes to a fixed CPU set when `taskset` is available.
 # Two reasons, and both matter on a shared host: it walls the measurement off
 # from whatever else the machine is doing, and four CPUs is the shape prod
 # runs on, so the numbers are about a topology that exists. Every arm gets the
 # same set or the comparison is meaningless. Empty = no pinning.
-# The commit under measurement. Taken from git when there is a git, and from
-# the environment when there is not: a run on a remote host often arrives as
-# `git archive`, with no `.git` to ask — and `set -e` would abort the whole
-# run at the last line, after the measuring was done.
-COMMIT="${BENCH_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
-
 BENCH_CPUS="${BENCH_CPUS:-}"
 PIN=()
 if [ -n "$BENCH_CPUS" ] && command -v taskset >/dev/null 2>&1; then
