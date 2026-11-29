@@ -1,7 +1,9 @@
-# Mailrs — native SwiftUI client
+# Mailrs SwiftUI project in `macapp/`
 
-Cross-platform (iOS 17+, iPadOS 17+, macOS 14+) native client for the mailrs
-backend. One codebase, three platforms.
+The iPhone, iPad and Mac release targets are defined in
+[`ios/project.yml`](../ios/project.yml). For those clients, use the
+[native client build and test commands](../README.md#test-the-native-clients).
+The instructions below build the separate project in this directory.
 
 ## Prerequisites
 
@@ -33,36 +35,18 @@ xcodebuild -scheme Mailrs \
 Local builds use ad-hoc signing (no developer team required). Set
 `DEVELOPMENT_TEAM` in a local override xcconfig for TestFlight / distribution.
 
-## Layout
+## Source layout
 
-```
-Mailrs/
-├── MailrsApp.swift      @main
-├── App/                 AppModel, RootView
-├── Core/
-│   ├── Networking/      ApiClient (actor), Endpoint, JSONCoders, ApiError
-│   ├── Auth/            AuthStore, KeychainTokenStore, AuthService
-│   ├── Realtime/        M5 — WebSocket client
-│   ├── Persistence/     Settings store
-│   └── Util/            Backoff, Throttle, etc.
-├── Models/              Codable DTOs (snake_case matches server)
-├── Services/            Domain services over ApiClient (M2+)
-├── Features/
-│   ├── Login/           LoginView + LoginModel (TOTP two-step)
-│   ├── MailShell/       Placeholder in M1; NavigationSplitView in M2
-│   ├── ConversationList/  M2
-│   ├── Thread/          M3
-│   ├── Compose/         M4
-│   └── Settings/        M3
-└── Platform/            #if os(...) shims
-```
+- `Mailrs/Features/` contains sign-in, mailbox navigation, conversations, the message reader, compose and settings.
+- `Mailrs/Core/` contains authentication, networking, realtime updates and settings persistence.
+- `Mailrs/Models/` contains the API data models.
 
 ## Config
 
 - `Config/Shared.xcconfig` — compiler flags, hardening
 - `Config/Debug.xcconfig` — local dev (ad-hoc signing, no team required)
 - `Config/Release.xcconfig` — release build
-- API base URL is in `Core/Networking/AppConfig.swift` (compile-time `#if DEBUG`)
+- The API and WebSocket endpoints are defined in `Mailrs/Core/Networking/AppConfig.swift`
 
 ## Testing notes
 

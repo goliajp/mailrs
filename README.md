@@ -173,6 +173,24 @@ bun run dev
 scratch kevy directory, imports a small sample and probes its routes — the
 production shape without Docker.
 
+### Test the native clients
+
+Run the following commands from the repository root. The Apple clients use
+Xcode and XcodeGen with `ios/project.yml`. The Android client uses the
+Gradle wrapper in `android/`.
+
+| Client | Test command | Coverage |
+|---|---|---|
+| iPhone | `./scripts/ios-build.sh test` | iPhone simulator, unit and interface tests |
+| iPad | `./scripts/ios-build.sh ipad` | iPad layout and navigation |
+| Mac | `./scripts/mac-build.sh test` | Desktop sign-in, windows, keyboard and mail actions |
+| Android | `./scripts/android-build.sh check` | Unit tests and Android lint |
+| Android emulator | `./scripts/android-build.sh test` | Instrumented mail and interface tests |
+
+The Mac interface suite needs a logged-in desktop session that permits
+Xcode UI automation. The iPhone and iPad targets require iOS or iPadOS 18
+or later. The Mac target requires macOS 26 or later.
+
 ## Configuration
 
 Every setting is a `MAILRS_*` environment variable. The ones a deployment
