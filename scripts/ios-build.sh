@@ -76,19 +76,14 @@ print(here[0]['hardwareProperties']['udid'] if here else '')
         echo "!! device build failed; full log: $device_log" >&2
         exit "$status"
     fi
-    # What was actually signed, not what was asked for. The entitlement
-    # is the whole feature; a build without it is indistinguishable from
-    # a server that is not sending.
-    if ! codesign -d --entitlements - \
-        /tmp/mailrs-device/Build/Products/Debug-iphoneos/Mailrs.app 2>/dev/null \
-        | grep -q "aps-environment"; then
-        echo "!! signed without aps-environment — push will not arrive."
-        echo "!! The App ID needs the Push Notifications capability, and"
-        echo "!! Xcode needs a profile issued after it was added."
-        exit 1
-    fi
     APP=/tmp/mailrs-device/Build/Products/Debug-iphoneos/Mailrs.app
     [ -d "$APP" ] || { echo "!! no built app at $APP"; exit 1; }
+    if ! push_environment=$(codesign -d --xml --entitlements - "$APP" 2>/dev/null |
+        plutil -extract aps-environment raw -o - -) || [[ $push_environment != development ]]; then
+        echo "!! The signed Debug app needs the development APNs entitlement." >&2
+        echo "!! Check the App ID push capability and the development profile used by Xcode." >&2
+        exit 1
+    fi
     xcrun devicectl device install app --device "$DEVICE" "$APP" | grep -E "bundleID|Error"
     xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID" | tail -1
     exit 0
