@@ -86,7 +86,7 @@ if [ -n "$(find . -mindepth 1 -maxdepth 1 ! -name .mailrs-gate-running ! -name t
     echo "The configured gate directory contains another project" >&2
     exit 1
 fi
-rsync -rlpD --checksum --delete --exclude /.mailrs-gate-running --exclude /target/ "$HOME/work/$stage/" ./
+rsync -rlpD --checksum --delete --exclude /.remote-sync --exclude /.mailrs-gate-running --exclude /target/ "$HOME/work/$stage/" ./
 source ~/.cargo/env
 export PATH="/usr/local/bin:$PATH"
 # on a shared runner: at most this many compile jobs and test threads
