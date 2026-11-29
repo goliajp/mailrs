@@ -11,8 +11,8 @@ For an existing installation, follow [Upgrade and roll back](#upgrade-and-roll-b
 Use a Linux host with persistent storage, a public address and a domain you control. Install Docker with the Compose plugin, Python 3.9 or later, OpenSSL, curl and the DNS utility `dig`. From the account that will manage this installation, check that Docker can reach its daemon and that the Compose plugin is available.
 
 ```sh
-docker info --format '{{.ServerVersion}}'
-docker compose version
+docker version --format '{{.Server.Version}}' &&
+  docker compose version
 ```
 
 Before provisioning the host, check that the image for your chosen release and backend lists its Linux architecture. Ask your provider to enable inbound and outbound TCP 25 and set reverse DNS to your mail hostname. For a new hostname, point its A record at the server and publish an AAAA record after testing IPv6 connectivity. If the hostname already serves mail, keep its current address records and load balancer in place during setup. Test the replacement server by IP before switching traffic. Keep the existing MX in place until you have verified delivery.

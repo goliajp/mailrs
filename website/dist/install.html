@@ -43,6 +43,10 @@
         <li>Choose a hostname on a domain you control, such as <code>mail.example.org</code>. For a new hostname, point its A record at the server and publish an AAAA record once IPv6 works. If you are replacing a server at the same hostname, keep its current routing until cutover. Ask your provider to set the outbound IP’s reverse DNS (PTR) to the same hostname.</li>
         <li>Obtain a TLS certificate for that hostname. Keep your current MX records until you have verified delivery.</li>
       </ul>
+      <p>On the mail host, use the same account that will run Mailrs. Check that it can reach the Docker daemon and run Compose before creating the installation files.</p>
+<pre><code>docker version --format '{{.Server.Version}}' &amp;&amp;
+  docker compose version</code></pre>
+      <p>Both commands should print a version. If the first fails, check that Docker is running and that your account can access it. If Docker reports that <code>compose</code> is unknown, install the Docker Compose plugin and repeat the check.</p>
     </section>
     <section id="configure"><h2>Configure your installation</h2>
       <div id="kit-preparation">
@@ -60,7 +64,7 @@
       <p>If you are replacing a mail server, check the <code>d=</code> domain and <code>s=</code> selector in a recent outgoing message’s <code>DKIM-Signature</code> header. If it already signs for your domain with <code>s=mail</code>, follow the kit’s key migration instructions before running setup. Replacing that DNS key while the old server still uses it can break verification for mail in transit.</p>
       <p>Choose your mailbox storage before running setup. The default uses embedded Kevy for mailbox metadata and Maildir for message bodies. Shared Kevy stores sessions and delivery queues. For PostgreSQL 18, use the <a href="#postgresql">PostgreSQL setup command</a>. For Kevy, run the command below with your email domain and public mail hostname.</p>
 <pre><code>python3 configure.py --domain example.org --hostname mail.example.org</code></pre>
-      <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. To check platform support before startup, run <code>xargs -n 1 docker buildx imagetools inspect &lt; release-images.txt</code>. Look for your Linux platform in the application image and, if selected, the PostgreSQL core image. If you have an older kit, follow its installation guide to select the matching images.</p>
+      <p>The installer uses the exact Mailrs images recorded in the kit’s <code>release-images.txt</code>. To check platform support before startup, use a machine with Docker Buildx and registry access. From the kit’s <code>deploy/self-host</code> directory, run <code>xargs -n 1 docker buildx imagetools inspect &lt; release-images.txt</code>. Look for your Linux platform in the application image and, if selected, the PostgreSQL core image. If you have an older kit, follow its installation guide to select the matching images.</p>
       <h3 id="dkim">Publish the DKIM signing key</h3>
       <p>Setup creates a private <code>.env</code> file and prints a TXT record for your email domain. If your DNS editor adds the domain to each record name, enter <code>mail._domainkey</code> as the name. For a single value field, paste the output of this command. Replace <code>example.org</code> with your email domain.</p>
 <pre><code>python3 check-dkim.py example.org --print-value</code></pre>
