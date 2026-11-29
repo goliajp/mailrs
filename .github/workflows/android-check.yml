@@ -83,6 +83,13 @@ jobs:
           java -jar "$jar" validate --bundle="$bundle"
           version_code=$(java -jar "$jar" dump manifest --bundle="$bundle" --xpath='/manifest/@android:versionCode')
           test "$version_code" = "$MAILRS_ANDROID_VERSION_CODE"
+          java -jar "$jar" build-apks --bundle="$bundle" --mode=universal --output="$RUNNER_TEMP/mailrs.apks"
+          unzip -p "$RUNNER_TEMP/mailrs.apks" universal.apk > "$RUNNER_TEMP/mailrs-universal.apk"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$aapt" dump resources "$RUNNER_TEMP/mailrs-universal.apk" > "$RUNNER_TEMP/mailrs-bundle-resources.txt"
+          policy=$(awk '$NF == "xml/network_security_config" { getline; print $3 }' "$RUNNER_TEMP/mailrs-bundle-resources.txt")
+          "$aapt" dump xmltree "$RUNNER_TEMP/mailrs-universal.apk" --file "$policy" > "$RUNNER_TEMP/mailrs-bundle-network.txt"
+          diff -u "$RUNNER_TEMP/mailrs-network-policy.txt" "$RUNNER_TEMP/mailrs-bundle-network.txt"
       - name: Save Android test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
