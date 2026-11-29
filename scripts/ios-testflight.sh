@@ -80,19 +80,17 @@ PLIST
 IPA=$(ls "$OUT/ipa"/*.ipa 2>/dev/null | head -1)
 [ -n "$IPA" ] || die "the export produced no ipa"
 WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
 (cd "$WORK" && unzip -q -o "$IPA" 'Payload/Mailrs.app/*')
-codesign -d --entitlements - "$WORK/Payload/Mailrs.app" 2>/dev/null \
-    | grep -A2 "aps-environment" | grep -q "production" \
-    || { rm -rf "$WORK"; die "no production aps-environment — push would never arrive"; }
-# `2>&1` matters: codesign writes this to **stderr**, and grepping
-# stdout finds nothing and reports a correctly-signed build as unsigned
-# — a gate that fails a good release, which is the kind people delete.
-SIGNED=$(codesign -dvv "$WORK/Payload/Mailrs.app" 2>&1 | grep -E "^Authority=" | head -1)
-case "$SIGNED" in
-    *"Apple Distribution"*) : ;;
-    *) rm -rf "$WORK"; die "not signed for distribution — it is: ${SIGNED:-<codesign said nothing>}" ;;
-esac
+APP="$WORK/Payload/Mailrs.app"
+codesign --verify --deep --strict "$APP" || die "invalid app signature"
+push_environment=$(codesign -d --entitlements - "$APP" 2>/dev/null |
+    plutil -extract aps-environment raw -o - -) || die "missing signed aps-environment"
+[[ $push_environment == production ]] || die "signed aps-environment must be production"
+authority=$(codesign -dvv "$APP" 2>&1 | sed -n '/^Authority=/{p;}' | sed -n '1p')
+[[ $authority == "Authority=Apple Distribution:"* ]] || die "missing Apple Distribution signature"
 rm -rf "$WORK"
+trap - EXIT
 say "checked: Apple Distribution, production aps-environment"
 
 if "$export_only"; then
