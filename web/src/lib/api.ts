@@ -2,10 +2,6 @@ import type { DraftBodyLayout, WireDraftAttachment } from '@/wire/schemas/mail'
 
 const API_BASE = '/api'
 
-// v2.1 §10-audit (2026-07-08): backend `DraftWire` uses short
-// `to/cc/bcc` field names and numeric epoch timestamps — the
-// `to_addresses` / `_addresses` variants shown in openapi.json /
-// llm-full.txt are stale documentation, never matched runtime.
 export type Draft = {
   /** Files kept with the draft, in the order the composer shows them. */
   attachments?: readonly WireDraftAttachment[]

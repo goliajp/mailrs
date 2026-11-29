@@ -1045,6 +1045,8 @@ curl https://mail.example.org/api/contacts \
 
 ### Drafts
 
+Saving a draft returns its numeric `id`. The list returns an array of drafts with `to`, `cc` and `bcc` strings. The `created_at` and `updated_at` timestamps are Unix seconds. A scheduled draft also has `scheduled_at` in Unix seconds.
+
 ```
 # list drafts; with_attachments=true also lists drafts that have files
 # (leave it out if you do not send drafts with draft_id)

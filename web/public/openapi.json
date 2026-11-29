@@ -18494,19 +18494,13 @@
       "SaveDraftResult": {
         "type": "object",
         "properties": {
-          "success": {
-            "type": "boolean"
-          },
           "id": {
             "type": "integer",
             "format": "int64"
-          },
-          "message": {
-            "type": "string"
           }
         },
         "required": [
-          "success"
+          "id"
         ]
       },
       "DraftInfo": {
@@ -18516,13 +18510,13 @@
             "type": "integer",
             "format": "int64"
           },
-          "to_addresses": {
+          "to": {
             "type": "string"
           },
-          "cc_addresses": {
+          "cc": {
             "type": "string"
           },
-          "bcc_addresses": {
+          "bcc": {
             "type": "string"
           },
           "subject": {
@@ -18565,13 +18559,17 @@
             "items": {
               "type": "string"
             },
-            "description": "The names of the attachments that message had, which a draft cannot carry; the original, with them, is in Sent. Shown beside withheld_send_at, never acted on"
+            "description": "Attachment names retained in older restored drafts when the files could not be included."
           },
           "created_at": {
-            "type": "string"
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix timestamp in seconds."
           },
           "updated_at": {
-            "type": "string"
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix timestamp in seconds."
           },
           "attachments": {
             "type": "array",
@@ -18579,17 +18577,27 @@
               "$ref": "#/components/schemas/DraftAttachment"
             },
             "description": "Absent when the draft has none"
+          },
+          "from": {
+            "type": "string",
+            "description": "Selected sender address. An empty string uses the mailbox address."
+          },
+          "scheduled_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix timestamp in seconds."
           }
         },
         "required": [
           "id",
-          "to_addresses",
-          "cc_addresses",
-          "bcc_addresses",
+          "to",
+          "cc",
+          "bcc",
           "subject",
           "body",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "from"
         ]
       },
       "ConversationResponse": {
@@ -20903,7 +20911,7 @@
           "draft": {
             "oneOf": [
               {
-                "type": "object"
+                "$ref": "#/components/schemas/DraftInfo"
               },
               {
                 "type": "null"

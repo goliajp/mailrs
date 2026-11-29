@@ -8104,17 +8104,15 @@ export interface components {
             attachments?: components["schemas"]["DraftAttachment"][];
         };
         SaveDraftResult: {
-            success: boolean;
             /** Format: int64 */
-            id?: number;
-            message?: string;
+            id: number;
         };
         DraftInfo: {
             /** Format: int64 */
             id: number;
-            to_addresses: string;
-            cc_addresses: string;
-            bcc_addresses: string;
+            to: string;
+            cc: string;
+            bcc: string;
             subject: string;
             /** @description Optional editor boundaries in the Markdown body. Text lengths count UTF-16 code units. */
             body_layout?: ({
@@ -8132,12 +8130,27 @@ export interface components {
              * @description When the message was set to go before its account was deleted (epoch seconds). The time passed while the account was deleted, so its restore put the message back here unsent; shown, never acted on
              */
             withheld_send_at?: number;
-            /** @description The names of the attachments that message had, which a draft cannot carry; the original, with them, is in Sent. Shown beside withheld_send_at, never acted on */
+            /** @description Attachment names retained in older restored drafts when the files could not be included. */
             attachments_not_included?: string[];
-            created_at: string;
-            updated_at: string;
+            /**
+             * Format: int64
+             * @description Unix timestamp in seconds.
+             */
+            created_at: number;
+            /**
+             * Format: int64
+             * @description Unix timestamp in seconds.
+             */
+            updated_at: number;
             /** @description Absent when the draft has none */
             attachments?: components["schemas"]["DraftAttachment"][];
+            /** @description Selected sender address. An empty string uses the mailbox address. */
+            from: string;
+            /**
+             * Format: int64
+             * @description Unix timestamp in seconds.
+             */
+            scheduled_at?: number;
         };
         ConversationResponse: {
             thread_id: string;
@@ -8859,7 +8872,7 @@ export interface components {
         SharedDraftCurrent: {
             pointer: components["schemas"]["SharedDraftPointer"];
             /** @description The draft as its author saved it */
-            draft: Record<string, never> | null;
+            draft: components["schemas"]["DraftInfo"] | null;
         };
         /** @description The team conversation a reply answers. The reply is claimed before it is queued; another member's reply since the composer opened refuses it with 409 already_replied unless force is set. */
         SharedReply: {
