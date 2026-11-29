@@ -84,7 +84,7 @@ describe('push settings', () => {
         configurable: true,
         value: {
           getRegistration: async () => undefined,
-          register: async () => ({ installing: null, waiting: null, active: null }),
+          register: async () => ({ active: null, installing: null, waiting: null }),
         },
       })
       vi.mocked(wireWebPushState).mockResolvedValue({ enabled: true, public_key: 'k', removed: [] })
