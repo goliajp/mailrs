@@ -210,6 +210,10 @@ test('retrying the release lookup keeps the installation guide open', async () =
     const slot = page.locator('#release-download')
     const retry = slot.getByRole('button', { name: 'Try again' })
     await retry.waitFor({ timeout: 2500 })
+    await slot.getByText('Files to find under Assets', { exact: true }).click()
+    assert.deepEqual(await slot.locator('li code').allTextContents(), [
+      'mailrs-self-host-VERSION.tar.gz', 'mailrs-self-host-VERSION.tar.gz.sha256',
+    ])
     await retry.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.activeElement?.textContent === 'Try again')

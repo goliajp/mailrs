@@ -1,8 +1,9 @@
 // Separate web releases can appear ahead of the latest server release.
-(async function loadRelease() {
+(async function loadRelease(manualInstructions) {
   const releases = 'https://github.com/goliajp/mailrs/releases';
   const api = 'https://api.github.com/repos/goliajp/mailrs/releases';
   const slot = document.getElementById('release-download');
+  manualInstructions ??= Array.from(slot.querySelectorAll("ul, ul + p"));
   const serverVersion = release => !release.draft && !release.prerelease &&
     /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1];
   const link = (label, href) => {
@@ -104,7 +105,7 @@
     retryHadFocus = document.activeElement === slot.querySelector('button');
     const status = document.createElement('span');
     status.className = 'kit-status';
-    status.textContent = 'Couldn’t check the latest installation kit. For production, choose a stable server release with an archive and checksum.';
+    status.textContent = 'Couldn’t check the latest installation kit.';
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Try again';
@@ -112,10 +113,14 @@
       if (retry.getAttribute('aria-disabled') === 'true') return;
       retry.setAttribute('aria-disabled', 'true');
       retry.textContent = 'Checking…';
-      loadRelease();
+      loadRelease(manualInstructions);
     });
     slot.className = 'kit-links';
-    slot.replaceChildren(status, link('Browse releases', releases), retry);
+    const manual = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Files to find under Assets';
+    manual.append(summary, ...manualInstructions);
+    slot.replaceChildren(status, link('Browse releases', releases), retry, manual);
   } finally {
     clearTimeout(timeout);
     if (retryHadFocus) (slot.querySelector('button') || slot.querySelector('a'))?.focus();
