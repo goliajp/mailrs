@@ -10,6 +10,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set the Android build number from the checked-out history
+        run: |
+          version_code=$(git rev-list --count HEAD)
+          echo "MAILRS_ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,8 +53,10 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
           tmp = Path(os.environ["RUNNER_TEMP"])
-          app = ET.parse(tmp / "mailrs-manifest.xml").find("application")
+          manifest = ET.parse(tmp / "mailrs-manifest.xml").getroot()
           ns = "{http://schemas.android.com/apk/res/android}"
+          assert manifest.get(ns + "versionCode") == os.environ["MAILRS_ANDROID_VERSION_CODE"]
+          app = manifest.find("application")
           assert app.get(ns + "allowBackup") == "false"
           assert app.get(ns + "fullBackupContent") == "false"
           resources = (tmp / "mailrs-resources.txt").read_text().splitlines()
@@ -71,7 +79,10 @@ jobs:
           curl --fail --location --silent --show-error --retry 2 \
             https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar"
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum --check
-          java -jar "$jar" validate --bundle=app/build/outputs/bundle/release/app-release.aab
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          java -jar "$jar" validate --bundle="$bundle"
+          version_code=$(java -jar "$jar" dump manifest --bundle="$bundle" --xpath='/manifest/@android:versionCode')
+          test "$version_code" = "$MAILRS_ANDROID_VERSION_CODE"
       - name: Save Android test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
