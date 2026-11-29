@@ -109,7 +109,8 @@ abstract class ScreenShots(private val tag: String, private val theme: String) :
         compose.onNodeWithTag("field.server").performClick()
         waitForTag("sheet.servers", "the server list never opened")
         for ((name, address) in listOf("Office" to "mail.example.com", "Home lab" to "http://192.168.1.20:8080")) {
-            compose.onNodeWithTag("server.add").performClick()
+            // Saving a server closes the keyboard and moves the Add row.
+            tapWhenSteady("server.add", 0)
             waitForTag("server.field.address", "the add form never opened")
             compose.onNodeWithTag("server.field.name").performTextInput(name)
             compose.onNodeWithTag("server.field.address").performTextInput(address)
