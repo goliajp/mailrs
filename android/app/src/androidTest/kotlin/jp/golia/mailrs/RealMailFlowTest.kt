@@ -20,25 +20,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The whole of it, through the screens: add a mailbox somewhere else
- * and have a **real mail server over TLS** accept the credential.
- *
- * [MailboxFlowTest] checks everything up to the connection, because
- * when it was written there was no IMAP to connect to. There is now:
- * `ios/Testing/tls-mail-stub.py`, reached over a real socket with a
- * certificate the **debug build** has been told to trust through
- * `debug-overrides` — which the platform ignores in a release build,
- * and which leaves the app's own validation exactly as it ships.
- *
- * This closes the last item in the audit's coverage accounting: no
- * test on any platform had gone through adding a third-party mailbox
- * in the interface.
- *
- * Skipped when the stub is not listening, so a run from Android Studio
- * without the script does not report a failure about a server that was
- * never started — an absent measuring device must not look like data.
- */
+/** Connects an external mailbox and exercises IMAP fetch and SMTP submission over TLS. */
 @RunWith(AndroidJUnit4::class)
 class RealMailFlowTest : MailrsUiTest() {
 
@@ -129,6 +111,13 @@ class RealMailFlowTest : MailrsUiTest() {
         pressBack()
         scrollToTag("settings.mergedMail", "settings never listed the other-mail row")
         compose.onNodeWithTag("settings.mergedMail").performClick()
+        waitForTag("mail.sync", "the fetch action never appeared")
+        compose.onNodeWithTag("mail.sync").performClick()
+        val fetched = "mail.row.$id/INBOX/1001"
+        waitForTag(fetched, "IMAP message 1001 never appeared")
+        compose.onNodeWithTag(fetched).assertTextContains("会議")
+        saveScreenshot("external-mail-fetched")
+
         waitForTag("mail.compose", "there was no way to write a message")
         compose.onNodeWithTag("mail.compose").performClick()
 
