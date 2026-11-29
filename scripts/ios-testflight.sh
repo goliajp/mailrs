@@ -42,7 +42,7 @@ say "[2/4] archive $VERSION (${BUILD:-1})"
     -archivePath "$ARCHIVE" -derivedDataPath "$OUT/DerivedData" \
     MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${BUILD:-1}" \
     -allowProvisioningUpdates archive) > "$OUT/archive.log" 2>&1 \
-    || { grep -E "error:" "$OUT/archive.log" | sort -u | head; die "archive failed: $OUT/archive.log"; }
+    || { grep -E "error:" "$OUT/archive.log" | sort -u | head || true; die "archive failed: $OUT/archive.log"; }
 
 say "[3/4] export, and check what is in it"
 # **Exported first, uploaded second.** `destination: upload` hands the
@@ -69,7 +69,7 @@ PLIST
 (cd ios && xcodebuild -exportArchive -archivePath "$ARCHIVE" \
     -exportPath "$OUT/ipa" -exportOptionsPlist "$OUT/export.plist" \
     -allowProvisioningUpdates) > "$OUT/export.log" 2>&1 \
-    || { grep -iE "error" "$OUT/export.log" | sort -u | head -5; die "export failed: $OUT/export.log"; }
+    || { grep -iE "error" "$OUT/export.log" | sort -u | head -5 || true; die "export failed: $OUT/export.log"; }
 
 IPA=$(ls "$OUT/ipa"/*.ipa 2>/dev/null | head -1)
 [ -n "$IPA" ] || die "the export produced no ipa"
