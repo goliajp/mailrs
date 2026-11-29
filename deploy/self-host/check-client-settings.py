@@ -220,8 +220,9 @@ def verify_apple(document, mailhost, address):
             raise ValueError("Apple profile or mail payload has an invalid PayloadUUID")
         identities["PayloadIdentifier"].append(identifier)
         identities["PayloadUUID"].append(parsed)
-    if any(outer == inner for outer, inner in identities.values()):
-        raise ValueError("Apple configuration and mail payload must have distinct identifiers and UUIDs")
+    duplicates = [field for field, (outer, inner) in identities.items() if outer == inner]
+    if duplicates:
+        raise ValueError(f"Apple profile and mail account share the same {', '.join(duplicates)}")
     return identities
 
 

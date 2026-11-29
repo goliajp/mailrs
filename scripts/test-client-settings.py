@@ -74,6 +74,10 @@ class PublishedSettingsTests(unittest.TestCase):
         def check():
             checker["verify_apple"](plistlib.dumps(profile), "mail.example.org", "reader@example.org")
         check()
+        for field in ("PayloadIdentifier", "PayloadUUID"):
+            with self.subTest(field=field), patch.dict(mail, {field: profile[field]}):
+                with self.assertRaisesRegex(ValueError, f"share the same {field}$"):
+                    check()
         for payload in (profile, mail):
             for version in (None, 2, "1", True):
                 with self.subTest(version=version), patch.dict(payload):
