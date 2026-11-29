@@ -322,6 +322,7 @@ export const settingsEn = {
   'settings.notify.webOff': 'Web Push is not enabled on this server',
   'settings.notify.webOn': 'On in this browser',
   'settings.notify.webRemoved': 'Removed from another device; turn on again to receive pushes',
+  'settings.notify.webUnavailable': 'Couldn’t turn on notifications. Try again.',
   'settings.notify.webUnsupported': 'This browser cannot receive push notifications',
   'settings.pager.first': 'First page',
   'settings.pager.label': 'Pagination',

@@ -107,6 +107,7 @@ export function WebPushCard() {
   const enable = () =>
     run(async () => {
       const result = await enableWebPush(server.public_key ?? '')
+      if (result === 'unavailable') toast.error(t('settings.notify.webUnavailable'))
       if (result === 'denied') toast.error(t('settings.notify.webDenied'))
     })
 

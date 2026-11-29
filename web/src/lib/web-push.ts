@@ -8,7 +8,7 @@ import { wireWebPushSubscribe, wireWebPushUnsubscribe } from '@/wire/endpoints/w
 export const PUSH_SW_SCOPE = '/push-sw/'
 const PUSH_SW_URL = '/push-sw.js'
 
-export type EnableResult = 'denied' | 'subscribed'
+export type EnableResult = 'denied' | 'subscribed' | 'unavailable'
 
 export type PushHere = 'off' | 'on' | 'removed'
 
@@ -32,7 +32,7 @@ export async function enableWebPush(publicKey: string): Promise<EnableResult> {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return 'denied'
   const reg = await navigator.serviceWorker.register(PUSH_SW_URL, { scope: PUSH_SW_SCOPE })
-  await activated(reg)
+  if (!(await activated(reg))) return 'unavailable'
   const sub = await reg.pushManager.subscribe({
     applicationServerKey: keyBytes(publicKey),
     userVisibleOnly: true,
@@ -93,16 +93,15 @@ export function webPushSupported(): boolean {
  * `navigator.serviceWorker.ready`: that waits for a worker controlling this
  * page, and the push worker's scope never covers a page, so it never settles.
  */
-async function activated(reg: ServiceWorkerRegistration): Promise<void> {
-  if (reg.active) return
+async function activated(reg: ServiceWorkerRegistration): Promise<boolean> {
+  if (reg.active) return true
   const worker = reg.installing ?? reg.waiting
-  if (!worker) return
-  await new Promise<void>((resolve, reject) => {
+  if (!worker) return false
+  return new Promise<boolean>((resolve) => {
     const onStateChange = () => {
       if (worker.state !== 'activated' && worker.state !== 'redundant') return
       worker.removeEventListener('statechange', onStateChange)
-      if (worker.state === 'activated') resolve()
-      else reject(new Error('The push service worker could not activate.'))
+      resolve(worker.state === 'activated')
     }
     worker.addEventListener('statechange', onStateChange)
     onStateChange()

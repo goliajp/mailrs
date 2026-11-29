@@ -1,8 +1,9 @@
 // Push settings: the rule form's body, the quiet-hours clock, the week's
 // counters, and a server without Web Push saying so instead of showing zeros.
 
+import { toast } from '@goliapkg/gds'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/wire/endpoints/web-push', () => ({
@@ -71,6 +72,37 @@ describe('push settings', () => {
     wrap(<WebPushCard />)
     expect(await screen.findByText('Web Push is not enabled on this server')).toBeDefined()
     expect(screen.queryByText('Turn on in this browser')).toBeNull()
+  })
+
+  it('shows a retry message and re-enables the button if the worker fails', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('test-toast')
+    const original = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
+    try {
+      vi.stubGlobal('PushManager', class {})
+      vi.stubGlobal('Notification', { requestPermission: async () => 'granted' })
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          getRegistration: async () => undefined,
+          register: async () => ({ installing: null, waiting: null, active: null }),
+        },
+      })
+      vi.mocked(wireWebPushState).mockResolvedValue({ enabled: true, public_key: 'k', removed: [] })
+      wrap(<WebPushCard />)
+      const button = (await screen.findByRole('button', {
+        name: 'Turn on in this browser',
+      })) as HTMLButtonElement
+      fireEvent.click(button)
+      await waitFor(() => {
+        expect(error).toHaveBeenCalledWith('Couldn’t turn on notifications. Try again.')
+        expect(button.disabled).toBe(false)
+      })
+    } finally {
+      error.mockRestore()
+      vi.unstubAllGlobals()
+      if (original) Object.defineProperty(navigator, 'serviceWorker', original)
+      else Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
   })
 
   describe('a browser removed from another device', () => {

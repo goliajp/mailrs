@@ -86,7 +86,7 @@ describe('web push setup', () => {
         },
       },
     })
-    await expect(enableWebPush('BP8A_w')).rejects.toThrow('could not activate')
+    await expect(enableWebPush('BP8A_w')).resolves.toBe('unavailable')
     expect(subscribe).not.toHaveBeenCalled()
   }, 2000)
 })
