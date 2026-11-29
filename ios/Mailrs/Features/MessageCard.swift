@@ -36,7 +36,7 @@ struct MessageCard: View {
 
     private func describe(_ warning: Wire.LinkWarning) -> String {
         let lang = ReasonText.Lang.of(locale)
-        return warning.reasons.map { ReasonText.bundled.words($0, lang) }.joined(separator: " ")
+        return ReasonText.bundled.linkWarning(warning.reasons, lang)
     }
 
     /// Asks before a flagged link in a plain-text body opens; every other

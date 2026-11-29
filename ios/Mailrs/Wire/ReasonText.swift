@@ -68,6 +68,21 @@ struct ReasonText: Sendable {
         text(reason, lang) ?? reason.code
     }
 
+    func linkWarning(_ reasons: [Wire.Reason], _ lang: Lang) -> String {
+        reasons.enumerated().map { index, reason in
+            if reason.code == "link-host-listed", index > 0,
+               reasons[index - 1].code == "link-shows-another-host",
+               let host = reason.params["host"], !host.isEmpty,
+               reasons[index - 1].params["host"] == host {
+                return Self.column(
+                    "The destination is on the list of hosts used in fraud.",
+                    "この行き先は詐欺に使われたホストの一覧に載っています。",
+                    "该目标网站在诈骗主机名单上。", lang)
+            }
+            return words(reason, lang)
+        }.joined(separator: " ")
+    }
+
     private func sentence(_ entry: Entry, _ lang: Lang, _ params: [String: String]) -> String {
         let general = Self.column(entry.en, entry.ja, entry.zh, lang)
         guard let p = entry.params else { return general }
