@@ -281,7 +281,12 @@ jobs:
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             images+=("$REGISTRY/$IMAGE_NAME-pg-core@$pg")
           fi
+          for file in LICENSE-APACHE LICENSE-MIT crates/fraud/data/jp-bank-names.NOTICE crates/ocr/models.tsv; do
+            digest=$(sha256sum "$kit/$file")
+            printf '%s  /usr/share/doc/mailrs/%s\n' "${digest%% *}" "${file##*/}"
+          done > "$RUNNER_TEMP/mailrs-notices.sha256"
           for image in "${images[@]}"; do
+            docker run --rm -i --network none --read-only --entrypoint sha256sum "$image" -c - < "$RUNNER_TEMP/mailrs-notices.sha256"
             docker image inspect "$image" | jq -e --arg version "$version" --arg commit "$GITHUB_SHA" --arg arch "${{ matrix.arch }}" '
               .[0] | .Os == "linux" and .Architecture == $arch and
               .Config.Labels["org.opencontainers.image.version"] == $version and

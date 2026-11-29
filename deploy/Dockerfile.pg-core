@@ -82,6 +82,7 @@ COPY --from=rust-builder /usr/local/bin/mailrs-parse-worker /usr/local/bin/mailr
 # attachment, found next to the core with its models in the default place
 COPY --from=rust-builder /usr/local/bin/mailrs-fastcore-ocr /usr/local/bin/mailrs-fastcore-ocr
 COPY --from=ocr-models /usr/share/mailrs/ocr /usr/share/mailrs/ocr
+COPY LICENSE-MIT LICENSE-APACHE crates/fraud/data/jp-bank-names.NOTICE crates/ocr/models.tsv /usr/share/doc/mailrs/
 # mailrs-core-sync rides along on purpose: the switch this image exists for is
 # "bring the other core up, sync, flip MAILRS_CORE_RPC_BASE", and the sync has
 # to be runnable from beside the core it is syncing.

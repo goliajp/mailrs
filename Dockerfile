@@ -183,6 +183,7 @@ COPY --from=rust-builder /usr/local/bin/mailrs-fetch /usr/local/bin/mailrs-fetch
 # (`mailrs-ops check-alive`).
 COPY --from=rust-builder /usr/local/bin/mailrs-ops /usr/local/bin/mailrs-ops
 COPY --from=ocr-models /usr/share/mailrs/ocr /usr/share/mailrs/ocr
+COPY LICENSE-MIT LICENSE-APACHE crates/fraud/data/jp-bank-names.NOTICE crates/ocr/models.tsv /usr/share/doc/mailrs/
 COPY --from=web-builder /build/dist /opt/mailrs/web
 
 # Grant the binary capability to bind privileged ports (< 1024) so it

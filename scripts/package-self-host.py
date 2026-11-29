@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "LICENSE-APACHE",
     "LICENSE-MIT",
+    "crates/fraud/data/jp-bank-names.NOTICE",
+    "crates/ocr/models.tsv",
     "deploy/kevy.toml",
     "deploy/self-host/README.md",
     "deploy/self-host/compose.yml",
