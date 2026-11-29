@@ -101,7 +101,8 @@ fn plan() -> Result<Plan, String> {
 
 /// `name=kind:path,...`
 fn parse_sources(raw: &str) -> Result<Vec<Source>, String> {
-    raw.split(',')
+    let sources = raw
+        .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|entry| {
@@ -123,7 +124,11 @@ fn parse_sources(raw: &str) -> Result<Vec<Source>, String> {
                 kind,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    if sources.is_empty() {
+        return Err("MAILRS_BACKUP_SOURCES must contain at least one source".into());
+    }
+    Ok(sources)
 }
 
 /// `HH:MM` UTC from `MAILRS_BACKUP_AT`, 17:00 by default.
@@ -283,6 +288,13 @@ fn free_bytes(path: &Path) -> std::io::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_empty_sources_are_rejected() {
+        for empty in ["", "  ", " , , "] {
+            assert!(parse_sources(empty).is_err());
+        }
+    }
 
     #[test]
     fn sources_name_a_kind_and_a_path() {
