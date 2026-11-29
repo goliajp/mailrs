@@ -32,6 +32,9 @@ for tree in git alt; do
     result=0
     PATH="$lab/empty-path" "$BASH" scripts/release-tag.sh v1.0.0 --dryrun || result=$?
     [[ $result == 2 ]]
+    printf -v longest_tag 'v1.0.%0121d' 1
+    bash scripts/release-tag.sh "$longest_tag" --dry-run
+    if bash scripts/release-tag.sh "${longest_tag}0" --dry-run; then exit 1; fi
     bash scripts/release-tag.sh v1.0.0-rc.1 --dry-run
     if bash scripts/release-tag.sh v1.0.0-rc.01 --dry-run; then exit 1; fi
     "$RELEASE_VCS" config user.name 'Release Test'

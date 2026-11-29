@@ -47,6 +47,14 @@ else
     exit 1
 fi
 
+if [[ $WORKFLOW == release.yml ]]; then
+    pg_tag="${TAG#v}-pg"
+    if (( ${#pg_tag} > 128 )); then
+        echo "Release version exceeds the image tag limit with the PostgreSQL -pg suffix." >&2
+        exit 1
+    fi
+fi
+
 source scripts/release-repo.sh
 if [[ $RELEASE_VCS == alt ]]; then
     branch=$(alt status --json | jq -er .branch)
