@@ -124,8 +124,11 @@ identity available on the recovery machine.
 Verify the encrypted archive against its saved SHA-256 before restoring.
 Run `mailrs-backup restore ARCHIVE IDENTITY EMPTY_DIRECTORY` in an isolated
 location and wait for a successful exit before using any recovered files.
-An interrupted restore can leave partial files. Retry with a verified
-archive in a fresh empty directory and keep the failed output separate.
+If the command rejects a truncated archive, verify a replacement archive
+and check the destination, including hidden files. You can reuse the
+directory if it is empty. Older restore tools or a process terminated
+during extraction may leave files behind. In that case, keep the failed
+output separate and retry in a fresh empty directory.
 
 For iOS notifications, the core defaults to the APNs sandbox used by Xcode
 development builds. For TestFlight or App Store builds, set
