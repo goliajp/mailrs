@@ -529,8 +529,19 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           kit="mailrs-self-host-$version"
+          old_kit="mailrs-self-host-$PREVIOUS"
+          old_dir="$RUNNER_TEMP/previous-release"
+          mkdir "$old_dir"
           gh release download "v$PREVIOUS" --repo "$GITHUB_REPOSITORY" \
-            --pattern "mailrs-images-$PREVIOUS.txt" --dir "$RUNNER_TEMP"
+            --pattern "$old_kit.tar.gz" --pattern "$old_kit.tar.gz.sha256" \
+            --pattern "mailrs-images-$PREVIOUS.txt" --dir "$old_dir"
+          (
+            cd "$old_dir"
+            sha256sum --strict -c "$old_kit.tar.gz.sha256"
+            tar -xzf "$old_kit.tar.gz" "$old_kit/deploy/kevy.toml" \
+              "$old_kit/deploy/self-host/"{compose.yml,compose.pg.yml}
+          )
+          export OLD_LAYOUT="$old_dir/$old_kit/deploy/self-host"
           cd "$kit"
           "$RUNNER_TEMP/mailrs-check/bin/python" - <<'PYTHON'
           import os, runpy, subprocess, sys
@@ -538,14 +549,15 @@ jobs:
           install = Path("deploy/self-host")
           read_images = runpy.run_path(str(install / "configure.py"))["release_images"]
           previous = os.environ["PREVIOUS"]
-          old_list = Path(os.environ["RUNNER_TEMP"]) / f"mailrs-images-{previous}.txt"
+          old_layout = Path(os.environ["OLD_LAYOUT"])
+          old_list = Path(os.environ["RUNNER_TEMP"]) / "previous-release" / f"mailrs-images-{previous}.txt"
           old_app, old_pg = read_images(old_list.read_text(), previous)
           version = (install / "VERSION").read_text().strip()
           new_app, new_pg = read_images((install / "release-images.txt").read_text(), version)
           commit = (install / "COMMIT").read_text().strip()
           if commit != os.environ["GITHUB_SHA"]:
               sys.exit("The upgrade target differs from the release commit")
-          command = [sys.executable, "scripts/test-self-host.py", old_app, "--upgrade-to", new_app,
+          command = [sys.executable, "scripts/test-self-host.py", old_app, "--source-layout", str(old_layout), "--upgrade-to", new_app,
                      "--pull", "--check-admin", "--check-drafts", "--check-imap-ranges", "--recovery-messages", "4",
                      "--expect-release-version", version, "--expect-release-commit", commit]
           if os.environ["BACKEND"] == "postgres":

@@ -68,11 +68,17 @@ def run(args, **options):
     return subprocess.run(args, check=True, **options)
 
 
+def copy_service_layout(source, install, postgres):
+    shutil.copyfile(source.parent / "kevy.toml", install.parent / "kevy.toml")
+    shutil.copyfile(source / "compose.yml", install / "compose.yml")
+    if postgres:
+        shutil.copyfile(source / "compose.pg.yml", install / "compose.pg.yml")
+
+
 def prepare(directory, version="local-check", pg_core_image=None, kit_backend=None):
     install = directory / "self-host"
     install.mkdir()
-    shutil.copyfile(ROOT / "deploy/kevy.toml", directory / "kevy.toml")
-    shutil.copyfile(ROOT / "deploy/self-host/compose.yml", install / "compose.yml")
+    copy_service_layout(ROOT / "deploy/self-host", install, pg_core_image)
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
     shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", install / "setup-admin.py")
     shutil.copyfile(ROOT / "deploy/self-host/common-passwords.txt", install / "common-passwords.txt")
@@ -88,8 +94,6 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
         configure.extend(["--version", version])
         if pg_core_image:
             configure.extend(["--pg-core-image", pg_core_image])
-    if pg_core_image:
-        shutil.copyfile(ROOT / "deploy/self-host/compose.pg.yml", install / "compose.pg.yml")
     output = run(configure, capture_output=True, text=True).stdout
     if kit_backend:
         settings = dict(line.split("=", 1) for line in (install / ".env").read_text().splitlines())
@@ -1353,7 +1357,7 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.remove()
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1537,16 +1541,21 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     finally:
         manifest_path.write_text(manifest_text)
     if upgrade_to:
+        if source_layout:
+            # The recovery directory already contains the original service layout.
+            copy_service_layout(ROOT / "deploy/self-host", stack.install, upgrade_pg_core)
         stack.env["MAILRS_VERSION"] = upgrade_to
         if upgrade_pg_core:
             stack.env["MAILRS_PG_CORE_IMAGE"] = upgrade_pg_core
-            if pg_core_was_root:
-                target_uid = stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "id",
-                                           "core", "-u", capture_output=True, text=True).stdout.strip()
-                if target_uid == "10001":
-                    stack.compose("run", "--rm", "--no-deps", "-T", "--user", "0:0",
-                                  "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
-                                  "-exec", "chown", "-h", "10001:10001", "{}", "+")
+        if pull_target_layout:
+            stack.compose("pull")
+        if pg_core_was_root:
+            target_uid = stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "id",
+                                       "core", "-u", capture_output=True, text=True).stdout.strip()
+            if target_uid == "10001":
+                stack.compose("run", "--rm", "--no-deps", "-T", "--user", "0:0",
+                              "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
+                              "-exec", "chown", "-h", "10001:10001", "{}", "+")
         stack.start()
         verify_client_settings(stack, ADDRESS, password, tls)
         if expected_commit:
@@ -1773,6 +1782,8 @@ def main():
     parser.add_argument("--pg-core-image", help="exercise the PostgreSQL 18 self-host configuration")
     parser.add_argument("--kit-backend", choices=("kevy", "postgres"), help="install an unpacked release with its bundled image digests")
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
+    parser.add_argument("--source-layout", type=Path, metavar="DIR",
+                        help="use the original kit’s deploy/self-host directory for the source and rollback")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--recovery-messages", type=int, default=0, metavar="COUNT",
                         help="append COUNT messages with 192 KiB attachments and verify each after cold recovery")
@@ -1801,6 +1812,8 @@ def main():
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.source_layout and (not args.upgrade_to or args.kit_backend):
+        parser.error("--source-layout requires an explicit source version and --upgrade-to")
     if args.check_dav_upgrade and not args.upgrade_to:
         parser.error("--check-dav-upgrade requires --upgrade-to")
     if args.recovery_messages < 0:
@@ -1863,6 +1876,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mailrs-install-") as name:
         directory = Path(name)
         install = prepare(directory, args.version, args.pg_core_image, args.kit_backend)
+        if args.source_layout:
+            try:
+                copy_service_layout(args.source_layout.resolve(), install, args.pg_core_image)
+            except OSError as error:
+                parser.error(f"could not load the original service layout: {error}")
         backup = directory / "backup"
         stack, restored = Stack(install, env), Stack(install, env)
         if args.kit_backend:
@@ -1871,12 +1889,12 @@ def main():
         try:
             if args.pull:
                 stack.compose("pull")
-                if args.upgrade_to:
+                if args.upgrade_to and not args.source_layout:
                     run(["docker", "pull", f"ghcr.io/goliajp/mailrs:{args.upgrade_to}"])
-                if args.upgrade_pg_core_image:
+                if args.upgrade_pg_core_image and not args.source_layout:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull))
         except Exception:
             stack.report_failure()
             restored.report_failure()

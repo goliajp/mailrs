@@ -935,6 +935,8 @@ Set `old_version` to the installed Mailrs tag and `new_version` to the planned r
 python3 scripts/test-self-host.py "$old_version" --upgrade-to "$new_version" --pull
 ```
 
+If the two releases use different Compose files, run the exercise from the target kit and add `--source-layout /path/to/old-kit/deploy/self-host`. Use the unmodified files from the original kit or its matching source checkout. The exercise starts the old images with their original volume mounts, applies the target configuration for the upgrade, and uses the original configuration for rollback. It generates its own passwords, keys and test mailboxes.
+
 When both releases support CalDAV and CardDAV discovery, add `--check-dav-upgrade` to the upgrade command for either storage backend. The exercise creates an event and contact before the backup, checks their original URLs and contents on the upgraded installation, and edits both. It also checks that a client with an old ETag cannot overwrite those edits. After rollback, it reads both original records again. For an upgrade that introduces DAV discovery, use `--check-dav` to exercise the target version.
 
 ## Optional PostgreSQL 18 mailbox storage
@@ -995,6 +997,8 @@ To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions a
 python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image" \
   --upgrade-to "$new_version" --upgrade-pg-core-image "$new_pg_image" --pull
 ```
+
+For older SQL cores, include `--source-layout` as described in [Upgrade and roll back](#upgrade-and-roll-back). Applying newer volume mounts when creating the old installation can leave the sender and receiver unable to write their health files under `/data/ops`.
 
 For a SQL core update on its own, use the same application version in both positions and supply the two distinct SQL core images.
 
