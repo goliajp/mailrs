@@ -408,7 +408,7 @@ jobs:
           if [[ -n "$previous" ]]; then
             echo "Upgrade baseline: v$previous" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No earlier stable installation kit with pinned images was found. This run covers fresh installs and cold restores only." >> "$GITHUB_STEP_SUMMARY"
+            echo "No earlier stable installation kit with pinned images was found. The kit-to-kit upgrade matrix will be skipped." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: package the installation kit with its published image references
@@ -533,6 +533,21 @@ jobs:
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
             --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --check-imap-ranges --recovery-messages 4 \
             --expect-release-commit "$GITHUB_SHA"
+
+      # The hosted 2.264.0 digest is a single ARM64 application image. It
+      # predates the downloadable kits and cannot be discovered by the release catalog.
+      - name: upgrade the hosted 2.264.0 Kevy image and roll back its mailbox
+        if: ${{ matrix.arch == 'arm64' && matrix.backend == 'kevy' && (github.ref_name == 'v2.265.0' || startsWith(github.ref_name, 'v2.265.0-rc.')) }}
+        env:
+          TARGET_IMAGE: ${{ needs.verify-kit.outputs.app-image }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cd "mailrs-self-host-$version"
+          test "$(cat deploy/self-host/COMMIT)" = "$GITHUB_SHA"
+          "$RUNNER_TEMP/mailrs-check/bin/python" scripts/test-self-host.py \
+            2.264.0@sha256:16138107431eb1ebdb4c554f86f5cc0a78a7e7a7cf306d9ffaca4d50b4e5e356 \
+            --pull --upgrade-to "${TARGET_IMAGE#ghcr.io/goliajp/mailrs:}" --recovery-messages 4 \
+            --expect-release-version "$version" --expect-release-commit "$GITHUB_SHA"
 
       - name: upgrade from the preceding pinned release and roll back its mailbox
         if: ${{ needs.verify-kit.outputs.upgrade-baseline != '' }}
