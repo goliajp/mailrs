@@ -241,7 +241,8 @@ pub async fn mcp_auth_middleware(
     let identity = auth
         .map(|a| McpIdentity {
             session: a.session,
-            ..McpIdentity::new(a.user, a.scopes)
+            scopes: a.key_id.map(|_| a.scopes),
+            user: a.user,
         })
         .unwrap_or_default();
     MCP_AUTH_USER.scope(identity, next.run(req)).await

@@ -5,7 +5,7 @@
 //! a tool the caller's scopes do not cover. The same vocabulary as REST:
 //! `admin` → every tool, `mail:write` → read + write + mock, `mail:read` →
 //! read + reading mock mail, `mock` → mock tools, `mock:{ns}` → mock tools on namespace `ns` only.
-//! A browser session or an unscoped key is unrestricted.
+//! Browser sessions use mailbox permissions. Keys also need an explicit scope.
 
 use rmcp::ErrorData as McpError;
 use rmcp::model::JsonObject;
@@ -178,20 +178,11 @@ pub struct McpIdentity {
 }
 
 impl McpIdentity {
-    pub fn new(user: String, scopes: Vec<String>) -> Self {
-        let scopes = match scopes.is_empty() {
-            true => None,
-            false => Some(scopes),
-        };
-        Self {
-            user,
-            scopes,
-            session: None,
-        }
-    }
-
     /// The single scope gate, run before every tool call.
     pub(crate) fn check_tool(&self, name: &str, args: Option<&JsonObject>) -> Result<(), McpError> {
+        if self.user.is_empty() {
+            return Err(McpError::invalid_request("not authenticated", None));
+        }
         let Some(scopes) = &self.scopes else {
             return Ok(());
         };
@@ -222,9 +213,12 @@ impl McpIdentity {
     }
 
     fn mock_ns_restriction(&self) -> Option<Vec<String>> {
-        self.scopes
-            .as_deref()
-            .and_then(crate::session::mock_ns_restriction)
+        match self.scopes.as_deref() {
+            Some([]) => Some(Vec::new()),
+            Some(scopes) => crate::session::mock_ns_restriction(scopes),
+            None if self.user.is_empty() => Some(Vec::new()),
+            None => None,
+        }
     }
 }
 
@@ -275,10 +269,11 @@ mod tests {
     use crate::handlers::mcp::MailrsMcpService;
 
     fn id(scopes: &[&str]) -> McpIdentity {
-        McpIdentity::new(
-            "u@example.com".into(),
-            scopes.iter().map(|s| s.to_string()).collect(),
-        )
+        McpIdentity {
+            user: "u@example.com".into(),
+            scopes: Some(scopes.iter().map(|s| s.to_string()).collect()),
+            session: None,
+        }
     }
 
     fn ns_args(ns: &str) -> JsonObject {
@@ -318,18 +313,19 @@ mod tests {
     }
 
     #[test]
-    fn unscoped_identity_may_call_anything() {
-        let i = id(&[]);
-        assert!(i.scopes.is_none());
-        for name in [
-            "send_email",
-            "create_account",
-            "mock_create_namespace",
-            "nope",
-        ] {
-            assert!(i.check_tool(name, None).is_ok());
+    fn only_authenticated_browser_sessions_skip_the_key_scope_gate() {
+        let session = McpIdentity {
+            user: "u@example.com".into(),
+            ..Default::default()
+        };
+        assert!(session.can_manage_namespaces());
+        assert!(!id(&[]).can_manage_namespaces());
+        assert!(!McpIdentity::default().can_manage_namespaces());
+        for name in ["send_email", "create_account", "mock_create_namespace"] {
+            assert!(session.check_tool(name, None).is_ok());
+            assert!(id(&[]).check_tool(name, None).is_err());
+            assert!(McpIdentity::default().check_tool(name, None).is_err());
         }
-        assert!(i.can_manage_namespaces());
     }
 
     #[test]

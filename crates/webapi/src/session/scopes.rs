@@ -20,7 +20,7 @@ const MOCK_NAMESPACES: &str = "/api/mock/namespaces";
 
 /// Scopes of the caller, inserted by the session middleware next to
 /// `AuthedUser` on every authenticated request. Empty for a browser session
-/// and for an unscoped agent key, both of which mean full owner access.
+/// only. The authentication layer rejects an unscoped agent key.
 #[derive(Debug, Clone, Default)]
 pub struct AgentScopes(pub Vec<String>);
 
