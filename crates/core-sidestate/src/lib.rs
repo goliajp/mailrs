@@ -34,6 +34,7 @@ pub trait NetKevy: Send + Sync + 'static {
 
 pub mod families;
 pub mod image_cache;
+pub mod installation;
 pub mod keys;
 pub mod network_store;
 pub mod parsing;

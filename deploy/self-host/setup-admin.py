@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grant the first administrator access on a running installation."""
+"""Initialize an installation administrator or migrate a legacy mailbox grant."""
 import argparse
 import fcntl
 import os
@@ -15,9 +15,16 @@ from configure import mailbox_address
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("address", type=mailbox_address, help="exact address of an existing mailbox")
+    identity = parser.add_mutually_exclusive_group(required=True)
+    identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
+    identity.add_argument("--username", help="initialize the independent V3 administrator")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parent)
+    if args.username is not None:
+        subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T",
+                        "--entrypoint", "mailrs-bootstrap-admin", "core", "init",
+                        args.username], check=True)
+        return
     # Hold the installation directory through restart. A second operator cannot
     # reopen the core while the first grant still owns its storage.
     directory = os.open(".", os.O_RDONLY)

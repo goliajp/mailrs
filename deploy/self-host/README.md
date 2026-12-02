@@ -347,6 +347,19 @@ The core logs the completed delivery or the recipients still awaiting retry. Use
 
 ## Set up the first administrator
 
+### Reserve the V3 installation identity (development builds)
+
+From the installation kit, start the shared store and reserve the first administrator’s username. This works before configuring a mail domain. Choose an ASCII username starting with a letter. It can include digits, dots, underscores and hyphens, up to 64 characters.
+
+```sh
+docker compose up -d --wait kevy
+python3 setup-admin.py --username operator
+```
+
+The command prints the immutable installation and founding administrator IDs. Retrying with the same username returns the original IDs. A different username is rejected. Both mailbox backends use the shared volume for this record. This step reserves the identity only. Interactive administrator sign-in requires factor enrollment, which is still under development.
+
+### Existing 2.x mailbox administrator
+
 Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the mailbox address you used at creation. Both commands accept an internationalized domain in Unicode or ASCII form:
 
 ```sh
