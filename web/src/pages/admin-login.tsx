@@ -1,0 +1,121 @@
+import { Alert, Button } from '@goliapkg/gds'
+import { useEffect, useState } from 'react'
+
+import { AuthCard } from '@/components/auth/auth-card'
+import { AuthField } from '@/components/auth/auth-field'
+import { BrandHeader } from '@/components/auth/brand-header'
+import { TextLink } from '@/components/ui/form-controls'
+import { useT } from '@/i18n'
+import { http } from '@/lib/http'
+
+interface Session {
+  csrf_token: string
+  username: string
+}
+
+export function AdminLogin() {
+  const t = useT()
+  const [username, setUsername] = useState('')
+  const [session, setSession] = useState<null | Session>(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    readSession(controller.signal)
+      .then(setSession)
+      .catch(() => {
+        if (!controller.signal.aborted) setError(t('adminLogin.unavailable'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false)
+      })
+    return () => controller.abort()
+  }, [t])
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setError('')
+    setBusy(true)
+    try {
+      if (session) {
+        const res = await http('/api/management/logout', {
+          headers: { 'X-Mailrs-Admin-CSRF': session.csrf_token },
+          method: 'POST',
+        })
+        if (!res.ok && res.status !== 401) throw new Error()
+        setSession(null)
+        return
+      }
+      if (
+        typeof PublicKeyCredential === 'undefined' ||
+        !PublicKeyCredential.parseRequestOptionsFromJSON
+      ) {
+        setError(t('adminEnroll.browser'))
+        return
+      }
+      const init = await http('/api/management/login/start', {
+        body: JSON.stringify({ username }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+      if (!init.ok) {
+        setError(t(init.status === 429 ? 'adminLogin.wait' : 'adminLogin.unavailable'))
+        return
+      }
+      const options = await init.json()
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey)
+      const assertion = await navigator.credentials.get({ publicKey })
+      if (!(assertion instanceof PublicKeyCredential)) throw new Error()
+      const result = await http('/api/management/login/finish', {
+        body: JSON.stringify(assertion.toJSON()),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+      if (!result.ok) throw new Error()
+      const current = await readSession()
+      if (!current) throw new Error()
+      setSession(current)
+    } catch {
+      setError(t(session ? 'adminLogin.unavailable' : 'adminLogin.failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthCard onSubmit={submit}>
+      <BrandHeader subtitle={t('adminLogin.title')} />
+      {error && (
+        <Alert role="alert" variant="danger">
+          {error}
+        </Alert>
+      )}
+      {session ? (
+        <Alert role="status" variant="success">
+          {t('adminLogin.active')} {session.username}
+        </Alert>
+      ) : (
+        <AuthField
+          autoComplete="username"
+          id="management-login-name"
+          label={t('adminEnroll.username')}
+          onChange={setUsername}
+          required
+          value={username}
+        />
+      )}
+      <Button disabled={busy} fullWidth loading={busy} type="submit" variant="primary">
+        {t(session ? 'adminLogin.logout' : 'adminLogin.signIn')}
+      </Button>
+      {!session && <TextLink to="/admin/enroll">{t('adminEnroll.title')}</TextLink>}
+    </AuthCard>
+  )
+}
+
+async function readSession(signal?: AbortSignal): Promise<null | Session> {
+  const res = await http('/api/management/session', { cache: 'no-store', signal })
+  if (res.status === 401) return null
+  if (!res.ok) throw new Error()
+  return res.json()
+}

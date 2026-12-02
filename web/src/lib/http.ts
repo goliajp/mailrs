@@ -30,7 +30,8 @@ const MAX_WAIT_MS = 30_000
 
 export async function http(input: string, init?: RequestInit): Promise<Response> {
   // A host enrollment grant is independent of the signed-in mailbox.
-  if (init?.credentials === 'omit') return fetch(input, init)
+  if (init?.credentials === 'omit' || input.startsWith('/api/management/'))
+    return fetch(input, init)
   const owner = csrfToken()
   let res = await send(input, init)
   if (res.status === 503 && SAFE_METHODS.has((init?.method ?? 'GET').toUpperCase())) {

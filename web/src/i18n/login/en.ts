@@ -10,6 +10,13 @@ export const loginEn = {
   'adminEnroll.title': 'Register your first administrator passkey',
   'adminEnroll.unavailable': 'The enrollment service is unavailable.',
   'adminEnroll.username': 'Administrator username',
+  'adminLogin.active': 'Signed in as',
+  'adminLogin.failed': 'Sign-in did not complete. Check the username and try your passkey again.',
+  'adminLogin.logout': 'Sign out of administration',
+  'adminLogin.signIn': 'Sign in with passkey',
+  'adminLogin.title': 'Administrator sign-in',
+  'adminLogin.unavailable': 'The administrator session service is unavailable.',
+  'adminLogin.wait': 'Too many attempts. Wait a minute before trying again.',
   'login.accountEmail': 'Account Email',
   'login.adminCode': 'Sign-in verification code',
   'login.adminHelp':

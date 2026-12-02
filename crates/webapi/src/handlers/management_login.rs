@@ -1,0 +1,305 @@
+//! Passkey authentication and the dedicated host-only administrator cookie.
+use std::{io, time::Duration};
+
+use axum::{
+    Json,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use kevy_client::{Connection, Reply};
+use mailrs_core_sidestate::installation::login;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use webauthn_rs::prelude::*;
+
+use super::{auth::cookie_value, management_enrollment::relying_party};
+use crate::login_guard::ClientIp;
+
+const FLOW: &str = "__Host-mailrs_admin_flow";
+const SESSION: &str = "__Host-mailrs_admin";
+const SESSION_SECONDS: u64 = 1800;
+
+fn denied() -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, "authentication refused")
+}
+
+async fn store<T: Send + 'static>(
+    f: impl FnOnce(&mut Connection) -> io::Result<T> + Send + 'static,
+) -> Result<T, StatusCode> {
+    tokio::task::spawn_blocking(move || crate::kevy_pool::with_conn(f))
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound => StatusCode::UNAUTHORIZED,
+            io::ErrorKind::WouldBlock => StatusCode::TOO_MANY_REQUESTS,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        })
+}
+
+fn token() -> io::Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| io::Error::other("system randomness unavailable"))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn reference(kind: &str, value: &str) -> String {
+    format!(
+        "management:v3:{kind}:{}",
+        hex::encode(Sha256::digest(value.as_bytes()))
+    )
+}
+
+fn read_cookie(headers: &HeaderMap, name: &str) -> Result<String, StatusCode> {
+    if headers.contains_key(header::AUTHORIZATION) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    cookie_value(headers, name)
+        .filter(|s| s.len() == 43)
+        .ok_or(StatusCode::UNAUTHORIZED)
+}
+
+fn cookie(name: &str, value: &str, seconds: u64) -> HeaderValue {
+    HeaderValue::from_str(&format!(
+        "{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={seconds}"
+    ))
+    .expect("generated cookie")
+}
+
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    username: String,
+    admin_id: String,
+    installation_id: String,
+    snapshot: Vec<u8>,
+    assertion: PasskeyAuthentication,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Session {
+    username: String,
+    admin_id: String,
+    installation_id: String,
+    credential_id: Vec<u8>,
+    enrolled_at: i64,
+    authenticated_at: i64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Start {
+    username: String,
+}
+
+fn factor(raw: &[u8]) -> io::Result<(Value, Passkey, i64)> {
+    let doc: Value = serde_json::from_slice(raw)?;
+    let key = serde_json::from_value(doc["credential"].clone())?;
+    let at = doc["enrolled_at"]
+        .as_i64()
+        .ok_or_else(|| io::Error::other("incomplete factor record"))?;
+    Ok((doc, key, at))
+}
+
+pub(crate) async fn start(
+    ip: ClientIp,
+    headers: HeaderMap,
+    Json(req): Json<Start>,
+) -> Result<Response, StatusCode> {
+    let rp = relying_party(&headers)?;
+    if req.username.len() > 64 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let (options, flow) = store(move |db| {
+        let bucket = chrono::Utc::now().timestamp() / 60;
+        let source = mailrs_auth_guard::normalize_ip(ip.0);
+        let limit = format!("management:v3:login-start:{bucket}:{source}");
+        let mut txn = db.multi()?;
+        txn.incr(limit.as_bytes())?;
+        txn.queue(&[b"EXPIRE", limit.as_bytes(), b"120"])?;
+        let mut replies = txn.exec_typed()?;
+        let count = replies.next_int()?;
+        if replies.next_int()? != 1 {
+            return Err(io::Error::other("login limit unavailable"));
+        }
+        if count > 60 {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "too many login requests",
+            ));
+        }
+        // Always return the same challenge shape for the founding account,
+        // even if the supplied name is unknown. Match the name at finish.
+        let (admin, raw) = login::registered(db)?;
+        let (_, key, _) = factor(&raw)?;
+        let (options, assertion) = rp
+            .start_passkey_authentication(&[key])
+            .map_err(|_| denied())?;
+        let flow = token()?;
+        let pending = Pending {
+            username: req.username,
+            installation_id: admin.installation_id,
+            admin_id: admin.founding_admin_id,
+            snapshot: Sha256::digest(raw).to_vec(),
+            assertion,
+        };
+        db.set_with_ttl(
+            reference("login-flow", &flow).as_bytes(),
+            &serde_json::to_vec(&pending)?,
+            Duration::from_secs(120),
+        )?;
+        Ok((options, flow))
+    })
+    .await?;
+    Ok((
+        [
+            (header::SET_COOKIE, cookie(FLOW, &flow, 120)),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        Json(options),
+    )
+        .into_response())
+}
+
+pub(crate) async fn finish(
+    headers: HeaderMap,
+    Json(credential): Json<PublicKeyCredential>,
+) -> Result<Response, StatusCode> {
+    let rp = relying_party(&headers)?;
+    let flow = read_cookie(&headers, FLOW)?;
+    let session = store(move |db| {
+        let flow_key = reference("login-flow", &flow);
+        let data = take(db, &flow_key)?.ok_or_else(denied)?;
+        let pending: Pending = serde_json::from_slice(&data)?;
+        let (admin, raw) = login::registered(db)?;
+        if !admin
+            .founding_username
+            .eq_ignore_ascii_case(&pending.username)
+            || admin.founding_admin_id != pending.admin_id
+            || admin.installation_id != pending.installation_id
+        {
+            return Err(denied());
+        }
+        let (mut doc, mut key, enrolled_at) = factor(&raw)?;
+        let result = rp
+            .finish_passkey_authentication(&credential, &pending.assertion)
+            .map_err(|_| denied())?;
+        if !result.user_verified() || key.update_credential(&result).is_none() {
+            return Err(denied());
+        }
+        doc["credential"] = serde_json::to_value(&key)?;
+        login::update_factor(db, &admin, &pending.snapshot, &serde_json::to_vec(&doc)?)?;
+        let record = Session {
+            username: admin.founding_username,
+            admin_id: admin.founding_admin_id,
+            installation_id: admin.installation_id,
+            credential_id: key.cred_id().to_vec(),
+            enrolled_at,
+            authenticated_at: chrono::Utc::now().timestamp(),
+        };
+        let session = token()?;
+        db.set_with_ttl(
+            reference("session", &session).as_bytes(),
+            &serde_json::to_vec(&record)?,
+            Duration::from_secs(SESSION_SECONDS),
+        )?;
+        mailrs_core_sidestate::families::audit::append(
+            db,
+            &record.admin_id,
+            "management.session.create",
+            &record.installation_id,
+            "passkey",
+            record.authenticated_at,
+        )?;
+        Ok(session)
+    })
+    .await?;
+    Ok((
+        [
+            (header::SET_COOKIE, cookie(FLOW, "", 0)),
+            (
+                header::SET_COOKIE,
+                cookie(SESSION, &session, SESSION_SECONDS),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        StatusCode::NO_CONTENT,
+    )
+        .into_response())
+}
+
+fn take(db: &mut Connection, key: &str) -> io::Result<Option<Vec<u8>>> {
+    let reply = db.pipeline(|p| {
+        p.cmd(&[b"GETDEL", key.as_bytes()]);
+    })?;
+    match reply.into_iter().next() {
+        Some(Reply::Bulk(data)) => Ok(Some(data)),
+        Some(Reply::Nil) => Ok(None),
+        _ => Err(io::Error::other(
+            "could not consume the management credential",
+        )),
+    }
+}
+
+fn csrf(session: &str) -> String {
+    hex::encode(Sha256::digest(format!("management:v3:csrf:{session}")))
+}
+
+pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
+    let token = read_cookie(&headers, SESSION)?;
+    let info = store(move |db| {
+        let raw = db
+            .get(reference("session", &token).as_bytes())?
+            .ok_or_else(denied)?;
+        let session: Session = serde_json::from_slice(&raw)?;
+        let (admin, raw) = login::registered(db)?;
+        let (_, key, at) = factor(&raw)?;
+        if admin.installation_id != session.installation_id
+            || admin.founding_admin_id != session.admin_id
+            || key.cred_id().as_slice() != session.credential_id
+            || at != session.enrolled_at
+        {
+            return Err(denied());
+        }
+        Ok(
+            json!({"username":admin.founding_username, "id":session.admin_id,
+            "authenticated_at":session.authenticated_at, "csrf_token":csrf(&token)}),
+        )
+    })
+    .await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(info)).into_response())
+}
+
+pub(crate) async fn logout(headers: HeaderMap) -> Result<Response, StatusCode> {
+    relying_party(&headers)?;
+    let token = read_cookie(&headers, SESSION)?;
+    if headers
+        .get("x-mailrs-admin-csrf")
+        .and_then(|h| h.to_str().ok())
+        != Some(&csrf(&token))
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    store(move |db| {
+        if let Some(data) = take(db, &reference("session", &token))? {
+            let session: Session = serde_json::from_slice(&data)?;
+            mailrs_core_sidestate::families::audit::append(
+                db,
+                &session.admin_id,
+                "management.session.end",
+                &session.installation_id,
+                "sign-out",
+                chrono::Utc::now().timestamp(),
+            )?;
+        }
+        Ok(())
+    })
+    .await?;
+    Ok((
+        [
+            (header::SET_COOKIE, cookie(SESSION, "", 0)),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        StatusCode::NO_CONTENT,
+    )
+        .into_response())
+}

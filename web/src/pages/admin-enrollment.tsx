@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
+import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { http } from '@/lib/http'
 
@@ -50,9 +51,12 @@ export function AdminEnrollment() {
     <AuthCard onSubmit={enroll}>
       <BrandHeader subtitle={t('adminEnroll.title')} />
       {complete ? (
-        <Alert role="status" variant="success">
-          {t('adminEnroll.done')}
-        </Alert>
+        <>
+          <Alert role="status" variant="success">
+            {t('adminEnroll.done')}
+          </Alert>
+          <TextLink to="/admin/login">{t('adminLogin.signIn')}</TextLink>
+        </>
       ) : (
         <>
           {error && (

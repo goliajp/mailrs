@@ -10,7 +10,7 @@ use mailrs_core_sidestate::installation::enrollment;
 use serde::Deserialize;
 use webauthn_rs::prelude::*;
 
-fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
+pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
     let configured = std::env::var("MAILRS_ADMIN_ORIGIN")
         .or_else(|_| std::env::var("MAILRS_HOSTNAME").map(|h| format!("https://{h}")))
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;

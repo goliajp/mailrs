@@ -9,6 +9,13 @@ export const loginZh = {
   'adminEnroll.title': '登记首位管理员的通行密钥',
   'adminEnroll.unavailable': '登记服务暂时不可用。',
   'adminEnroll.username': '管理员用户名',
+  'adminLogin.active': '当前管理员',
+  'adminLogin.failed': '登录未完成。请确认用户名并重新使用通行密钥。',
+  'adminLogin.logout': '退出管理会话',
+  'adminLogin.signIn': '使用通行密钥登录',
+  'adminLogin.title': '管理员登录',
+  'adminLogin.unavailable': '管理会话服务暂时不可用。',
+  'adminLogin.wait': '尝试过于频繁，请在一分钟后重试。',
   'login.accountEmail': '账号邮箱',
   'login.adminCode': '登录验证码',
   'login.adminHelp':

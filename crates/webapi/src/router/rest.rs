@@ -360,8 +360,17 @@ pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
 
 pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crate::WebState>> {
     use crate::handlers::management_enrollment::{finish, start};
+    use crate::handlers::management_login;
+    use axum::routing::get;
     use axum::routing::post;
     axum::Router::new()
+        .route("/api/management/login/start", post(management_login::start))
+        .route(
+            "/api/management/login/finish",
+            post(management_login::finish),
+        )
+        .route("/api/management/session", get(management_login::me))
+        .route("/api/management/logout", post(management_login::logout))
         .route("/api/management/enrollment/start", post(start))
         .route("/api/management/enrollment/finish", post(finish))
         .layer(DefaultBodyLimit::max(64 * 1024))

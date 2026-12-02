@@ -10,6 +10,14 @@ export const loginJa = {
   'adminEnroll.title': '初代管理者のパスキー登録',
   'adminEnroll.unavailable': '現在、登録サービスを利用できません。',
   'adminEnroll.username': '管理者ユーザー名',
+  'adminLogin.active': 'ログイン中の管理者',
+  'adminLogin.failed':
+    'ログインできませんでした。ユーザー名を確認し、パスキーでもう一度お試しください。',
+  'adminLogin.logout': '管理画面からログアウト',
+  'adminLogin.signIn': 'パスキーでログイン',
+  'adminLogin.title': '管理者ログイン',
+  'adminLogin.unavailable': '管理セッションを利用できません。',
+  'adminLogin.wait': '試行回数が多すぎます。1 分待ってからお試しください。',
   'login.accountEmail': 'アカウントのメールアドレス',
   'login.adminCode': 'ログイン確認コード',
   'login.adminHelp':

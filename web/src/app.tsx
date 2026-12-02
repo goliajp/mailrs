@@ -92,6 +92,11 @@ const router = createBrowserRouter([
           Component: (await import('@/pages/admin-enrollment')).AdminEnrollment,
         }),
       },
+      {
+        errorElement: <RouteErrorFallback />,
+        path: '/admin/login',
+        lazy: async () => ({ Component: (await import('@/pages/admin-login')).AdminLogin }),
+      },
       { element: <Login />, errorElement: <RouteErrorFallback />, path: '/login' },
       {
         element: <ResetPassword />,

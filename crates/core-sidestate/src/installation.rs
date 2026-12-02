@@ -2,6 +2,8 @@
 //! This immutable record identifies the installation and its founding admin.
 //! Authentication factors and subsequent role grants have separate lifetimes.
 pub mod enrollment;
+mod factor;
+pub mod login;
 
 use std::io::{self, Read};
 
@@ -16,6 +18,13 @@ pub struct Installation {
     pub founding_admin_id: String,
     pub founding_username: String,
     pub created_at: i64,
+}
+
+pub fn load(db: &mut Connection) -> io::Result<Installation> {
+    let data = db
+        .get(KEY)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "installation not initialized"))?;
+    Ok(serde_json::from_slice(&data)?)
 }
 
 fn username(input: &str) -> io::Result<String> {

@@ -17586,10 +17586,269 @@
           }
         }
       }
+    },
+    "/api/management/login/start": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start administrator passkey authentication",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "WebAuthn request options and a two-minute HttpOnly flow cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publicKey": {
+                      "type": "object",
+                      "description": "PublicKeyCredentialRequestOptionsJSON"
+                    }
+                  },
+                  "required": [
+                    "publicKey"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Authentication store unavailable"
+          },
+          "403": {
+            "description": "Origin or CSRF verification failed"
+          },
+          "429": {
+            "description": "Too many new sign-in requests from this source"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/management/login/finish": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Complete administrator passkey authentication",
+        "security": [
+          {
+            "adminFlow": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Issue a secure administrator session cookie"
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Authentication store unavailable"
+          },
+          "403": {
+            "description": "Origin or CSRF verification failed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "rawId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "authenticatorData": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "clientDataJSON",
+                      "authenticatorData",
+                      "signature"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "rawId",
+                  "type",
+                  "response"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/management/session": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Read the current administrator session",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current administrator and session-bound CSRF token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "authenticated_at": {
+                      "type": "integer"
+                    },
+                    "csrf_token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "username",
+                    "id",
+                    "authenticated_at",
+                    "csrf_token"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Authentication store unavailable"
+          }
+        }
+      }
+    },
+    "/api/management/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End the current administrator session",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoke and clear the administrator session cookie"
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Authentication store unavailable"
+          },
+          "403": {
+            "description": "Origin or CSRF verification failed"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Mailrs-Admin-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
     "securitySchemes": {
+      "adminSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-mailrs_admin"
+      },
+      "adminFlow": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-mailrs_admin_flow"
+      },
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
