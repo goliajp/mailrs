@@ -1693,8 +1693,8 @@ The `internal.rpc` permission is reserved for service-to-service communication. 
 - API key format: `mlrs_{8-char prefix}_{40-char secret}` (54 chars total)
 - Keys are SHA-256 hashed in DB, cached in Valkey for fast lookup (5min TTL)
 - Admin keys (with admin.accounts/admin.groups permissions) can manage accounts and groups
-- Super users can set `from` to any address across all managed domains
-- Regular keys can only send as the associated account
+- A credential with sending permission may use the mailbox address, a granted send-as address, an eligible group address or an active masked address.
+- Receiving aliases require a separate send-as grant. This rule also applies to administrators.
 - Session tokens are obtained via `POST /api/auth/login` with `{"address":"...","password":"..."}`
 - Both session tokens and API keys are accepted in the `Authorization: Bearer` header
 
