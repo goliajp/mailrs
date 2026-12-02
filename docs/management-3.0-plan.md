@@ -94,4 +94,4 @@
 
 - [Core RPC 清单](management-3.0-core-routes.tsv)列出 184 个方法与路径组合及两个后端的挂载情况。用 `bash scripts/check-core-parity.sh --inventory` 重建，包含共享探针和运维路由。挂载信息尚须与调用方身份和资源约束逐项对应。
 - [MCP 清单](management-3.0-mcp-tools.tsv)列出 133 个工具的凭据分类和处理函数位置。`python3 scripts/inventory-mcp-tools.py` 比对实际组合的工具路由与权限分类表。Mock 类另有按命名空间、读操作和命名空间管理操作的限制，见 scopes.rs 的 scope_allows 与 mock_ns_tool_allowed。
-- 3.0 开发分支已去除管理员的隐式代发，core-api 的 3 项权限测试和 receiver 的 9 项 SMTP 发件检查在 Linux runner 通过。JMAP 已接入有效代发授权，新增普通邮箱的群组、掩码、跨账号和撤销场景，待该提交的远端集成测试验收。
+- 3.0 开发分支已去除管理员的隐式代发，core-api 的 3 项权限测试和 receiver 的 9 项 SMTP 发件检查在 Linux runner 通过。JMAP 已接入有效代发授权，两项连接真实 fastcore 的 JMAP 客户端集成测试在 Linux runner 通过，覆盖普通邮箱的群组、掩码、跨账号和撤销场景。PostgreSQL 后端和升级样本仍待验证。
