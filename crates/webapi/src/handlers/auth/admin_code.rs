@@ -33,11 +33,7 @@ fn code_key(account: &str, source: IpAddr, code: &str) -> String {
         )
         .as_bytes(),
     );
-    format!(
-        "ag:approval:{}:{}",
-        account.to_ascii_lowercase(),
-        hex::encode(digest)
-    )
+    mailrs_auth_guard::login::approval_key(account, &hex::encode(digest))
 }
 
 pub(super) fn valid(
@@ -67,7 +63,7 @@ pub(super) async fn issue(
     source: IpAddr,
 ) -> Result<(), StatusCode> {
     let window = crate::handlers::complete::now_secs() / TTL.as_secs() as i64;
-    let throttle = format!("ag:approval-rate:{account}:{window}");
+    let throttle = mailrs_auth_guard::login::approval_rate_key(account, window);
     if !with_kevy(|c| {
         let first = c.incr(throttle.as_bytes())? == 1;
         c.expire(throttle.as_bytes(), TTL)?;

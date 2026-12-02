@@ -68,13 +68,13 @@
 
 /// `SmtpConnection` — async TLS / STARTTLS connection state machine + timeouts.
 pub mod connection;
-mod mx_connect;
 /// RFC 7672 DANE (DNS-Based Authentication of Named Entities): TLSA record
 /// lookup + TLS verification config.
 pub mod dane;
 /// MX record lookup + priority sorting + `fallback_to_domain` for
 /// MX-less destinations.
 pub mod mx;
+mod mx_connect;
 /// RFC 5321 multi-line response parser (`250-XXX` continuation lines).
 pub mod response;
 /// Structured outcomes of STARTTLS attempts — discriminated enum

@@ -6,25 +6,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { makeConversation, makeMessage } from './thread-view-fixtures'
+import { makeLocalStorageMock } from './mock-storage'
+import { makeConversation, makeMessage, makeStore } from './thread-view-fixtures'
 
-const localStorageStore: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
-  clear: vi.fn(() => {
-    Object.keys(localStorageStore).forEach((k) => delete localStorageStore[k])
-  }),
-  getItem: vi.fn((key: string) => localStorageStore[key] ?? null),
-  key: vi.fn(() => null),
-  length: 0,
-  removeItem: vi.fn((key: string) => {
-    delete localStorageStore[key]
-  }),
-  setItem: vi.fn((key: string, value: string) => {
-    localStorageStore[key] = value
-  }),
-})
+vi.stubGlobal('localStorage', makeLocalStorageMock())
 
-import { authAtom } from '@/store/auth'
 import { composeReplySourceAtom, threadShortcutAtom } from '@/store/ui'
 
 // v2.1 phase-5d: production reads the conversations list through
@@ -161,19 +147,6 @@ vi.mock('@/components/category-badge', () => ({
 vi.mock('@/components/reply-box', () => ({
   ReplyBox: ({ mode }: { mode: string }) => <div data-testid="reply-box">mode: {mode}</div>,
 }))
-
-function makeStore() {
-  const store = createStore()
-  store.set(authAtom, {
-    accessible_domains: [],
-    address: 'user@example.com',
-    display_name: 'Test User',
-    is_admin: false,
-    is_super: false,
-    permissions: [],
-  })
-  return store
-}
 
 // `useCurrentListRows` calls every source hook so the hook order stays
 // fixed as the list changes (only one of them is enabled), which means a

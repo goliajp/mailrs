@@ -30,67 +30,8 @@ use async_trait::async_trait;
 use crate::alerts::{self, Alert, Fact, Kind};
 use crate::events::EventOps;
 
-/// One counted scope's threshold and lock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// Failures within the window that arm the lock.
-    pub max_failures: u32,
-    /// Window length, seconds.
-    pub window_secs: u64,
-    /// First lock, seconds; each consecutive lock within a day doubles it.
-    pub base_lock_secs: u64,
-    /// Longest lock, seconds.
-    pub max_lock_secs: u64,
-}
-
-/// Thresholds for all four scopes and the familiar-source memory.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoginPolicy {
-    /// One source guessing at one account.
-    pub source_account: Limits,
-    /// One source, any account.
-    pub source: Limits,
-    /// Consecutive failures against one account from any source.
-    pub account: Limits,
-    /// Failures across everything that close the door to unfamiliar
-    /// sources until the window has room again.
-    pub global_max_failures: u32,
-    /// Window of the global count, seconds.
-    pub global_window_secs: u64,
-    /// How long a successful sign-in keeps its source familiar, seconds.
-    pub familiar_secs: u64,
-    /// Familiar sources kept per account; the oldest go first.
-    pub familiar_max: usize,
-}
-
-impl Default for LoginPolicy {
-    fn default() -> Self {
-        Self {
-            source_account: Limits {
-                max_failures: 5,
-                window_secs: 15 * 60,
-                base_lock_secs: 30 * 60,
-                max_lock_secs: 24 * 3600,
-            },
-            source: Limits {
-                max_failures: 5,
-                window_secs: 3600,
-                base_lock_secs: 3600,
-                max_lock_secs: 24 * 3600,
-            },
-            account: Limits {
-                max_failures: 5,
-                window_secs: 86400,
-                base_lock_secs: 86400,
-                max_lock_secs: 86400,
-            },
-            global_max_failures: 100,
-            global_window_secs: 10 * 60,
-            familiar_secs: 30 * 24 * 3600,
-            familiar_max: 20,
-        }
-    }
-}
+mod policy;
+pub use policy::{Limits, LoginPolicy};
 
 /// What [`LoginGuard::check`] decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -414,7 +355,12 @@ pub fn record_failure<O: Ops + EventOps>(
         }
         let history = format!("ag:attempts:{scope}");
         let full = ops
-            .recent(&history, now, limits.max_failures.max(1), limits.window_secs)?
+            .recent(
+                &history,
+                now,
+                limits.max_failures.max(1),
+                limits.window_secs,
+            )?
             .is_some_and(|first| now.saturating_sub(first) < limits.window_secs);
         if full {
             let strikes = ops.incr(&strike_key(scope), STRIKE_MEMORY_SECS)?;
@@ -538,6 +484,15 @@ pub fn unix_now() -> u64 {
 /// Report a failure to consult the shared guard store.
 pub fn store_unavailable(op: &'static str, error: &io::Error) {
     tracing::error!(event = "auth_guard_unavailable", op, error = %error, "login guard store operation failed");
+}
+
+/// Storage for a mailbox approval bound to its requesting source and code digest.
+pub fn approval_key(account: &str, digest: &str) -> String {
+    format!("ag:approval:{}:{digest}", account.to_ascii_lowercase())
+}
+
+pub fn approval_rate_key(account: &str, window: i64) -> String {
+    format!("ag:approval-rate:{account}:{window}")
 }
 
 #[cfg(test)]

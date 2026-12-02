@@ -22,10 +22,16 @@ async fn attempt(live: &live::Live, ip: &str, password: &str, code: Option<&str>
 
 fn approval_codes(kevy: &str) -> Vec<String> {
     let mut net = kevy_client::Connection::connect(kevy).unwrap();
-    let ids = net.lrange(b"mailrs:outbound:pending-idx", 0, -1).unwrap();
+    let ids = net
+        .lrange(
+            mailrs_core_sidestate::families::outbound::PENDING_IDX,
+            0,
+            -1,
+        )
+        .unwrap();
     let mut codes = Vec::new();
     for id in ids {
-        let k = format!("mailrs:outbound:job:{}", String::from_utf8(id).unwrap());
+        let k = mailrs_core_sidestate::families::outbound::job_key(String::from_utf8(id).unwrap());
         let blob = net.hget(k.as_bytes(), b"blob").unwrap().unwrap();
         let row: Value = serde_json::from_slice(&blob).unwrap();
         let mail = String::from_utf8(

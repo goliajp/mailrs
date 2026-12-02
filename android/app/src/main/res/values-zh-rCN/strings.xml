@@ -445,6 +445,7 @@
     <string name="verdict_question_content">邮件内容中有哪些可疑迹象？</string>
     <string name="verdict_not_fraud">这不是诈骗</string>
     <string name="verdict_rules">规则 %1$s</string>
+    <string name="link_destination_listed">该目标网站在诈骗主机名单上</string>
     <string name="link_warning_confirm">这个链接可能不是它看上去的地方。\n\n%1$s\n\n仍然打开吗？</string>
     <string name="link_warning_open">打开</string>
     <string name="read_callback">这封信里有一个发件人以前没给过你的电话号码：%1$s。为付款或账户的事打电话前，先自己核实这个号码</string>

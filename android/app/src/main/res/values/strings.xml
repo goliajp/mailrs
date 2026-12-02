@@ -450,6 +450,7 @@
     <string name="verdict_question_content">Does the message contain signs of fraud?</string>
     <string name="verdict_not_fraud">This is not fraud</string>
     <string name="verdict_rules">rules %1$s</string>
+    <string name="link_destination_listed">The destination is on the list of hosts used in fraud.</string>
     <string name="link_warning_confirm">This link may not go where it seems.\n\n%1$s\n\nOpen it anyway?</string>
     <string name="link_warning_open">Open</string>
     <string name="read_callback">This message gives a phone number its sender has not given you before: %1$s. Before calling about a payment or an account, look the number up yourself.</string>

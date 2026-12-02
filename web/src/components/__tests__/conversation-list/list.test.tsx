@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { authAtom } from '@/store/auth'
 
+import { makeLocalStorageMock } from '../mock-storage'
+
 // v2.1 phase-5d: the mail-list conversations shape lives entirely in
 // React Query in production. Tests hoist a mutable stub and mock
 // `useFlatConversations` to read it — same idea as seeding an atom,
@@ -128,25 +130,6 @@ vi.mock('@tanstack/react-virtual', () => ({
 }))
 
 // mock localStorage
-function makeLocalStorageMock(): Storage {
-  const store: Record<string, string> = {}
-  return {
-    clear: () => {
-      for (const k in store) delete store[k]
-    },
-    getItem: (k: string) => store[k] ?? null,
-    key: (n: number) => Object.keys(store)[n] ?? null,
-    get length() {
-      return Object.keys(store).length
-    },
-    removeItem: (k: string) => {
-      delete store[k]
-    },
-    setItem: (k: string, v: string) => {
-      store[k] = v
-    },
-  } as Storage
-}
 vi.stubGlobal('localStorage', makeLocalStorageMock())
 
 // mock IntersectionObserver

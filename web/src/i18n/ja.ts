@@ -10,6 +10,7 @@ import { calendarJa } from './calendar/ja'
 import { composerJa } from './composer/ja'
 import { draftsJa } from './drafts/ja'
 import { inviteJa } from './invite/ja'
+import { loginJa } from './login/ja'
 import { mockJa } from './mock/ja'
 import { reasonsJa } from './reasons/ja'
 import { sectionsJa } from './sections/ja'
@@ -297,50 +298,7 @@ export const ja: Record<Key, string> = {
   'list.searchPlaceholder': 'メールを検索',
   'list.snoozed': word('ja', 'list.snoozed'),
   'list.snoozed.empty': 'スヌーズ中の会話はありません',
-  'login.accountEmail': 'アカウントのメールアドレス',
-  'login.adminCode': '管理者確認コード',
-  'login.adminHelp':
-    'スーパー管理者にログインを確認してください。コードは現在の IP アドレスで 10 分間有効です。',
-  'login.backToLogin': 'サインインに戻る',
-  'login.connectionFailed':
-    'メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください。',
-  'login.email': 'メールアドレス',
-  'login.external.denied': 'サインインはキャンセルされました。',
-  'login.external.expired': 'サインインに時間がかかりすぎました。もう一度お試しください。',
-  'login.external.failed': 'サインインを完了できませんでした。',
-  'login.external.incomplete': 'サインインの情報が不完全でした。',
-  'login.external.link':
-    'あと一歩です。mailrs のパスワードで一度サインインすると、そのアカウントが連携されます。',
-  'login.external.noAccount': 'このアカウントに連携されたメールボックスはもう存在しません。',
-  'login.external.unavailable': 'このサインイン方法は利用できません。',
-  'login.failed': 'サインインに失敗しました',
-  'login.forgotPassword': 'パスワードを忘れた場合',
-  'login.haveResetCode': '再設定コードを使う',
-  'login.needMailbox': 'メールアカウントを作るには',
-  'login.newPasswordSet': '新しいパスワードを設定しました。それでサインインしてください。',
-  'login.or': 'または',
-  'login.password': 'パスワード',
-  'login.recoveryEmail': '再設定用メールアドレス',
-  'login.recoveryHelp':
-    '設定で登録した再設定用メールアドレスを入力してください。再設定リンクはそこに送られます。',
-  'login.recoveryPlaceholder': 'recovery@example.com',
-  'login.rememberEmail': 'メールアドレスを記憶',
-  'login.requestMailbox':
-    '組織のメール管理者にアカウントの作成を依頼し、メールアドレスとサインインに必要な情報を受け取ってください。',
-  'login.resetLinkSent':
-    'アカウントと再設定用メールアドレスが一致すれば、再設定リンクを送信しました。',
-  'login.resetRequestFailed': '再設定リンクをリクエストできませんでした。もう一度お試しください。',
-  'login.resetTitle': 'パスワードの再設定',
-  'login.sendResetLink': '再設定リンクを送信',
-  'login.signIn': 'サインイン',
-  'login.signingIn': 'サインインしています…',
-  'login.signInWith': '{provider} でサインイン',
-  'login.temporarilyUnavailable':
-    '現在サインインできません。しばらくしてからもう一度お試しください。',
-  'login.title': 'アカウントにサインイン',
-  'login.totpHelp': '認証アプリのコード、またはリカバリーコードを入力してください',
-  'login.totpLabel': '2 段階認証コード',
-  'login.verify': '確認',
+  ...loginJa,
   'mobile.backToInbox': '受信トレイに戻る',
   'mobile.backToThread': '会話に戻る',
   'mobile.conversationCount': '会話（{count}）',
