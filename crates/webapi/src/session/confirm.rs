@@ -24,7 +24,7 @@ use mailrs_core_sidestate::keys::session::{confirm_failures_key, confirmed_key};
 use crate::WebState;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
-use crate::handlers::totp_util::{SecondFactor, second_factor};
+use crate::handlers::totp_util::SecondFactor;
 use crate::login_guard::ClientIp;
 
 /// How long a confirmation lasts.
@@ -143,7 +143,13 @@ pub async fn confirm(
         match crate::handlers::auth::password::verify(&state, &address, &req.password).await {
             Err(status) => return status.into_response(),
             Ok(None) => Some((Credential::Password, Outcome::BadPassword)),
-            Ok(Some(_)) => match second_factor(&address, req.code.as_deref()) {
+            Ok(Some(acct)) => match crate::handlers::root_recovery::password_factor(
+                &state,
+                &acct.public,
+                req.code.as_deref(),
+            )
+            .await
+            {
                 Err(status) => return status.into_response(),
                 Ok(SecondFactor::NotEnrolled | SecondFactor::Passed) => None,
                 // the password was right, so this is not a guess: ask for the code

@@ -40,7 +40,7 @@ pub(super) fn status(principal: &str) -> Result<Option<serde_json::Value>, Statu
     })
 }
 
-pub(super) async fn consume(
+async fn consume(
     state: &Arc<WebState>,
     address: &str,
     principal: &str,
@@ -81,4 +81,30 @@ pub(super) async fn for_settings(
         .await
         .map_err(crate::handlers::admin::map_err)?;
     status(&principal(user, acct.public.created_at))
+}
+
+/// Verify a password sign-in or a sensitive action with the same enrolled factors.
+pub(crate) async fn password_factor(
+    state: &Arc<WebState>,
+    account: &mailrs_core_api::method::admin::AccountWire,
+    code: Option<&str>,
+) -> Result<crate::handlers::totp_util::SecondFactor, StatusCode> {
+    use crate::handlers::totp_util::{self, SecondFactor};
+    let id = principal(&account.address, account.created_at);
+    if let Some(proof) = code.filter(|v| v.starts_with("MR-")) {
+        return Ok(if consume(state, &account.address, &id, proof).await? {
+            SecondFactor::Passed
+        } else {
+            SecondFactor::Failed
+        });
+    }
+    let factor = totp_util::second_factor(&account.address, code)?;
+    if factor == SecondFactor::NotEnrolled && designated(&id)? {
+        return Ok(if code.is_some() {
+            SecondFactor::Failed
+        } else {
+            SecondFactor::Missing
+        });
+    }
+    Ok(factor)
 }

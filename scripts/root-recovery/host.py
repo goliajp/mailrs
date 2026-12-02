@@ -6,7 +6,6 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-import uuid
 
 
 def command(*args):
@@ -51,7 +50,8 @@ def main():
         if request["action"] == "activate" and generation != request["generation"]:
             if request["previous"] != generation or request["principal"] != principal:
                 raise SystemExit("The account or active kit changed. Prepare a fresh kit.")
-            stage = key + ":stage:" + uuid.uuid4().hex
+            stage = key + ":pending"
+            kv("DEL", stage)
             fields = ["principal", principal, "generation", request["generation"]]
             for digest in request["proofs"]:
                 fields.extend([f"proof:{principal}:{digest}", "1"])

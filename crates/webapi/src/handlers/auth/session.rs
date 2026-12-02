@@ -100,33 +100,15 @@ pub async fn login(
         Err(status) => return status.into_response(),
     };
 
-    use crate::handlers::totp_util::{SecondFactor, second_factor};
+    use crate::handlers::totp_util::SecondFactor;
     let code = req.totp_code.as_deref().or(req.admin_code.as_deref());
-    use crate::handlers::root_recovery;
-    let root_id = root_recovery::principal(&acct.public.address, acct.public.created_at);
-    let root = match root_recovery::designated(&root_id) {
-        Ok(root) => root,
-        Err(status) => return status.into_response(),
-    };
-    let factor = if let Some(proof) = code.filter(|v| v.starts_with("MR-")) {
-        root_recovery::consume(&state, &acct.public.address, &root_id, proof)
-            .await
-            .map(|ok| {
-                if ok {
-                    SecondFactor::Passed
-                } else {
-                    SecondFactor::Failed
-                }
-            })
-    } else {
-        second_factor(&acct.public.address, code)
-    };
+    let factor = crate::handlers::root_recovery::password_factor(&state, &acct.public, code).await;
     let needs_admin = match factor {
         Err(status) => {
             tracing::warn!(addr = %req.address, "login: TOTP check failed; rejecting to fail-closed");
             return status.into_response();
         }
-        Ok(SecondFactor::NotEnrolled) => challenged || root,
+        Ok(SecondFactor::NotEnrolled) => challenged,
         Ok(SecondFactor::Passed) => false,
         Ok(SecondFactor::Missing) => {
             guard
@@ -156,9 +138,8 @@ pub async fn login(
 
     if needs_admin {
         let Some(code) = req.admin_code.as_deref() else {
-            if !root
-                && let Err(status) =
-                    super::admin_code::issue(&state, &acct.public.address, source).await
+            if let Err(status) =
+                super::admin_code::issue(&state, &acct.public.address, source).await
             {
                 tracing::error!(%status, "sign-in approval delivery failed");
             }
@@ -167,12 +148,7 @@ pub async fn login(
                 .await;
             return super::admin_code::prompt();
         };
-        let accepted = if root {
-            Ok(false)
-        } else {
-            super::admin_code::valid(&acct.public.address, source, code)
-        };
-        match accepted {
+        match super::admin_code::valid(&acct.public.address, source, code) {
             Ok(true) => {}
             Ok(false) => {
                 guard.failed(source, &req.address).await;
