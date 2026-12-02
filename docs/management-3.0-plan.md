@@ -89,3 +89,9 @@
 - 管理 HTTP 基线在 [逐方法清单](management-3.0-admin-routes.tsv)。从仓库根目录执行 `python3 scripts/inventory-admin-routes.py` 可重新生成。首次盘点为 84 个路径、106 个显式 HTTP 操作，逐项比对路由注册、权限表和 OpenAPI。清单记录当前入口权限、处理函数和注册文件；处理函数内的资源范围及最终 3.0 动作仍须逐项登记。Axum 为 GET 自动提供的 HEAD 随对应读取权限验收。
 - 对隔离副本已有的单个账号 agent-key 列表响应执行 `python3 deploy/self-host/inventory-agent-keys.py < account-keys.json`，输出三个互斥类别和总数。其他非空 scope 仅表示需要后续映射，不能据此授予权限。接口会略过损坏的底层记录，源存储对账属于迁移预检的单独步骤。此工具不访问网络，也不输出账号、密钥名称、前缀、ID 或自定义 scope。
 - 工作包 1 的下一批交付为 core RPC、MCP 与邮件协议的逐动作清单、对象级正反例、不同旧版的原始存储计数比对。只有这批证据齐备后才冻结工作包 2 的契约。当前审查属于设计和源码复核，冷安装、切换、回滚和生产验收均须使用实际候选产物另行执行。
+
+### 2026-12-03 实施核对
+
+- [Core RPC 清单](management-3.0-core-routes.tsv)列出 184 个方法与路径组合及两个后端的挂载情况。用 `bash scripts/check-core-parity.sh --inventory` 重建，包含共享探针和运维路由。挂载信息尚须与调用方身份和资源约束逐项对应。
+- [MCP 清单](management-3.0-mcp-tools.tsv)列出 133 个工具的凭据分类和处理函数位置。`python3 scripts/inventory-mcp-tools.py` 比对实际组合的工具路由与权限分类表。Mock 类另有按命名空间、读操作和命名空间管理操作的限制，见 scopes.rs 的 scope_allows 与 mock_ns_tool_allowed。
+- 3.0 开发分支已去除管理员的隐式代发，core-api 的 3 项权限测试和 receiver 的 9 项 SMTP 发件检查在 Linux runner 通过。JMAP 已接入有效代发授权，新增普通邮箱的群组、掩码、跨账号和撤销场景，待该提交的远端集成测试验收。

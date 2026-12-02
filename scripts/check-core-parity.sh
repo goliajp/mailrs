@@ -167,6 +167,19 @@ PY
 PG=$(extract $(lane crates/server/src/core_rpc))
 FC=$(extract $(lane crates/fastcore/src))
 
+# Print the mounted surfaces for migration reviews. The shared base router
+# is mounted by both lanes and includes probes and operator-only endpoints.
+if [ "${1:-}" = "--inventory" ]; then
+    common=$(extract $(lane crates/core-api/src/server) crates/core-api/src/server.rs)
+    printf 'method\tpath\tfastcore\tpg_core\n'
+    {
+        printf '%s\n' "$FC" "$common" | awk 'NF == 2 {print $0, "fc"}'
+        printf '%s\n' "$PG" "$common" | awk 'NF == 2 {print $0, "pg"}'
+    } | awk '{key = $1 "\t" $2; routes[key] = 1; seen[key,$3] = 1}
+        END {for (key in routes) print key "\t" (seen[key,"fc"] ? "yes" : "no") "\t" (seen[key,"pg"] ? "yes" : "no")}' | sort
+    exit 0
+fi
+
 n_pg=$(printf '%s\n' "$PG" | grep -c . || true)
 n_fc=$(printf '%s\n' "$FC" | grep -c . || true)
 
