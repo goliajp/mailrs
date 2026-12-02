@@ -296,9 +296,17 @@ mod tests {
     }
 
     #[test]
-    fn a_super_admin_sends_as_anyone() {
+    fn administrative_role_does_not_authorize_envelope_or_header() {
         assert_eq!(
-            judge(ME, "ceo@golia.jp", "anyone@else.test", perms(true, &[])),
+            judge(ME, "ceo@golia.jp", ME, perms(true, &[])),
+            Verdict::Refused("envelope sender")
+        );
+        assert_eq!(
+            judge(ME, ME, "anyone@else.test", perms(true, &[])),
+            Verdict::Refused("From header")
+        );
+        assert_eq!(
+            judge(ME, ME, "team@golia.jp", perms(true, &["team@golia.jp"])),
             Verdict::Allowed
         );
     }
