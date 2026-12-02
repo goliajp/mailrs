@@ -180,7 +180,7 @@ async fn recreated_folder_outgrows_legacy_uidvalidity_after_upgrade() {
         .await
         .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../scripts/migrate-074-mailbox-generations.sql"
+        "../../../../scripts/migrate-074-mailbox-generations.sql"
     ))
     .execute(&pool)
     .await
