@@ -100,19 +100,27 @@ pub async fn login(
         Err(status) => return status.into_response(),
     };
 
-    // TOTP gate — if enrolled, require a 6-digit code (or a
-    // recovery code) on the login request; otherwise short-circuit
-    // with `{ requires_totp: true }` so the UI can prompt.
-    //
-    // Kevy failure while checking TOTP must NOT fall through to
-    // "session issued" — that would let a kevy blink bypass 2FA.
-    // Fail closed with 500 instead.
     use crate::handlers::totp_util::{SecondFactor, second_factor};
     let code = req
         .totp_code
         .as_deref()
         .or_else(|| challenged.then_some(req.admin_code.as_deref()).flatten());
-    let needs_admin = match second_factor(&acct.public.address, code) {
+    use crate::handlers::root_recovery;
+    let root_id = root_recovery::principal(&acct.public.address, acct.public.created_at);
+    let factor = if let Some(proof) = code.filter(|v| v.starts_with("MR-")) {
+        root_recovery::consume(&state, &acct.public.address, &root_id, proof)
+            .await
+            .map(|ok| {
+                if ok {
+                    SecondFactor::Passed
+                } else {
+                    SecondFactor::Failed
+                }
+            })
+    } else {
+        second_factor(&acct.public.address, code)
+    };
+    let needs_admin = match factor {
         Err(status) => {
             tracing::warn!(addr = %req.address, "login: TOTP check failed; rejecting to fail-closed");
             return status.into_response();
@@ -145,18 +153,15 @@ pub async fn login(
         }
     };
 
-    // A third-party identity waiting to be linked, if this login was
-    // started from one. Claimed here — after the password and any TOTP have
-    // been checked, and never before — because the whole point of the
-    // prompt is that a password proves the mailbox is yours.
-    //
-    // The account comes from `acct`, which is what just authenticated. It is
-    // never read from the request body: a caller naming somebody else's
-    // address must not be able to attach their own Google account to it.
     if needs_admin {
+        let kit = match root_recovery::status(&root_id) {
+            Ok(kit) => kit,
+            Err(status) => return status.into_response(),
+        };
         let Some(code) = req.admin_code.as_deref() else {
-            if let Err(status) =
-                super::admin_code::issue(&state, &acct.public.address, source).await
+            if kit.is_none()
+                && let Err(status) =
+                    super::admin_code::issue(&state, &acct.public.address, source).await
             {
                 tracing::error!(%status, "sign-in approval delivery failed");
             }
@@ -165,7 +170,12 @@ pub async fn login(
                 .await;
             return super::admin_code::prompt();
         };
-        match super::admin_code::valid(&acct.public.address, source, code) {
+        let accepted = if kit.is_some() {
+            Ok(false)
+        } else {
+            super::admin_code::valid(&acct.public.address, source, code)
+        };
+        match accepted {
             Ok(true) => {}
             Ok(false) => {
                 guard.failed(source, &req.address).await;

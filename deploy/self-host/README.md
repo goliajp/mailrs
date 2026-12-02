@@ -1069,3 +1069,19 @@ From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--
 Set `MAILRS_NETWORK_IPV6=true` to enable IPv6 on the default Compose network on an IPv6-capable Docker host. Plan network recreation during a maintenance window. The SMTP receiver listens on both address families on a standard dual-stack Linux host. Set `MAILRS_SMTP_BIND_IP=0.0.0.0` for an IPv4-only receiver. IMAP and IMAPS accept individual socket addresses through `MAILRS_IMAP_BIND` and `MAILRS_IMAPS_BIND`, such as `[::]:993` for IMAPS. Keep the administrative web interface behind the installation's HTTPS proxy.
 
 Outbound IPv6 delivery is disabled in the bundled Compose configuration. Once the sending IPv6 address has a PTR record whose hostname resolves back to that address, the sending domain authorizes the address in SPF, and DKIM signing is configured, set `MAILRS_SMTP_OUTBOUND_IPV6=on` in the installation's `.env` and recreate the sender. Verify SPF, DKIM and the actual IPv6 source in headers received by an independent test mailbox before opening delivery to users. The sender tries IPv6 first for a new recipient domain, starts an IPv4 connection after 250 ms if needed, and remembers the successful address family for ten minutes. Set the option to `off` and recreate the sender to restrict MX delivery to IPv4 while continuing to accept IPv6 connections.
+
+### Installation root recovery for the hosted stack
+
+The host operator designates one active super administrator by primary address. Its account creation time also forms part of the binding. A routine mail administrator cannot issue a kit through the web. In Settings → Security the designated account sees its active SecretStore kit name and remaining code count. SecretStore holds an age-encrypted envelope. The recipient private key stays with its owner. Mailrs holds only the one-use verifiers.
+
+From a trusted operations device with an authenticated DevOps CLI and a pinned SSH host key, run the following commands. Replace HOST, ADDRESS, PUBLIC_KEY and KIT with the installation values. IDENTITY is a local age identity file. Use the hosted installation layout with the loopback core and the mailrs-kevy container.
+
+    python3 scripts/root-recovery/manage.py --host HOST --address ADDRESS prepare --recipient PUBLIC_KEY
+    python3 scripts/root-recovery/manage.py --host HOST --address ADDRESS activate --kit KIT --identity IDENTITY
+    python3 scripts/root-recovery/manage.py --host HOST --address ADDRESS status
+
+Activation verifies that the saved envelope can be decrypted on the owner's device. Preparing a replacement leaves the active kit usable. Activation atomically retires its remaining codes. Repeating activation of the same kit preserves used codes. Save the kit name separately so it is available after signing out.
+
+To recover on a private terminal, use the code command below. Enter the account password and then the displayed code at the verification prompt. Source restrictions still apply. Each code works once. Rotate a depleted kit using prepare and activate. If the root loses its primary password, the host operator must use the separate password recovery procedure.
+
+    python3 scripts/root-recovery/manage.py --host HOST --address ADDRESS code --kit KIT --identity IDENTITY --number 1

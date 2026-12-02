@@ -69,7 +69,7 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::AccountLocked => Copy {
             level: Level::Check,
             title: format!("有人在猜 {s} 的密码"),
-            meaning: "这个账号在 24 小时内连续登录失败 5 次。下次使用密码登录网页时需要超级管理员验证码。已登录的会话可以继续使用。".into(),
+            meaning: "这个账号在 24 小时内连续登录失败 5 次。下次使用密码登录网页时需要验证器、恢复码或管理员验证。已登录的会话可以继续使用。".into(),
             steps: v(&[
                 "如果账号的主人刚换了设备、或者忘了密码在反复试，可以不用管。",
                 "如果不是，请让他换一个更长的密码，并打开两步验证。",
@@ -79,7 +79,7 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::SourceLocked => Copy {
             level: Level::Note,
             title: format!("地址 {s} 登录失败次数过多，已被暂时拦下"),
-            meaning: "这个地址一小时内累计登录失败 5 次。从这个地址发起的新密码认证会暂时被拒绝，共用该地址的其他人也可能受到影响。".into(),
+            meaning: "这个地址在一小时内尝试登录 5 个不同的账号均失败。从这个地址发起的新密码认证会暂时被拒绝，共用该地址的其他人也可能受到影响。".into(),
             steps: v(&[
                 "一般不需要处理。",
                 "如果这是你们公司的出口地址（很多人共用一个），说明有人在反复输错密码，可以在登录记录里看是哪些账号。",
@@ -197,7 +197,7 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::AccountLocked => Copy {
             level: Level::Check,
             title: format!("Someone is guessing the password of {s}"),
-            meaning: "Five consecutive sign-ins failed within 24 hours. A new web password sign-in requires a super administrator approval code. Existing sessions continue to work.".into(),
+            meaning: "Five consecutive sign-ins failed within 24 hours. A new web password sign-in requires an authenticator, recovery code or administrator approval. Existing sessions continue to work.".into(),
             steps: v(&[
                 "If the owner has just changed devices or forgotten the password, nothing needs doing.",
                 "Otherwise, ask them to choose a longer password and turn on two-step verification.",
@@ -207,7 +207,7 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::SourceLocked => Copy {
             level: Level::Note,
             title: format!("Too many failed sign-ins from {s}"),
-            meaning: "Five sign-ins failed from this address within one hour. New password authentication is temporarily blocked for everyone sharing the address.".into(),
+            meaning: "Sign-ins to five different accounts failed from this address within one hour. New password authentication is temporarily blocked for everyone sharing the address.".into(),
             steps: v(&[
                 "Usually nothing needs doing.",
                 "If it is your office's shared address, someone is mistyping a password; the sign-in records show which accounts.",

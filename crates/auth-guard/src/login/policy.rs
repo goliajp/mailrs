@@ -59,3 +59,16 @@ impl Default for LoginPolicy {
         }
     }
 }
+
+/// What a mail-protocol sign-in's password turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProtocolCheck {
+    /// One of the account's app passwords, by id.
+    AppPassword(String),
+    /// Not an app password; the account password may be tried.
+    TryAccountPassword,
+    /// Not an app password, and this account takes app passwords only.
+    AppOnly,
+    /// The configured store could not establish which credentials are allowed.
+    Unavailable,
+}

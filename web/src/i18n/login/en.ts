@@ -31,6 +31,11 @@ export const loginEn = {
   'login.resetLinkSent': 'If the account and recovery email match, a reset link has been sent.',
   'login.resetRequestFailed': 'Could not request a reset link. Try again.',
   'login.resetTitle': 'Reset your password',
+  'login.rootTitle': 'Installation root recovery',
+  'login.rootRemaining': 'Unused recovery codes',
+  'login.rootKit': 'SecretStore kit',
+  'login.rootHelp':
+    'Decrypt this kit on your trusted device. Enter one code at sign-in when asked for verification. Rotate it from the host when codes run low.',
   'login.sendResetLink': 'Send Reset Link',
   'login.signIn': 'Sign in',
   'login.signingIn': 'Signing in…',

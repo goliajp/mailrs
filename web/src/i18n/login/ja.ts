@@ -33,6 +33,11 @@ export const loginJa = {
     'アカウントと再設定用メールアドレスが一致すれば、再設定リンクを送信しました。',
   'login.resetRequestFailed': '再設定リンクをリクエストできませんでした。もう一度お試しください。',
   'login.resetTitle': 'パスワードの再設定',
+  'login.rootTitle': 'ルート管理者の復旧',
+  'login.rootRemaining': '未使用のリカバリーコード',
+  'login.rootKit': 'SecretStore 復旧キット',
+  'login.rootHelp':
+    '信頼できる端末でキットを復号し、ログインの確認画面でコードを一つ入力してください。残りが少なくなったら運用端末で更新してください。',
   'login.sendResetLink': '再設定リンクを送信',
   'login.signIn': 'サインイン',
   'login.signingIn': 'サインインしています…',

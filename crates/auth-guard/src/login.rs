@@ -6,8 +6,8 @@
 //! | scope | default | lock |
 //! |---|---|---|
 //! | source + account | 5 in 15 min | 30 min, doubling |
-//! | source (IPv4 /32, IPv6 /64) | 5 in 1 h | 1 h, doubling |
-//! | account, any source | 5 consecutive in 24 h | administrator code for web login, 24 h maximum |
+//! | source (IPv4 /32, IPv6 /64) | 5 distinct accounts in 1 h | 1 h, doubling |
+//! | account, any source | 5 consecutive in 24 h | additional verification for web login, 24 h maximum |
 //! | everything | 100 in 10 min | while the window stays full |
 //!
 //! Familiar networks bypass only the global throttle. A challenged account
@@ -31,7 +31,7 @@ use crate::alerts::{self, Alert, Fact, Kind};
 use crate::events::EventOps;
 
 mod policy;
-pub use policy::{Limits, LoginPolicy};
+pub use policy::{Limits, LoginPolicy, ProtocolCheck};
 
 /// What [`LoginGuard::check`] decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,19 +54,6 @@ impl Verdict {
             Verdict::Locked { retry_after_secs } => retry_after_secs.div_ceil(60).max(1),
         }
     }
-}
-
-/// What a mail-protocol sign-in's password turned out to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProtocolCheck {
-    /// One of the account's app passwords, by id.
-    AppPassword(String),
-    /// Not an app password; the account password may be tried.
-    TryAccountPassword,
-    /// Not an app password, and this account takes app passwords only.
-    AppOnly,
-    /// The configured store could not establish which credentials are allowed.
-    Unavailable,
 }
 
 /// The guard every login entry point asks.

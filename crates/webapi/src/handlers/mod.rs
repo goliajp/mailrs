@@ -76,6 +76,7 @@ pub mod push;
 pub mod quarantine;
 pub mod rejudge;
 pub mod reset_code;
+pub(crate) mod root_recovery;
 pub mod route_permissions;
 pub mod rules;
 pub mod rules_run;

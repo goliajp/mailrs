@@ -134,6 +134,15 @@ function TwoStepVerification() {
         </Field>
       </Panel>
 
+      {statusQuery.data.root_recovery && (
+        <Panel>
+          <SectionHeader title={t('login.rootTitle')} />
+          <Field label={t('login.rootRemaining')}>{statusQuery.data.root_recovery.remaining}</Field>
+          <Field label={t('login.rootKit')}>{statusQuery.data.root_recovery.generation}</Field>
+          <p>{t('login.rootHelp')}</p>
+        </Panel>
+      )}
+
       {!enabled && !setup && (
         <ActionButton disabled={submitting} onClick={handleSetup} type="button" variant="primary">
           {t('security.totp.setUp')}

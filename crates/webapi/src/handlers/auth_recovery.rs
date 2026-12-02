@@ -320,25 +320,9 @@ pub async fn set_recovery_email(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// TOTP enrollment storage layout (network kevy):
-///
-/// ```text
-/// totp:<addr>            hash
-///   secret               base32 secret
-///   enabled              "0" | "1"
-///   recovery_codes       CSV of 8-char hex codes
-/// ```
-///
-/// Mirrors the monolith schema at `domain_store.save_totp_secret` /
-/// `get_totp_secret` / `enable_totp` / `disable_totp` — only the
-/// backend differs.
-#[derive(Debug, serde::Deserialize)]
-pub struct TotpCodeRequest {
-    pub code: String,
-}
-
 /// GET /api/auth/totp/status — returns `{ enabled: bool, address }`.
 pub async fn totp_status(
+    State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let key = mailrs_core_sidestate::keys::credentials::totp_key(&user);
@@ -348,10 +332,11 @@ pub async fn totp_status(
         Some(b"1") => true,
         Some(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
     };
-    Ok(Json(serde_json::json!({
-        "enabled": enabled,
-        "address": user,
-    })))
+    let mut result = serde_json::json!({"enabled": enabled, "address": user});
+    if let Some(status) = super::root_recovery::for_settings(&state, &user).await? {
+        result["root_recovery"] = status;
+    }
+    Ok(Json(result))
 }
 
 /// POST /api/auth/totp/setup — generate a new secret + 8 recovery

@@ -11509,6 +11509,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        root_recovery?: {
+                            generation: string;
+                            remaining: number;
+                        };
                         enabled: boolean;
                     };
                 };
