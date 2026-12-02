@@ -1,8 +1,8 @@
 export const loginJa = {
   'login.accountEmail': 'アカウントのメールアドレス',
-  'login.adminCode': '管理者確認コード',
+  'login.adminCode': 'ログイン確認コード',
   'login.adminHelp':
-    'スーパー管理者にログインを確認してください。コードは現在の IP アドレスで 10 分間有効です。',
+    '認証アプリのコードまたはリカバリーコードを入力してください。認証アプリを登録していない場合は、スーパー管理者に今回のログインコードを依頼してください。',
   'login.backToLogin': 'サインインに戻る',
   'login.connectionFailed':
     'メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください。',

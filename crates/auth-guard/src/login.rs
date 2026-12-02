@@ -226,6 +226,7 @@ pub fn account_key_globs(account: &str) -> Vec<String> {
     let a = crate::glob_escape(&normalize_account(account));
     let mut out = vec![
         format!("ag:f:{a}"),
+        format!("ag:target:sa:*:{a}"),
         format!("ag:approval:{a}:*"),
         format!("ag:approval-rate:{a}:*"),
     ];
@@ -351,6 +352,16 @@ pub fn record_failure<O: Ops + EventOps>(
         (&s.account, &policy.account, "account"),
     ] {
         if lock_left(ops, scope, now)?.is_some() {
+            continue;
+        }
+        // A stale credential on one phone must not block the office network.
+        // Count this target once per source window across all protocol workers.
+        if name == "source"
+            && ops.incr(
+                &format!("ag:target:{}", s.source_account),
+                limits.window_secs,
+            )? > 1
+        {
             continue;
         }
         let history = format!("ag:attempts:{scope}");

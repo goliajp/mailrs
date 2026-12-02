@@ -36,23 +36,12 @@ fn code_key(account: &str, source: IpAddr, code: &str) -> String {
     mailrs_auth_guard::login::approval_key(account, &hex::encode(digest))
 }
 
-pub(super) fn valid(
-    account: &str,
-    source: IpAddr,
-    code: &str,
-    consume: bool,
-) -> Result<bool, StatusCode> {
+pub(super) fn valid(account: &str, source: IpAddr, code: &str) -> Result<bool, StatusCode> {
     if code.len() > 32 {
         return Ok(false);
     }
     let key = code_key(account, source, code);
-    with_kevy(|c| {
-        Ok(if consume {
-            c.del(&[key.as_bytes()])? == 1
-        } else {
-            c.get(key.as_bytes())?.is_some()
-        })
-    })
+    with_kevy(|c| Ok(c.del(&[key.as_bytes()])? == 1))
 }
 
 /// Only called after verifying the password. At most one message per

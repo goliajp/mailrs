@@ -49,19 +49,17 @@ fn locks_by_source_and_account<O: Ops + crate::events::EventOps>(
     record_failure(&mut o, p, ip("198.51.100.7"), "alice@x.test", t).unwrap();
     assert!(matches!(
         check(&mut o, p, ip("198.51.100.7"), "Alice@X.test", t).unwrap(),
-        Verdict::Locked { retry_after_secs } if retry_after_secs == 3600
+        Verdict::Locked { retry_after_secs } if retry_after_secs == 1800
     ));
     // a different source is not affected by that scope
     assert_eq!(
         super::interactive(&mut o, p, ip("198.51.100.8"), "alice@x.test", t).unwrap(),
         (Verdict::Allowed, 86400)
     );
-    assert!(
-        alerts::take(&mut o, 100)
-            .unwrap()
-            .iter()
-            .any(|a| a.kind == Kind::SourceLocked),
-        "five failures lock the source"
+    assert_eq!(
+        check(&mut o, p, ip("198.51.100.7"), "coworker@x.test", t).unwrap(),
+        Verdict::Allowed,
+        "another mailbox behind the same NAT can still sign in"
     );
 
     // five sources trigger the same challenge on both familiar and new networks

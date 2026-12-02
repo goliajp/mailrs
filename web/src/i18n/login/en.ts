@@ -1,8 +1,8 @@
 export const loginEn = {
   'login.accountEmail': 'Account Email',
-  'login.adminCode': 'Administrator approval code',
+  'login.adminCode': 'Sign-in verification code',
   'login.adminHelp':
-    'Contact a super administrator to confirm this sign-in. The code works from your current IP address for 10 minutes.',
+    'Enter your authenticator or recovery code. If you have no authenticator, ask a super administrator for the code for this sign-in.',
   'login.backToLogin': 'Back to login',
   'login.connectionFailed': 'Couldn’t reach the mail server. Check your connection and try again.',
   'login.email': 'Email',

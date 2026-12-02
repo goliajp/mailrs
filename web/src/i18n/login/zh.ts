@@ -1,7 +1,8 @@
 export const loginZh = {
   'login.accountEmail': '账号邮箱',
-  'login.adminCode': '管理员验证码',
-  'login.adminHelp': '请联系超级管理员核实本次登录。验证码仅在当前网络地址有效，10 分钟后过期。',
+  'login.adminCode': '登录验证码',
+  'login.adminHelp':
+    '输入验证器或备用恢复码。尚未绑定验证器时，请向超级管理员索取本次登录的验证码。',
   'login.backToLogin': '返回登录',
   'login.connectionFailed': '无法连接到邮件服务器。请检查网络连接后重试。',
   'login.email': '邮箱',

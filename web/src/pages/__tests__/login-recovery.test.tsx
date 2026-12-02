@@ -266,7 +266,7 @@ it('retains administrator approval while asking for the enrolled authenticator',
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.test' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fixture' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  const field = await screen.findByLabelText('Administrator approval code')
+  const field = await screen.findByLabelText('Sign-in verification code')
   fireEvent.change(field, { target: { value: 'ADMIN-CODE' } })
   fireEvent.submit(field.closest('form')!)
   const authenticator = await screen.findByLabelText('Verification Code', { exact: false })

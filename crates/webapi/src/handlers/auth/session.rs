@@ -100,36 +100,6 @@ pub async fn login(
         Err(status) => return status.into_response(),
     };
 
-    if challenged {
-        match req.admin_code.as_deref() {
-            None => {
-                // Delivery errors stay in operator logs. An unauthenticated
-                // caller sees the same prompt for correct and wrong passwords.
-                if let Err(status) =
-                    super::admin_code::issue(&state, &acct.public.address, source).await
-                {
-                    tracing::error!(%status, "sign-in approval delivery failed");
-                }
-                guard
-                    .record(event(Credential::Password, Outcome::MfaRequired))
-                    .await;
-                return super::admin_code::prompt();
-            }
-            Some(code) => match super::admin_code::valid(&acct.public.address, source, code, false)
-            {
-                Ok(true) => {}
-                Ok(false) => {
-                    guard.failed(source, &req.address).await;
-                    guard
-                        .record(event(Credential::Password, Outcome::MfaFailed))
-                        .await;
-                    return StatusCode::UNAUTHORIZED.into_response();
-                }
-                Err(status) => return status.into_response(),
-            },
-        }
-    }
-
     // TOTP gate — if enrolled, require a 6-digit code (or a
     // recovery code) on the login request; otherwise short-circuit
     // with `{ requires_totp: true }` so the UI can prompt.
@@ -138,16 +108,24 @@ pub async fn login(
     // "session issued" — that would let a kevy blink bypass 2FA.
     // Fail closed with 500 instead.
     use crate::handlers::totp_util::{SecondFactor, second_factor};
-    match second_factor(&req.address, req.totp_code.as_deref()) {
+    let code = req
+        .totp_code
+        .as_deref()
+        .or_else(|| challenged.then_some(req.admin_code.as_deref()).flatten());
+    let needs_admin = match second_factor(&acct.public.address, code) {
         Err(status) => {
             tracing::warn!(addr = %req.address, "login: TOTP check failed; rejecting to fail-closed");
             return status.into_response();
         }
-        Ok(SecondFactor::NotEnrolled | SecondFactor::Passed) => {}
+        Ok(SecondFactor::NotEnrolled) => challenged,
+        Ok(SecondFactor::Passed) => false,
         Ok(SecondFactor::Missing) => {
             guard
                 .record(event(Credential::Password, Outcome::MfaRequired))
                 .await;
+            if challenged {
+                return super::admin_code::prompt();
+            }
             return (
                 StatusCode::OK,
                 Json(serde_json::json!({ "requires_totp": true })),
@@ -165,7 +143,7 @@ pub async fn login(
             )
                 .into_response();
         }
-    }
+    };
 
     // A third-party identity waiting to be linked, if this login was
     // started from one. Claimed here — after the password and any TOTP have
@@ -175,20 +153,32 @@ pub async fn login(
     // The account comes from `acct`, which is what just authenticated. It is
     // never read from the request body: a caller naming somebody else's
     // address must not be able to attach their own Google account to it.
-    if challenged {
-        match super::admin_code::valid(
-            &acct.public.address,
-            source,
-            req.admin_code.as_deref().unwrap_or_default(),
-            true,
-        ) {
+    if needs_admin {
+        let Some(code) = req.admin_code.as_deref() else {
+            if let Err(status) =
+                super::admin_code::issue(&state, &acct.public.address, source).await
+            {
+                tracing::error!(%status, "sign-in approval delivery failed");
+            }
+            guard
+                .record(event(Credential::Password, Outcome::MfaRequired))
+                .await;
+            return super::admin_code::prompt();
+        };
+        match super::admin_code::valid(&acct.public.address, source, code) {
             Ok(true) => {}
-            Ok(false) => return StatusCode::UNAUTHORIZED.into_response(),
+            Ok(false) => {
+                guard.failed(source, &req.address).await;
+                guard
+                    .record(event(Credential::Password, Outcome::MfaFailed))
+                    .await;
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
             Err(status) => return status.into_response(),
         }
-        if guard.approved(&req.address).await.is_err() {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
-        }
+    }
+    if challenged && guard.approved(&acct.public.address).await.is_err() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     guard.succeeded(source, &req.address).await;
     claim_pending_link(&headers, &acct.public.address).await;
