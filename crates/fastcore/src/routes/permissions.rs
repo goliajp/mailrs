@@ -45,18 +45,17 @@ pub(crate) async fn effective_permissions(
         .grant_to(own, &address)
         .ok_or(StatusCode::NOT_FOUND)?;
     let derived = derived_send_as(&state, &address).await;
-    perms.send_as = send_as::union(&perms.send_as, derived.aliases, derived.groups);
+    perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;
     Ok(Json(perms))
 }
 
 struct DerivedSendAs {
-    aliases: Vec<String>,
     groups: Vec<String>,
     masks: Vec<String>,
 }
 
-/// The aliases pointing at `address` and the email groups it belongs to.
+/// The email groups and masks belonging to `address`.
 /// Degrades like [`group_membership`]: when either store cannot be read
 /// the account keeps the grants in its own blob and loses only these, so
 /// an outage refuses some sends instead of every permission check.
@@ -67,7 +66,7 @@ async fn derived_send_as(state: &Arc<FastcoreState>, address: &str) -> DerivedSe
     match read {
         Ok(Ok(d)) => d,
         Ok(Err(e)) => {
-            tracing::warn!(error = %e, %address, "send-as aliases or groups unreadable; own grants only");
+            tracing::warn!(error = %e, %address, "send-as masks or groups unreadable; own grants only");
             DerivedSendAs::none()
         }
         Err(e) => {
@@ -80,7 +79,6 @@ async fn derived_send_as(state: &Arc<FastcoreState>, address: &str) -> DerivedSe
 impl DerivedSendAs {
     fn none() -> Self {
         Self {
-            aliases: Vec::new(),
             groups: Vec::new(),
             masks: Vec::new(),
         }
@@ -88,9 +86,6 @@ impl DerivedSendAs {
 }
 
 fn read_derived(state: &FastcoreState, addr: &str) -> std::io::Result<DerivedSendAs> {
-    let pairs = state.alias_store.list()?;
-    let aliases =
-        send_as::alias_sources_for(pairs.iter().map(|(s, t)| (s.as_str(), t.as_str())), addr);
     let (groups, masks) = match state.net_url.as_deref() {
         Some(url) => {
             let mut conn = kevy_client::Connection::connect(url)?;
@@ -101,11 +96,7 @@ fn read_derived(state: &FastcoreState, addr: &str) -> std::io::Result<DerivedSen
         }
         None => (Vec::new(), Vec::new()),
     };
-    Ok(DerivedSendAs {
-        aliases,
-        groups,
-        masks,
-    })
+    Ok(DerivedSendAs { groups, masks })
 }
 
 /// Whether `user` may put `from` on mail it sends, decided as the
@@ -117,7 +108,7 @@ pub(crate) fn may_send_as_blocking(state: &FastcoreState, user: &str, from: &str
 }
 
 /// The permissions [`may_send_as_blocking`] decides by: the account's own
-/// grants, with the addresses its aliases and groups give.
+/// grants, with the addresses its masks and groups give.
 pub(crate) fn send_as_permissions_blocking(
     state: &FastcoreState,
     user: &str,
@@ -141,11 +132,11 @@ pub(crate) fn send_as_permissions_blocking(
     let derived = match read_derived(state, user) {
         Ok(d) => d,
         Err(e) => {
-            tracing::warn!(error = %e, %user, "send-as aliases or groups unreadable; own grants only");
+            tracing::warn!(error = %e, %user, "send-as masks or groups unreadable; own grants only");
             DerivedSendAs::none()
         }
     };
-    perms.send_as = send_as::union(&perms.send_as, derived.aliases, derived.groups);
+    perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;
     perms
 }

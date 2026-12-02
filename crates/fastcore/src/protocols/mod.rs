@@ -126,8 +126,25 @@ impl Directory for FastcoreDirectory {
 
     async fn open(&self, user: &str, protocol: Protocol) -> Result<Option<Self::Account>> {
         // the mock namespace signs in with its own token, never an app password
+        use mailrs_core_routes::store::AccountStore;
         if mock_store::is_mock(user)
-            || !matches!(self.state.mailbox.get_account_blob(user), Ok(Some(_)))
+            || self
+                .state
+                .receive_only(user)
+                .await
+                .map_err(|e| std::io::Error::other(e.to_string()))?
+        {
+            return Ok(None);
+        }
+        let Some(blob) = self.state.mailbox.get_account_blob(user)? else {
+            return Ok(None);
+        };
+        // Older embedded records omit active. Only an explicit false disables them.
+        let record: serde_json::Value =
+            serde_json::from_str(&blob).map_err(std::io::Error::other)?;
+        if record
+            .get("active")
+            .is_some_and(|v| v.as_bool() != Some(true))
         {
             return Ok(None);
         }

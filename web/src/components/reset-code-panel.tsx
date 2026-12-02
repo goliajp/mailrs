@@ -3,7 +3,7 @@ import type { WireResetCodeStatus } from '@/wire/schemas/auth'
 import { Alert } from '@goliapkg/gds'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
-import { btnPrimary } from '@/components/settings/_shared'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
@@ -33,14 +33,14 @@ export function ResetCodePanel({ address }: { address: string }) {
     <div className="space-y-3">
       {status.error && <p className="text-danger text-sm">{refusal(status.error, t)}</p>}
       {status.data && <StatusLine status={status.data} />}
-      <button
-        className={btnPrimary}
+      <ActionButton
         disabled={issue.isPending}
         onClick={() => issue.mutate(address)}
         type="button"
+        variant="primary"
       >
         {t('settings.resetCodes.issue')}
-      </button>
+      </ActionButton>
 
       {issue.error && (
         <Alert role="alert" variant="danger">

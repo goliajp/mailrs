@@ -1,11 +1,4 @@
-import {
-  AppShell,
-  themeAtom,
-  themePresets,
-  ToastProvider,
-  useResolvedMode,
-  useThemeEffect,
-} from '@goliapkg/gds'
+import { AppShell, themeAtom, themePresets, useResolvedMode, useThemeEffect } from '@goliapkg/gds'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { getDefaultStore } from 'jotai'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
@@ -34,6 +27,7 @@ import { RequireAuth } from '@/components/require-auth'
 import { RouteErrorFallback } from '@/components/route-error-fallback'
 import { type StatusBarHealth, StatusBarView } from '@/components/status-bar'
 import { sectionForPath } from '@/components/status-bar-model'
+import { Notifications } from '@/components/ui/notifications'
 import { useCurrentUnreadCount } from '@/hooks/use-current-mail-filters'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { useMailEvents } from '@/hooks/use-mail-events'
@@ -335,7 +329,7 @@ function RootLayout() {
 
   return (
     <>
-      <ToastProvider position="top-right" />
+      <Notifications />
       <Outlet />
     </>
   )

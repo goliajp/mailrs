@@ -1,12 +1,13 @@
-import { toast } from '@goliapkg/gds'
+import { Switch, toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, SelectField, TextAreaField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useT } from '@/i18n'
 import { queryClient } from '@/lib/query-client'
 import { wireGetVacation, wireSetVacation } from '@/wire/endpoints/mail-settings'
 
-import { btnPrimary, cardClass, inputClass, Toggle } from './_shared'
 import { errorText } from './rules-shared'
 
 const vacationKey = ['settings', 'vacation'] as const
@@ -68,8 +69,9 @@ function VacationForm({
     }
   }
   return (
-    <form
-      className={`${cardClass} space-y-3 text-sm`}
+    <Panel
+      as="form"
+      className="space-y-3 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -77,12 +79,12 @@ function VacationForm({
     >
       <div className="flex items-center justify-between">
         <h3 className="font-medium">{t('settings.vacation.title')}</h3>
-        <Toggle checked={enabled} onChange={setEnabled} />
+        <Switch aria-label={t('settings.vacation.title')} checked={enabled} onChange={setEnabled} />
       </div>
       <label className="block space-y-1">
         <span className="text-fg-secondary">{t('settings.vacation.subject')}</span>
-        <input
-          className={inputClass}
+        <TextField
+          className="w-full"
           maxLength={200}
           onChange={(e) => setSubject(e.target.value)}
           value={subject}
@@ -90,8 +92,8 @@ function VacationForm({
       </label>
       <label className="block space-y-1">
         <span className="text-fg-secondary">{t('settings.vacation.message')}</span>
-        <textarea
-          className={inputClass}
+        <TextAreaField
+          className="w-full"
           onChange={(e) => setBody(e.target.value)}
           rows={4}
           value={body}
@@ -100,8 +102,8 @@ function VacationForm({
       <div className="flex flex-wrap gap-3">
         <label className="space-y-1">
           <span className="text-fg-secondary block">{t('settings.vacation.from')}</span>
-          <input
-            className={inputClass}
+          <TextField
+            className="w-full"
             onChange={(e) => setStart(e.target.value)}
             type="date"
             value={start}
@@ -109,8 +111,8 @@ function VacationForm({
         </label>
         <label className="space-y-1">
           <span className="text-fg-secondary block">{t('settings.vacation.until')}</span>
-          <input
-            className={inputClass}
+          <TextField
+            className="w-full"
             onChange={(e) => setEnd(e.target.value)}
             type="date"
             value={end}
@@ -118,8 +120,8 @@ function VacationForm({
         </label>
         <label className="space-y-1">
           <span className="text-fg-secondary block">{t('settings.vacation.every')}</span>
-          <select
-            className={inputClass}
+          <SelectField
+            className="w-full"
             onChange={(e) => setDays(Number(e.target.value))}
             value={days}
           >
@@ -128,15 +130,15 @@ function VacationForm({
                 {t('settings.vacation.days', { count: d })}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
       </div>
       <p className="text-fg-muted text-xs">{t('settings.vacation.note')}</p>
       <div className="flex justify-end">
-        <button className={btnPrimary} type="submit">
+        <ActionButton type="submit" variant="primary">
           {t('settings.save')}
-        </button>
+        </ActionButton>
       </div>
-    </form>
+    </Panel>
   )
 }

@@ -2,6 +2,8 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useT } from '@/i18n'
 import { queryClient } from '@/lib/query-client'
 import {
@@ -11,7 +13,6 @@ import {
   wireVerifyForwarding,
 } from '@/wire/endpoints/mail-settings'
 
-import { btnPrimary, btnSecondary, cardClass, inputClass } from './_shared'
 import { errorText } from './rules-shared'
 
 const forwardingKey = ['settings', 'forwarding'] as const
@@ -44,7 +45,7 @@ export function ForwardingCard() {
   const on = data?.address ?? ''
   const pending = data?.pending_address ?? ''
   return (
-    <div className={`${cardClass} space-y-3`}>
+    <Panel className="space-y-3">
       <h3 className="text-sm font-medium">{t('settings.cat.forwarding')}</h3>
       {on && (
         <div className="flex items-center justify-between gap-3 text-sm">
@@ -52,13 +53,13 @@ export function ForwardingCard() {
             <WithAddress address={on} text={t('settings.forwarding.to')} />
             {!data?.keep_copy && t('settings.forwarding.noCopy')}
           </span>
-          <button
-            className={btnSecondary}
+          <ActionButton
             onClick={() => run(wireStopForwarding, t('settings.forwarding.stopped'))}
             type="button"
+            variant="secondary"
           >
             {t('settings.forwarding.stop')}
-          </button>
+          </ActionButton>
         </div>
       )}
       {pending && (
@@ -74,16 +75,16 @@ export function ForwardingCard() {
             <WithAddress address={pending} text={t('settings.forwarding.codeSentEnter')} />
           </p>
           <div className="flex gap-2">
-            <input
+            <TextField
               aria-label={t('settings.forwarding.code')}
-              className={inputClass}
+              className="w-full"
               inputMode="numeric"
               onChange={(e) => setCode(e.target.value)}
               value={code}
             />
-            <button className={btnPrimary} disabled={code.trim().length === 0} type="submit">
+            <ActionButton disabled={code.trim().length === 0} type="submit" variant="primary">
               {t('common.confirm')}
-            </button>
+            </ActionButton>
           </div>
         </form>
       )}
@@ -100,8 +101,8 @@ export function ForwardingCard() {
       >
         <label className="block space-y-1">
           <span className="text-fg-secondary">{t('settings.forwarding.forwardTo')}</span>
-          <input
-            className={inputClass}
+          <TextField
+            className="w-full"
             onChange={(e) => setAddress(e.target.value)}
             placeholder="me@elsewhere.example"
             type="email"
@@ -109,7 +110,7 @@ export function ForwardingCard() {
           />
         </label>
         <label className="inline-flex items-center gap-1.5">
-          <input
+          <ChoiceField
             checked={keepCopy}
             onChange={(e) => setKeepCopy(e.target.checked)}
             type="checkbox"
@@ -117,13 +118,13 @@ export function ForwardingCard() {
           {t('settings.forwarding.keepCopy')}
         </label>
         <div className="flex justify-end">
-          <button className={btnPrimary} disabled={!address.includes('@')} type="submit">
+          <ActionButton disabled={!address.includes('@')} type="submit" variant="primary">
             {t('settings.forwarding.sendCode')}
-          </button>
+          </ActionButton>
         </div>
       </form>
       <p className="text-fg-muted text-xs">{t('settings.forwarding.note')}</p>
-    </div>
+    </Panel>
   )
 }
 

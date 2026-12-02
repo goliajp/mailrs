@@ -131,7 +131,7 @@ impl<D: Directory> Directory for Guarded<D> {
         let event = |credential, result| {
             LoginEvent::new(channel(protocol), credential, source, user, result)
         };
-        let verdict = self.guard.check(source, user).await;
+        let (verdict, account_lock) = self.guard.password_gate(source, user).await;
         if let Verdict::Locked { .. } = verdict {
             self.guard
                 .record(event(Credential::Password, Outcome::Locked))
@@ -142,7 +142,7 @@ impl<D: Directory> Directory for Guarded<D> {
             ProtocolCheck::AppPassword(id) => {
                 let opened = self.dir.open(user, protocol).await;
                 if let Ok(Some(_)) = &opened {
-                    self.guard.succeeded(source, user).await;
+                    self.guard.app_succeeded(source, user).await;
                     let mut e = event(Credential::AppPassword, Outcome::Ok);
                     e.key_id = Some(id);
                     self.guard.record(e).await;
@@ -161,6 +161,15 @@ impl<D: Directory> Directory for Guarded<D> {
                     protocol,
                     "Sign-in temporarily unavailable",
                 )));
+            }
+            ProtocolCheck::TryAccountPassword if account_lock > 0 => {
+                let verdict = Verdict::Locked {
+                    retry_after_secs: account_lock,
+                };
+                self.guard
+                    .record(event(Credential::Password, Outcome::Locked))
+                    .await;
+                return Err(Error::Refused(locked_text(protocol, verdict)));
             }
             ProtocolCheck::TryAccountPassword => {}
         }

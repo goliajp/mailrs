@@ -2,6 +2,7 @@ import { toast } from '@goliapkg/gds'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Clock } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
@@ -50,13 +51,14 @@ export function ScheduledSection() {
               {item.recipient} · {formatFullDate(item.scheduledAt)}
             </div>
           </div>
-          <button
-            className="text-fg-muted hover:text-fg shrink-0 text-xs underline"
+          <ActionButton
+            density="compact"
             disabled={cancel.isPending}
             onClick={() => cancel.mutate(item.id)}
+            variant="mutedLink"
           >
             {t('common.cancel')}
-          </button>
+          </ActionButton>
         </div>
       ))}
     </div>

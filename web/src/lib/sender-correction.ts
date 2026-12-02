@@ -18,17 +18,25 @@ export const CORRECTION_BUCKET: Record<string, SenderBucket> = {
  * others and remember it, then offer to undo that. Nothing wider happens
  * unless the reader asks.
  */
-export function offerSenderCorrection(threadId: string, action: string, self: string): void {
+export function prepareSenderCorrection(
+  threadId: string,
+  action: string,
+  self: string
+): (() => void) | undefined {
   const bucket = CORRECTION_BUCKET[action]
+  if (!bucket) return
+  // Moving a conversation can remove its only cached row before the request finishes.
   const sender = senderOf(threadId, self)
-  if (!bucket || !sender) return
-  toast.info(tNow('senders.offer', { sender }), {
-    action: {
-      label: tNow('senders.offerAction'),
-      onClick: () => void moveSender(sender, bucket),
-    },
-    duration: 10000,
-  })
+  if (!sender) return
+  return () => {
+    toast.info(tNow('senders.offer', { sender }), {
+      action: {
+        label: tNow('senders.offerAction'),
+        onClick: () => void moveSender(sender, bucket),
+      },
+      duration: 10000,
+    })
+  }
 }
 
 /** Who wrote the conversation to the reader: the first participant who is not them. */

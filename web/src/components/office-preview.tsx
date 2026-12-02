@@ -3,6 +3,7 @@ import type { WireAttachmentPreview } from '@/wire/schemas/attachment-preview'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { either, useT } from '@/i18n'
 import { wireAttachmentPreview } from '@/wire/endpoints/attachment-preview'
 
@@ -13,14 +14,15 @@ export function OfficePreview({ index, uid }: { index: number; uid: number }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
+      <ActionButton
         aria-expanded={open}
-        className="text-fg-muted hover:bg-bg-secondary shrink-0 rounded-md px-2 py-0.5 text-xs transition-colors"
+        density="compact"
         onClick={() => setOpen((v) => !v)}
         type="button"
+        variant="secondary"
       >
         {t(either(open, 'pdf.hidePreview', 'compose.preview'))}
-      </button>
+      </ActionButton>
       {open && <OfficeText index={index} uid={uid} />}
     </>
   )

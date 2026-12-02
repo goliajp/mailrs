@@ -35,7 +35,7 @@ impl MailrsMcpService {
     }
 
     #[tool(
-        description = "The addresses an account was granted to send as (requires admin.accounts). Its own address, the aliases pointing at it and its email groups need no grant and are not listed; get_my_permissions shows the union for the caller."
+        description = "The addresses an account was granted to send as (requires admin.accounts). Its own address and its email groups need no grant and are not listed; get_my_permissions shows the union for the caller."
     )]
     async fn get_account_send_as(
         &self,
@@ -57,7 +57,7 @@ impl MailrsMcpService {
     }
 
     #[tool(
-        description = "Replace the addresses an account may send as besides its own, its aliases and its email groups (requires admin.accounts). An empty list clears the grants. Fails for an address that is not an account or an entry that is not an address."
+        description = "Replace the addresses an account may send as besides its own and its email groups (requires admin.accounts). An empty list clears the grants. Fails for an address that is not an account or an entry that is not an address."
     )]
     async fn set_account_send_as(
         &self,

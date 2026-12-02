@@ -1,8 +1,11 @@
 import type { BlockType } from './types'
 
 import { Minus, Paperclip, Plus, Type } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { MenuSurface } from '@/components/ui/menu-surface'
+import { useDismissPopover } from '@/hooks/use-dismiss-popover'
 import { type Key, useT } from '@/i18n'
 
 const BLOCK_OPTIONS: { icon: typeof Type; label: Key; type: BlockType }[] = [
@@ -18,52 +21,45 @@ type Props = {
 export function AddBlockMenu({ onAdd, onAddFile }: Props) {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [open])
+  const menuRef = useDismissPopover(open, () => setOpen(false))
 
   return (
     <div className="relative" ref={menuRef}>
-      <button
-        className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors"
+      <ActionButton
+        aria-expanded={open}
+        density="compact"
         onClick={() => setOpen((v) => !v)}
         type="button"
+        variant="secondary"
       >
         <Plus className="h-3.5 w-3.5" /> {t('composer.addBlock')}
-      </button>
+      </ActionButton>
       {open && (
-        <div className="border-border bg-surface absolute bottom-full left-0 z-50 mb-1 w-40 rounded-lg border py-1 shadow-lg">
+        <MenuSurface position="aboveStart">
           {BLOCK_OPTIONS.map(({ icon: Icon, label, type }) => (
-            <button
-              className="text-fg-secondary hover:bg-bg-secondary flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors"
+            <ActionButton
               key={type}
               onClick={() => {
                 onAdd(type)
                 setOpen(false)
               }}
+              variant="menuItem"
             >
               <Icon className="text-fg-muted h-3.5 w-3.5 shrink-0" />
               {t(label)}
-            </button>
+            </ActionButton>
           ))}
-          <button
-            className="text-fg-secondary hover:bg-bg-secondary flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors"
+          <ActionButton
             onClick={() => {
               onAddFile()
               setOpen(false)
             }}
+            variant="menuItem"
           >
             <Paperclip className="text-fg-muted h-3.5 w-3.5 shrink-0" />
             {t('composer.attachment')}
-          </button>
-        </div>
+          </ActionButton>
+        </MenuSurface>
       )}
     </div>
   )

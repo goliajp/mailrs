@@ -8,13 +8,14 @@ import { DateDivider } from '@/components/conversation-list'
 import { FilterBar } from '@/components/conversation-list-filter-bar'
 import { ListSearchInput } from '@/components/list-search-input'
 import { SenderAvatar } from '@/components/sender-avatar'
+import { ActionButton } from '@/components/ui/form-controls'
+import { MailRowButton } from '@/components/ui/mail-row-button'
 import { useCurrentSelection, useSendRows } from '@/hooks/use-current-list'
 import { useCancelSendMutation, useDeleteSendMutation, useResendMutation } from '@/hooks/use-sends'
 import { either, useT } from '@/i18n'
 import { extractEmail, extractName } from '@/lib/avatar'
 import { errorText } from '@/lib/error-text'
 import { dateGroupLabel, formatFullDate } from '@/lib/format'
-import { mailRowClass } from '@/lib/list-row-class'
 import { splitAddressList } from '@/lib/recipients'
 import {
   composeRedraftSourceAtom,
@@ -223,9 +224,10 @@ const SendRowView = memo(function SendRowView({
   return (
     <div role="listitem">
       <div className="flex items-stretch">
-        <button
-          className={`${rowClass(flagged, selected)} min-w-0 flex-1`}
+        <MailRowButton
+          layout="row"
           onClick={() => rowAction(flagged, onToggle, () => onOpen(row))}
+          state={{ flagged, selected }}
           type="button"
         >
           <SenderAvatar className="shrink-0" sender={firstRecipient(row.to)} size={36} />
@@ -243,20 +245,22 @@ const SendRowView = memo(function SendRowView({
               <StatusBadge status={row.send?.status ?? null} />
             </div>
           </div>
-        </button>
+        </MailRowButton>
         {/* Beside the row, not inside it: a button cannot nest in a
           button, and "stop this now" should not be one click further
           away than opening the message. */}
         {stoppable && (
-          <button
+          <ActionButton
             aria-label={t('sends.cancelThis')}
-            className="text-fg-muted hover:text-danger hover:bg-bg-secondary shrink-0 px-3 text-xs font-medium disabled:opacity-50"
+            className="shrink-0 px-3"
+            density="compact"
             disabled={cancelling}
             onClick={() => onCancel(row.send?.send_id ?? '')}
             type="button"
+            variant="destructiveLink"
           >
             {t(either(cancelling, 'sends.cancelling', 'common.cancel'))}
-          </button>
+          </ActionButton>
         )}
       </div>
       {expanded && row.send && (
@@ -313,13 +317,6 @@ function rowAction(flagged: boolean, onToggle: () => void, onOpen: () => void) {
     return
   }
   onOpen()
-}
-
-function rowClass(flagged: boolean, selected: boolean): string {
-  // The same definition the conversation list uses. This had its own copy
-  // with no selected state at all, so nothing on the Send list showed which
-  // message the reading pane was displaying.
-  return mailRowClass({ flagged, selected })
 }
 
 function subjectLabel(subject: string): string {

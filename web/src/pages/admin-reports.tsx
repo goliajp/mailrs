@@ -9,6 +9,8 @@ import {
   AdminPageShell,
   AdminTableSkeleton,
 } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { type Key, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -65,7 +67,7 @@ export function AdminReports() {
       )}
       <ul className="flex flex-col gap-3">
         {items.map((r) => (
-          <li className="border-border rounded-md border p-3" key={r.outcome.report_id}>
+          <Panel as="li" key={r.outcome.report_id}>
             <p className="text-sm font-medium">{r.subject}</p>
             <p className="text-fg-muted text-xs">
               {r.from} · {r.sender_domain} · {formatFullDate(r.outcome.at)}
@@ -88,22 +90,22 @@ export function AdminReports() {
               ))}
             </ul>
             <div className="mt-2 flex gap-2">
-              <button
-                className="bg-danger rounded px-2 py-1 text-xs text-white"
+              <ActionButton
                 onClick={() => void decide(r.outcome.report_id, true)}
                 type="button"
+                variant="danger"
               >
                 {t('admin.reports.confirm')}
-              </button>
-              <button
-                className="border-border rounded border px-2 py-1 text-xs"
+              </ActionButton>
+              <ActionButton
                 onClick={() => void decide(r.outcome.report_id, false)}
                 type="button"
+                variant="outline"
               >
                 {t('admin.reports.dismiss')}
-              </button>
+              </ActionButton>
             </div>
-          </li>
+          </Panel>
         ))}
       </ul>
     </AdminPageShell>

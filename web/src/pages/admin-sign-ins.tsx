@@ -11,6 +11,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatDate, formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -111,14 +112,15 @@ export function AdminSignIns() {
       header: t('admin.aliases.source'),
       key: 'source',
       cell: (r) => (
-        <button
-          className="text-accent font-mono text-xs hover:opacity-80"
+        <ActionButton
+          className="font-mono text-xs"
           onClick={() => setParam('source', r.source_ip)}
           title={t('admin.signIns.onlySource')}
           type="button"
+          variant="link"
         >
           {r.source_ip}
-        </button>
+        </ActionButton>
       ),
     },
     {
@@ -196,23 +198,22 @@ export function AdminSignIns() {
       title={t('admin.signIns.title')}
     >
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <input
+        <TextField
           aria-label={t('admin.signIns.filterAccount')}
-          className="border-border bg-bg-secondary w-64 max-w-full rounded-md border px-3 py-1.5 text-sm"
+          className="w-64 max-w-full"
           onChange={(e) => setParam('account', e.target.value)}
           placeholder={t('admin.signIns.accountPlaceholder')}
           value={filters.account}
         />
-        <input
+        <TextField
           aria-label={t('admin.signIns.filterSource')}
-          className="border-border bg-bg-secondary w-44 max-w-full rounded-md border px-3 py-1.5 font-mono text-sm"
+          className="w-44 max-w-full font-mono"
           onChange={(e) => setParam('source', e.target.value)}
           placeholder={t('admin.signIns.sourceAddress')}
           value={filters.source}
         />
-        <select
+        <SelectField
           aria-label={t('admin.signIns.filterResult')}
-          className="border-border bg-bg-secondary rounded-md border px-2 py-1.5 text-sm"
           onChange={(e) => setParam('result', e.target.value)}
           value={filters.result}
         >
@@ -221,10 +222,9 @@ export function AdminSignIns() {
               {t(o.label)}
             </option>
           ))}
-        </select>
-        <select
+        </SelectField>
+        <SelectField
           aria-label={t('admin.signIns.filterWayIn')}
-          className="border-border bg-bg-secondary rounded-md border px-2 py-1.5 text-sm"
           onChange={(e) => setParam('channel', e.target.value)}
           value={filters.channel}
         >
@@ -233,7 +233,7 @@ export function AdminSignIns() {
               {t(o.label)}
             </option>
           ))}
-        </select>
+        </SelectField>
         <span className="text-fg-muted ml-auto text-xs tabular-nums">
           {t('admin.nShown', { n: rows.length })}
         </span>

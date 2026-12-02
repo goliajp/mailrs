@@ -19,38 +19,40 @@ export function AlertsTable({ alerts }: { alerts: readonly WireOpsAlert[] }) {
     {
       header: t('admin.monitor.col.alert'),
       key: 'alert',
-      cell: (a) => <span className="font-medium">{titleOf(lang, a)}</span>,
+      cell: (a) => <span className="block min-w-24 font-medium">{titleOf(lang, a)}</span>,
     },
     {
       header: t('admin.monitor.col.state'),
       key: 'state',
-      cell: (a) => phaseText(a.phase, t),
+      cell: (a) => <span className="whitespace-nowrap">{phaseText(a.phase, t)}</span>,
     },
     {
       header: t('admin.monitor.col.severity'),
       key: 'severity',
-      cell: (a) => t(severityKey(a.severity)),
+      cell: (a) => <span className="whitespace-nowrap">{t(severityKey(a.severity))}</span>,
     },
     {
       header: t('admin.monitor.col.object'),
       key: 'object',
-      cell: (a) => <span className="break-all">{a.object}</span>,
+      cell: (a) => <span className="block min-w-16 wrap-anywhere">{a.object}</span>,
     },
     {
       align: 'end',
       header: t('admin.monitor.col.since'),
       key: 'since',
-      cell: (a) => formatFullDate(a.since),
+      cell: (a) => <span className="whitespace-nowrap">{formatFullDate(a.since)}</span>,
     },
     {
       header: t('admin.monitor.col.value'),
       key: 'value',
-      cell: (a) => valueText(a),
+      cell: (a) => <span className="block max-w-sm min-w-32 wrap-anywhere">{valueText(a)}</span>,
     },
     {
       header: t('admin.monitor.col.firstStep'),
       key: 'step',
-      cell: (a) => <span className="text-fg-secondary text-xs">{stepOf(lang, a)}</span>,
+      cell: (a) => (
+        <span className="text-fg-secondary block min-w-40 text-xs">{stepOf(lang, a)}</span>
+      ),
     },
   ]
   return (

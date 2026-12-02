@@ -128,7 +128,7 @@ pub struct AccountSendAsParams {
 pub struct SetAccountSendAsParams {
     /// The account to grant.
     pub address: String,
-    /// Every address it may send as besides its own, its aliases and its
+    /// Every address it may send as besides its own and its
     /// email groups; replaces the previous grants. Empty clears them.
     pub send_as: Vec<String>,
 }

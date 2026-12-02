@@ -1,9 +1,8 @@
 import { useAtomValue } from 'jotai'
 
+import { Panel } from '@/components/ui/panel'
 import { useT } from '@/i18n'
 import { authAtom } from '@/store/auth'
-
-import { cardClass } from './_shared'
 
 /**
  * How to make masked addresses from Bitwarden, whose SimpleLogin and
@@ -17,7 +16,7 @@ export function MaskedForwardersHelp() {
   const domain = auth?.address.split('@')[1] ?? ''
   const server = window.location.origin
   return (
-    <div className={cardClass}>
+    <Panel>
       <p className="text-fg text-sm font-medium">{t('settings.masked.bw.title')}</p>
       <p className="text-fg-muted mt-1 text-xs">{t('settings.masked.bw.intro')}</p>
       <dl className="mt-3 space-y-3 text-xs">
@@ -37,7 +36,7 @@ export function MaskedForwardersHelp() {
           ]}
         />
       </dl>
-    </div>
+    </Panel>
   )
 }
 

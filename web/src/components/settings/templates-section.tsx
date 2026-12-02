@@ -2,6 +2,9 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, TextAreaField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -12,7 +15,7 @@ import {
   wireListTemplates,
 } from '@/wire/endpoints/templates'
 
-import { btnPrimary, cardClass, ConfirmDialog, inputClass, SectionHeader } from './_shared'
+import { ConfirmDialog } from './_shared'
 
 /** Templates the composer offers in its "Template" picker; the same list, so a change shows there at once. */
 export function TemplatesSection() {
@@ -57,41 +60,40 @@ export function TemplatesSection() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.templates')} />
-      <p className="text-fg-secondary text-sm">{t('settings.templates.intro')}</p>
+      <SectionHeader subtitle={t('settings.templates.intro')} title={t('settings.cat.templates')} />
 
-      <div className={cardClass + ' space-y-3'}>
-        <input
+      <Panel className="space-y-3">
+        <TextField
           aria-label={t('settings.templates.name')}
-          className={inputClass}
+          className="w-full"
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('settings.templates.name')}
           value={name}
         />
-        <input
+        <TextField
           aria-label={t('settings.templates.subject')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setSubject(e.target.value)}
           placeholder={t('settings.templates.subject')}
           value={subject}
         />
-        <textarea
+        <TextAreaField
           aria-label={t('settings.templates.body')}
-          className={inputClass + ' min-h-32 font-mono'}
+          className="min-h-32 w-full font-mono"
           onChange={(e) => setBody(e.target.value)}
           placeholder={t('settings.templates.bodyPlaceholder')}
           value={body}
         />
-        <button
-          className={btnPrimary}
+        <ActionButton
           disabled={saving || name.trim() === '' || body.trim() === ''}
           onClick={create}
           type="button"
+          variant="primary"
         >
           {t('settings.templates.add')}
-        </button>
-      </div>
+        </ActionButton>
+      </Panel>
 
       {isLoading && <p className="text-fg-muted text-sm">{t('common.loading')}</p>}
       {!isLoading && templates.length === 0 && (
@@ -99,7 +101,7 @@ export function TemplatesSection() {
       )}
       <ul className="space-y-2">
         {templates.map((tpl) => (
-          <li className={cardClass + ' flex items-start justify-between gap-4'} key={tpl.id}>
+          <Panel as="li" className="flex items-start justify-between gap-4" key={tpl.id}>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{tpl.name}</p>
               {tpl.subject && <p className="text-fg-secondary truncate text-xs">{tpl.subject}</p>}
@@ -107,15 +109,16 @@ export function TemplatesSection() {
                 {tpl.text_body}
               </p>
             </div>
-            <button
+            <ActionButton
               aria-label={t('settings.templates.deleteNamed', { name: tpl.name })}
-              className="text-fg-muted hover:text-danger shrink-0 text-xs whitespace-nowrap"
+              density="compact"
               onClick={() => setDeleting(tpl.id)}
               type="button"
+              variant="destructiveLink"
             >
               {t('labels.delete')}
-            </button>
-          </li>
+            </ActionButton>
+          </Panel>
         ))}
       </ul>
       {deleting !== null && (

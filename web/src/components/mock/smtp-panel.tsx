@@ -6,11 +6,11 @@ import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 
 import { CopyButton } from '@/components/settings/api-keys/copy-button'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { mockKeys } from '@/lib/query-keys'
 import { wireRotateMockSmtpToken } from '@/wire/endpoints/mock'
 
-import { btnPrimary } from '../settings/_shared'
 import { errorText } from './errors'
 
 const SUBMISSION_PORT = '587'
@@ -40,15 +40,16 @@ export function SmtpPanel({ enabled, namespace }: { enabled: boolean; namespace:
     <section aria-label={t('mock.tool.smtp')} className="space-y-3">
       <p className="text-fg-secondary text-xs">{t('mock.smtp.help')}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          className={`${btnPrimary} inline-flex items-center gap-1.5`}
+        <ActionButton
+          className="inline-flex items-center gap-1.5"
           disabled={rotate.isPending}
           onClick={() => rotate.mutate()}
           type="button"
+          variant="primary"
         >
           <KeyRound aria-hidden className="h-4 w-4" />
           {t(issueLabel(enabled))}
-        </button>
+        </ActionButton>
         <span className="text-fg-muted text-xs">{t(statusLabel(enabled))}</span>
       </div>
       {creds && (

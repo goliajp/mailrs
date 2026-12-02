@@ -4,6 +4,9 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useLocale, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -16,15 +19,7 @@ import {
   wireSetMaskedEmailState,
 } from '@/wire/endpoints/masked-email'
 
-import {
-  btnDanger,
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  ConfirmDialog,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { ConfirmDialog } from './_shared'
 import { MaskedForwardersHelp } from './masked-forwarders-help'
 
 const EMPTY: WireMaskedEmail[] = []
@@ -43,10 +38,9 @@ export function MaskedEmailsSection() {
   const masks = query.data ?? EMPTY
   return (
     <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.masked')} />
-      <p className="text-fg-muted text-xs">{t('settings.masked.blurb')}</p>
+      <SectionHeader subtitle={t('settings.masked.blurb')} title={t('settings.cat.masked')} />
       <CreateMask />
-      <div className={cardClass}>
+      <Panel>
         {masks.length === 0 && (
           <p className="text-fg-muted text-sm">{t('settings.masked.empty')}</p>
         )}
@@ -55,7 +49,7 @@ export function MaskedEmailsSection() {
             <MaskRow key={m.email} mask={m} />
           ))}
         </ul>
-      </div>
+      </Panel>
       <MaskedForwardersHelp />
     </div>
   )
@@ -83,27 +77,27 @@ function CreateMask() {
   }
 
   return (
-    <div className={cardClass}>
+    <Panel>
       <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-        <input
+        <TextField
           aria-label={t('settings.masked.site')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setSite(e.target.value)}
           placeholder={t('settings.masked.sitePlaceholder')}
           value={site}
         />
-        <input
+        <TextField
           aria-label={t('settings.masked.note')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setNote(e.target.value)}
           placeholder={t('settings.masked.note')}
           value={note}
         />
-        <button className={btnPrimary} disabled={busy} onClick={() => void create()} type="button">
+        <ActionButton disabled={busy} onClick={() => void create()} type="button" variant="primary">
           {t('settings.masked.create')}
-        </button>
+        </ActionButton>
       </div>
-    </div>
+    </Panel>
   )
 }
 
@@ -153,22 +147,22 @@ function MaskRow({ mask }: { mask: WireMaskedEmail }) {
         </p>
       </div>
       <div className="flex gap-2">
-        <button
-          className={btnSecondary}
+        <ActionButton
           disabled={busy}
           onClick={() => void run(() => wireSetMaskedEmailState(mask.email, flipped(mask.state)))}
           type="button"
+          variant="secondary"
         >
           {t(toggleLabel(off))}
-        </button>
-        <button
-          className={btnDanger}
+        </ActionButton>
+        <ActionButton
           disabled={busy}
           onClick={() => setConfirming(true)}
           type="button"
+          variant="danger"
         >
           {t('settings.masked.delete')}
-        </button>
+        </ActionButton>
       </div>
       {confirming && (
         <ConfirmDialog

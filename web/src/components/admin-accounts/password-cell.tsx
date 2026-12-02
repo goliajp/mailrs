@@ -2,6 +2,7 @@ import type { AccountInfo } from '@/lib/types'
 
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -48,16 +49,17 @@ export function PasswordCell({ account }: { account: AccountInfo }) {
             <ResetCodeButton address={account.address} />
           </>
         )}
-        <button className="text-accent text-xs hover:opacity-80" onClick={() => setEditing(true)}>
+        <ActionButton className="text-xs" onClick={() => setEditing(true)} variant="link">
           {t('admin.change')}
-        </button>
-        <button
-          className="text-danger text-xs hover:opacity-80"
+        </ActionButton>
+        <ActionButton
+          className="text-xs"
           onClick={() => setCompromised(true)}
           title={t('admin.accounts.compromisedTitle')}
+          variant="destructiveLink"
         >
           {t('admin.accounts.compromised')}
-        </button>
+        </ActionButton>
         {compromised && (
           <CompromiseResetDialog address={account.address} onClose={() => setCompromised(false)} />
         )}
@@ -67,11 +69,11 @@ export function PasswordCell({ account }: { account: AccountInfo }) {
 
   return (
     <div className="flex items-center gap-1.5">
-      <input
+      <TextField
         aria-label={t('admin.newPassword')}
         autoComplete="new-password"
         autoFocus
-        className="border-border bg-bg-secondary w-28 rounded-md border px-2 py-0.5 text-xs"
+        className="w-28"
         disabled={updatePassword.isPending}
         onChange={(e) => setPassword(e.target.value)}
         onKeyDown={(e) => {
@@ -85,23 +87,25 @@ export function PasswordCell({ account }: { account: AccountInfo }) {
         type="password"
         value={password}
       />
-      <button
-        className="text-success text-xs hover:opacity-80 disabled:opacity-50"
+      <ActionButton
+        density="compact"
         disabled={updatePassword.isPending || !password}
         onClick={handleSave}
+        variant="confirmLink"
       >
         {t(saveLabel(updatePassword.isPending))}
-      </button>
-      <button
-        className="text-fg-muted hover:text-fg-secondary text-xs transition-colors"
+      </ActionButton>
+      <ActionButton
+        density="compact"
         disabled={updatePassword.isPending}
         onClick={() => {
           setPassword('')
           setEditing(false)
         }}
+        variant="mutedLink"
       >
         {t('common.cancel')}
-      </button>
+      </ActionButton>
     </div>
   )
 }

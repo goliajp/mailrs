@@ -65,6 +65,13 @@ struct OneMask;
 
 #[async_trait::async_trait]
 impl CredentialStore for OneMask {
+    async fn permits_identity(
+        &self,
+        address: &str,
+        require_local: bool,
+    ) -> Result<bool, AccountStoreError> {
+        Ok(!require_local || address == ME)
+    }
     async fn password_hash(&self, _: &str) -> Result<Option<String>, AccountStoreError> {
         Ok(None)
     }

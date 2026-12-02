@@ -38,12 +38,25 @@ fn on_net<S: AccountStore, T>(
     })
 }
 
-/// GET /v1/admin/accounts/{address}/hash — for the sign-in paths only.
+#[derive(serde::Deserialize)]
+pub struct CredentialQuery {
+    #[serde(default)]
+    status_only: bool,
+}
+
+/// GET /v1/admin/accounts/{address}/credentials — sign-in and principal checks.
 pub async fn account_with_hash<S: AccountStore>(
     State(state): State<Arc<S>>,
     Path(address): Path<String>,
+    Query(query): Query<CredentialQuery>,
 ) -> Response {
+    match state.receive_only(&address).await {
+        Ok(true) => return StatusCode::FORBIDDEN.into_response(),
+        Err(e) => return failed(e, &address),
+        Ok(false) => {}
+    }
     match state.account(&address).await {
+        Ok(Some(a)) if query.status_only => Json(a.public.active).into_response(),
         Ok(Some(a)) => Json(a).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => failed(e, &address),
@@ -84,6 +97,11 @@ pub async fn add_account<S: AccountStore>(
     let Some(initial) = req.initial_password() else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    match state.receive_only(&req.address).await {
+        Ok(true) => return StatusCode::CONFLICT.into_response(),
+        Err(e) => return failed(e, &req.address),
+        Ok(false) => {}
+    }
     match state.exists(&req.address).await {
         Ok(false) => {}
         Ok(true) => return StatusCode::CONFLICT.into_response(),

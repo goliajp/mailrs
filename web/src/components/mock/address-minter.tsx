@@ -7,11 +7,10 @@ import { useState } from 'react'
 
 import { CopyButton } from '@/components/settings/api-keys/copy-button'
 import { copyText } from '@/components/settings/api-keys/copy-text'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
-import { cn } from '@/lib/cn'
 import { wireMintMockAddress } from '@/wire/endpoints/mock'
 
-import { btnPrimary, inputClass } from '../settings/_shared'
 import { errorText } from './errors'
 
 /**
@@ -46,21 +45,17 @@ export function AddressMinter({ namespace }: { namespace: string }) {
   return (
     <section aria-label={t('mock.mint.new')} className="space-y-2">
       <form className="flex flex-wrap gap-2" onSubmit={submit}>
-        <input
+        <TextField
           aria-label={t('mock.mint.tag')}
-          className={cn(inputClass, 'w-auto min-w-0 flex-1')}
+          className="w-full min-w-0 flex-1"
           onChange={(e) => setTag(e.target.value)}
           placeholder={t('mock.mint.tagPlaceholder')}
           value={tag}
         />
-        <button
-          className={cn(btnPrimary, 'inline-flex shrink-0 items-center gap-1.5')}
-          disabled={mint.isPending}
-          type="submit"
-        >
+        <ActionButton disabled={mint.isPending} type="submit" variant="primary">
           <AtSign aria-hidden className="h-4 w-4" />
           {t('mock.mint.new')}
-        </button>
+        </ActionButton>
       </form>
       {shown && (
         <div className="border-border bg-bg-secondary flex items-center gap-2 rounded-md border px-3 py-1.5">

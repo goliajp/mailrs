@@ -13,6 +13,7 @@ import {
   type Column,
   ConfirmAction,
 } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, type Translate, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -190,14 +191,9 @@ function Actions({
   return (
     <div className="flex justify-end gap-2">
       {decisions.map((d) => (
-        <button
-          className="border-border hover:bg-bg-secondary rounded border px-2 py-1 text-xs whitespace-nowrap"
-          key={d}
-          onClick={() => onDecide(d)}
-          type="button"
-        >
+        <ActionButton key={d} onClick={() => onDecide(d)} type="button" variant="outline">
           {t(BUTTON[d])}
-        </button>
+        </ActionButton>
       ))}
     </div>
   )

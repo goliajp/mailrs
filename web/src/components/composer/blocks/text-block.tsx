@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { uploadInlineImage } from '@/components/composer/editor-extensions'
 import { FormatToolbar } from '@/components/composer/format-toolbar'
+import { TextAreaField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { applyFormat, formatForKey, type FormatKind } from '@/lib/markdown-format'
 
@@ -176,8 +177,8 @@ export function TextBlock({ compact, data, disabled, onChange, onSubmit, placeho
         </span>
       </div>
 
-      <textarea
-        className="text-fg placeholder:text-fg-muted block w-full resize-none border-0 bg-transparent px-3 py-2 text-sm leading-6 outline-none"
+      <TextAreaField
+        appearance="editor"
         disabled={disabled}
         onChange={handleChange}
         onDrop={handleDrop}

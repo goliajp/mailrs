@@ -1,5 +1,6 @@
 import { Mail } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { cn } from '@/lib/cn'
 
 import { COLOR_MAP } from './_shared'
@@ -18,14 +19,12 @@ export function StatCard({
   value: number
 }) {
   return (
-    <button
-      className={cn(
-        'border-border flex shrink-0 items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors md:shrink',
-        'w-[140px] md:w-auto',
-        onClick ? 'hover:bg-bg-secondary cursor-pointer' : 'cursor-default'
-      )}
+    <ActionButton
+      className="w-[140px] shrink-0 disabled:opacity-100 md:w-auto md:shrink"
+      disabled={!onClick}
       onClick={onClick}
       type="button"
+      variant="card"
     >
       <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg', COLOR_MAP[color])}>
         <Icon aria-hidden="true" className="h-4.5 w-4.5" />
@@ -36,6 +35,6 @@ export function StatCard({
         <p className="text-fg text-2xl font-semibold tabular-nums">{value}</p>
         <p className="text-fg-muted text-xs">{label}</p>
       </div>
-    </button>
+    </ActionButton>
   )
 }

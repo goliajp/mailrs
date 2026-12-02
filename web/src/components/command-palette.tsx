@@ -17,6 +17,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useConversationActions } from '@/hooks/use-conversation-actions'
 import { useConversationRows, useSelectedThreadId } from '@/hooks/use-current-list'
 import { isMobileScreen } from '@/hooks/use-is-mobile'
@@ -134,14 +135,15 @@ export function CommandPalette() {
         {/* search input */}
         <div className="border-border flex items-center border-b px-4">
           <Search aria-hidden="true" className="text-fg-muted shrink-0" size={18} />
-          <input
+          <TextField
+            appearance="inline"
             aria-activedescendant={commands[selectedIndex]?.id}
             aria-autocomplete="list"
             aria-controls={listboxId}
             aria-expanded
             aria-label={t('palette.search')}
             autoComplete="off"
-            className="text-fg placeholder:text-fg-muted w-full bg-transparent px-3 py-3 text-lg outline-none"
+            className="w-full px-3 py-3 text-lg"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('palette.placeholder')}
@@ -181,20 +183,17 @@ export function CommandPalette() {
                   const isSelected = idx === selectedIndex
 
                   return (
-                    <button
+                    <ActionButton
                       aria-selected={isSelected}
-                      className={`flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                        isSelected
-                          ? 'bg-accent/10 text-fg'
-                          : 'text-fg-secondary hover:bg-bg-secondary'
-                      }`}
                       data-selected={isSelected}
                       id={cmd.id}
                       key={cmd.id}
                       onClick={() => cmd.action()}
                       onMouseEnter={() => setSelectedIndex(idx)}
                       role="option"
+                      tabIndex={-1}
                       type="button"
+                      variant="option"
                     >
                       <span aria-hidden="true" className="text-fg-muted shrink-0">
                         {cmd.icon}
@@ -208,7 +207,7 @@ export function CommandPalette() {
                           {cmd.shortcut}
                         </kbd>
                       )}
-                    </button>
+                    </ActionButton>
                   )
                 })}
               </div>

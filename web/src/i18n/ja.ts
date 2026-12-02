@@ -298,6 +298,9 @@ export const ja: Record<Key, string> = {
   'list.snoozed': word('ja', 'list.snoozed'),
   'list.snoozed.empty': 'スヌーズ中の会話はありません',
   'login.accountEmail': 'アカウントのメールアドレス',
+  'login.adminCode': '管理者確認コード',
+  'login.adminHelp':
+    'スーパー管理者にログインを確認してください。コードは現在の IP アドレスで 10 分間有効です。',
   'login.backToLogin': 'サインインに戻る',
   'login.connectionFailed':
     'メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください。',

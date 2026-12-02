@@ -2,28 +2,19 @@ import type { LinkWarning } from '@/lib/link-warnings'
 import type { AttachmentInfo } from '@/lib/types'
 
 import { File } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
 
 import { HtmlFrame } from '@/components/html-frame'
+import { ImagePreview } from '@/components/image-preview'
 import { linkifyNodes } from '@/components/linkify-nodes'
-import { MobileModal } from '@/components/mobile-modal'
+import { MarkdownBody } from '@/components/markdown-body'
 import { PdfPreview } from '@/components/pdf-preview'
 import { PlainTextLines } from '@/components/plain-text-lines'
+import { ActionButton, ActionLink } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { splitEmail } from '@/lib/email-split'
 import { formatSize } from '@/lib/format'
 import { http } from '@/lib/http'
-
-// react-markdown + remark-gfm + rehype-highlight together drag in roughly
-// 150-200 kB of JS once highlight.js's language pack is in the graph. plain-
-// text emails (the overwhelming majority) never need this code path. lazy()
-// keeps it out of the eager chat chunk; <Suspense> falls back to the plain
-// <pre> rendering while the chunk fetches.
-const MarkdownViewer = lazy(() => import('@/components/markdown-viewer'))
-
-function looksLikeMarkdown(text: string): boolean {
-  return /```|^#{1,6}\s|\*\*|__|\[.+\]\(.+\)/m.test(text)
-}
 
 export const MessageBubble = memo(function MessageBubble({
   attachments,
@@ -102,12 +93,13 @@ export const MessageBubble = memo(function MessageBubble({
           readable in full on iOS, which folds it behind a toggle. */}
       {parts.quoted && (
         <div className="mt-1">
-          <button
-            className="text-fg-muted hover:text-fg text-xs underline"
+          <ActionButton
+            density="compact"
             onClick={() => setShowQuoted((v) => !v)}
+            variant="mutedLink"
           >
             {t(quotedLabel(showQuoted))}
-          </button>
+          </ActionButton>
           {showQuoted &&
             (isHtml ? (
               <div className="border-border mt-1 border bg-white select-text">
@@ -144,7 +136,6 @@ function AttachmentItem({ att, index, uid }: { att: AttachmentInfo; index: numbe
   const isImage = att.content_type.startsWith('image/')
   const isPdf = att.content_type === 'application/pdf'
   const url = `/api/mail/messages/${uid}/attachments/${index}`
-  const [lightbox, setLightbox] = useState(false)
   const [showContent, setShowContent] = useState(false)
   const [extractedText, setExtractedText] = useState<null | string>(null)
   const [loading, setLoading] = useState(false)
@@ -181,39 +172,42 @@ function AttachmentItem({ att, index, uid }: { att: AttachmentInfo; index: numbe
     <div className="border-border border">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
         {isImage ? (
-          <img
-            alt={att.filename}
-            className="h-10 w-10 cursor-pointer rounded-md object-cover"
-            loading="lazy"
-            onClick={() => setLightbox(true)}
-            src={url}
-          />
+          <ImagePreview compact name={att.filename} url={url} />
         ) : (
-          <a href={url} rel="noopener noreferrer" target="_blank">
-            <File className="text-fg-muted h-5 w-5" />
-          </a>
-        )}
-        <div className="min-w-0 flex-1">
-          <a
-            className="text-fg-secondary block truncate hover:underline"
+          <ActionLink
+            aria-label={att.filename}
+            className="inline-flex items-center justify-center"
             href={url}
             rel="noopener noreferrer"
             target="_blank"
+            variant="icon"
+          >
+            <File className="text-fg-muted h-5 w-5" />
+          </ActionLink>
+        )}
+        <div className="min-w-0 flex-1">
+          <ActionLink
+            className="block truncate"
+            href={url}
+            rel="noopener noreferrer"
+            target="_blank"
+            variant="filename"
           >
             {att.filename}
-          </a>
+          </ActionLink>
           <p className="text-fg-muted text-xs">{formatSize(att.size)}</p>
         </div>
         {isExtractable(att.content_type) && (
-          <button
-            className="text-fg-muted hover:bg-bg-secondary shrink-0 rounded-md px-2 py-0.5 text-xs transition-colors"
+          <ActionButton
+            density="compact"
             disabled={loading}
             onClick={fetchContent}
             title={t('attachment.showText')}
             type="button"
+            variant="secondary"
           >
             {ocrLabel(loading, showContent, t)}
-          </button>
+          </ActionButton>
         )}
         {isPdf && <PdfPreview filename={att.filename} url={url} />}
       </div>
@@ -225,26 +219,6 @@ function AttachmentItem({ att, index, uid }: { att: AttachmentInfo; index: numbe
             {extractedText}
           </pre>
         </div>
-      )}
-
-      {/* image lightbox */}
-      {lightbox && isImage && (
-        <MobileModal className="bg-black/60" onClose={() => setLightbox(false)} open>
-          <div onClick={(e) => e.stopPropagation()}>
-            <img
-              alt={att.filename}
-              className="max-h-[90vh] max-w-[90vw] rounded-md object-contain"
-              src={url}
-            />
-            <button
-              className="absolute top-4 right-4 rounded-md bg-black/50 px-3 py-1 text-white transition-colors hover:bg-black/70"
-              onClick={() => setLightbox(false)}
-              type="button"
-            >
-              &times;
-            </button>
-          </div>
-        </MobileModal>
       )}
     </div>
   )
@@ -260,21 +234,14 @@ function ocrLabel(loading: boolean, shown: boolean, t: (k: Key) => string): stri
   return t('attachment.ocr')
 }
 
-function plainColors(isOwn: boolean): { link: string; text: string } {
-  if (isOwn) return { link: 'text-white', text: 'text-white' }
-  return { link: 'text-accent', text: 'text-fg' }
-}
-
 function PlainPre({ body, isOwn }: { body: string; isOwn: boolean }) {
   // linkify bare http(s) URLs — a text/plain body (e.g. a bank/transactional
   // notice) would otherwise show its links as dead text. HTML bodies keep
   // their own anchors (HtmlFrame); markdown bodies autolink via remark-gfm.
   return (
     <PlainTextLines
-      className={`font-sans text-sm break-words ${plainColors(isOwn).text}`}
-      renderLine={(line) =>
-        linkifyNodes([line], `no-underline hover:underline ${plainColors(isOwn).link}`)
-      }
+      className={`font-sans text-sm break-words ${isOwn ? 'text-white' : 'text-fg'}`}
+      renderLine={(line) => linkifyNodes([line], isOwn ? 'inverse' : 'inline')}
       text={body}
     />
   )
@@ -287,19 +254,9 @@ function quotedLabel(shown: boolean): Key {
 }
 
 function TextContent({ body, isOwn }: { body: string; isOwn: boolean }) {
-  if (looksLikeMarkdown(body)) {
-    return (
-      <div
-        className={`prose prose-sm max-w-none ${
-          isOwn ? '[&_*]:text-white [&_a]:text-white/70 [&_code]:bg-white/20' : 'prose-fg'
-        }`}
-      >
-        <Suspense fallback={<PlainPre body={body} isOwn={isOwn} />}>
-          <MarkdownViewer body={body} />
-        </Suspense>
-      </div>
-    )
-  }
-
-  return <PlainPre body={body} isOwn={isOwn} />
+  return (
+    <MarkdownBody body={body} isOwn={isOwn}>
+      <PlainPre body={body} isOwn={isOwn} />
+    </MarkdownBody>
+  )
 }

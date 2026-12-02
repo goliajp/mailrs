@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { ActionLink } from '@/components/ui/form-controls'
 import { splitUrls } from '@/lib/linkify'
 
 // expand the string parts of an already-processed node list (e.g. the
@@ -7,7 +8,10 @@ import { splitUrls } from '@/lib/linkify'
 // http(s) URLs. non-string nodes (mention spans, etc.) pass through
 // untouched. keeps URL detection in one place for both the reading pane
 // and the chat bubbles.
-export function linkifyNodes(nodes: ReactNode[], anchorClass: string): ReactNode[] {
+export function linkifyNodes(
+  nodes: ReactNode[],
+  variant: 'inline' | 'inverse' = 'inline'
+): ReactNode[] {
   const out: ReactNode[] = []
   nodes.forEach((node, ni) => {
     if (typeof node !== 'string') {
@@ -19,15 +23,15 @@ export function linkifyNodes(nodes: ReactNode[], anchorClass: string): ReactNode
     splitUrls(node).forEach((seg, si) => {
       if (seg.type === 'url') {
         out.push(
-          <a
-            className={anchorClass}
+          <ActionLink
             href={seg.value}
             key={`${ni}-${si}`}
             rel="noopener noreferrer"
             target="_blank"
+            variant={variant}
           >
             {seg.value}
-          </a>
+          </ActionLink>
         )
       } else {
         out.push(seg.value)

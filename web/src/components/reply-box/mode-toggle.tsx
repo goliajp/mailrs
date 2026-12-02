@@ -2,6 +2,7 @@ import type { ReplyMode } from './types'
 
 import { Pencil } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 import { MODE_LABELS } from './types'
@@ -26,42 +27,37 @@ export function ModeToggle({
   return (
     <div className="border-border @container flex shrink-0 flex-wrap items-center gap-1 border-b px-4 py-2 select-none">
       {(Object.keys(MODE_LABELS) as ReplyMode[]).map((m) => (
-        <button
+        <ActionButton
           aria-pressed={mode === m}
-          className={modeClass(mode === m)}
+          density="compact"
           key={m}
           onClick={() => onChange(m)}
           type="button"
+          variant="tab"
         >
           {t(MODE_LABELS[m])}
-        </button>
+        </ActionButton>
       ))}
       {mode !== 'forward' && (
         <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 @max-[24rem]:basis-full @max-[24rem]:justify-between">
           <span className="text-fg-muted min-w-0 truncate text-xs" title={recipients}>
             {t('compose.toRecipients', { recipients })}
           </span>
-          <button
+          <ActionButton
             aria-expanded={fieldsOpen}
             aria-label={t(toggleLabel(fieldsOpen))}
-            className="text-fg-muted hover:bg-bg-secondary hover:text-fg flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors"
+            className="h-7 w-7"
             onClick={onToggleFields}
             title={t(toggleLabel(fieldsOpen))}
             type="button"
+            variant="icon"
           >
             <Pencil className="h-3.5 w-3.5" />
-          </button>
+          </ActionButton>
         </div>
       )}
     </div>
   )
-}
-
-function modeClass(active: boolean): string {
-  const base =
-    'focus-visible:ring-accent cursor-pointer shrink-0 rounded px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none md:py-1'
-  if (active) return `${base} bg-accent/10 text-accent`
-  return `${base} text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary`
 }
 
 function toggleLabel(open: boolean): Key {

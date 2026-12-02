@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { type Key, useT } from '@/i18n'
 import { ensureConfirmed } from '@/lib/ensure-confirmed'
@@ -16,16 +19,7 @@ import {
   wireSetRecoveryEmail,
 } from '@/wire/endpoints/auth'
 
-import {
-  btnDanger,
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  ConfirmDialog,
-  Field,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { ConfirmDialog, Field } from './_shared'
 import { RevokeAllAppPasswords } from './app-passwords-card'
 import { ImapImportCard } from './imap-import-card'
 import { MboxImportCard } from './mbox-import-card'
@@ -95,7 +89,7 @@ export function AccountSection() {
     <div className="space-y-6">
       <SectionHeader title={t('settings.cat.account')} />
 
-      <div className={cardClass}>
+      <Panel>
         <div className="space-y-3">
           <Field label={t('login.email')}>
             <span className="text-fg-secondary text-sm">{auth?.address ?? '-'}</span>
@@ -114,27 +108,27 @@ export function AccountSection() {
             </span>
           </Field>
         </div>
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <h3 className="mb-3 text-sm font-medium">{t('login.recoveryEmail')}</h3>
         <p className="text-fg-muted mb-2 text-xs">{t('settings.account.recoveryHelp')}</p>
         {recoveryQuery.isError && (
           <div className="mb-2 flex items-center gap-2 text-sm">
             <span role="alert">{t('settings.account.recoveryLoadFailed')}</span>
-            <button
-              className={btnSecondary}
+            <ActionButton
               disabled={recoveryQuery.isFetching}
               onClick={() => void recoveryQuery.refetch()}
+              variant="secondary"
             >
               {t('common.retry')}
-            </button>
+            </ActionButton>
           </div>
         )}
         <div className="flex gap-2">
-          <input
+          <TextField
             aria-label={t('login.recoveryEmail')}
-            className={inputClass + ' flex-1'}
+            className="w-full flex-1"
             disabled={!recoveryQuery.isSuccess || savingRecovery}
             onChange={(e) => setEditedRecovery(e.target.value)}
             placeholder={
@@ -143,17 +137,17 @@ export function AccountSection() {
             type="email"
             value={recoveryEmail}
           />
-          <button
-            className={btnPrimary}
+          <ActionButton
             disabled={savingRecovery || !recoveryQuery.isSuccess}
             onClick={handleRecoveryEmailSave}
+            variant="primary"
           >
             {t(saveLabel(savingRecovery, 'settings.save'))}
-          </button>
+          </ActionButton>
         </div>
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <h3 className="mb-3 text-sm font-medium">{t('settings.account.changePassword')}</h3>
         <div className="space-y-2">
           <div>
@@ -163,9 +157,9 @@ export function AccountSection() {
             >
               {t('settings.account.currentPassword')}
             </label>
-            <input
+            <TextField
               autoComplete="current-password"
-              className={inputClass}
+              className="w-full"
               id="settings-current-pw"
               onChange={(e) => setPw({ ...pw, current: e.target.value })}
               placeholder={t('settings.account.currentPassword')}
@@ -180,9 +174,9 @@ export function AccountSection() {
             >
               {t('reset.newPassword')}
             </label>
-            <input
+            <TextField
               autoComplete="new-password"
-              className={inputClass}
+              className="w-full"
               id="settings-new-pw"
               onChange={(e) => setPw({ ...pw, next: e.target.value })}
               placeholder={t('reset.newPassword')}
@@ -197,9 +191,9 @@ export function AccountSection() {
             >
               {t('settings.account.confirmNew')}
             </label>
-            <input
+            <TextField
               autoComplete="new-password"
-              className={inputClass}
+              className="w-full"
               id="settings-confirm-pw"
               onChange={(e) => setPw({ ...pw, confirm: e.target.value })}
               placeholder={t('settings.account.confirmNew')}
@@ -207,29 +201,29 @@ export function AccountSection() {
               value={pw.confirm}
             />
           </div>
-          <button className={btnPrimary} disabled={saving} onClick={handlePasswordChange}>
+          <ActionButton disabled={saving} onClick={handlePasswordChange} variant="primary">
             {t(saveLabel(saving, 'settings.account.updatePassword'))}
-          </button>
+          </ActionButton>
           <RevokeAllAppPasswords />
         </div>
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <h3 className="mb-2 text-sm font-medium">{t('settings.account.export')}</h3>
         <p className="text-fg-muted mb-3 text-xs">{t('settings.account.exportHelp')}</p>
-        <button className={btnPrimary} onClick={() => void exportMailbox()}>
+        <ActionButton onClick={() => void exportMailbox()} variant="primary">
           {t('settings.account.exportMbox')}
-        </button>
-      </div>
+        </ActionButton>
+      </Panel>
 
       <MboxImportCard />
 
       <ImapImportCard />
 
       <div className="border-border border-t pt-4">
-        <button className={btnDanger} onClick={() => setShowLogoutConfirm(true)}>
+        <ActionButton onClick={() => setShowLogoutConfirm(true)} variant="danger">
           {t('settings.account.signOut')}
-        </button>
+        </ActionButton>
         {auth?.address && (
           <p className="text-fg-muted mt-2 text-xs">
             {t('settings.account.signedInAs', { address: auth.address })}

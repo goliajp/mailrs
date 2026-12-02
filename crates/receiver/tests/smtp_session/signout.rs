@@ -30,6 +30,13 @@ struct Held {
 
 #[async_trait::async_trait]
 impl CredentialStore for Held {
+    async fn permits_identity(
+        &self,
+        address: &str,
+        require_local: bool,
+    ) -> Result<bool, AccountStoreError> {
+        Ok(!require_local || address == DAVE)
+    }
     async fn password_hash(&self, address: &str) -> Result<Option<String>, AccountStoreError> {
         if address != DAVE {
             return Ok(None);

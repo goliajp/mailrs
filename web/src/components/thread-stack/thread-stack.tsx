@@ -9,6 +9,7 @@ import { Paperclip } from 'lucide-react'
 import { SenderAvatar } from '@/components/sender-avatar'
 import { TeamPanel } from '@/components/team-panel'
 import { ThreadReplyBox } from '@/components/thread-reply-box'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { MPane } from '@/layouts/pane'
 import { extractEmail, extractName } from '@/lib/avatar'
@@ -72,14 +73,15 @@ export function ThreadStack(p: Props) {
           {items.map((item) => {
             if (item.kind === 'hidden') {
               return (
-                <button
-                  className="text-accent hover:bg-bg-secondary block w-full py-2 text-center text-xs font-medium"
+                <ActionButton
+                  className="w-full py-2 text-xs"
                   key={`hidden-${item.at}`}
                   onClick={showAll}
                   type="button"
+                  variant="link"
                 >
                   {t('thread.showEarlier', { count: item.count })}
-                </button>
+                </ActionButton>
               )
             }
             const m = item.message
@@ -140,13 +142,14 @@ function CollapsedMessage({
   const own = isOwnMessage(extractEmail(m.sender), myEmail, m.sender_trust)
   const preview = previewText(m, subject)
   return (
-    <button
+    <ActionButton
       aria-expanded={false}
-      className="hover:bg-bg-secondary focus-visible:ring-accent/50 flex w-full items-center gap-2.5 px-4 py-2 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="px-4 py-2"
       data-stack-header
       id={`msg-${m.uid}`}
       onClick={onToggle}
       type="button"
+      variant="row"
     >
       <SenderAvatar sender={m.sender} size={24} />
       <span className={`w-36 shrink-0 truncate text-sm font-medium ${nameClass(own)}`}>
@@ -157,7 +160,7 @@ function CollapsedMessage({
       </span>
       {m.attachments.length > 0 && <Paperclip aria-hidden className="text-fg-muted h-3 w-3" />}
       <span className="text-fg-muted shrink-0 text-xs">{formatDate(m.internal_date)}</span>
-    </button>
+    </ActionButton>
   )
 }
 

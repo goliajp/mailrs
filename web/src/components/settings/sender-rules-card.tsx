@@ -2,6 +2,8 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { invalidateMail } from '@/lib/mail-cache'
@@ -13,7 +15,6 @@ import {
 } from '@/wire/endpoints/sender-rules'
 import { type SenderBucket, type WireSenderRule } from '@/wire/schemas/sender-rules'
 
-import { btnPrimary, btnSecondary, cardClass, inputClass, SectionHeader } from './_shared'
 import { type Draft, draftBody, EMPTY_DRAFT } from './notify-shared'
 
 const RULES_KEY = ['settings', 'sender-rules'] as const
@@ -64,20 +65,20 @@ export function SenderRulesCard() {
   }
 
   return (
-    <section className={cardClass}>
-      <SectionHeader title={t('settings.senderRules.title')} />
+    <Panel as="section">
+      <h3 className="mb-3 text-sm font-medium">{t('settings.senderRules.title')}</h3>
       <p className="text-fg-muted mb-3 text-sm">{t('settings.senderRules.blurb')}</p>
       <div className="mb-4 grid gap-2 sm:grid-cols-2">
-        <input
+        <TextField
           aria-label={t('settings.senderRules.address')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setDraft({ ...draft, address: e.target.value })}
           placeholder="news@example.com"
           value={draft.address}
         />
-        <select
+        <SelectField
           aria-label={t('settings.senderRules.bucket')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setDraft({ ...draft, bucket: e.target.value as Draft['bucket'] })}
           value={draft.bucket}
         >
@@ -87,39 +88,39 @@ export function SenderRulesCard() {
               {t(b.key)}
             </option>
           ))}
-        </select>
-        <input
+        </SelectField>
+        <TextField
           aria-label={t('settings.senderRules.keepLatest')}
-          className={inputClass}
+          className="w-full"
           inputMode="numeric"
           onChange={(e) => setDraft({ ...draft, keep: e.target.value })}
           placeholder={t('settings.senderRules.keepLatest')}
           value={draft.keep}
         />
-        <input
+        <TextField
           aria-label={t('settings.senderRules.olderThan')}
-          className={inputClass}
+          className="w-full"
           inputMode="numeric"
           onChange={(e) => setDraft({ ...draft, days: e.target.value })}
           placeholder={t('settings.senderRules.olderThan')}
           value={draft.days}
         />
-        <select
+        <SelectField
           aria-label={t('settings.senderRules.disposal')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setDraft({ ...draft, disposal: e.target.value as Draft['disposal'] })}
           value={draft.disposal}
         >
           <option value="archive">{t('settings.senderRules.archive')}</option>
           <option value="trash">{t('settings.senderRules.trash')}</option>
-        </select>
-        <button
-          className={btnPrimary}
+        </SelectField>
+        <ActionButton
           disabled={busy || !body || !draft.address.includes('@')}
           onClick={() => void save()}
+          variant="primary"
         >
           {t('settings.senderRules.save')}
-        </button>
+        </ActionButton>
       </div>
       {rules.length === 0 && (
         <p className="text-fg-muted text-sm">{t('settings.senderRules.empty')}</p>
@@ -131,13 +132,13 @@ export function SenderRulesCard() {
               <span className="text-fg block truncate">{r.address}</span>
               <span className="text-fg-muted block text-xs">{summary(r)}</span>
             </span>
-            <button className={btnSecondary} onClick={() => void remove(r.address)}>
+            <ActionButton onClick={() => void remove(r.address)} variant="secondary">
               {t('settings.senderRules.remove')}
-            </button>
+            </ActionButton>
           </li>
         ))}
       </ul>
-    </section>
+    </Panel>
   )
 }
 

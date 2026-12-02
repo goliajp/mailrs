@@ -317,6 +317,15 @@ impl Client {
         self.get_authed(path, "get_account_with_hash").await
     }
 
+    /// Whether an existing principal is enabled, without returning its password hash.
+    pub async fn login_active(&self, address: &str) -> ApiResult<bool> {
+        let path = format!(
+            "/v1/admin/accounts/{}/credentials?status_only=true",
+            Self::enc(address)
+        );
+        self.get_authed(path, "login_active").await
+    }
+
     /// GET /v1/admin/aliases:local — every alias currently in fastcore.
     pub async fn list_local_aliases(&self) -> ApiResult<serde_json::Value> {
         self.get_authed("/v1/admin/aliases:local".to_string(), "list_local_aliases")

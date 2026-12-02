@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { Copyable } from '@/components/copy-button'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 type Props = {
@@ -28,9 +29,10 @@ export function AiAnalysisPanel({ message }: Props) {
   return (
     <div className="border-border bg-bg-secondary border-b px-5 py-2">
       {/* summary — always visible, clickable to expand */}
-      <button
-        className="flex w-full items-start gap-1.5 text-left"
+      <ActionButton
+        className="items-start gap-1.5"
         onClick={() => setExpanded((v) => !v)}
+        variant="row"
       >
         {hasDetails ? (
           expanded ? (
@@ -60,7 +62,7 @@ export function AiAnalysisPanel({ message }: Props) {
             </p>
           )}
         </div>
-      </button>
+      </ActionButton>
 
       {expanded && hasDetails && (
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">

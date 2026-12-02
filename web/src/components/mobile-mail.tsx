@@ -13,6 +13,7 @@ import { InviteCard } from '@/components/invite-card'
 import { MessageBubble } from '@/components/message-bubble'
 import { ReplyBox, type ReplyMode } from '@/components/reply-box'
 import { SenderAvatar } from '@/components/sender-avatar'
+import { ActionButton } from '@/components/ui/form-controls'
 import { UnsubscribeFooter } from '@/components/unsubscribe-footer'
 import {
   useConversationRows,
@@ -77,14 +78,15 @@ function MobileConversationView() {
     <div className="flex h-full flex-col">
       {/* header */}
       <div className="border-border flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <button
+        <ActionButton
           aria-label={t('mobile.backToThread')}
-          className="touch-target text-fg-muted hover:text-fg -ml-1 p-1"
+          className="touch-target -ml-1"
           onClick={() => setMobileView('thread')}
           type="button"
+          variant="icon"
         >
           <ArrowLeft className="h-5 w-5" />
-        </button>
+        </ActionButton>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold">
             {t('mobile.conversationCount', { count: messages.length })}
@@ -129,14 +131,15 @@ function MobileConversationView() {
 
       {/* reply button at bottom */}
       <div className="border-border shrink-0 border-t px-4 py-3">
-        <button
-          className="bg-accent text-accent-fg flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium active:opacity-90"
+        <ActionButton
+          className="w-full"
           onClick={() => setMobileView('reply')}
           type="button"
+          variant="primary"
         >
           <Reply className="h-4 w-4" />
           {t('read.reply')}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )
@@ -174,16 +177,17 @@ function MobileReplyView() {
     <div className="flex h-full flex-col">
       {/* header */}
       <div className="border-border flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <button
+        <ActionButton
           aria-label={t('mobile.backToThread')}
-          className="touch-target text-fg-muted hover:text-fg -ml-1 p-1"
+          className="touch-target -ml-1"
           onClick={async () => {
             if (await canCloseRef.current?.()) setMobileView('thread')
           }}
           type="button"
+          variant="icon"
         >
           <ArrowLeft className="h-5 w-5" />
-        </button>
+        </ActionButton>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{subject}</h2>
       </div>
 
@@ -276,25 +280,27 @@ function MobileThreadView() {
     <div className="flex h-full flex-col">
       {/* header */}
       <div className="border-border flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <button
+        <ActionButton
           aria-label={t('mobile.backToInbox')}
-          className="touch-target text-fg-muted hover:text-fg -ml-1 p-1"
+          className="touch-target -ml-1"
           onClick={() => setMobileView('list')}
           type="button"
+          variant="icon"
         >
           <ArrowLeft className="h-5 w-5" />
-        </button>
+        </ActionButton>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{subject}</h2>
         {messages.length > 1 && (
-          <button
+          <ActionButton
             aria-label={t('mobile.viewConversation', { count: messages.length })}
-            className="touch-target text-fg-muted hover:text-fg flex items-center gap-1 rounded-md px-2 py-1 text-xs"
+            density="compact"
             onClick={() => setMobileView('conversation')}
             type="button"
+            variant="secondary"
           >
             <MessageSquare className="h-4 w-4" />
             <span>{messages.length}</span>
-          </button>
+          </ActionButton>
         )}
       </div>
 
@@ -371,14 +377,15 @@ function MobileThreadView() {
             {/* conversation hint */}
             {messages.length > 1 && (
               <div className="px-4 py-3">
-                <button
-                  className="text-accent flex w-full items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium"
+                <ActionButton
+                  className="w-full py-2"
                   onClick={() => setMobileView('conversation')}
                   type="button"
+                  variant="link"
                 >
                   <MessageSquare className="h-4 w-4" />
                   {t('mobile.viewConversation', { count: messages.length })}
-                </button>
+                </ActionButton>
               </div>
             )}
 
@@ -393,14 +400,15 @@ function MobileThreadView() {
         )}
 
         {/* floating reply button */}
-        <button
+        <ActionButton
           aria-label={t('read.reply')}
-          className="bg-accent text-accent-fg sticky bottom-4 left-full z-10 mr-4 -ml-20 flex h-14 w-14 items-center justify-center rounded-full shadow-lg active:scale-95"
+          className="sticky bottom-4 left-full z-10 mr-4 -ml-20"
           onClick={() => setMobileView('reply')}
           type="button"
+          variant="floating"
         >
           <Reply className="h-6 w-6" />
-        </button>
+        </ActionButton>
       </div>
     </div>
   )

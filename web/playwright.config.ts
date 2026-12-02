@@ -18,6 +18,7 @@ const bundleSuites = [
   ['a11y', /(accessibility|keyboard)\.spec\.ts/],
   ['narrow', /reading-header-narrow\.spec\.ts/],
   ['batch-bar', /batch-bar\.spec\.ts/],
+  ['admin-directory', /admin-directory-layout\.spec\.ts/],
   ['shell', /shell-layout\.spec\.ts/],
 ] as const
 

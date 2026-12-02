@@ -1,7 +1,9 @@
 import { Check, Copy } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Translate, useT } from '@/i18n'
+import { cn } from '@/lib/cn'
 
 // wrapper that shows copy button on hover
 export function Copyable({
@@ -14,7 +16,7 @@ export function Copyable({
   value: string
 }) {
   return (
-    <span className={`group/copy inline-flex items-center gap-0.5 ${className ?? ''}`}>
+    <span className={`group/action inline-flex items-center gap-0.5 ${className ?? ''}`}>
       <span className="select-text">{children}</span>
       <CopyButton value={value} />
     </span>
@@ -38,14 +40,16 @@ export function CopyButton({ className, value }: { className?: string; value: st
   )
 
   return (
-    <button
+    <ActionButton
       aria-label={copyLabel(copied, value, t)}
-      className={`touch-target text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary inline-flex shrink-0 items-center justify-center rounded-md p-1 opacity-100 transition-opacity md:p-0.5 md:opacity-0 md:group-hover/copy:opacity-100 ${className ?? ''}`}
+      className={cn('touch-target size-5', className)}
       onClick={handleCopy}
+      revealOnHover
       title={copyTitle(copied, value, t)}
+      variant="icon"
     >
       {copied ? <Check className="text-success h-3 w-3" /> : <Copy className="h-3 w-3" />}
-    </button>
+    </ActionButton>
   )
 }
 

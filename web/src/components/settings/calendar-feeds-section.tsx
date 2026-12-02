@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -10,8 +13,6 @@ import {
   wireDeleteCalendarFeed,
   wireListCalendarFeeds,
 } from '@/wire/endpoints/settings'
-
-import { btnPrimary, inputClass, SectionHeader } from './_shared'
 
 export function CalendarFeedsSection() {
   const t = useT()
@@ -74,22 +75,21 @@ export function CalendarFeedsSection() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader title={t('settings.feeds.title')} />
-      <p className="text-fg-muted text-sm">{t('settings.feeds.help')}</p>
+      <SectionHeader subtitle={t('settings.feeds.help')} title={t('settings.feeds.title')} />
 
-      <div className="border-border space-y-3 rounded-md border p-4">
+      <Panel className="space-y-3">
         <div className="text-fg text-sm font-medium">{t('settings.feeds.addTitle')}</div>
-        <input
+        <TextField
           aria-label={t('settings.feeds.url')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/calendar.ics"
           type="url"
           value={url}
         />
-        <input
+        <TextField
           aria-label={t('settings.feeds.displayName')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setName(e.target.value)}
           placeholder={t('settings.feeds.displayNameOptional')}
           type="text"
@@ -99,33 +99,33 @@ export function CalendarFeedsSection() {
             were removed the day before because the prod lane had no feed
             worker at all, so the password was discarded on arrival and
             storing it would have put a secret at rest with no consumer. */}
-        <input
+        <TextField
           aria-label={t('settings.feeds.authUser')}
           autoComplete="off"
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setAuthUser(e.target.value)}
           placeholder={t('settings.feeds.authUserPlaceholder')}
           type="text"
           value={authUser}
         />
-        <input
+        <TextField
           aria-label={t('settings.feeds.authPass')}
           autoComplete="new-password"
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setAuthPass(e.target.value)}
           placeholder={t('login.password')}
           type="password"
           value={authPass}
         />
         {error && <div className="text-danger text-xs">{error}</div>}
-        <button
-          className={btnPrimary}
+        <ActionButton
           disabled={creating || !url.trim()}
           onClick={() => void handleCreate()}
+          variant="primary"
         >
           {t(addLabel(creating))}
-        </button>
-      </div>
+        </ActionButton>
+      </Panel>
 
       <div>
         <div className="text-fg mb-2 text-sm font-medium">
@@ -155,12 +155,13 @@ export function CalendarFeedsSection() {
                   </div>
                   {f.last_error && <div className="text-danger mt-1 text-xs">⚠ {f.last_error}</div>}
                 </div>
-                <button
-                  className="text-fg-muted hover:text-fg shrink-0 text-xs underline-offset-2 hover:underline"
+                <ActionButton
+                  density="compact"
                   onClick={() => void handleDelete(f.id)}
+                  variant="mutedLink"
                 >
                   {t('settings.senders.remove')}
-                </button>
+                </ActionButton>
               </li>
             ))}
           </ul>

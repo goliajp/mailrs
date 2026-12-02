@@ -1,8 +1,8 @@
 import type { Item } from './flow-model'
 
 import { CircleAlert } from 'lucide-react'
-import { Link } from 'react-router'
 
+import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 /** Nothing is drawn when there is nothing to do. */
@@ -32,11 +32,8 @@ export function Attention({ items }: { items: Item[] }) {
 function ItemText({ item }: { item: Item }) {
   if (item.to === undefined) return <span className="text-fg-secondary">{item.text}</span>
   return (
-    <Link
-      className="text-fg-secondary hover:text-fg underline-offset-2 hover:underline"
-      to={item.to}
-    >
+    <TextLink to={item.to} variant="mutedLink">
       {item.text}
-    </Link>
+    </TextLink>
   )
 }

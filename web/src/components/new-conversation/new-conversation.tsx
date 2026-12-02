@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { ComposerView } from '@/components/composer/composer'
 import { useComposer } from '@/components/composer/use-composer'
 import { useComposerAi } from '@/components/composer/use-composer-ai'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import {
   composeCarrySourceAtom,
@@ -88,14 +89,15 @@ export function NewConversation() {
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="border-border h-pane-header flex shrink-0 items-center justify-between border-b px-3">
         <h2 className="text-fg text-sm font-semibold">{t(headerLabel(start))}</h2>
-        <button
+        <ActionButton
           aria-label={t('common.close')}
-          className="text-fg-muted hover:bg-bg-secondary flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+          className="h-8 w-8"
           onClick={close}
           type="button"
+          variant="icon"
         >
           <X className="h-4 w-4" />
-        </button>
+        </ActionButton>
       </div>
       <ComposerView ai={ai} c={c} fieldsOpen focusTo onCancel={close}>
         <CarriedAttachments

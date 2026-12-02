@@ -26,6 +26,7 @@ import { previewHtml } from '@/components/composer/preview'
 import { renderBlockHtml, renderBlockText } from '@/components/composer/renderers/html-renderer'
 import { createBlock } from '@/components/composer/types'
 import { useBlockComposer } from '@/components/composer/use-block-composer'
+import { ActionButton, FilePickerInput } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { renderMarkdownToHtml } from '@/lib/render-markdown'
 
@@ -253,16 +254,18 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
         className?: string
         id: string
       }) => (
-        <div className={`group relative ${className}`}>
+        <div className={`group group/action relative ${className}`}>
           {children}
-          <button
+          <ActionButton
             aria-label={t('composer.removeBlock')}
-            className="touch-target bg-surface text-fg-muted hover:bg-danger/10 hover:text-danger absolute top-1 right-2 z-10 rounded-full p-1 opacity-100 shadow-sm transition-opacity md:p-0.5 md:opacity-0 md:group-hover:opacity-100"
+            className="touch-target absolute top-1 right-2 z-10 size-6"
             onClick={() => removeBlock(id)}
+            revealOnHover
             type="button"
+            variant="destructiveIcon"
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </ActionButton>
         </div>
       ),
       [removeBlock, t]
@@ -278,18 +281,20 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
       switch (block.type) {
         case 'divider':
           return (
-            <div className="group relative flex items-center px-4" key={key}>
+            <div className="group group/action relative flex items-center px-4" key={key}>
               <div className="flex-1">
                 <DividerBlock />
               </div>
-              <button
+              <ActionButton
                 aria-label={t('composer.removeDivider')}
-                className="touch-target bg-surface text-fg-muted hover:bg-danger/10 hover:text-danger ml-2 shrink-0 rounded-full p-1 opacity-100 shadow-sm transition-opacity md:p-0.5 md:opacity-0 md:group-hover:opacity-100"
+                className="touch-target ml-2 size-6"
                 onClick={() => removeBlock(block.id)}
+                revealOnHover
                 type="button"
+                variant="destructiveIcon"
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </ActionButton>
             </div>
           )
 
@@ -367,13 +372,7 @@ export const StructuredCompose = forwardRef<StructuredComposeHandle, Props>(
         {/* add block bar */}
         <div className="border-border flex shrink-0 items-center border-t px-4 py-1.5">
           <AddBlockMenu onAdd={(type) => addBlock(type)} onAddFile={handleFileSelect} />
-          <input
-            className="hidden"
-            multiple
-            onChange={handleFilesAdded}
-            ref={fileInputRef}
-            type="file"
-          />
+          <FilePickerInput multiple onChange={handleFilesAdded} ref={fileInputRef} />
         </div>
       </div>
     )

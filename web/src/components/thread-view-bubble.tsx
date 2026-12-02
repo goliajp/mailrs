@@ -1,3 +1,5 @@
+import { ActionButton } from '@/components/ui/form-controls'
+import { cn } from '@/lib/cn'
 /**
  * A button in the reading pane's header bar.
  *
@@ -21,15 +23,16 @@ export function HdrBtn({
   title: string
 }) {
   return (
-    <button
-      className={`text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary focus-visible:ring-accent/50 flex h-7 w-7 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40 ${className ?? ''}`}
+    <ActionButton
+      className={cn('size-7', className)}
       disabled={disabled}
       onClick={onClick}
       title={title}
       type="button"
+      variant="icon"
     >
       {children}
-    </button>
+    </ActionButton>
   )
 }
 
@@ -43,12 +46,8 @@ export function SmBtn({
   title: string
 }) {
   return (
-    <button
-      className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary flex h-7 w-7 items-center justify-center rounded-md transition-all duration-150"
-      onClick={onClick}
-      title={title}
-    >
+    <ActionButton className="h-7 w-7" onClick={onClick} title={title} variant="icon">
       {children}
-    </button>
+    </ActionButton>
   )
 }

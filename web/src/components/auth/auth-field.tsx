@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useId, useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { either, useT } from '@/i18n'
 
 type AuthFieldProps = {
@@ -54,17 +55,13 @@ export function AuthField({
         {label}
       </label>
       <div className={passwordToggle ? 'relative' : undefined}>
-        <input
+        <TextField
           aria-describedby={describedBy || undefined}
           aria-invalid={invalid || undefined}
           autoCapitalize={autoComplete === 'one-time-code' ? 'none' : undefined}
           autoComplete={autoComplete}
           autoFocus={autoFocus}
-          className={
-            'border-border bg-bg-secondary text-fg placeholder:text-fg-muted focus:border-accent focus:ring-accent/40 w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-1 ' +
-            (passwordToggle ? 'pr-10 ' : '') +
-            (invalid ? 'border-danger focus:border-danger focus:ring-danger/40' : '')
-          }
+          className={passwordToggle ? 'w-full pr-10' : 'w-full'}
           id={id}
           inputMode={inputMode}
           onChange={(e) => onChange(e.target.value)}
@@ -75,14 +72,15 @@ export function AuthField({
           value={value}
         />
         {passwordToggle && (
-          <button
+          <ActionButton
             aria-label={t(either(revealed, 'auth.hidePassword', 'auth.showPassword'))}
-            className="auth-password-toggle text-fg-muted hover:text-fg-secondary absolute top-1/2 right-2 -translate-y-1/2"
+            className="auth-password-toggle absolute top-1/2 right-2 -translate-y-1/2"
             onClick={() => setRevealed((v) => !v)}
             type="button"
+            variant="icon"
           >
             {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
+          </ActionButton>
         )}
       </div>
       {invalid && invalidMessage && (

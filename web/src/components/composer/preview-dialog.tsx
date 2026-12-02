@@ -1,4 +1,5 @@
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 type PreviewDialogProps = {
@@ -18,9 +19,9 @@ export function PreviewDialog({ html, onClose, onSend, sendDisabled }: PreviewDi
       >
         <div className="border-border flex items-center justify-between border-b px-4 py-2">
           <div className="text-fg text-sm font-medium">{t('compose.previewHeading')}</div>
-          <button className="text-fg-muted hover:text-fg text-xs" onClick={onClose} type="button">
+          <ActionButton className="text-xs" onClick={onClose} type="button" variant="mutedLink">
             {t('common.close')}
-          </button>
+          </ActionButton>
         </div>
         {html ? (
           <iframe
@@ -35,21 +36,12 @@ export function PreviewDialog({ html, onClose, onSend, sendDisabled }: PreviewDi
           </p>
         )}
         <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-2">
-          <button
-            className="border-border text-fg hover:bg-bg-tertiary rounded-md border px-3 py-1.5 text-xs"
-            onClick={onClose}
-            type="button"
-          >
+          <ActionButton density="compact" onClick={onClose} type="button" variant="outline">
             {t('compose.backToEdit')}
-          </button>
-          <button
-            className="bg-accent hover:bg-accent-hover text-accent-fg rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-            disabled={sendDisabled}
-            onClick={onSend}
-            type="button"
-          >
+          </ActionButton>
+          <ActionButton disabled={sendDisabled} onClick={onSend} type="button" variant="primary">
             {t('compose.send')}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </MobileModal>

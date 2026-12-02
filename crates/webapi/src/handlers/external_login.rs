@@ -194,7 +194,16 @@ pub async fn settle(
     key: &str,
     identity: mailrs_oauth_client::ExternalIdentity,
 ) -> axum::response::Response {
-    let signed_in = crate::session::resolve_session_user_from_headers(headers).await;
+    let signed_in = match crate::session::resolve_session_user_from_headers(headers).await {
+        Some((address, session))
+            if crate::session::active_principal(state, &address)
+                .await
+                .is_ok() =>
+        {
+            Some((address, session))
+        }
+        _ => None,
+    };
     let (iss, sub) = (identity.issuer.clone(), identity.subject.clone());
     let linked = with_kevy(move |c| {
         mailrs_core_sidestate::families::identity_link::account_for(c, &iss, &sub)
@@ -205,7 +214,7 @@ pub async fn settle(
     match linked {
         // Linked: this identity is the credential.
         Some(address) => match state.core.get_account_with_hash(&address).await {
-            Ok(acct) => {
+            Ok(acct) if acct.public.active => {
                 crate::handlers::audit::record(&address, "auth.login.external", key, "");
                 signed_in_redirect(
                     crate::handlers::auth::issue_session(
@@ -219,7 +228,7 @@ pub async fn settle(
             }
             // Linked to an account that no longer exists. Refusing is the
             // only safe answer — the alternative is inventing one.
-            Err(_) => login_redirect("no-account"),
+            Ok(_) | Err(_) => login_redirect("no-account"),
         },
         // Not linked, but already signed in — this is the "add a sign-in
         // method" button in settings. A linked identity signs in without the

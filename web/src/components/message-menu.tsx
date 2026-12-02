@@ -1,8 +1,11 @@
 import { toast } from '@goliapkg/gds'
 import { MoreVertical } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { MenuSurface } from '@/components/ui/menu-surface'
 import { useBlockSender } from '@/hooks/use-block-sender'
+import { useDismissPopover } from '@/hooks/use-dismiss-popover'
 import { type Key, useT } from '@/i18n'
 import { type FeedbackAction, recordFeedback } from '@/lib/api'
 import { errorText } from '@/lib/error-text'
@@ -41,28 +44,17 @@ export function MessageMenu({
   const t = useT()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<Confirming>(null)
-  const ref = useRef<HTMLDivElement>(null)
   const canBlock = !own && senderEmail.includes('@')
   const sender = useBlockSender(threadId, senderEmail, open && canBlock)
   const offerBlock = canBlock && sender.ready
   const address = senderEmail.trim().toLowerCase()
 
-  useEffect(() => {
-    if (!open) return
-    const handle = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-        setConfirming(null)
-      }
-    }
-    document.addEventListener('mousedown', handle)
-    return () => document.removeEventListener('mousedown', handle)
-  }, [open])
-
   const close = () => {
     setOpen(false)
     setConfirming(null)
   }
+
+  const ref = useDismissPopover(open, close)
 
   const sendFeedback = async (action: FeedbackAction) => {
     close()
@@ -104,31 +96,32 @@ export function MessageMenu({
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary rounded-md p-1 transition-colors"
-        onClick={() => setOpen((p) => !p)}
+      <ActionButton
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
         title={t('feedback.title')}
+        type="button"
+        variant="icon"
       >
         <MoreVertical className="h-3.5 w-3.5" />
-      </button>
+      </ActionButton>
       {open && (
-        <div className="border-border bg-surface absolute top-full right-0 z-50 mt-1 w-48 rounded-lg border py-1 shadow-lg">
+        <MenuSurface position="belowEnd">
           {confirming && (
             <div className="px-3 py-2">
               <ConfirmText address={address} allowed={sender.allowed} confirming={confirming} />
               <div className="mt-2 flex gap-2">
-                <button
-                  className="text-fg-muted hover:bg-bg-secondary rounded px-2 py-1 text-xs"
+                <ActionButton
+                  density="compact"
                   onClick={() => setConfirming(null)}
+                  type="button"
+                  variant="secondary"
                 >
                   {t('common.cancel')}
-                </button>
-                <button
-                  className="bg-danger rounded px-2 py-1 text-xs text-white hover:opacity-90"
-                  onClick={confirm}
-                >
+                </ActionButton>
+                <ActionButton onClick={confirm} type="button" variant="danger">
                   {t('common.confirm')}
-                </button>
+                </ActionButton>
               </div>
             </div>
           )}
@@ -162,7 +155,7 @@ export function MessageMenu({
               )}
             </>
           )}
-        </div>
+        </MenuSurface>
       )}
     </div>
   )
@@ -193,11 +186,6 @@ function ConfirmText({
   )
 }
 
-function itemTone(danger: boolean): string {
-  if (danger) return 'text-danger hover:bg-danger/10'
-  return 'text-fg-secondary hover:bg-bg-secondary'
-}
-
 function MenuItem({
   danger,
   icon,
@@ -210,12 +198,13 @@ function MenuItem({
   onClick: () => void
 }) {
   return (
-    <button
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${itemTone(danger)}`}
+    <ActionButton
       onClick={onClick}
+      type="button"
+      variant={danger ? 'destructiveMenuItem' : 'menuItem'}
     >
       <span className="w-4 shrink-0 text-center">{icon}</span>
       <span className="min-w-0 truncate">{label}</span>
-    </button>
+    </ActionButton>
   )
 }

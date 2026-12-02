@@ -4,6 +4,7 @@ import type { SortDir, SortField } from './table-model'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Trash2 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
+import { ActionButton, ChoiceField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 import { CopyButton } from './copy-button'
@@ -146,10 +147,9 @@ function HeaderCheckbox({
   }, [indeterminate])
 
   return (
-    <input
+    <ChoiceField
       aria-label={t('settings.apiKeys.selectPage')}
       checked={checked}
-      className="accent-accent align-middle"
       onChange={(e) => onChange(e.target.checked)}
       ref={ref}
       type="checkbox"
@@ -174,10 +174,9 @@ function KeyRow({
   return (
     <tr className={rowClass(selected)}>
       <td className={CELL}>
-        <input
+        <ChoiceField
           aria-label={t('settings.apiKeys.selectRow', { name: row.name })}
           checked={selected}
-          className="accent-accent align-middle"
           onChange={(e) => onToggle(e.target.checked)}
           type="checkbox"
         />
@@ -187,11 +186,7 @@ function KeyRow({
         <span className="flex items-center gap-1">
           <code className="text-fg-secondary text-mid font-mono select-text">{row.prefix}</code>
           <span className="text-fg-muted text-mid font-mono">…</span>
-          <CopyButton
-            className="opacity-60 hover:opacity-100"
-            label={t('settings.apiKeys.prefixLabel')}
-            value={row.prefix}
-          />
+          <CopyButton label={t('settings.apiKeys.prefixLabel')} value={row.prefix} />
         </span>
       </td>
       <td className={CELL}>
@@ -204,14 +199,10 @@ function KeyRow({
         {row.id}
       </td>
       <td className={`${CELL} text-right`}>
-        <button
-          className="text-danger hover:bg-danger/10 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs opacity-80 transition-colors hover:opacity-100"
-          onClick={onRevoke}
-          type="button"
-        >
+        <ActionButton density="compact" onClick={onRevoke} type="button" variant="destructiveLink">
           <Trash2 aria-hidden className="h-3.5 w-3.5" />
           {t('settings.apiKeys.revoke')}
-        </button>
+        </ActionButton>
       </td>
     </tr>
   )
@@ -250,14 +241,10 @@ function SortHeader({
   const active = field === sortField
   return (
     <th aria-sort={ariaSort(active, dir)} className={CELL} scope="col">
-      <button
-        className="text-fg-muted hover:text-fg text-mini inline-flex items-center gap-1 font-semibold tracking-wider uppercase transition-colors"
-        onClick={() => onSort(field)}
-        type="button"
-      >
+      <ActionButton onClick={() => onSort(field)} type="button" variant="sortHeader">
         {label}
         <SortIcon active={active} dir={dir} />
-      </button>
+      </ActionButton>
     </th>
   )
 }

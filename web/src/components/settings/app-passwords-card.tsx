@@ -4,6 +4,8 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useDate, useDateTime, useT } from '@/i18n'
 import { appPasswordsKey, grouped } from '@/lib/app-passwords'
 import { queryClient } from '@/lib/query-client'
@@ -14,7 +16,7 @@ import {
   wireRevokeAppPassword,
 } from '@/wire/endpoints/app-passwords'
 
-import { btnPrimary, btnSecondary, cardClass, inputClass, SectionHeader } from './_shared'
+import { SubsectionHeading } from './_shared'
 import { copyText } from './api-keys/copy-text'
 import { errorText } from './rules-shared'
 
@@ -59,42 +61,43 @@ export function AppPasswordsCard() {
   }
   return (
     <div className="space-y-3">
-      <SectionHeader title={t('appPasswords.title')} />
+      <SubsectionHeading title={t('appPasswords.title')} />
       <p className="text-fg-muted text-sm">{t('appPasswords.intro')}</p>
       {made && <MadeNotice made={made} onDone={() => setMade(null)} />}
       {isError && (
         <div className="flex items-center gap-2 text-sm" role="alert">
           {t('appPasswords.loadFailed')}
-          <button className={btnSecondary} onClick={() => void refetch()} type="button">
+          <ActionButton onClick={() => void refetch()} type="button" variant="secondary">
             {t('common.retry')}
-          </button>
+          </ActionButton>
         </div>
       )}
       {items.length > 0 && (
-        <ul className={`${cardClass} divide-border divide-y p-0`}>
+        <Panel as="ul">
           {items.map((a) => (
             <AppPasswordRow item={a} key={a.id} onRevoke={() => revoke(a.id)} />
           ))}
-        </ul>
+        </Panel>
       )}
       <div className="flex gap-2">
-        <input
+        <TextField
           aria-label={t('appPasswords.deviceName')}
-          className={inputClass}
+          className="w-full"
           disabled={creating}
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('appPasswords.devicePlaceholder')}
           value={name}
         />
-        <button
-          className={`${btnPrimary} shrink-0 whitespace-nowrap`}
+        <ActionButton
+          className="shrink-0 whitespace-nowrap"
           disabled={creating || !!made || !name.trim()}
           onClick={create}
           type="button"
+          variant="primary"
         >
           {t('appPasswords.create')}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )
@@ -129,9 +132,9 @@ export function RevokeAllAppPasswords() {
   return (
     <div className="text-fg-muted flex items-center justify-between gap-3 text-sm">
       <span>{t('appPasswords.changeNote', { n })}</span>
-      <button className={btnSecondary} disabled={revoking} onClick={revokeAll} type="button">
+      <ActionButton disabled={revoking} onClick={revokeAll} type="button" variant="secondary">
         {t('appPasswords.revokeAll')}
-      </button>
+      </ActionButton>
     </div>
   )
 }
@@ -173,15 +176,15 @@ function AppPasswordRow({
         </p>
         {failed && <p role="alert">{t('appPasswords.revokeFailed')}</p>}
       </div>
-      <button
+      <ActionButton
         aria-label={t('appPasswords.revokeDevice', { name: item.name })}
-        className={btnSecondary}
         disabled={revoking}
         onClick={revoke}
         type="button"
+        variant="secondary"
       >
         {t('appPasswords.revoke')}
-      </button>
+      </ActionButton>
     </li>
   )
 }
@@ -196,17 +199,17 @@ function MadeNotice({
   const t = useT()
   const copy = () => copyText(made.password, t('admin.protocol.appPassword'))
   return (
-    <div className={`${cardClass} space-y-2`} role="status">
+    <Panel className="space-y-2" role="status">
       <p className="text-sm">{t('appPasswords.shownOnce', { name: made.name })}</p>
       <p className="font-mono text-lg tracking-wider">{grouped(made.password)}</p>
       <div className="flex gap-2">
-        <button className={btnSecondary} onClick={copy} type="button">
+        <ActionButton onClick={copy} type="button" variant="secondary">
           {t('common.copy')}
-        </button>
-        <button className={btnSecondary} onClick={onDone} type="button">
+        </ActionButton>
+        <ActionButton onClick={onDone} type="button" variant="secondary">
           {t('common.done')}
-        </button>
+        </ActionButton>
       </div>
-    </div>
+    </Panel>
   )
 }

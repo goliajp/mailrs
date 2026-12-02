@@ -1,10 +1,13 @@
 import type { DraftFile, DraftFiles } from './use-draft-files'
 
-import { Paperclip, X } from 'lucide-react'
+import { Paperclip } from 'lucide-react'
 
+import { ActionLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFileSize } from '@/lib/html-utils'
 import { draftAttachmentUrl } from '@/wire/endpoints/draft-attachments'
+
+import { AttachmentChip } from './attachment-chip'
 
 /**
  * The files in the composer. One the server keeps opens through the draft
@@ -25,14 +28,15 @@ function Name({ file }: { file: DraftFile }) {
   const t = useT()
   if (file.kind === 'stored')
     return (
-      <a
-        className="hover:text-fg max-w-[16rem] truncate underline-offset-2 hover:underline"
+      <ActionLink
+        className="max-w-[16rem] truncate"
         href={draftAttachmentUrl(file.stored)}
         rel="noopener"
         target="_blank"
+        variant="filename"
       >
         {file.stored.name}
-      </a>
+      </ActionLink>
     )
   return (
     <>
@@ -53,18 +57,15 @@ function Row({ file, onRemove }: { file: DraftFile; onRemove: () => void }) {
   const t = useT()
   const name = nameOf(file)
   return (
-    <li className="border-border bg-bg-secondary text-fg-secondary text-mid inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5">
-      <Paperclip aria-hidden className="text-fg-muted h-3 w-3 shrink-0" />
-      <Name file={file} />
-      <span className="text-fg-muted text-mini">{formatFileSize(sizeOf(file))}</span>
-      <button
-        aria-label={t('composer.removeNamed', { name })}
-        className="hover:text-fg -mr-0.5 rounded p-0.5 transition-colors"
+    <li className="flex">
+      <AttachmentChip
+        action={t('composer.removeNamed', { name })}
         onClick={onRemove}
-        type="button"
+        size={formatFileSize(sizeOf(file))}
       >
-        <X aria-hidden className="h-3 w-3" />
-      </button>
+        <Paperclip aria-hidden className="text-fg-muted h-3 w-3 shrink-0" />
+        <Name file={file} />
+      </AttachmentChip>
     </li>
   )
 }

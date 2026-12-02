@@ -1,0 +1,21 @@
+.mailrs-notifications {
+  top: max(1rem, var(--safe-area-top));
+  right: max(1rem, var(--safe-area-right));
+  width: min(26rem, calc(100vw - 2rem - var(--safe-area-left) - var(--safe-area-right)));
+  align-items: stretch;
+}
+
+.mailrs-notifications [data-component='toast'] {
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--gds-border-strong);
+  border-radius: 0;
+  box-shadow: var(--shadow-elevation-2);
+  overflow-wrap: anywhere;
+}
+
+.mailrs-notifications button {
+  min-height: 2rem;
+  min-width: 2rem;
+}

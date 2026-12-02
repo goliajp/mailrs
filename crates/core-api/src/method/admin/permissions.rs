@@ -28,7 +28,7 @@ pub struct EffectivePermissionsResponse {
     pub groups: Vec<GroupWire>,
     /// True if user is super-admin (member of any builtin "admin" group).
     pub is_super: bool,
-    /// Addresses the user may "send as" (via alias + email_group fanout).
+    /// Addresses the user may "send as" (explicit grants and email groups).
     pub send_as: Vec<String>,
     /// The user's masked addresses that take mail, which it may also send
     /// from. Apart from `send_as` so a From picker does not list hundreds.

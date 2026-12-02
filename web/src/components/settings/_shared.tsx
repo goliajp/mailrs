@@ -1,4 +1,4 @@
-import { MobileModal } from '@/components/mobile-modal'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import { useT } from '@/i18n'
 
 // shared types reused by multiple sections — colocated here so the section
@@ -74,18 +74,6 @@ export type Webhook = {
   url: string
 }
 
-// shared button + input classNames — kept as constants so a future tweak
-// (focus ring, density, etc.) only changes here.
-export const inputClass =
-  'w-full rounded-md border border-border bg-bg-secondary px-3 py-1.5 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/40'
-export const btnPrimary =
-  'rounded-md bg-fg px-3 py-1.5 text-sm font-medium text-bg transition-colors hover:opacity-90 disabled:opacity-50'
-export const btnDanger =
-  'rounded-md bg-danger px-3 py-1.5 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50'
-export const btnSecondary =
-  'rounded-md px-3 py-1.5 text-sm text-fg-secondary transition-colors hover:bg-bg-secondary'
-export const cardClass = 'rounded-lg border border-border p-4'
-
 export function ConfirmDialog({
   message,
   onCancel,
@@ -97,19 +85,12 @@ export function ConfirmDialog({
 }) {
   const t = useT()
   return (
-    <MobileModal onClose={onCancel} open>
-      <div className="bg-surface w-full max-w-sm rounded-lg p-6 shadow-lg">
-        <p className="text-fg-secondary mb-4 text-sm">{message}</p>
-        <div className="flex justify-end gap-2">
-          <button className={btnSecondary} onClick={onCancel} type="button">
-            {t('common.cancel')}
-          </button>
-          <button className={btnDanger} onClick={onConfirm} type="button">
-            {t('common.confirm')}
-          </button>
-        </div>
-      </div>
-    </MobileModal>
+    <ConfirmAction
+      confirmLabel={t('common.confirm')}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+      title={message}
+    />
   )
 }
 
@@ -122,32 +103,6 @@ export function Field({ children, label }: { children: React.ReactNode; label: s
   )
 }
 
-export function SectionHeader({ title }: { title: string }) {
-  return <h2 className="mb-4 text-base font-semibold">{title}</h2>
-}
-
-export function Toggle({
-  checked,
-  onChange,
-}: {
-  checked: boolean
-  onChange: (v: boolean) => void
-}) {
-  return (
-    <button
-      aria-checked={checked}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-        checked ? 'bg-accent' : 'bg-border-strong'
-      }`}
-      onClick={() => onChange(!checked)}
-      role="switch"
-      type="button"
-    >
-      <span
-        className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
-        }`}
-      />
-    </button>
-  )
+export function SubsectionHeading({ title }: { title: string }) {
+  return <h3 className="text-fg mb-3 text-sm font-medium">{title}</h3>
 }

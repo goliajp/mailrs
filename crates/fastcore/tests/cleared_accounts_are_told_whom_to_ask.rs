@@ -154,9 +154,10 @@ async fn a_cleared_account_is_told_whom_to_ask_and_nobody_else_is() {
         std::env::set_var("MAILRS_HOSTNAME", "mx.example.test");
     }
     let _kevy = kevy_client::Connection::connect(KEVY).unwrap();
+    const ALIAS: &str = "staff@golia.example";
+    client.upsert_local_alias(ALIAS, KEPT).await.unwrap();
     let dir = mailrs_fastcore::FastcoreDirectory::new(state, tmp.path().join("maildir"));
-    let guard = mailrs_auth_guard::kevy::guard_for(Some(KEVY));
-    let dir = Arc::new(Guarded::new(Arc::new(dir), guard));
+    let directory = Arc::new(dir);
     let receiver = mailrs_receiver::start().await;
     let port = receiver.submission.port();
 
@@ -165,8 +166,17 @@ async fn a_cleared_account_is_told_whom_to_ask_and_nobody_else_is() {
         (CLEARED, true),
         (KEPT, false),
         ("nobody@golia.example", false),
+        (ALIAS, false),
     ] {
-        let pw = "any-password-1";
+        // Duplex fixtures have no peer address. Keep their three attempts
+        // together without carrying that artificial source across scenarios.
+        let guard = mailrs_auth_guard::kevy::guard_for(Some(&format!("{KEVY}-{who}")));
+        let dir = Arc::new(Guarded::new(directory.clone(), guard));
+        let pw = if who == ALIAS {
+            "a-real-password-1"
+        } else {
+            "any-password-1"
+        };
         let (i, p, m) = match notice {
             true => (
                 format!("a1 NO [EXPIRED] {NOTICE}"),

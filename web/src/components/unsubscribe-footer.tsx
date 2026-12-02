@@ -1,6 +1,7 @@
 import { toast } from '@goliapkg/gds'
 import { useState } from 'react'
 
+import { ActionButton, ActionLink } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { type UnsubscribeHeader, unsubscribeOffer } from '@/lib/unsubscribe-offer'
 import { wireUnsubscribe } from '@/wire/endpoints/mail'
@@ -19,8 +20,6 @@ export function UnsubscribeFooter({
   const offer = unsubscribeOffer(header)
 
   if (offer.kind === 'none') return null
-
-  const link = 'text-fg-muted hover:text-fg text-xs underline'
 
   if (state === 'done') {
     return <p className="text-fg-muted mt-2 text-xs">{t('unsubscribe.done')}</p>
@@ -47,9 +46,14 @@ export function UnsubscribeFooter({
     }
     return (
       <div className="mt-2">
-        <button className={link} disabled={state === 'working'} onClick={() => void run()}>
+        <ActionButton
+          className="text-xs underline"
+          disabled={state === 'working'}
+          onClick={() => void run()}
+          variant="mutedLink"
+        >
           {t(workingLabel(state === 'working'))}
-        </button>
+        </ActionButton>
         {state === 'failed' && (
           <span className="text-fg-muted ml-2 text-xs">{t('unsubscribe.failedNote')}</span>
         )}
@@ -59,9 +63,15 @@ export function UnsubscribeFooter({
 
   return (
     <div className="mt-2">
-      <a className={link} href={offer.url} rel="noreferrer noopener" target="_blank">
+      <ActionLink
+        className="text-xs"
+        href={offer.url}
+        rel="noreferrer noopener"
+        target="_blank"
+        variant="quiet"
+      >
         {t(offerLabel(offer.kind === 'page'))}
-      </a>
+      </ActionLink>
     </div>
   )
 }

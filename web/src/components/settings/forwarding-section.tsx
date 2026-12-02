@@ -1,6 +1,6 @@
+import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
 
-import { SectionHeader } from './_shared'
 import { ForwardingCard } from './forwarding-card'
 import { VacationCard } from './vacation-card'
 

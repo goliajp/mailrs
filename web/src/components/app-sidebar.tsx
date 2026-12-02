@@ -1,7 +1,6 @@
 import type { ThemeMode } from '@goliapkg/gds'
 import type { LucideIcon } from 'lucide-react'
 
-import { cx } from '@goliapkg/gds'
 import { useAtom, useAtomValue } from 'jotai'
 import {
   Activity,
@@ -17,10 +16,11 @@ import {
   Sun,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 
 import { BottomSheet } from '@/components/bottom-sheet'
 import { SidebarDomains } from '@/components/sidebar-domains'
+import { ActionButton, AppNavLink } from '@/components/ui/form-controls'
 import { useCurrentUnreadCount } from '@/hooks/use-current-mail-filters'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { useT } from '@/i18n'
@@ -30,11 +30,6 @@ import { themeModeAtom } from '@/store/theme'
 import { selectedDomainsAtom } from '@/store/ui'
 
 const THEME_CYCLE: ThemeMode[] = ['system', 'light', 'dark']
-
-const navBtnBase =
-  'flex h-9 w-9 items-center justify-center rounded-md transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50'
-const navBtnInactive = 'text-fg-muted hover:bg-bg-tertiary hover:text-fg-secondary'
-const navBtnActive = 'bg-bg-tertiary text-fg'
 
 export function AppSidebar() {
   const t = useT()
@@ -124,14 +119,15 @@ export function AppSidebar() {
 
         {/* bottom actions */}
         <div className="flex flex-col items-center gap-2">
-          <button
+          <ActionButton
             aria-label={t('nav.theme', { theme })}
-            className={`${navBtnBase} ${navBtnInactive}`}
+            className="size-9"
             onClick={cycleTheme}
             title={t('nav.theme', { theme })}
+            variant="icon"
           >
             <ThemeIcon theme={theme} />
-          </button>
+          </ActionButton>
 
           <SidebarLink
             active={section === 'settings'}
@@ -140,14 +136,15 @@ export function AppSidebar() {
             label={t('nav.settings')}
           />
 
-          <button
+          <ActionButton
             aria-label={t('nav.signOutAs', { address: auth?.address ?? '' })}
-            className={`${navBtnBase} ${navBtnInactive}`}
+            className="size-9"
             onClick={() => setShowLogoutConfirm(true)}
             title={t('nav.signOutAs', { address: auth?.address ?? '' })}
+            variant="icon"
           >
             <LogOut className="h-5 w-5" />
-          </button>
+          </ActionButton>
         </div>
       </aside>
 
@@ -181,14 +178,15 @@ export function AppSidebar() {
           icon={Settings}
           label={t('nav.settings')}
         />
-        <button
+        <ActionButton
           aria-label={t('nav.signOut')}
-          className="text-fg-muted md:text-tiny flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs transition-colors"
+          className="md:text-tiny flex-1 flex-col gap-0.5 py-1.5 text-xs"
           onClick={() => setShowLogoutConfirm(true)}
+          variant="mutedLink"
         >
           <LogOut className="h-5 w-5" />
           <span>{t('nav.signOut')}</span>
-        </button>
+        </ActionButton>
       </nav>
       {showLogoutConfirm && (
         <LogoutConfirmDialog onCancel={() => setShowLogoutConfirm(false)} onConfirm={doLogout} />
@@ -210,18 +208,12 @@ function LogoutConfirmDialog({
       <h3 className="text-fg text-base font-semibold">{t('sidebar.signOutTitle')}</h3>
       <p className="text-fg-secondary mt-2 text-sm">{t('sidebar.signOutBody')}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <button
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-2 text-sm transition-colors"
-          onClick={onCancel}
-        >
+        <ActionButton onClick={onCancel} variant="secondary">
           {t('common.cancel')}
-        </button>
-        <button
-          className="bg-danger rounded-md px-3 py-2 text-sm font-medium text-white transition-colors hover:opacity-90"
-          onClick={onConfirm}
-        >
+        </ActionButton>
+        <ActionButton onClick={onConfirm} variant="danger">
           {t('nav.signOut')}
-        </button>
+        </ActionButton>
       </div>
     </BottomSheet>
   )
@@ -242,13 +234,10 @@ function MobileNavLink({
   label: string
 }) {
   return (
-    <Link
+    <AppNavLink
       aria-current={active ? 'page' : undefined}
       aria-label={label}
-      className={cx(
-        'md:text-tiny relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs transition-colors',
-        active ? 'text-accent' : 'text-fg-muted'
-      )}
+      placement="bottom"
       to={href}
     >
       <Icon className="h-5 w-5" />
@@ -258,7 +247,7 @@ function MobileNavLink({
           {badge > 99 ? '99+' : badge}
         </span>
       )}
-    </Link>
+    </AppNavLink>
   )
 }
 
@@ -278,11 +267,11 @@ function SidebarLink({
   onClick?: () => void
 }) {
   return (
-    <Link
+    <AppNavLink
       aria-current={active ? 'page' : undefined}
       aria-label={label}
-      className={cx('relative', navBtnBase, active ? navBtnActive : navBtnInactive)}
       onClick={onClick}
+      placement="rail"
       title={label}
       to={href}
     >
@@ -292,7 +281,7 @@ function SidebarLink({
           {badge > 99 ? '99+' : badge}
         </span>
       )}
-    </Link>
+    </AppNavLink>
   )
 }
 

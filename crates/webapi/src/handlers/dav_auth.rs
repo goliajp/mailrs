@@ -56,7 +56,7 @@ pub(crate) async fn basic_or_session(
     };
     let ClientIp(source) = ClientIp::of(req.headers(), req.extensions());
     let guard = &*crate::login_guard::GUARD;
-    let verdict = guard.check(source, &address).await;
+    let (verdict, account_lock) = guard.password_gate(source, &address).await;
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(LoginEvent::new(
@@ -72,7 +72,18 @@ pub(crate) async fn basic_or_session(
     let event = |credential, result| LoginEvent::new(channel, credential, source, &address, result);
     match guard.protocol_password(&address, &password).await {
         ProtocolCheck::AppPassword(id) => {
-            guard.succeeded(source, &address).await;
+            match crate::session::active_principal(&state, &address).await {
+                Ok(()) => {}
+                Err(StatusCode::UNAUTHORIZED) => {
+                    guard.failed(source, &address).await;
+                    guard
+                        .record(event(Credential::AppPassword, Outcome::BadPassword))
+                        .await;
+                    return challenge();
+                }
+                Err(status) => return status.into_response(),
+            }
+            guard.app_succeeded(source, &address).await;
             let mut e = event(Credential::AppPassword, Outcome::Ok);
             e.key_id = Some(id.clone());
             guard.record(e).await;
@@ -97,6 +108,15 @@ pub(crate) async fn basic_or_session(
             return resp;
         }
         ProtocolCheck::Unavailable => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        ProtocolCheck::TryAccountPassword if account_lock > 0 => {
+            let verdict = Verdict::Locked {
+                retry_after_secs: account_lock,
+            };
+            guard
+                .record(event(Credential::Password, Outcome::Locked))
+                .await;
+            return crate::login_guard::locked_response(verdict);
+        }
         ProtocolCheck::TryAccountPassword => {}
     }
     match crate::handlers::auth::password::verify(&state, &address, &password).await {

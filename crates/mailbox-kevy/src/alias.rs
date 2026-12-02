@@ -157,6 +157,15 @@ impl KevyMailboxStore {
 /// so the historical call sites and the trait-based ones are two names
 /// for the same code — no behaviour drift possible.
 impl AliasStore for KevyMailboxStore {
+    fn direct_target(&self, source: &str) -> io::Result<Option<String>> {
+        let raw = self
+            .store()
+            .hget(keys::alias_v2(source).as_bytes(), b"target")?;
+        raw.map(String::from_utf8)
+            .transpose()
+            .map_err(io::Error::other)
+    }
+
     fn resolve(&self, address: &str) -> io::Result<Option<String>> {
         self.resolve_alias(address)
     }

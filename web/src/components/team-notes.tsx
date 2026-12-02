@@ -5,6 +5,7 @@ import { toast } from '@goliapkg/gds'
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 
+import { ActionButton, TextAreaField } from '@/components/ui/form-controls'
 import { teamKeys, useTeamNotes } from '@/hooks/use-team'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
@@ -46,21 +47,23 @@ export function TeamNotes({ c, me }: { c: TeamConv; me: string }) {
         ))}
       </ul>
       <div className="flex gap-2">
-        <textarea
+        <TextAreaField
           aria-label={t('team.notes.placeholder')}
-          className="border-border bg-bg min-h-[2.5rem] flex-1 rounded-md border px-2 py-1 text-xs"
+          className="flex-1"
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t('team.notes.placeholder')}
           value={draft}
         />
-        <button
-          className="bg-fg text-bg self-end rounded-md px-2.5 py-1 text-xs disabled:opacity-50"
+        <ActionButton
+          className="self-end"
+          density="compact"
           disabled={!draft.trim()}
           onClick={() => void add()}
           type="button"
+          variant="primary"
         >
           {t('team.notes.add')}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )
@@ -101,38 +104,40 @@ function NoteItem({
         {note.edited_at !== null && <span>· {t('team.notes.edited')}</span>}
         {mine && !editing && (
           <span className="ml-auto flex gap-2">
-            <button className="text-accent" onClick={() => setEditing(true)} type="button">
+            <ActionButton onClick={() => setEditing(true)} type="button" variant="link">
               {t('team.notes.edit')}
-            </button>
-            <button className="text-danger" onClick={remove} type="button">
+            </ActionButton>
+            <ActionButton onClick={remove} type="button" variant="destructiveLink">
               {t('team.notes.delete')}
-            </button>
+            </ActionButton>
           </span>
         )}
       </div>
       {!editing && <p className="text-fg whitespace-pre-wrap">{note.text}</p>}
       {editing && (
         <div className="mt-1 flex gap-2">
-          <textarea
+          <TextAreaField
             aria-label={t('team.notes.edit')}
-            className="border-border bg-bg flex-1 rounded-md border px-2 py-1"
+            className="flex-1"
             onChange={(e) => setText(e.target.value)}
             value={text}
           />
-          <button
-            className="text-accent self-end"
+          <ActionButton
+            className="self-end"
             onClick={() => void run(() => wireEditNote(c, note.id, text.trim()))}
             type="button"
+            variant="link"
           >
             {t('team.notes.save')}
-          </button>
-          <button
-            className="text-fg-muted self-end"
+          </ActionButton>
+          <ActionButton
+            className="self-end"
             onClick={() => setEditing(false)}
             type="button"
+            variant="mutedLink"
           >
             {t('team.notes.cancel')}
-          </button>
+          </ActionButton>
         </div>
       )}
     </li>

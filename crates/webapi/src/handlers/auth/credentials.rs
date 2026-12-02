@@ -132,15 +132,12 @@ pub async fn verify_credentials(
             Outcome::Ok,
         ))
         .await;
-    let totp_key = mailrs_core_sidestate::keys::credentials::totp_key(&req.address);
-    let totp_required = crate::handlers::kevy_util::with_kevy(move |c| {
-        c.hget(totp_key.as_bytes(), b"enabled")
-            .map_err(std::io::Error::from)
-    })
-    .ok()
-    .flatten()
-    .map(|v| v == b"1")
-    .unwrap_or(false);
+    let totp_required = match crate::handlers::totp_util::second_factor(&acct.public.address, None)
+    {
+        Ok(crate::handlers::totp_util::SecondFactor::NotEnrolled) => false,
+        Ok(_) => true,
+        Err(status) => return status.into_response(),
+    };
     (
         StatusCode::OK,
         Json(serde_json::json!({
@@ -195,6 +192,16 @@ pub async fn verify_totp(
             ))
             .await;
         return crate::login_guard::locked_response(verdict);
+    }
+    if let Err(status) = crate::session::active_principal(&state, &req.address).await {
+        if status == StatusCode::UNAUTHORIZED {
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({"valid": false, "reason": "totp_not_configured"})),
+            )
+                .into_response();
+        }
+        return status.into_response();
     }
     let key = mailrs_core_sidestate::keys::credentials::totp_key(&req.address);
     let key_r = key.clone();

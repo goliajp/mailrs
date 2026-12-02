@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useVisualViewport } from '@/hooks/use-visual-viewport'
@@ -9,58 +9,73 @@ type MobileModalProps = {
   className?: string
   onClose: () => void
   open: boolean
+  role?: 'alertdialog' | 'dialog'
 }
 
 // keyboard-aware modal overlay with focus trap
 // on mobile: adjusts height when virtual keyboard appears
 // on desktop: standard fixed inset-0 overlay
-export function MobileModal({ ariaLabel, children, className, onClose, open }: MobileModalProps) {
+export function MobileModal({
+  ariaLabel,
+  children,
+  className,
+  onClose,
+  open,
+  role = 'dialog',
+}: MobileModalProps) {
   const { isKeyboardOpen, keyboardHeight } = useVisualViewport()
   const overlayRef = useRef<HTMLDivElement>(null)
-  const previousFocus = useRef<HTMLElement | null>(null)
+  const dismiss = useEffectEvent(onClose)
 
-  // focus trap: capture previous focus and restore on close
   useEffect(() => {
-    if (!open) return
-
-    previousFocus.current = document.activeElement as HTMLElement
     const overlay = overlayRef.current
-    if (!overlay) return
+    if (!open || !overlay) return
+    const previous = document.activeElement
+    const tabStops = () =>
+      Array.from(
+        overlay.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')
+      ).filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          !el.matches(':disabled') &&
+          !el.closest('[hidden], [inert]') &&
+          (el.checkVisibility?.() ?? true)
+      )
 
-    // focus first focusable element inside modal
-    const focusable = overlay.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )
-    if (focusable.length > 0) {
-      focusable[0].focus()
-    }
+    const first = tabStops()[0] ?? overlay
+    first.focus({ preventScroll: true })
 
-    // trap focus within modal
-    const handleTab = (e: KeyboardEvent) => {
+    const handleKey = (e: KeyboardEvent) => {
+      const origin = e.target instanceof Element ? e.target : document.activeElement
+      if (e.defaultPrevented || origin?.closest('[aria-modal="true"]') !== overlay) return
       if (e.key === 'Escape') {
-        onClose()
+        e.preventDefault()
+        dismiss()
         return
       }
       if (e.key !== 'Tab') return
-      if (focusable.length === 0) return
-
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
+      const stops = tabStops()
+      const first = stops[0] ?? overlay
+      const last = stops.at(-1) ?? overlay
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === overlay)) {
         e.preventDefault()
         last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (
+        !e.shiftKey &&
+        (document.activeElement === last || document.activeElement === overlay)
+      ) {
         e.preventDefault()
         first.focus()
       }
     }
 
-    document.addEventListener('keydown', handleTab)
+    document.addEventListener('keydown', handleKey)
     return () => {
-      document.removeEventListener('keydown', handleTab)
-      previousFocus.current?.focus()
+      document.removeEventListener('keydown', handleKey)
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true })
     }
-  }, [open, onClose])
+  }, [open])
 
   const handleOverlayClick = useCallback(
     (e: React.MouseEvent) => {
@@ -85,8 +100,9 @@ export function MobileModal({ ariaLabel, children, className, onClose, open }: M
       className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm ${className ?? ''}`}
       onClick={handleOverlayClick}
       ref={overlayRef}
-      role="dialog"
+      role={role}
       style={style}
+      tabIndex={-1}
     >
       {children}
     </div>,

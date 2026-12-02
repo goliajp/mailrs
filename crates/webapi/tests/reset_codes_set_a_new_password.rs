@@ -17,9 +17,17 @@ const BOB: &str = "bob@example.test";
 const NEW: &str = "a sound new passphrase";
 
 async fn post(live: &live::Live, path: &str, body: Value) -> (u16, Value) {
+    // The two owners are independent clients; Alice's failed attempts
+    // must not spend Bob's source budget.
+    let source = if body["address"].as_str() == Some(BOB) {
+        "192.0.2.2"
+    } else {
+        "192.0.2.1"
+    };
     let res = live
         .http
         .post(format!("{}{path}", live.base))
+        .header("x-forwarded-for", source)
         .json(&body)
         .send()
         .await

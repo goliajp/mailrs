@@ -322,6 +322,18 @@ async fn resolve_session(token: String) -> Option<SessionBlob> {
     serde_json::from_slice::<SessionBlob>(&raw).ok()
 }
 
+/// A persisted token can outlive its account or an old address migration.
+pub(crate) async fn active_principal(state: &WebState, address: &str) -> Result<(), StatusCode> {
+    use mailrs_core_api::error::CoreApiError;
+    match state.core.login_active(address).await {
+        Ok(true) => Ok(()),
+        Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
+            Err(StatusCode::UNAUTHORIZED)
+        }
+        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+    }
+}
+
 /// Axum middleware — extracts the session token from cookie, hits kevy,
 /// inserts `AuthedUser` extension. Without a network kevy configured every
 /// request is refused; there is no header that names a user.
@@ -334,7 +346,6 @@ pub async fn session_auth_middleware(
     if std::env::var(KEVY_URL_ENV).is_err() {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let _ = &state; // reserved for future enrichment via core_client
 
     let found = simplelogin_key(&req).or_else(|| extract_token_with_source(req.headers()));
     let (token, token_source) = match found {
@@ -367,6 +378,7 @@ pub async fn session_auth_middleware(
                 return Err(StatusCode::UNAUTHORIZED);
             }
         };
+        active_principal(&state, &auth.user).await?;
         let event = LoginEvent::new(
             Channel::ApiKey,
             Credential::ApiKey,
@@ -408,6 +420,7 @@ pub async fn session_auth_middleware(
         }
     };
 
+    active_principal(&state, &session.address).await?;
     let by_cookie = token_source == TokenSource::Cookie;
     // the token cookie is (re)issued whenever it is missing, refusals
     // included, so a session from before CSRF checks gets one on first use

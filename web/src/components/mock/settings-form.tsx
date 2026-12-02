@@ -4,11 +4,11 @@ import { toast } from '@goliapkg/gds'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
+import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { wireSaveMockSettings } from '@/wire/endpoints/mock'
 
-import { btnPrimary, inputClass } from '../settings/_shared'
 import { errorText } from './errors'
 
 type NumberField = {
@@ -77,7 +77,7 @@ export function MockSettingsForm({ saved }: { saved: MockSettings }) {
   return (
     <form aria-label={t('settings.mock.form')} className="max-w-xl space-y-5" onSubmit={submit}>
       <div className="flex items-start gap-3">
-        <input
+        <ChoiceField
           aria-describedby={`${enabledId}-help`}
           checked={draft.enabled}
           className="mt-1"
@@ -122,13 +122,13 @@ export function MockSettingsForm({ saved }: { saved: MockSettings }) {
           })}
         </p>
       )}
-      <button
-        className={btnPrimary}
+      <ActionButton
         disabled={invalid !== null || !changed || save.isPending}
         type="submit"
+        variant="primary"
       >
         {t('settings.mock.save')}
-      </button>
+      </ActionButton>
     </form>
   )
 }
@@ -146,7 +146,7 @@ function CreateChoice({
 }) {
   return (
     <label className="text-fg-secondary flex items-center gap-2 text-sm">
-      <input
+      <ChoiceField
         checked={draft.create === value}
         name="create"
         onChange={() => onChange({ ...draft, create: value })}
@@ -181,9 +181,9 @@ function NumberInput({
       <label className="text-fg block text-sm" htmlFor={id}>
         {t(field.label)}
       </label>
-      <input
+      <TextField
         aria-describedby={`${id}-help`}
-        className={`${inputClass} mt-1 tabular-nums`}
+        className="w-full tabular-nums"
         id={id}
         max={field.max}
         min={field.min}

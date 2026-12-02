@@ -12,6 +12,7 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { fetchDmarcReports, fetchDmarcSources } from '@/wire/endpoints/dmarc'
@@ -107,15 +108,15 @@ export function AdminDmarc() {
   const windowPicker = (
     <div className="flex items-center gap-1">
       {WINDOW_OPTIONS.map((option) => (
-        <button
+        <ActionButton
           aria-pressed={option === days}
-          className={windowClass(option === days)}
           key={option}
           onClick={() => setDays(option)}
           type="button"
+          variant="tab"
         >
           {t('admin.dmarc.days', { n: option })}
-        </button>
+        </ActionButton>
       ))}
     </div>
   )
@@ -288,9 +289,4 @@ function SummaryTile({ label, value }: { label: string; value: string }) {
       <p className="text-fg mt-1 text-lg font-semibold tabular-nums">{value}</p>
     </div>
   )
-}
-
-function windowClass(active: boolean): string {
-  if (active) return 'rounded px-2 py-1 text-xs bg-accent text-accent-fg'
-  return 'rounded px-2 py-1 text-xs text-fg-muted hover:bg-bg-secondary'
 }

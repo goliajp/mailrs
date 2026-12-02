@@ -322,6 +322,20 @@ describe('ThreadView — selected message detail', () => {
     expect(screen.getByRole('button', { name: /unsubscribe/i })).toBeDefined()
   })
 
+  it('renders a standalone GFM table in the expanded message', async () => {
+    await renderAndWait(
+      makeMessage({ html_body: null, text_body: '| 排名 | 文件 |\n|---|---|\n| 第一 | turn.rs |' })
+    )
+    expect(await screen.findByRole('cell', { name: 'turn.rs' })).toBeDefined()
+  })
+
+  it('highlights a fenced code block in the expanded message', async () => {
+    await renderAndWait(makeMessage({ html_body: null, text_body: '```rust\nlet x = 3;\n```' }))
+    await waitFor(() =>
+      expect(document.querySelector('pre code .hljs-keyword')?.textContent).toBe('let')
+    )
+  })
+
   it('renders plain text in raw email panel', async () => {
     await renderAndWait(makeMessage({ html_body: null, text_body: 'Plain text email body here' }))
     // text appears in both raw panel and chat bubble snippet, use getAllByText

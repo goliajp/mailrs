@@ -10,6 +10,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatDate, formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -98,13 +99,14 @@ export function AuditConversations({
       hideHeader: true,
       key: 'actions',
       cell: (c) => (
-        <button
-          className="text-accent text-xs hover:opacity-80"
+        <ActionButton
+          className="text-xs"
           onClick={() => onOpen(c.thread_id)}
           type="button"
+          variant="link"
         >
           {t('admin.open')}
-        </button>
+        </ActionButton>
       ),
     },
   ]

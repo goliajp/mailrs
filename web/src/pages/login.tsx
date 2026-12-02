@@ -10,6 +10,7 @@ import { AuthCard } from '@/components/auth/auth-card'
 import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
 import { ResetWithCode } from '@/components/auth/reset-with-code'
+import { ActionButton, ActionLink, ChoiceField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { loginReturnUrl } from '@/lib/login-return-url'
 import { type ResetContact } from '@/lib/password-clear'
@@ -70,6 +71,8 @@ export function Login() {
   const [rememberMe, setRememberMe] = useState(Boolean(address))
   const [totpRequired, setTotpRequired] = useState(false)
   const [totpCode, setTotpCode] = useState('')
+  const [adminRequired, setAdminRequired] = useState(false)
+  const [adminCode, setAdminCode] = useState('')
   // whom to ask for a reset code, from a sign-in to a cleared account
   const [cleared, setCleared] = useState<null | ResetContact>(null)
   const [notice, setNotice] = useState('')
@@ -145,12 +148,14 @@ export function Login() {
         address,
         password,
         totpRequired && totpCode ? totpCode : undefined,
-        request.signal
+        request.signal,
+        adminCode || undefined
       )
       if (request.signal.aborted) return
 
       // server asks for TOTP code
       if (data.requires_totp === true) {
+        setAdminRequired(data.factor === 'administrator')
         setTotpRequired(true)
         return
       }
@@ -268,21 +273,20 @@ export function Login() {
         <AuthField
           autoComplete="one-time-code"
           autoFocus
-          helperText={t('login.totpHelp')}
+          helperText={t(adminRequired ? 'login.adminHelp' : 'login.totpHelp')}
           id="login-totp"
           inputMode="text"
-          label={t('login.totpLabel')}
-          onChange={setTotpCode}
+          label={t(adminRequired ? 'login.adminCode' : 'login.totpLabel')}
+          onChange={adminRequired ? setAdminCode : setTotpCode}
           required
-          value={totpCode}
+          value={adminRequired ? adminCode : totpCode}
         />
       )}
 
       {!totpRequired && (
         <label className="flex items-center gap-2 pointer-coarse:min-h-11">
-          <input
+          <ChoiceField
             checked={rememberMe}
-            className="border-border focus:ring-accent/40 h-4 w-4 rounded"
             onChange={(e) => setRememberMe(e.target.checked)}
             type="checkbox"
           />
@@ -295,35 +299,40 @@ export function Login() {
       </Button>
 
       {totpRequired ? (
-        <button
-          className="text-accent text-sm hover:underline"
+        <ActionButton
+          className="text-sm"
           disabled={loading}
           onClick={() => {
             setTotpRequired(false)
+            setAdminRequired(false)
+            setAdminCode('')
             setTotpCode('')
             setPassword('')
             setError('')
           }}
           type="button"
+          variant="link"
         >
           {t('login.backToLogin')}
-        </button>
+        </ActionButton>
       ) : (
         <div className="flex justify-center gap-4">
-          <button
-            className="text-accent text-sm hover:underline"
+          <ActionButton
+            className="text-sm"
             onClick={() => openRecovery('forgot-password')}
             type="button"
+            variant="link"
           >
             {t('login.forgotPassword')}
-          </button>
-          <button
-            className="text-accent text-sm hover:underline"
+          </ActionButton>
+          <ActionButton
+            className="text-sm"
             onClick={() => openRecovery('reset-code')}
             type="button"
+            variant="link"
           >
             {t('login.haveResetCode')}
-          </button>
+          </ActionButton>
         </div>
       )}
 
@@ -344,23 +353,21 @@ export function Login() {
             <div className="bg-border h-px flex-1" />
           </div>
           {oidcConfig?.enabled && (
-            <a
-              className="border-border bg-bg-secondary text-fg hover:bg-bg-secondary flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
-              href={oidcConfig.login_url}
-            >
+            <ActionLink className="w-full" href={oidcConfig.login_url} variant="outline">
               <ExternalLink className="h-4 w-4" />
               {t('login.signInWith', { provider: oidcConfig.provider_name ?? 'SSO' })}
-            </a>
+            </ActionLink>
           )}
           {externalProviders.map((key) => (
-            <a
-              className="border-border bg-bg-secondary text-fg hover:bg-bg-secondary flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
+            <ActionLink
+              className="w-full"
               href={`/api/auth/external/${encodeURIComponent(key)}`}
               key={key}
+              variant="outline"
             >
               <ExternalLink className="h-4 w-4" />
               {t('login.signInWith', { provider: PROVIDER_LABELS[key] ?? key })}
-            </a>
+            </ActionLink>
           ))}
         </>
       )}
@@ -462,9 +469,9 @@ function ForgotPassword({
       </Button>
 
       <div className="text-center">
-        <button className="text-accent text-sm hover:underline" onClick={onBack} type="button">
+        <ActionButton className="text-sm" onClick={onBack} type="button" variant="link">
           {t('login.backToLogin')}
-        </button>
+        </ActionButton>
       </div>
     </AuthCard>
   )

@@ -1,6 +1,7 @@
 import { useAtom } from 'jotai'
 
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useConversationActions } from '@/hooks/use-conversation-actions'
 import { useT } from '@/i18n'
 import { SNOOZE_CHOICES, snoozeSeconds } from '@/lib/snooze-choice'
@@ -22,17 +23,17 @@ export function SnoozePicker() {
       >
         <h3 className="text-fg px-3 pt-2 pb-1 text-sm font-semibold">{t('snooze.title')}</h3>
         {SNOOZE_CHOICES.map((c) => (
-          <button
-            className="text-fg hover:bg-bg-secondary focus-visible:bg-bg-secondary flex w-full rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none"
+          <ActionButton
             key={c.choice}
             onClick={() => {
               close()
               snoozeUntil(open.threadId, snoozeSeconds(c.choice, new Date()))
             }}
             type="button"
+            variant="menuItem"
           >
             {t(c.label)}
-          </button>
+          </ActionButton>
         ))}
       </div>
     </MobileModal>

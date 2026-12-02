@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 /** Footer pager. Hidden entirely when everything fits on one page. */
@@ -81,14 +82,14 @@ function PageButton({
   onClick: () => void
 }) {
   return (
-    <button
+    <ActionButton
       aria-label={label}
-      className="border-border text-fg-secondary hover:bg-bg-secondary hover:text-fg rounded-md border p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
       disabled={disabled}
       onClick={onClick}
       type="button"
+      variant="outline"
     >
       {children}
-    </button>
+    </ActionButton>
   )
 }

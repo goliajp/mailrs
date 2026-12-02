@@ -2,6 +2,7 @@ import type { WireSend } from '@/wire/schemas/sends'
 
 import { Pencil, RotateCw, Trash2 } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 import { failedRecipients } from './send-model'
@@ -50,34 +51,32 @@ export function FailureDetail({
       <div className="flex flex-wrap items-center gap-2">
         {send.can_resend && (
           <>
-            <button
-              className="border-border hover:bg-bg-secondary text-fg-secondary inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-50"
+            <ActionButton
+              density="compact"
               disabled={resending}
               onClick={onResend}
               type="button"
+              variant="outline"
             >
               <RotateCw aria-hidden className="h-3.5 w-3.5" />
               {resendLabel(resending)}
-            </button>
-            <button
-              className="border-border hover:bg-bg-secondary text-fg-secondary inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors"
-              onClick={onRedraft}
-              type="button"
-            >
+            </ActionButton>
+            <ActionButton density="compact" onClick={onRedraft} type="button" variant="outline">
               <Pencil aria-hidden className="h-3.5 w-3.5" />
               {t('sends.redraft')}
-            </button>
+            </ActionButton>
           </>
         )}
-        <button
-          className="border-border hover:bg-bg-secondary text-fg-secondary hover:text-danger inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-50"
+        <ActionButton
+          density="compact"
           disabled={deleting}
           onClick={onDelete}
           type="button"
+          variant="destructiveLink"
         >
           <Trash2 aria-hidden className="h-3.5 w-3.5" />
           {t(deleteLabel(deleting))}
-        </button>
+        </ActionButton>
       </div>
 
       {!send.can_resend && <p className="text-fg-muted text-mini mt-2">{t('sends.noCopy')}</p>}

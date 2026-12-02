@@ -6,12 +6,13 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { bytes } from '@/components/admin-overview/flow-model'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 import { mockKeys } from '@/lib/query-keys'
 import { wireCreateMockNamespace, wireDeleteMockNamespace } from '@/wire/endpoints/mock'
 
-import { btnPrimary, ConfirmDialog, inputClass } from '../settings/_shared'
+import { ConfirmDialog } from '../settings/_shared'
 import { errorText } from './errors'
 
 /** The caller's namespaces, a create form above them, delete behind a confirm. */
@@ -68,20 +69,20 @@ export function NamespaceList({
       {!everyone && (
         <>
           <form className="flex gap-2" onSubmit={submit}>
-            <input
+            <TextField
               aria-label={t('mock.ns.newName')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setName(e.target.value)}
               placeholder="my-app"
               value={name}
             />
-            <button
-              className={cn(btnPrimary, 'shrink-0')}
+            <ActionButton
               disabled={name.trim() === '' || create.isPending}
               type="submit"
+              variant="primary"
             >
               {t('settings.create')}
-            </button>
+            </ActionButton>
           </form>
           <p className="text-fg-muted text-mini">{t('mock.ns.nameRule')}</p>
         </>
@@ -133,11 +134,12 @@ function NamespaceRow({
         !active && 'border-border hover:bg-bg-secondary'
       )}
     >
-      <button
+      <ActionButton
         aria-current={active || undefined}
-        className="min-w-0 flex-1 text-left"
+        className="min-w-0 flex-1"
         onClick={onSelect}
         type="button"
+        variant="row"
       >
         <span className="block truncate text-sm font-medium">{namespace.name}</span>
         <span className="text-fg-muted block truncate font-mono text-xs">{namespace.address}</span>
@@ -151,15 +153,15 @@ function NamespaceRow({
             messages: namespace.messages,
           })}
         </span>
-      </button>
-      <button
+      </ActionButton>
+      <ActionButton
         aria-label={t('mock.ns.delete', { name: namespace.name })}
-        className="text-fg-muted hover:text-danger hover:bg-bg-secondary rounded-md p-1 transition-colors"
         onClick={onDelete}
         type="button"
+        variant="destructiveIcon"
       >
         <Trash2 aria-hidden className="h-4 w-4" />
-      </button>
+      </ActionButton>
     </li>
   )
 }

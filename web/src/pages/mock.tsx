@@ -14,6 +14,7 @@ import { NamespaceList } from '@/components/mock/namespace-list'
 import { SendForm } from '@/components/mock/send-form'
 import { SmtpPanel } from '@/components/mock/smtp-panel'
 import { WebhookPanel } from '@/components/mock/webhook-panel'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 import { mockKeys } from '@/lib/query-keys'
@@ -237,18 +238,9 @@ function ScopeButton({
   onClick: () => void
 }) {
   return (
-    <button
-      aria-pressed={active}
-      className={cn(
-        'rounded px-2.5 py-1 transition-colors',
-        active && 'bg-bg-secondary text-fg',
-        !active && 'text-fg-muted hover:text-fg'
-      )}
-      onClick={onClick}
-      type="button"
-    >
+    <ActionButton aria-pressed={active} onClick={onClick} type="button" variant="tab">
       {children}
-    </button>
+    </ActionButton>
   )
 }
 
@@ -302,18 +294,9 @@ function ToolTab({
   onClick: () => void
 }) {
   return (
-    <button
-      aria-pressed={active}
-      className={cn(
-        'rounded-md border px-3 py-1.5 text-sm transition-colors',
-        active && 'border-accent bg-accent/5 text-accent',
-        !active && 'border-border text-fg-secondary hover:bg-bg-secondary'
-      )}
-      onClick={onClick}
-      type="button"
-    >
+    <ActionButton aria-pressed={active} onClick={onClick} type="button" variant="tab">
       {label}
-    </button>
+    </ActionButton>
   )
 }
 

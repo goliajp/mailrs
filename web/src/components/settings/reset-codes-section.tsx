@@ -1,7 +1,9 @@
 import { useState } from 'react'
 
 import { ResetCodePanel } from '@/components/reset-code-panel'
-import { btnSecondary, cardClass, inputClass, SectionHeader } from '@/components/settings/_shared'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
 
 /**
@@ -20,33 +22,36 @@ export function ResetCodesSection() {
 
   return (
     <div className="space-y-4">
-      <SectionHeader title={t('settings.cat.reset-codes')} />
-      <p className="text-fg-secondary text-sm">{t('settings.resetCodes.help')}</p>
+      <SectionHeader
+        subtitle={t('settings.resetCodes.help')}
+        title={t('settings.cat.reset-codes')}
+      />
 
       <form className="flex gap-2" onSubmit={lookUp}>
-        <input
+        <TextField
           aria-label={t('settings.resetCodes.account')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setDraft(e.target.value)}
           placeholder="user@example.com"
           type="email"
           value={draft}
         />
-        <button
-          className={`${btnSecondary} shrink-0 whitespace-nowrap`}
+        <ActionButton
+          className="shrink-0 whitespace-nowrap"
           disabled={!draft.trim()}
           type="submit"
+          variant="secondary"
         >
           {t('settings.resetCodes.lookUp')}
-        </button>
+        </ActionButton>
       </form>
 
       {address !== '' && (
-        <div className={cardClass}>
+        <Panel>
           <p className="mb-2 text-sm font-medium break-all">{address}</p>
           {/* keyed: a code issued for one account is not shown under another */}
           <ResetCodePanel address={address} key={address} />
-        </div>
+        </Panel>
       )}
     </div>
   )

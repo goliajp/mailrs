@@ -23,6 +23,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { CircleCheck, CircleMinus, Info, ShieldAlert, TriangleAlert } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { either, type Key, type Lang, langAtom, type Translate, useT } from '@/i18n'
 import { hasReasonText, reasonText } from '@/lib/reasons'
 import { conversationKeys } from '@/store/query-keys-v21'
@@ -99,13 +100,14 @@ export function FraudVerdictPanel({
           {t('fraud.rules', { version: verdict.rules_version })}
         </span>
         {verdict.quarantined && (
-          <button
-            className="border-border text-fg hover:bg-bg rounded-md border px-2 py-1 text-[11px] font-medium disabled:opacity-50"
+          <ActionButton
+            density="compact"
             disabled={release.isPending}
             onClick={() => release.mutate()}
+            variant="outline"
           >
             {t(either(release.isPending, 'fraud.releasing', 'fraud.notFraud'))}
-          </button>
+          </ActionButton>
         )}
       </div>
     </div>

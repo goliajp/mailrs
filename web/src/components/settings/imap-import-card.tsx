@@ -4,6 +4,8 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { invalidateMail } from '@/lib/mail-cache'
@@ -15,7 +17,7 @@ import {
   wireStartImapImport,
 } from '@/wire/endpoints/imap-import'
 
-import { btnPrimary, btnSecondary, cardClass, Field, inputClass } from './_shared'
+import { Field } from './_shared'
 
 const EMPTY_FORM = { host: '', password: '', port: 993, username: '' }
 
@@ -73,11 +75,11 @@ export function ImapImportCard() {
   }
 
   return (
-    <div className={cardClass}>
+    <Panel>
       <h3 className="mb-2 text-sm font-medium">{t('settings.account.imapImport')}</h3>
       <p className="text-fg-muted mb-3 text-xs">{t('settings.account.imapHelp')}</p>
       {body}
-    </div>
+    </Panel>
   )
 }
 
@@ -99,51 +101,51 @@ function ImapForm({
     <div className="space-y-2">
       {status && <ImapOutcome status={status} />}
       <Field label={t('settings.account.imapHost')}>
-        <input
+        <TextField
           aria-label={t('settings.account.imapHost')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => onChange({ ...form, host: e.target.value })}
           placeholder="imap.gmail.com"
           value={form.host}
         />
       </Field>
       <Field label={t('settings.account.imapPort')}>
-        <select
+        <SelectField
           aria-label={t('settings.account.imapPort')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => onChange({ ...form, port: Number(e.target.value) })}
           value={form.port}
         >
           <option value={993}>{t('settings.account.imapPortTls')}</option>
           <option value={143}>{t('settings.account.imapPortStarttls')}</option>
-        </select>
+        </SelectField>
       </Field>
       <Field label={t('settings.account.imapUsername')}>
-        <input
+        <TextField
           aria-label={t('settings.account.imapUsername')}
           autoComplete="off"
-          className={inputClass}
+          className="w-full"
           onChange={(e) => onChange({ ...form, username: e.target.value })}
           value={form.username}
         />
       </Field>
       <Field label={t('settings.account.imapPassword')}>
-        <input
+        <TextField
           aria-label={t('settings.account.imapPassword')}
           autoComplete="new-password"
-          className={inputClass}
+          className="w-full"
           onChange={(e) => onChange({ ...form, password: e.target.value })}
           type="password"
           value={form.password}
         />
       </Field>
-      <button
-        className={btnPrimary}
+      <ActionButton
         disabled={starting || !form.host || !form.username || !form.password}
         onClick={onStart}
+        variant="primary"
       >
         {t('settings.account.imapStart')}
-      </button>
+      </ActionButton>
     </div>
   )
 }
@@ -209,9 +211,9 @@ function ImapProgress({
           sent: r.sent,
         })}
       </p>
-      <button className={btnSecondary} onClick={onCancel}>
+      <ActionButton onClick={onCancel} variant="secondary">
         {t('settings.account.imapCancel')}
-      </button>
+      </ActionButton>
     </div>
   )
 }

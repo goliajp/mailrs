@@ -307,7 +307,7 @@ async fn created_with_a_hash(c: &Cores, d: &mut Diffs) {
 }
 
 /// What ALICE may send as, with `alias` pointing at her and `group` holding
-/// her: both cores must count the alias and the group, keep a catch-all
+/// her: both cores must count the group, keep inbound aliases and catch-alls
 /// out, and add what an administrator granted.
 async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
     let (fc, pg) = (&c.fastcore, &c.pg_core);
@@ -324,8 +324,8 @@ async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
         .expect("fastcore perms");
     assert_eq!(
         derived.send_as,
-        vec![group.to_string(), alias.to_string()],
-        "an alias and a group, never the catch-all"
+        vec![group.to_string()],
+        "only the group supplies a sender identity"
     );
     d.both(
         "effective_permissions with alias and group",
@@ -334,7 +334,7 @@ async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
         &[],
     );
     let grant = SendAsList {
-        send_as: vec![format!(" noreply@{DOMAIN} "), format!("noreply@{DOMAIN}")],
+        send_as: vec![format!(" {alias} "), alias.to_string()],
     };
     for (label, address) in [
         ("set_send_as", ALICE),
@@ -345,6 +345,15 @@ async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
             fc.set_send_as(address, &grant).await,
             pg.set_send_as(address, &grant).await,
             &[],
+        );
+    }
+    for core in [fc, pg] {
+        assert!(
+            core.effective_permissions(ALICE)
+                .await
+                .expect("granted")
+                .send_as
+                .contains(&alias.to_string())
         );
     }
     let bad = SendAsList {
@@ -364,7 +373,7 @@ async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
     );
     assert_eq!(
         fc.get_send_as(ALICE).await.expect("grants").send_as,
-        vec![format!("noreply@{DOMAIN}")]
+        vec![alias.to_string()]
     );
     d.both(
         "effective_permissions with a grant",
@@ -378,6 +387,16 @@ async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
         pg.set_send_as(ALICE, &SendAsList::default()).await,
         &[],
     );
+    for core in [fc, pg] {
+        assert!(
+            !core
+                .effective_permissions(ALICE)
+                .await
+                .expect("revoked")
+                .send_as
+                .contains(&alias.to_string())
+        );
+    }
     d.both(
         "delete_local_alias catch-all",
         fc.delete_local_alias(&catch_all).await,

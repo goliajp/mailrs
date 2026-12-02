@@ -76,7 +76,7 @@ Config for Claude Code or any MCP client:
 | list_account_agent_keys | admin.accounts | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
 | list_outbound_paused | super administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
 | resume_outbound_paused | super administrator | Lift a pause: `held` is `send` or `discard` |
-| get_account_send_as | admin.accounts | The addresses an account was granted to send as. Its own address, the aliases pointing at it (not a domain catch-all) and its email groups need no grant and are not listed |
+| get_account_send_as | admin.accounts | The addresses an account was granted to send as. Its own address and its email groups need no grant and are not listed |
 | get_account_forwards | admin.accounts | The other accounts that get a copy of everything delivered to an account |
 | set_account_forwards | admin.accounts | Replace an account's local forwards. Each copy goes straight into the target's mailbox (no SMTP, the original fraud verdict, never forwarded again); targets must be other accounts here; an empty list stops forwarding |
 | set_account_send_as | admin.accounts | Replace an account's send-as grants; an empty list clears them. The web send and SMTP submission both refuse any other From |

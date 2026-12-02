@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
 import { ConfirmAction } from '@/components/admin-page'
+import { ActionButton, TextAreaField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -65,9 +66,9 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
 
   return (
     <div className="space-y-2">
-      <textarea
+      <TextAreaField
         aria-label={t('admin.sieve.script')}
-        className="border-border bg-bg-secondary w-full rounded-md border px-2 py-1.5 font-mono text-xs"
+        className="w-full font-mono"
         disabled={busy}
         onChange={(e) => setScript(e.target.value)}
         placeholder='require "fileinto"; ...'
@@ -78,25 +79,25 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
         <p className="text-danger text-xs">{saveScript.error.message}</p>
       )}
       <div className="flex gap-3 text-xs">
-        <button
-          className="text-accent hover:opacity-80 disabled:opacity-50"
+        <ActionButton
           disabled={saveScript.isPending}
           onClick={() => saveScript.mutate(script)}
           type="button"
+          variant="link"
         >
           {t(pendingLabel(saveScript.isPending, 'admin.saving', 'admin.sieve.save'))}
-        </button>
-        <button
-          className="text-danger hover:opacity-70 disabled:opacity-50"
+        </ActionButton>
+        <ActionButton
           disabled={deleteScript.isPending}
           onClick={() => setConfirming(true)}
           type="button"
+          variant="destructiveLink"
         >
           {t('admin.sieve.delete')}
-        </button>
-        <button className="text-fg-muted hover:text-fg-secondary" onClick={onClose} type="button">
+        </ActionButton>
+        <ActionButton density="compact" onClick={onClose} type="button" variant="mutedLink">
           {t('common.close')}
-        </button>
+        </ActionButton>
       </div>
       {confirming && (
         <ConfirmAction

@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { MobileModal } from '@/components/mobile-modal'
 import { ResetCodePanel } from '@/components/reset-code-panel'
-import { btnSecondary } from '@/components/settings/_shared'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { authAtom } from '@/store/auth'
 
@@ -18,13 +18,9 @@ export function ResetCodeButton({ address }: { address: string }) {
   if (!issuer) return null
   return (
     <>
-      <button
-        className="text-accent text-xs whitespace-nowrap hover:opacity-80"
-        onClick={() => setOpen(true)}
-        type="button"
-      >
+      <ActionButton density="compact" onClick={() => setOpen(true)} type="button" variant="link">
         {t('settings.resetCodes.issue')}
-      </button>
+      </ActionButton>
       {open && <ResetCodeDialog address={address} onClose={() => setOpen(false)} />}
     </>
   )
@@ -42,9 +38,9 @@ export function ResetCodeDialog({ address, onClose }: { address: string; onClose
         <p className="text-fg-secondary text-sm">{t('settings.resetCodes.help')}</p>
         <ResetCodePanel address={address} />
         <div className="flex justify-end">
-          <button className={btnSecondary} onClick={onClose} type="button">
+          <ActionButton onClick={onClose} type="button" variant="secondary">
             {t('common.close')}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </MobileModal>

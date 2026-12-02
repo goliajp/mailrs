@@ -4,6 +4,7 @@ import { Check, Minus, X } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
 import { BatchMoreMenu } from '@/components/conversation-list-batch-more-menu'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useBatchKeys } from '@/hooks/use-batch-keys'
 import { useElementWidth } from '@/hooks/use-element-width'
 import { type Key, useT } from '@/i18n'
@@ -15,7 +16,6 @@ import {
   batchSelectionOf,
   type RowState,
 } from '@/lib/actions'
-import { BATCH_ICON_BUTTON } from '@/lib/batch-bar-class'
 import { fitCount } from '@/lib/fit-count'
 
 /** An icon button's box and the gap between two, as the classes below draw them. */
@@ -98,7 +98,7 @@ export function BatchActionBar({
       </span>
       <div className="ml-2 flex min-w-0 flex-1 items-center gap-1" data-batch-actions ref={fitRef}>
         {actions.slice(0, shown).map((id) => (
-          <ActionButton disabled={loading} id={id} key={id} onRun={run} />
+          <BatchActionButton disabled={loading} id={id} key={id} onRun={run} />
         ))}
         {overflow.length > 0 && (
           <BatchMoreMenu
@@ -110,20 +110,21 @@ export function BatchActionBar({
           />
         )}
       </div>
-      <button
+      <ActionButton
         aria-label={t('list.batchExit')}
-        className={`${BATCH_ICON_BUTTON} ml-1`}
+        className="touch-target ml-1"
         onClick={onCancel}
         title={t('list.batchExit')}
         type="button"
+        variant="icon"
       >
         <X aria-hidden="true" className="h-[18px] w-[18px]" />
-      </button>
+      </ActionButton>
     </div>
   )
 }
 
-function ActionButton({
+function BatchActionButton({
   disabled,
   id,
   onRun,
@@ -137,18 +138,19 @@ function ActionButton({
   const Icon = spec.icon
   const label = t(spec.label)
   return (
-    <button
+    <ActionButton
       aria-keyshortcuts={spec.keys[0]}
       aria-label={label}
-      className={BATCH_ICON_BUTTON}
+      className="touch-target"
       data-batch-action={id}
       disabled={disabled}
       onClick={() => onRun(id)}
       title={withKey(t, label, spec.keys[0])}
       type="button"
+      variant="icon"
     >
       <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
-    </button>
+    </ActionButton>
   )
 }
 
@@ -170,21 +172,21 @@ function SelectAllBox({
     )
   }
   return (
-    <button
+    <ActionButton
       aria-checked={all ? 'true' : 'mixed'}
       aria-label={label}
-      className="touch-target border-accent bg-accent focus-visible:ring-accent/50 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
       onClick={onClick}
       role="checkbox"
       title={label}
       type="button"
+      variant="checkedBox"
     >
       {all ? (
         <Check aria-hidden="true" className="text-accent-fg h-3 w-3" />
       ) : (
         <Minus aria-hidden="true" className="text-accent-fg h-3 w-3" />
       )}
-    </button>
+    </ActionButton>
   )
 }
 

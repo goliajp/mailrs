@@ -123,6 +123,7 @@ export const adminEn = {
   'admin.domains.listName': 'the domain list',
   'admin.domains.newName': 'New domain name',
   'admin.domains.removedToast': 'Domain "{name}" removed',
+  'admin.domains.setupHelp': 'DNS setup',
   'admin.domains.steps':
     'To receive mail for a domain: add it here, point its MX record at {host}, then use Check to verify SPF, DKIM, DMARC and MX',
   'admin.domains.subtitle': '{steps}. A domain added here is accepted within a minute',
@@ -262,6 +263,7 @@ export const adminEn = {
   'admin.protocol.title': 'Protocol sign-ins',
   'admin.protocol.used': '{n} · last {last}',
   'admin.push.apns': 'iPhone (APNs)',
+  'admin.push.channel': 'Channel',
   'admin.push.day': 'Day',
   'admin.push.failed': 'Failed',
   'admin.push.note': 'Summed over all {n} accounts. Days are UTC days',

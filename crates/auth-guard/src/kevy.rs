@@ -27,6 +27,34 @@ fn number(raw: &[u8]) -> u64 {
 }
 
 impl Ops for Connection {
+    fn recent(&mut self, key: &str, now: u64, limit: u32, ttl: u64) -> io::Result<Option<u64>> {
+        let k = key.as_bytes();
+        let end = limit.saturating_sub(1) as i64;
+        let value = now.to_string();
+        let oldest = match self {
+            Connection::Embedded(store) => {
+                store.lpush(k, &[value.as_bytes()])?;
+                store.ltrim(k, 0, end)?;
+                self.expire(k, Duration::from_secs(ttl))?;
+                self.lrange(k, end, end)?.into_iter().next()
+            }
+            _ => {
+                let index = end.to_string();
+                let mut tx = self.multi()?;
+                tx.queue(&[b"LPUSH", k, value.as_bytes()])?;
+                tx.queue(&[b"LTRIM", k, b"0", index.as_bytes()])?;
+                tx.queue(&[b"EXPIRE", k, ttl.to_string().as_bytes()])?;
+                tx.queue(&[b"LINDEX", k, index.as_bytes()])?;
+                let mut replies = tx.exec_typed()?;
+                replies.next_int()?;
+                replies.next_ok()?;
+                replies.next_int()?;
+                replies.next_bulk()?
+            }
+        };
+        Ok(oldest.as_deref().map(number))
+    }
+
     fn get(&mut self, key: &str) -> io::Result<Option<u64>> {
         let v = Connection::get(self, key.as_bytes()).map_err(io::Error::from)?;
         Ok(v.as_deref().map(number))
@@ -233,7 +261,30 @@ impl LoginGuard for Arc<KevyLoginGuard> {
         let account = account.to_string();
         self.run("check", move |o, p, now| check(o, p, source, &account, now))
             .await
-            .unwrap_or(Verdict::Allowed)
+            .unwrap_or(Verdict::Locked {
+                retry_after_secs: 60,
+            })
+    }
+
+    async fn password_gate(&self, source: IpAddr, account: &str) -> (Verdict, u64) {
+        let account = account.to_string();
+        self.run("interactive", move |o, p, now| {
+            crate::login::interactive(o, p, source, &account, now)
+        })
+        .await
+        .unwrap_or((
+            Verdict::Locked {
+                retry_after_secs: 60,
+            },
+            0,
+        ))
+    }
+
+    async fn approved(&self, account: &str) -> io::Result<()> {
+        let key = crate::login::challenge_key(account);
+        self.run("approve", move |o, _, _| Ops::del(o, &[key]))
+            .await
+            .ok_or_else(|| io::Error::other("approval store unavailable"))
     }
 
     async fn failed(&self, source: IpAddr, account: &str) {
@@ -248,6 +299,13 @@ impl LoginGuard for Arc<KevyLoginGuard> {
         let account = account.to_string();
         self.run("succeeded", move |o, p, now| {
             record_success(o, p, source, &account, now)
+        })
+        .await;
+    }
+    async fn app_succeeded(&self, source: IpAddr, account: &str) {
+        let account = account.to_string();
+        self.run("app_succeeded", move |o, p, now| {
+            crate::login::record_familiar(o, p, source, &account, now)
         })
         .await;
     }
@@ -383,7 +441,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unavailable_store_preserves_rate_limit_fallback_but_cannot_authorize_credentials() {
+    async fn unavailable_store_defers_new_password_signins() {
         let g: Arc<dyn LoginGuard> = Arc::new(KevyLoginGuard::new(
             "kevy://127.0.0.1:1",
             LoginPolicy::default(),
@@ -392,7 +450,12 @@ mod tests {
         for _ in 0..6 {
             g.failed(ip, "a@x.test").await;
         }
-        assert_eq!(g.check(ip, "a@x.test").await, Verdict::Allowed);
+        assert_eq!(
+            g.check(ip, "a@x.test").await,
+            Verdict::Locked {
+                retry_after_secs: 60
+            }
+        );
         assert_eq!(
             g.protocol_password("a@x.test", "fixture").await,
             crate::login::ProtocolCheck::Unavailable

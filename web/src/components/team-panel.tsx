@@ -8,6 +8,7 @@ import { Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { TeamNotes } from '@/components/team-notes'
+import { ActionButton, SelectField } from '@/components/ui/form-controls'
 import {
   teamComposingAtom,
   teamConvOf,
@@ -62,8 +63,7 @@ function AssigneePicker({
   return (
     <label className="text-fg-muted ml-auto flex items-center gap-2 text-xs">
       {t('team.assignee')}
-      <select
-        className="border-border bg-bg rounded-md border px-2 py-1 text-xs"
+      <SelectField
         disabled={busy}
         onChange={(e) => void assign(e.target.value || null)}
         value={overview.assignee ?? ''}
@@ -74,16 +74,11 @@ function AssigneePicker({
             {m}
           </option>
         ))}
-      </select>
+      </SelectField>
       {overview.assignee !== me && (
-        <button
-          className="text-accent hover:opacity-80"
-          disabled={busy}
-          onClick={() => void assign(me)}
-          type="button"
-        >
+        <ActionButton disabled={busy} onClick={() => void assign(me)} type="button" variant="link">
           {t('team.assignMe')}
-        </button>
+        </ActionButton>
       )}
     </label>
   )
@@ -115,12 +110,12 @@ function DraftLine({ c, me, overview }: { c: TeamConv; me: string; overview: Wir
     <div className="space-y-1 text-xs">
       <div className="flex items-center gap-3">
         <span className="text-fg-secondary">{t('team.composing', { name: pointer.author })}</span>
-        <button className="text-accent" onClick={() => setOpen(!open)} type="button">
+        <ActionButton onClick={() => setOpen(!open)} type="button" variant="link">
           {t(readLabel(open))}
-        </button>
-        <button className="text-accent" onClick={() => void takeOver()} type="button">
+        </ActionButton>
+        <ActionButton onClick={() => void takeOver()} type="button" variant="link">
           {t('team.draft.takeOver')}
-        </button>
+        </ActionButton>
       </div>
       {last && (
         <p className="text-fg-muted">{t('team.draft.handoff', { from: last.from, to: last.to })}</p>

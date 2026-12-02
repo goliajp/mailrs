@@ -38,6 +38,8 @@ pub enum AccountPatch<'a> {
 pub trait AccountStore: NetKevy {
     fn net_configured(&self) -> bool;
 
+    fn receive_only(&self, address: &str) -> impl Future<Output = StoreResult<bool>> + Send;
+
     /// Whether `address` has an account, without reading it whole.
     fn exists(&self, address: &str) -> impl Future<Output = StoreResult<bool>> + Send;
 

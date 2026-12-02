@@ -10,7 +10,7 @@ vi.mock('@goliapkg/gds', () => ({ toast: { error: vi.fn(), info: vi.fn(), succes
 import { toast } from '@goliapkg/gds'
 
 import { findConversation } from '@/lib/mail-cache'
-import { offerSenderCorrection, senderOf } from '@/lib/sender-correction'
+import { prepareSenderCorrection, senderOf } from '@/lib/sender-correction'
 import { wireReclassifySender, wireUndoCorrection } from '@/wire/endpoints/sender-rules'
 
 afterEach(() => vi.clearAllMocks())
@@ -30,7 +30,10 @@ describe('sender correction', () => {
     vi.mocked(findConversation).mockReturnValue(row(['news@shop.test']))
     vi.mocked(wireReclassifySender).mockResolvedValue({ correction_id: 'c1', moved: 3 })
     vi.mocked(wireUndoCorrection).mockResolvedValue({ restored: 3 })
-    offerSenderCorrection('t1', 'mark-promotion', 'me@x.test')
+    const offerAfterMove = prepareSenderCorrection('t1', 'mark-promotion', 'me@x.test')
+    expect(toast.info).not.toHaveBeenCalled()
+    vi.mocked(findConversation).mockReturnValue(null)
+    offerAfterMove?.()
     expect(wireReclassifySender).not.toHaveBeenCalled()
     const offer = vi.mocked(toast.info).mock.calls[0][1] as { action: { onClick: () => void } }
     offer.action.onClick()
@@ -45,7 +48,7 @@ describe('sender correction', () => {
 
   it('an action that is not a correction offers nothing', () => {
     vi.mocked(findConversation).mockReturnValue(row(['news@shop.test']))
-    offerSenderCorrection('t1', 'archive', 'me@x.test')
+    expect(prepareSenderCorrection('t1', 'archive', 'me@x.test')).toBeUndefined()
     expect(toast.info).not.toHaveBeenCalled()
   })
 })

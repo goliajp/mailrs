@@ -17,10 +17,10 @@ import {
   todayStart,
   useGreeting,
 } from '@/components/dashboard'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { isMobileScreen } from '@/hooks/use-is-mobile'
 import { useSearchMail } from '@/hooks/use-search-mail'
 import { useLocale, useT } from '@/i18n'
-import { cn } from '@/lib/cn'
 import { isImportantConversation } from '@/lib/list-rows'
 import { dashboardKeys } from '@/lib/query-keys'
 import { authAtom } from '@/store/auth'
@@ -247,28 +247,25 @@ export function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <ActionButton
             aria-busy={refreshing}
             aria-label={t('home.refresh')}
-            className={cn(
-              'text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary flex h-8 w-8 items-center justify-center rounded-md transition-colors',
-              refreshing && 'animate-spin'
-            )}
             onClick={refetchAll}
             title={t('home.refreshShort')}
             type="button"
+            variant="icon"
           >
             <RefreshCw className="h-4 w-4" />
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             aria-keyshortcuts="C"
-            className="bg-accent hover:bg-accent-hover text-accent-fg flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
             onClick={handleCompose}
             type="button"
+            variant="primary"
           >
             <Pen className="h-3.5 w-3.5" />
             {t('home.compose')}
-          </button>
+          </ActionButton>
         </div>
       </div>
 
@@ -279,9 +276,9 @@ export function Dashboard() {
             aria-hidden="true"
             className="text-fg-muted pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
           />
-          <input
+          <TextField
             aria-label={t('home.search')}
-            className="border-border bg-surface text-fg placeholder:text-fg-muted focus:border-accent focus:ring-accent w-full rounded-lg border py-2.5 pr-4 pl-9 text-sm focus:ring-1 focus:outline-none"
+            className="w-full pr-4 pl-9"
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder={t('home.searchPlaceholder')}
             type="search"

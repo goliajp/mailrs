@@ -112,7 +112,7 @@ pub(crate) async fn store_alias(
         .core
         .upsert_local_alias(source, target)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|e| StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))?;
     // a new source domain is added to the domain index, which the admin
     // dropdowns read; the alias is already written, so a failure only warns
     if let Some((_, domain)) = source.split_once('@')

@@ -12,6 +12,8 @@ import {
   ConfirmAction,
 } from '@/components/admin-page'
 import { Copyable } from '@/components/copy-button'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -107,13 +109,14 @@ export function AdminAliases() {
       hideHeader: true,
       key: 'actions',
       cell: (a) => (
-        <button
-          className="text-danger text-xs hover:opacity-70"
+        <ActionButton
+          className="text-xs"
           onClick={() => setDeleteTarget(a)}
           type="button"
+          variant="destructiveLink"
         >
           {t('admin.delete')}
-        </button>
+        </ActionButton>
       ),
     },
   ]
@@ -154,54 +157,51 @@ export function AdminAliases() {
     <AdminPageShell
       actions={
         !adding && (
-          <button
-            className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
-            onClick={() => setAdding(true)}
-          >
+          <ActionButton onClick={() => setAdding(true)} variant="primary">
             {t('admin.aliases.add')}
-          </button>
+          </ActionButton>
         )
       }
       title={t('admin.aliases.title')}
     >
       {adding && (
-        <div className="border-border mb-4 space-y-2 rounded-lg border p-4">
+        <Panel className="mb-4 space-y-2">
           <div className="flex gap-2">
-            <input
+            <TextField
               aria-label={t('admin.aliases.sourceAddress')}
               autoFocus
-              className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
+              className="flex-1"
               onChange={(e) => setForm({ ...form, source_address: e.target.value })}
               placeholder="admin@example.com"
               value={form.source_address}
             />
-            <input
+            <TextField
               aria-label={t('admin.aliases.targetAddress')}
-              className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
+              className="flex-1"
               onChange={(e) => setForm({ ...form, target_address: e.target.value })}
               placeholder="user@example.com"
               value={form.target_address}
             />
           </div>
           <div className="flex gap-2">
-            <button
-              className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
+            <ActionButton
               disabled={!formValid || addAlias.isPending}
               onClick={handleAdd}
+              variant="primary"
             >
               {t(pendingLabel(addAlias.isPending, 'admin.saving', 'admin.save'))}
-            </button>
-            <button
-              className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
+            </ActionButton>
+            <ActionButton
               onClick={() => {
                 setForm(EMPTY_FORM)
                 setAdding(false)
               }}
+              variant="secondary"
             >
               {t('common.cancel')}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
 
       {renderList()}

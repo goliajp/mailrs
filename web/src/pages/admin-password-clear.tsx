@@ -7,7 +7,7 @@ import { useState } from 'react'
 
 import { ResetCodeButton } from '@/components/admin-accounts/reset-code-dialog'
 import { AdminPageShell, AdminTable, type Column } from '@/components/admin-page'
-import { inputClass } from '@/components/settings/_shared'
+import { TextAreaField, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { confirmPhrase, parseAddresses } from '@/lib/password-clear'
 import { authAtom } from '@/store/auth'
@@ -113,9 +113,9 @@ export function AdminPasswordClear() {
           <span className="text-fg-secondary text-xs font-medium">
             {t('admin.clear.onePerLine')}
           </span>
-          <textarea
+          <TextAreaField
             aria-label={t('admin.accounts.title')}
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setText(e.target.value)}
             placeholder="user@example.com"
             rows={5}
@@ -166,9 +166,9 @@ export function AdminPasswordClear() {
                     <span className="text-fg font-mono">{phrase}</span>
                     {t('admin.clear.typeAfter')}
                   </span>
-                  <input
+                  <TextField
                     aria-label={t('admin.clear.confirmation')}
-                    className={inputClass}
+                    className="w-full"
                     onChange={(e) => setTyped(e.target.value)}
                     value={typed}
                   />

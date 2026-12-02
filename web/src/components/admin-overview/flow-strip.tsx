@@ -2,8 +2,8 @@ import type { Lane, Stage, Tone } from './flow-model'
 import type { AdminFlow } from '@/wire/schemas/admin-flow'
 
 import { ChevronRight } from 'lucide-react'
-import { Link } from 'react-router'
 
+import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 
@@ -78,12 +78,9 @@ function StageCell({ stage }: { stage: Stage }) {
   )
   if (stage.to === undefined) return body
   return (
-    <Link
-      className="hover:bg-bg-secondary focus-visible:ring-accent flex min-w-0 flex-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      to={stage.to}
-    >
+    <TextLink className="min-w-0 flex-1" to={stage.to} variant="panel">
       {body}
-    </Link>
+    </TextLink>
   )
 }
 

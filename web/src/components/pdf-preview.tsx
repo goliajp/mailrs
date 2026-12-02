@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { either, useT } from '@/i18n'
 
 /// A PDF attachment shown in place, on request. Not sandboxed: Chrome
@@ -12,14 +13,15 @@ export function PdfPreview({ filename, url }: { filename: string; url: string })
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
+      <ActionButton
         aria-expanded={open}
-        className="text-fg-muted hover:bg-bg-secondary shrink-0 rounded-md px-2 py-0.5 text-xs transition-colors"
+        density="compact"
         onClick={() => setOpen((v) => !v)}
         type="button"
+        variant="secondary"
       >
         {t(either(open, 'pdf.hidePreview', 'compose.preview'))}
-      </button>
+      </ActionButton>
       {open && (
         <iframe
           className="border-border h-96 w-full basis-full border-t"

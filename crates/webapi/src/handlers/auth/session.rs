@@ -25,6 +25,8 @@ pub struct LoginRequest {
     pub password: String,
     #[serde(default)]
     pub totp_code: Option<String>,
+    #[serde(default)]
+    pub admin_code: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,7 +72,8 @@ pub async fn login(
         LoginEvent::new(Channel::Web, credential, source, &req.address, result)
             .with_user_agent(user_agent.as_deref())
     };
-    let verdict = guard.check(source, &req.address).await;
+    let (verdict, account_lock) = guard.password_gate(source, &req.address).await;
+    let challenged = account_lock > 0;
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(event(Credential::Password, Outcome::Locked))
@@ -84,6 +87,9 @@ pub async fn login(
             guard
                 .record(event(Credential::Password, Outcome::BadPassword))
                 .await;
+            if challenged && req.admin_code.is_none() {
+                return super::admin_code::prompt();
+            }
             // told why only after a password was tried, and counted as a
             // failure all the same; the page then offers the reset code
             if crate::handlers::auth_recovery::password_cleared_known(&state, &req.address).await {
@@ -93,6 +99,36 @@ pub async fn login(
         }
         Err(status) => return status.into_response(),
     };
+
+    if challenged {
+        match req.admin_code.as_deref() {
+            None => {
+                // Delivery errors stay in operator logs. An unauthenticated
+                // caller sees the same prompt for correct and wrong passwords.
+                if let Err(status) =
+                    super::admin_code::issue(&state, &acct.public.address, source).await
+                {
+                    tracing::error!(%status, "sign-in approval delivery failed");
+                }
+                guard
+                    .record(event(Credential::Password, Outcome::MfaRequired))
+                    .await;
+                return super::admin_code::prompt();
+            }
+            Some(code) => match super::admin_code::valid(&acct.public.address, source, code, false)
+            {
+                Ok(true) => {}
+                Ok(false) => {
+                    guard.failed(source, &req.address).await;
+                    guard
+                        .record(event(Credential::Password, Outcome::MfaFailed))
+                        .await;
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                Err(status) => return status.into_response(),
+            },
+        }
+    }
 
     // TOTP gate — if enrolled, require a 6-digit code (or a
     // recovery code) on the login request; otherwise short-circuit
@@ -139,6 +175,21 @@ pub async fn login(
     // The account comes from `acct`, which is what just authenticated. It is
     // never read from the request body: a caller naming somebody else's
     // address must not be able to attach their own Google account to it.
+    if challenged {
+        match super::admin_code::valid(
+            &acct.public.address,
+            source,
+            req.admin_code.as_deref().unwrap_or_default(),
+            true,
+        ) {
+            Ok(true) => {}
+            Ok(false) => return StatusCode::UNAUTHORIZED.into_response(),
+            Err(status) => return status.into_response(),
+        }
+        if guard.approved(&req.address).await.is_err() {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    }
     guard.succeeded(source, &req.address).await;
     claim_pending_link(&headers, &acct.public.address).await;
     let origin = crate::handlers::owner_notice::origin_of(&headers, &source.to_string());

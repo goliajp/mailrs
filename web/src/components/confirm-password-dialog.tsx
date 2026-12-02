@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { MobileModal } from '@/components/mobile-modal'
-import { btnPrimary, btnSecondary, inputClass } from '@/components/settings/_shared'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { useT } from '@/i18n'
 import { registerConfirmAsker } from '@/lib/confirm-asker'
@@ -96,10 +96,10 @@ function ConfirmPasswordDialog({ onDone }: { onDone: (confirmed: boolean) => voi
         </div>
         <label className="block space-y-1">
           <span className="text-fg-secondary text-sm font-medium">{t('login.password')}</span>
-          <input
+          <TextField
             autoComplete="current-password"
             autoFocus
-            className={`${inputClass} w-full`}
+            className="w-full"
             onChange={(e) => setPassword(e.target.value)}
             type="password"
             value={password}
@@ -108,10 +108,10 @@ function ConfirmPasswordDialog({ onDone }: { onDone: (confirmed: boolean) => voi
         {needsCode && (
           <label className="block space-y-1">
             <span className="text-fg-secondary text-sm font-medium">{t('confirm.code')}</span>
-            <input
+            <TextField
               autoCapitalize="none"
               autoComplete="one-time-code"
-              className={`${inputClass} w-full`}
+              className="w-full"
               inputMode="text"
               onChange={(e) => setCode(e.target.value)}
               spellCheck={false}
@@ -125,12 +125,12 @@ function ConfirmPasswordDialog({ onDone }: { onDone: (confirmed: boolean) => voi
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <button className={btnSecondary} onClick={() => onDone(false)} type="button">
+          <ActionButton onClick={() => onDone(false)} type="button" variant="secondary">
             {t('common.cancel')}
-          </button>
-          <button className={btnPrimary} disabled={busy || password === ''} type="submit">
+          </ActionButton>
+          <ActionButton disabled={busy || password === ''} type="submit" variant="primary">
             {t('confirm.continue')}
-          </button>
+          </ActionButton>
         </div>
       </form>
     </MobileModal>

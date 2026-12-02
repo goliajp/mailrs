@@ -1,65 +1,61 @@
-import { useState } from 'react'
-// lazy split-out: react-markdown + remark-gfm + rehype-highlight together
-// weigh ~150-200 kB minified once highlight.js's language pack is dragged in.
-// most received emails are plain-text and never hit this code path, so
-// loading it on demand keeps the chat hot path lean. consumers should wrap
-// the import in React.lazy + <Suspense> and only render this when a
-// `looksLikeMarkdown` heuristic actually flips to true.
+import 'highlight.js/styles/github-dark.css'
+
+import type { Components, ExtraProps } from 'react-markdown'
+
+import { useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
+import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { either, useT } from '@/i18n'
 
-function CodeBlock({ children, className, ...props }: React.HTMLAttributes<HTMLElement>) {
+function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPreElement>) {
   const t = useT()
+  const ref = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
-  const code = String(children).replace(/\n$/, '')
-  const lang = className?.replace('language-', '') ?? ''
 
-  const copy = () => {
-    navigator.clipboard.writeText(code)
+  const code = node?.children[0]
+  const classes = code?.type === 'element' ? code.properties.className : undefined
+  const lang = Array.isArray(classes)
+    ? classes.find((name) => String(name).startsWith('language-'))
+    : undefined
+
+  const copy = async () => {
+    await navigator.clipboard.writeText((ref.current?.textContent ?? '').replace(/\n$/, ''))
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
   return (
-    <div className="group relative overflow-hidden">
+    <div className="group relative">
+      <pre className="overflow-x-auto" ref={ref}>
+        {children}
+      </pre>
       {lang && (
-        <span className="text-fg-muted md:text-mini absolute top-2 right-10 text-xs opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-          {lang}
+        <span className="bg-bg-secondary text-fg-muted absolute top-1 right-12 px-1 text-xs">
+          {String(lang).slice('language-'.length)}
         </span>
       )}
-      <button
+      <ActionButton
         aria-label={t(either(copied, 'copy.toClipboard', 'copy.code'))}
-        className="touch-target text-fg-muted hover:bg-bg-secondary hover:text-fg md:text-mini absolute top-2 right-2 rounded-md px-1.5 py-0.5 text-xs opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+        className="absolute top-1 right-1"
+        density="compact"
         onClick={copy}
+        type="button"
+        variant="secondary"
       >
         {t(either(copied, 'copy.copiedBang', 'copy.short'))}
-      </button>
-      <code className={className} {...props}>
-        {children}
-      </code>
+      </ActionButton>
     </div>
   )
 }
 
-const markdownComponents = {
-  code: ({ children, className, ...props }: React.HTMLAttributes<HTMLElement>) => {
-    const isBlock = className?.startsWith('language-') || String(children).includes('\n')
-    if (isBlock) {
-      return (
-        <CodeBlock className={className} {...props}>
-          {children}
-        </CodeBlock>
-      )
-    }
-    return (
-      <code className={className} {...props}>
-        {children}
-      </code>
-    )
-  },
+const markdownComponents: Components = {
+  // A plain-text email must not fetch a sender-controlled tracking image.
+  pre: CodeBlock,
+  img: ({ alt }) => <span>{alt}</span>,
 }
 
 export function MarkdownViewer({ body }: { body: string }) {
@@ -67,12 +63,11 @@ export function MarkdownViewer({ body }: { body: string }) {
     <Markdown
       components={markdownComponents}
       rehypePlugins={[rehypeHighlight]}
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={[remarkGfm, remarkBreaks]}
     >
       {body}
     </Markdown>
   )
 }
 
-// default export so React.lazy can pick it up directly.
 export default MarkdownViewer

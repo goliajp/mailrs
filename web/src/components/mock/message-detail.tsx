@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileDown, Trash2 } from 'lucide-react'
 
 import { HtmlFrame } from '@/components/html-frame'
+import { ActionButton, ActionLink } from '@/components/ui/form-controls'
 import { useLocale, useT } from '@/i18n'
 import { mockKeys } from '@/lib/query-keys'
 import { mockRawUrl, wireDeleteMockMessage, wireReadMockMessage } from '@/wire/endpoints/mock'
 
-import { btnSecondary } from '../settings/_shared'
 import { errorText } from './errors'
 import { AttachmentList, CodeChips, LinkList } from './extracted'
 import { formatReceived, subjectLabel } from './format'
@@ -36,19 +36,19 @@ export function MessageBody({
           <h3 className="min-w-0 flex-1 text-base font-semibold break-words">
             {subjectLabel(message.subject, t('mobile.noSubject'))}
           </h3>
-          <a className={`${btnSecondary} inline-flex items-center gap-1`} download href={rawUrl}>
+          <ActionLink download href={rawUrl}>
             <FileDown aria-hidden className="h-4 w-4" />
             .eml
-          </a>
-          <button
+          </ActionLink>
+          <ActionButton
             aria-label={t('mock.deleteMessage')}
-            className={`${btnSecondary} hover:text-danger`}
             disabled={deleting}
             onClick={onDelete}
             type="button"
+            variant="destructiveSecondary"
           >
             <Trash2 aria-hidden className="h-4 w-4" />
-          </button>
+          </ActionButton>
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
           <HeaderRow label={t('admin.queue.from')} value={message.from} />

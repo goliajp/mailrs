@@ -32,6 +32,10 @@ impl AccountStore for CoreRpcState {
         self.net_url.is_some()
     }
 
+    async fn receive_only(&self, address: &str) -> StoreResult<bool> {
+        self.domain.receive_only(address).await.map_err(failed)
+    }
+
     async fn exists(&self, address: &str) -> StoreResult<bool> {
         super::purge_store::is_account(self, address).await
     }

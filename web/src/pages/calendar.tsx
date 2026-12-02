@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 
 import { EventDetail, MonthView, WeekView } from '@/components/calendar/calendar-views'
+import { ActionButton } from '@/components/ui/form-controls'
 import { either, useLocale, useT } from '@/i18n'
 import { daysOf, shift, startOfDay, windowOf } from '@/lib/calendar-grid'
 import { calendarKeys } from '@/lib/query-keys'
@@ -59,44 +60,44 @@ export function Calendar() {
     <div className="flex flex-col gap-3 p-3">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-fg mr-2 text-lg font-semibold">{t('calendar.title')}</h1>
-        <button
+        <ActionButton
           aria-label={t('calendar.previous')}
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md p-1.5"
           onClick={() => go({ date: dayParam(shift(view, anchor, -1)), event: null })}
           type="button"
+          variant="icon"
         >
           <ChevronLeft className="h-4 w-4" />
-        </button>
-        <button
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md px-2 py-1 text-sm"
+        </ActionButton>
+        <ActionButton
           onClick={() => go({ date: null, event: null })}
           type="button"
+          variant="secondary"
         >
           {t('calendar.today')}
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
           aria-label={t('calendar.next')}
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md p-1.5"
           onClick={() => go({ date: dayParam(shift(view, anchor, 1)), event: null })}
           type="button"
+          variant="icon"
         >
           <ChevronRight className="h-4 w-4" />
-        </button>
+        </ActionButton>
         <span className="text-fg text-sm font-medium" data-testid="calendar-heading">
           {heading}
         </span>
         <div className="ml-auto flex gap-1" role="tablist">
           {(['week', 'month'] as const).map((v) => (
-            <button
+            <ActionButton
               aria-selected={view === v}
-              className="aria-selected:bg-accent/10 aria-selected:text-accent text-fg-secondary rounded-md px-2 py-1 text-sm"
               key={v}
               onClick={() => go({ event: null, view: v })}
               role="tab"
               type="button"
+              variant="tab"
             >
               {t(either(v === 'week', 'calendar.week', 'calendar.month'))}
-            </button>
+            </ActionButton>
           ))}
         </div>
       </header>

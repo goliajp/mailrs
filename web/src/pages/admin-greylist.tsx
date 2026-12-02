@@ -15,6 +15,7 @@ import {
   AdminTableSkeleton,
   ConfirmAction,
 } from '@/components/admin-page'
+import { ActionButton, SelectField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -150,13 +151,14 @@ export function AdminGreylist() {
       hideHeader: true,
       key: 'actions',
       cell: (e) => (
-        <button
-          className="text-danger text-xs transition-colors hover:opacity-70"
+        <ActionButton
+          className="text-xs"
           onClick={() => setDeleteTarget(e)}
           type="button"
+          variant="destructiveLink"
         >
           {t('admin.delete')}
-        </button>
+        </ActionButton>
       ),
     },
   ]
@@ -206,22 +208,17 @@ export function AdminGreylist() {
     <AdminPageShell
       actions={
         !adding && (
-          <button
-            className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
-            onClick={() => setAdding(true)}
-            type="button"
-          >
+          <ActionButton onClick={() => setAdding(true)} type="button" variant="primary">
             {t('admin.greylist.add')}
-          </button>
+          </ActionButton>
         )
       }
       subtitle={`${t('admin.greylist.subtitle')} ${t('admin.greylist.rules')}`}
       title={t('admin.greylist.title')}
     >
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <select
+        <SelectField
           aria-label={t('admin.greylist.filterKind')}
-          className="border-border bg-bg-secondary rounded-md border px-2 py-1 text-sm"
           onChange={(e) => setFilter('kind', e.target.value)}
           value={filterKind ?? 'all'}
         >
@@ -231,10 +228,9 @@ export function AdminGreylist() {
               {t(KIND_LABELS[k])}
             </option>
           ))}
-        </select>
-        <select
+        </SelectField>
+        <SelectField
           aria-label={t('admin.greylist.filterList')}
-          className="border-border bg-bg-secondary rounded-md border px-2 py-1 text-sm"
           onChange={(e) => setFilter('list', e.target.value)}
           value={filterList ?? 'all'}
         >
@@ -244,7 +240,7 @@ export function AdminGreylist() {
               {t(LIST_LABELS[l])}
             </option>
           ))}
-        </select>
+        </SelectField>
       </div>
 
       {adding && (

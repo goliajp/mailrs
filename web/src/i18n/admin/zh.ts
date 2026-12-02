@@ -118,6 +118,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.domains.listName': '域名列表',
   'admin.domains.newName': '新域名',
   'admin.domains.removedToast': '已移除域名“{name}”',
+  'admin.domains.setupHelp': 'DNS 设置说明',
   'admin.domains.steps':
     '要为一个域名收信：先在这里添加，再把它的 MX 记录指向 {host}，然后点“检查”核对 SPF、DKIM、DMARC 和 MX',
   'admin.domains.subtitle': '{steps}。在这里添加的域名一分钟内生效',
@@ -249,6 +250,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.protocol.title': '协议登录',
   'admin.protocol.used': '{n} 次 · 最近 {last}',
   'admin.push.apns': 'iPhone（APNs）',
+  'admin.push.channel': '渠道',
   'admin.push.day': '日期',
   'admin.push.failed': '失败',
   'admin.push.note': '全部 {n} 个账号的合计，日期按 UTC 计',

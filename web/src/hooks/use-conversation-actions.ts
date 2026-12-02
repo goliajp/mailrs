@@ -30,7 +30,7 @@ import {
 import { currentLocale, tNow, useT } from '@/i18n'
 import { ACTIONS } from '@/lib/actions'
 import { errorText } from '@/lib/error-text'
-import { offerSenderCorrection } from '@/lib/sender-correction'
+import { prepareSenderCorrection } from '@/lib/sender-correction'
 import { snoozeSeconds } from '@/lib/snooze-choice'
 import { authAtom } from '@/store/auth'
 import { labelPickerAtom, lastUndoAtom, snoozePickerAtom } from '@/store/ui'
@@ -111,7 +111,6 @@ export function useConversationActions(): ConversationActions {
   // the undo `z` takes back, and the toast that offers it
   const finish = useCallback(
     (threadId: string, action: SingleAction, done: string) => {
-      offerSenderCorrection(threadId, action, getDefaultStore().get(authAtom)?.address ?? '')
       const undo = ACTIONS[action].undo
       if (undo) setLastUndo({ action: undo, threadId })
       if (!undo) {
@@ -142,9 +141,14 @@ export function useConversationActions(): ConversationActions {
         setPendingDelete(threadId)
         return
       }
+      const offer = prepareSenderCorrection(
+        threadId,
+        action,
+        getDefaultStore().get(authAtom)?.address ?? ''
+      )
       run(threadId, action, () => {
+        offer?.()
         if (!spec.done) {
-          offerSenderCorrection(threadId, action, getDefaultStore().get(authAtom)?.address ?? '')
           const undo = spec.undo
           if (undo) setLastUndo({ action: undo, threadId })
           return

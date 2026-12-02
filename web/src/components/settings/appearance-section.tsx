@@ -1,9 +1,13 @@
 import type { RemoteImages } from '@/store/settings'
 import type { ThemeMode } from '@goliapkg/gds'
 
+import { Switch } from '@goliapkg/gds'
 import { useAtom } from 'jotai'
 import { useCallback, useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import {
   hideSuspectedFraudAtom,
@@ -13,7 +17,7 @@ import {
 } from '@/store/settings'
 import { themeModeAtom } from '@/store/theme'
 
-import { cardClass, Field, SectionHeader, Toggle } from './_shared'
+import { Field } from './_shared'
 import { InboxSectionsCard } from './inbox-sections-card'
 import { LanguageField } from './language-field'
 import { SwipeCard } from './swipe-card'
@@ -67,73 +71,81 @@ export function AppearanceSection() {
     <div className="space-y-6">
       <SectionHeader title={t('settings.cat.appearance')} />
 
-      <div className={cardClass}>
+      <Panel>
         <LanguageField />
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <Field label={t('settings.appearance.theme')}>
           <div className="flex gap-1">
             {THEME_OPTIONS.map((opt) => (
-              <button
+              <ActionButton
                 aria-pressed={theme === opt.value}
-                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
-                  theme === opt.value
-                    ? 'bg-accent text-accent-fg'
-                    : 'bg-surface text-fg-secondary hover:bg-bg-secondary'
-                }`}
                 key={opt.value}
                 onClick={() => setTheme(opt.value)}
+                variant="tab"
               >
                 {t(opt.label)}
-              </button>
+              </ActionButton>
             ))}
           </div>
         </Field>
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <div className="space-y-3">
           <Field label={t('settings.appearance.notifications')}>
             <div className="flex flex-col items-end gap-1">
-              <Toggle checked={notifications} onChange={(v) => handleNotificationToggle(v)} />
+              <Switch
+                aria-label={t('settings.appearance.notifications')}
+                checked={notifications}
+                onChange={(v) => handleNotificationToggle(v)}
+              />
               {notificationError && <p className="text-danger text-xs">{notificationError}</p>}
             </div>
           </Field>
           <Field label={t('settings.appearance.sound')}>
-            <Toggle checked={notificationSound} onChange={setNotificationSound} />
+            <Switch
+              aria-label={t('settings.appearance.sound')}
+              checked={notificationSound}
+              onChange={setNotificationSound}
+            />
           </Field>
         </div>
-      </div>
+      </Panel>
 
-      <div className={cardClass}>
+      <Panel>
         <div className="space-y-1">
           <Field label={t('settings.appearance.images')}>
             <div className="flex gap-1">
               {REMOTE_IMAGE_OPTIONS.map((opt) => (
-                <button
+                <ActionButton
                   aria-pressed={remoteImages === opt.value}
-                  className={optionClass(remoteImages === opt.value)}
                   key={opt.value}
                   onClick={() => setRemoteImages(opt.value)}
+                  variant="tab"
                 >
                   {t(opt.label)}
-                </button>
+                </ActionButton>
               ))}
             </div>
           </Field>
           <p className="text-fg-muted text-xs">{t('settings.appearance.imagesHelp')}</p>
         </div>
-      </div>
+      </Panel>
 
       <SwipeCard />
 
       <InboxSectionsCard />
 
-      <div className={cardClass}>
+      <Panel>
         <div className="space-y-1">
           <Field label={t('settings.appearance.hideFraud')}>
-            <Toggle checked={hideSuspectedFraud} onChange={setHideSuspectedFraud} />
+            <Switch
+              aria-label={t('settings.appearance.hideFraud')}
+              checked={hideSuspectedFraud}
+              onChange={setHideSuspectedFraud}
+            />
           </Field>
           {/* Said plainly, because the alternative reading — that
               turning this off deletes less, or that turning it on
@@ -141,13 +153,7 @@ export function AppearanceSection() {
               assume. Nothing here throws mail away. */}
           <p className="text-fg-muted text-xs">{t('settings.appearance.hideFraudHelp')}</p>
         </div>
-      </div>
+      </Panel>
     </div>
   )
-}
-
-function optionClass(selected: boolean): string {
-  const base = 'rounded-md px-3 py-1.5 text-sm transition-colors'
-  if (selected) return `${base} bg-accent text-accent-fg`
-  return `${base} bg-surface text-fg-secondary hover:bg-bg-secondary`
 }

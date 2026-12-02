@@ -104,6 +104,14 @@ impl Directory for PgDirectory {
                 .is_some_and(|(account, _)| account.active),
             None => false,
         };
+        if let Some(ds) = &self.domain
+            && ds
+                .receive_only(user)
+                .await
+                .map_err(|e| Error::Store(e.to_string()))?
+        {
+            return Ok(None);
+        }
         if !active {
             return Ok(None);
         }

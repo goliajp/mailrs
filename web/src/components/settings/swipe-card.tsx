@@ -3,11 +3,13 @@ import type { SwipeChoice, SwipeSetting } from '@/lib/swipe'
 
 import { toast } from '@goliapkg/gds'
 
+import { SelectField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useSetSwipe, useSwipeSetting } from '@/hooks/use-swipe-setting'
 import { useT } from '@/i18n'
 import { SWIPE_CHOICES } from '@/lib/swipe'
 
-import { cardClass, Field } from './_shared'
+import { Field } from './_shared'
 import { errorText } from './rules-shared'
 
 const CHOICE_LABEL: Record<SwipeChoice, Key> = {
@@ -30,14 +32,13 @@ export function SwipeCard() {
   const choose = (side: keyof SwipeSetting, choice: SwipeChoice) =>
     save.mutate({ ...swipe, [side]: choice }, { onError: (e) => toast.error(errorText(e)) })
   return (
-    <div className={cardClass}>
+    <Panel>
       <div className="space-y-3">
         <h3 className="text-sm font-medium">{t('settings.appearance.swipe')}</h3>
         {SIDES.map(({ label, side }) => (
           <Field key={side} label={t(label)}>
-            <select
+            <SelectField
               aria-label={t(label)}
-              className="border-border bg-surface rounded-md border px-2 py-1 text-sm"
               onChange={(e) => choose(side, e.target.value as SwipeChoice)}
               value={swipe[side]}
             >
@@ -46,11 +47,11 @@ export function SwipeCard() {
                   {t(CHOICE_LABEL[c])}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
         ))}
         <p className="text-fg-muted text-xs">{t('settings.appearance.swipe.help')}</p>
       </div>
-    </div>
+    </Panel>
   )
 }

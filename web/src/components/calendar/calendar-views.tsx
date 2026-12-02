@@ -6,6 +6,7 @@ import { cx } from '@goliapkg/gds'
 import { useSetAtom } from 'jotai'
 import { useNavigate } from 'react-router'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useLocale, useT } from '@/i18n'
 import { eventsOn, sameDay, spanOf } from '@/lib/calendar-grid'
 import { openThreadAtom } from '@/store/ui'
@@ -27,9 +28,9 @@ export function EventDetail({ ev, onClose }: { ev: WireCalendarEvent; onClose: (
         <h2 className={cx('text-fg font-semibold', isStruck(ev) && 'line-through')}>
           {ev.summary}
         </h2>
-        <button className="text-fg-secondary hover:text-fg text-xs" onClick={onClose} type="button">
+        <ActionButton className="text-xs" onClick={onClose} type="button" variant="mutedLink">
           {t('common.close')}
-        </button>
+        </ActionButton>
       </div>
       <dl className="text-fg-secondary mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {span?.allDay && (
@@ -201,21 +202,19 @@ function EventChip({
   const locale = useLocale()
   const t = useT()
   return (
-    <button
-      className={cx(
-        'bg-accent/10 text-fg hover:bg-accent/20 w-full truncate rounded px-1.5 py-0.5 text-left text-xs',
-        isStruck(ev) && 'text-fg-muted line-through'
-      )}
+    <ActionButton
+      data-cancelled={isStruck(ev)}
       data-testid="calendar-event"
       onClick={() => onOpen(ev)}
       title={ev.summary}
       type="button"
+      variant="event"
     >
       <span className="text-fg-muted mr-1 tabular-nums">
         {timeOf(ev, locale, t('calendar.allDay'))}
       </span>
       {ev.summary}
-    </button>
+    </ActionButton>
   )
 }
 
@@ -230,16 +229,18 @@ function OpenMail({ threadId }: { threadId: string }) {
   const openThread = useSetAtom(openThreadAtom)
   const navigate = useNavigate()
   return (
-    <button
-      className="text-accent mt-3 text-xs hover:underline"
+    <ActionButton
+      className="mt-3"
+      density="compact"
       onClick={() => {
         openThread({ list: 'inbox', threadId, uid: null })
         navigate('/mail')
       }}
       type="button"
+      variant="link"
     >
       {t('calendar.openMail')}
-    </button>
+    </ActionButton>
   )
 }
 

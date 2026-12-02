@@ -6,6 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -17,15 +20,7 @@ import {
   wireTotpSetup,
 } from '@/wire/endpoints/auth'
 
-import {
-  btnDanger,
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  Field,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { Field } from './_shared'
 import { AppPasswordsCard } from './app-passwords-card'
 import { SessionsCard } from './sessions-card'
 
@@ -33,7 +28,8 @@ export function SecuritySection() {
   const t = useT()
   return (
     <div className="space-y-6">
-      <SectionHeader title={t('security.totp.title')} />
+      <SectionHeader title={t('settings.cat.security')} />
+      <h3 className="text-sm font-medium">{t('security.totp.title')}</h3>
       <TwoStepVerification />
       <AppPasswordsCard />
       <SessionsCard />
@@ -121,31 +117,31 @@ function TwoStepVerification() {
     return (
       <div className="flex items-center gap-2 text-sm" role="alert">
         {t('security.totp.statusUnavailable')}
-        <button className={btnSecondary} onClick={() => void statusQuery.refetch()} type="button">
+        <ActionButton onClick={() => void statusQuery.refetch()} type="button" variant="secondary">
           {t('common.retry')}
-        </button>
+        </ActionButton>
       </div>
     )
   }
   const enabled = statusQuery.data.enabled
   return (
     <>
-      <div className={cardClass}>
+      <Panel>
         <Field label={t('security.totp.status')}>
           <span className={statusClass(enabled)}>
             {t(pick(enabled, 'security.totp.enabled', 'security.totp.disabled'))}
           </span>
         </Field>
-      </div>
+      </Panel>
 
       {!enabled && !setup && (
-        <button className={btnPrimary} disabled={submitting} onClick={handleSetup} type="button">
+        <ActionButton disabled={submitting} onClick={handleSetup} type="button" variant="primary">
           {t('security.totp.setUp')}
-        </button>
+        </ActionButton>
       )}
 
       {setup && (
-        <div className={cardClass + ' space-y-4'}>
+        <Panel className="space-y-4">
           <h3 className="text-sm font-medium">{t('security.totp.scan')}</h3>
           <QRCodeSVG
             aria-label={t('security.totp.scan')}
@@ -177,50 +173,50 @@ function TwoStepVerification() {
           )}
 
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-            <input
+            <TextField
               aria-label={t('security.totp.code')}
               autoComplete="one-time-code"
-              className={inputClass + ' max-w-[200px]'}
+              className="w-full max-w-[200px]"
               inputMode="numeric"
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('security.totp.codePlaceholder')}
               value={code}
             />
-            <button
-              className={btnPrimary}
+            <ActionButton
               disabled={submitting}
               onClick={handleEnable}
               type="button"
+              variant="primary"
             >
               {t(pick(submitting, 'security.totp.verifying', 'security.totp.verifyEnable'))}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
 
       {enabled && (
-        <div className={cardClass + ' space-y-3'}>
+        <Panel className="space-y-3">
           <h3 className="text-sm font-medium">{t('security.totp.disableTitle')}</h3>
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-            <input
+            <TextField
               aria-label={t('security.totp.code')}
               autoComplete="one-time-code"
-              className={inputClass + ' max-w-[200px]'}
+              className="w-full max-w-[200px]"
               inputMode="numeric"
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('security.totp.codePlaceholder')}
               value={code}
             />
-            <button
-              className={btnDanger}
+            <ActionButton
               disabled={submitting}
               onClick={handleDisable}
               type="button"
+              variant="danger"
             >
               {t(pick(submitting, 'security.totp.disabling', 'security.totp.disableTitle'))}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
     </>
   )

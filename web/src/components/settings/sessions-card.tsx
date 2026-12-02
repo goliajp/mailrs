@@ -3,12 +3,14 @@ import type { WireSession } from '@/wire/schemas/sessions'
 import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useDateTime, useT } from '@/i18n'
 import { queryClient } from '@/lib/query-client'
 import { device } from '@/lib/user-agent'
 import { wireEndOtherSessions, wireEndSession, wireListSessions } from '@/wire/endpoints/sessions'
 
-import { btnSecondary, cardClass, SectionHeader } from './_shared'
+import { SubsectionHeading } from './_shared'
 import { errorText } from './rules-shared'
 
 const sessionsKey = ['settings', 'sessions'] as const
@@ -46,29 +48,29 @@ export function SessionsCard() {
   }
   return (
     <div className="space-y-3">
-      <SectionHeader title={t('sessions.title')} />
+      <SubsectionHeading title={t('sessions.title')} />
       {query.isError || (!query.data && query.fetchStatus !== 'fetching') ? (
         <div className="flex items-center gap-2 text-sm" role="alert">
           {t('sessions.unavailable')}
-          <button className={btnSecondary} onClick={() => void query.refetch()} type="button">
+          <ActionButton onClick={() => void query.refetch()} type="button" variant="secondary">
             {t('common.retry')}
-          </button>
+          </ActionButton>
         </div>
       ) : query.data?.length ? (
-        <ul className={`${cardClass} divide-border divide-y p-0`}>
+        <Panel as="ul">
           {query.data.map((s) => (
             <SessionRow key={s.id} onEnd={() => end(s.id)} session={s} />
           ))}
-        </ul>
+        </Panel>
       ) : (
         <p className="text-fg-muted text-sm" role="status">
           {t(query.data ? 'sessions.empty' : 'common.loading')}
         </p>
       )}
       {!query.isError && query.data && query.data.length > 1 && (
-        <button className={btnSecondary} onClick={endOthers} type="button">
+        <ActionButton onClick={endOthers} type="button" variant="secondary">
           {t('sessions.signOutOthers')}
-        </button>
+        </ActionButton>
       )}
     </div>
   )
@@ -94,9 +96,9 @@ function SessionRow({ onEnd, session }: { onEnd: () => void; session: WireSessio
         </p>
       </div>
       {!session.current && (
-        <button className={btnSecondary} onClick={onEnd} type="button">
+        <ActionButton onClick={onEnd} type="button" variant="secondary">
           {t('sessions.signOut')}
-        </button>
+        </ActionButton>
       )}
     </li>
   )

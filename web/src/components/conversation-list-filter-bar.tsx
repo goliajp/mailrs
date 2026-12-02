@@ -1,8 +1,11 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { SlidersHorizontal } from 'lucide-react'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 
 import { InboxSectionChips } from '@/components/inbox-section-bar'
+import { ActionButton } from '@/components/ui/form-controls'
+import { MenuSurface } from '@/components/ui/menu-surface'
+import { useDismissPopover } from '@/hooks/use-dismiss-popover'
 import { useCategoriesQuery } from '@/hooks/use-mail-queries'
 import { useOpenList } from '@/hooks/use-open-list'
 import { useWidestLabel } from '@/hooks/use-widest-label'
@@ -28,11 +31,6 @@ import {
 // 2026-07-16 — two fixed rows (user layout); selection is shown by a
 // deeper/solid background (no per-tab colors, no ring) — a uniform
 // segmented-control look.
-function panelChipClass(isActive: boolean, extra: string): string {
-  const base = `rounded-md px-2 py-0.5 transition-colors ${extra}`
-  if (isActive) return `${base} bg-fg text-bg`
-  return `${base} text-fg-secondary hover:bg-bg-secondary`
-}
 
 function sectionLabel(s: ImportanceSection): Key {
   if (s === null) return 'filters.priority.all'
@@ -55,16 +53,6 @@ function sortOptions(query: string): SortOrder[] {
   return ['newest', 'oldest', 'unread']
 }
 
-function tabButtonClass(isActive: boolean): string {
-  // `w-full`: the cell decides the width. A label never wraps: a tab
-  // broken over two lines reads as two things. The columns are never
-  // narrower than the widest label (see the grid), so none is cut either.
-  const base =
-    'h-full w-full cursor-pointer rounded-md px-1.5 py-1 text-xs leading-tight whitespace-nowrap transition-colors'
-  if (isActive) return `${base} bg-border-strong text-fg font-semibold`
-  return `${base} bg-bg-secondary text-fg-muted hover:bg-bg-tertiary hover:text-fg-secondary font-medium`
-}
-
 // memo'd because FilterBar takes no props — every parent re-render would
 // otherwise re-create the tabs + filter-panel JSX even though the
 // atom-backed state is identical.
@@ -78,20 +66,9 @@ export const FilterBar = memo(function FilterBar() {
   const selectedDomainsVal = useAtomValue(selectedDomainsAtom)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const t = useT()
-  const panelRef = useRef<HTMLDivElement>(null)
+  const panelRef = useDismissPopover(filtersOpen, () => setFiltersOpen(false))
 
   const { data: categories = [] } = useCategoriesQuery(selectedDomainsVal)
-
-  useEffect(() => {
-    if (!filtersOpen) return
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setFiltersOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [filtersOpen])
 
   const handleTab = useOpenList()
   const tabsRef = useRef<HTMLDivElement>(null)
@@ -104,9 +81,6 @@ export const FilterBar = memo(function FilterBar() {
     selectedDomains.length > 0 ||
     section === 'important' ||
     section === 'other'
-
-  let filterBtnClass = 'text-fg-muted hover:bg-bg-secondary'
-  if (filtersOpen || hasAdvancedFilters) filterBtnClass = 'text-accent'
 
   return (
     <div className="border-border flex items-start gap-1 border-b px-3 py-1.5">
@@ -125,17 +99,17 @@ export const FilterBar = memo(function FilterBar() {
         style={{ '--tab-min': `${widestTab}px` } as React.CSSProperties}
       >
         {MAIL_LIST_TABS.map((id) => (
-          <button
+          <ActionButton
             aria-selected={activeList === id}
-            className={tabButtonClass(activeList === id)}
             key={id}
             onClick={() => handleTab(id)}
             role="tab"
             tabIndex={tabStop(activeList === id || (activeList === 'label' && id === 'inbox'))}
             type="button"
+            variant="segment"
           >
             <span>{t(MAIL_LISTS[id].label)}</span>
-          </button>
+          </ActionButton>
         ))}
       </div>
 
@@ -155,31 +129,36 @@ export const FilterBar = memo(function FilterBar() {
           child, at its left end, where the panel — anchored to the
           button's right edge — opened under the folder column. */}
       <div className="relative ml-auto" ref={panelRef}>
-        <button
+        <ActionButton
+          aria-expanded={filtersOpen}
           aria-label={t('filters.toggle')}
-          className={`relative flex h-7 w-7 items-center justify-center rounded-md transition-all duration-150 ${filterBtnClass}`}
+          className="relative size-7"
           onClick={() => setFiltersOpen((prev) => !prev)}
           title={t('filters.title')}
+          variant="icon"
         >
           <SlidersHorizontal className="h-4 w-4" />
           {hasAdvancedFilters && (
             <span className="bg-accent absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full" />
           )}
-        </button>
+        </ActionButton>
 
         {filtersOpen && (
-          <div className="border-border bg-surface absolute top-full right-0 z-50 mt-1 w-56 rounded-lg border p-3 text-xs shadow-lg">
+          <MenuSurface className="w-56 p-3 text-xs" position="belowEnd">
             <div className="mb-3">
               <label className="text-fg-muted mb-1 block font-medium">{t('filters.sort')}</label>
               <div className="flex gap-1">
                 {sortOptions(searchQuery).map((s) => (
-                  <button
-                    className={panelChipClass(sortOrder === s, 'capitalize')}
+                  <ActionButton
+                    aria-pressed={sortOrder === s}
+                    className="capitalize"
+                    density="compact"
                     key={s}
                     onClick={() => setSortOrder(s)}
+                    variant="tab"
                   >
                     {t(sortLabel(s))}
-                  </button>
+                  </ActionButton>
                 ))}
               </div>
             </div>
@@ -190,16 +169,18 @@ export const FilterBar = memo(function FilterBar() {
               </label>
               <div className="flex flex-wrap gap-1">
                 {([null, 'important', 'other'] as ImportanceSection[]).map((s) => (
-                  <button
-                    className={panelChipClass(section === s, '')}
+                  <ActionButton
+                    aria-pressed={section === s}
+                    density="compact"
                     key={s ?? 'all'}
                     onClick={() => {
                       if (section === s) setSection(null)
                       else setSection(s)
                     }}
+                    variant="tab"
                   >
                     {t(sectionLabel(s))}
-                  </button>
+                  </ActionButton>
                 ))}
               </div>
             </div>
@@ -210,31 +191,36 @@ export const FilterBar = memo(function FilterBar() {
                   {t('filters.category')}
                 </label>
                 <div className="flex flex-wrap gap-1">
-                  <button
-                    className={panelChipClass(activeCategory === null, '')}
+                  <ActionButton
+                    aria-pressed={activeCategory === null}
+                    density="compact"
                     onClick={() => setActiveCategory(null)}
+                    variant="tab"
                   >
                     {t('sends.all')}
-                  </button>
+                  </ActionButton>
                   {categories.map((cat) => (
-                    <button
-                      className={panelChipClass(activeCategory === cat.category, 'capitalize')}
+                    <ActionButton
+                      aria-pressed={activeCategory === cat.category}
+                      className="capitalize"
+                      density="compact"
                       key={cat.category}
                       onClick={() => {
                         if (activeCategory === cat.category) setActiveCategory(null)
                         else setActiveCategory(cat.category)
                       }}
+                      variant="tab"
                     >
                       {cat.category}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
               </div>
             )}
 
             {hasAdvancedFilters && (
-              <button
-                className="border-border text-fg-muted hover:bg-bg-secondary mt-3 w-full rounded-md border py-1 text-center transition-colors"
+              <ActionButton
+                className="mt-3 w-full"
                 onClick={() => {
                   setSortOrder('newest')
                   setActiveCategory(null)
@@ -242,11 +228,12 @@ export const FilterBar = memo(function FilterBar() {
                   setSection(null)
                   setFiltersOpen(false)
                 }}
+                variant="outline"
               >
                 {t('filters.reset')}
-              </button>
+              </ActionButton>
             )}
-          </div>
+          </MenuSurface>
         )}
       </div>
     </div>

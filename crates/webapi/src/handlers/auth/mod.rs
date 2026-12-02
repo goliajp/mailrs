@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::WebState;
 use crate::handlers::conversations::{AuthedDisplayName, AuthedUser};
 
+mod admin_code;
 mod credentials;
 pub(crate) mod password;
 mod revoke;

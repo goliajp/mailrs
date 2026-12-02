@@ -4464,7 +4464,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The addresses an account was granted to send as, besides its own, its aliases and its email groups */
+        /** The addresses an account was granted to send as, besides its own and its email groups */
         get: operations["getAccountSendAs"];
         /** Replace an account's send-as grants; an empty list clears them */
         put: operations["setAccountSendAs"];
@@ -7963,6 +7963,8 @@ export interface components {
         LoginRequest: {
             address: string;
             password: string;
+            /** @description One-time super administrator approval for a challenged sign-in. */
+            admin_code?: string;
             totp_code?: string;
         };
         LoginResponse: {
@@ -9079,13 +9081,18 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Login successful */
+            /** @description Session issued or additional verification required */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoginResponse"];
+                    "application/json": components["schemas"]["LoginResponse"] | {
+                        /** @enum {boolean} */
+                        requires_totp: true;
+                        /** @enum {string} */
+                        factor?: "administrator";
+                    };
                 };
             };
             /** @description Invalid credentials */

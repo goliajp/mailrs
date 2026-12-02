@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from 'jotai'
 
 import { LabelDot } from '@/components/label-chip'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useLabels } from '@/hooks/use-labels'
 import { useT } from '@/i18n'
 import { activeLabelAtom, activeListAtom, selectLabelAtom } from '@/store/ui'
@@ -20,24 +21,18 @@ export function LabelBar() {
       role="toolbar"
     >
       {data.map((l) => (
-        <button
+        <ActionButton
           aria-pressed={activeList === 'label' && activeLabel === l.id}
-          className={chipClass(activeList === 'label' && activeLabel === l.id)}
+          density="compact"
           key={l.id}
           onClick={() => select(l.id)}
           type="button"
+          variant="tab"
         >
           <LabelDot color={l.color} />
           <span className="max-w-32 truncate">{l.name}</span>
-        </button>
+        </ActionButton>
       ))}
     </div>
   )
-}
-
-function chipClass(active: boolean): string {
-  const base =
-    'flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11'
-  if (active) return `${base} bg-bg-tertiary text-fg font-medium`
-  return `${base} text-fg-secondary hover:bg-bg-secondary`
 }

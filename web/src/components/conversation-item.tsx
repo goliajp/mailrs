@@ -10,16 +10,13 @@ import { CategoryBadge, ImportanceBadge } from '@/components/category-badge'
 import { ActionSheet, ContextMenu, useContextMenu } from '@/components/context-menu'
 import { RowLabels } from '@/components/label-chip'
 import { SenderAvatar } from '@/components/sender-avatar'
+import { ActionButton } from '@/components/ui/form-controls'
+import { MailRowButton } from '@/components/ui/mail-row-button'
 import { currentLocale, type Key, type Translate, useT } from '@/i18n'
 import { ACTIONS, rowActions, toggle } from '@/lib/actions'
 import { extractEmail, extractName } from '@/lib/avatar'
 import { formatDate, formatFullDate, formatTimeOfDay } from '@/lib/format'
-import {
-  MAIL_ROW_CONTENT,
-  MAIL_ROW_FOCUS,
-  MAIL_ROW_FRAME,
-  mailRowStateClass,
-} from '@/lib/list-row-class'
+import { MAIL_ROW_CONTENT, MAIL_ROW_FRAME, mailRowStateClass } from '@/lib/list-row-class'
 import { rowCategory } from '@/lib/row-category'
 
 export const ConversationItem = memo(function ConversationItem({
@@ -139,7 +136,7 @@ export const ConversationItem = memo(function ConversationItem({
           star buttons — no interactive content model — and React said so
           on every render. Empty, so its accessible name is the label
           below and nothing else. */}
-      <button
+      <MailRowButton
         // `aria-current`, not `aria-selected`: selected is only defined on
         // option / tab / row / gridcell and was ignored here. "The one the
         // reading pane is showing" is what current means.
@@ -161,7 +158,7 @@ export const ConversationItem = memo(function ConversationItem({
         // fixed height the virtualizer never has to re-measure anything,
         // so the overlap bug class is eliminated by construction —
         // no patch, no hack.
-        className={`absolute inset-0 z-0 ${MAIL_ROW_FOCUS}`}
+        layout="overlay"
         onClick={handleClick}
         onContextMenu={ctx.open}
         type="button"
@@ -235,28 +232,31 @@ export const ConversationItem = memo(function ConversationItem({
                 </span>
                 {!batchMode && (
                   <span className="pointer-events-auto absolute inset-y-0 right-0 hidden items-center gap-0.5 md:group-focus-within:flex md:group-hover:flex">
-                    <button
+                    <ActionButton
                       aria-label={t(archiveLabel(isArchived))}
-                      className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary rounded p-0.5"
+                      className="size-5"
                       onClick={(e) => {
                         e.stopPropagation()
                         onContextAction(convo.thread_id, archiveAction(isArchived))
                       }}
                       title={t(archiveLabel(isArchived))}
+                      variant="icon"
                     >
                       <ArchiveIcon archived={isArchived} className="h-3.5 w-3.5" />
-                    </button>
-                    <button
+                    </ActionButton>
+                    <ActionButton
                       aria-label={t(starLabel(isFlagged))}
-                      className={getStarClass({ density: 'desktop', isFlagged })}
+                      aria-pressed={isFlagged}
+                      className="size-5"
                       onClick={(e) => {
                         e.stopPropagation()
                         onContextAction(convo.thread_id, starAction(isFlagged))
                       }}
                       title={t(starLabel(isFlagged))}
+                      variant="star"
                     >
                       <Star className="h-3.5 w-3.5" fill={starFill(isFlagged)} />
-                    </button>
+                    </ActionButton>
                   </span>
                 )}
               </span>
@@ -265,28 +265,31 @@ export const ConversationItem = memo(function ConversationItem({
                   re-render path for hover changes). */}
               {!batchMode && (
                 <span className="pointer-events-auto flex items-center md:hidden">
-                  <button
+                  <ActionButton
                     aria-label={t(archiveLabel(isArchived))}
-                    className="mail-row-touch-action text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary rounded"
+                    className="mail-row-touch-action"
                     onClick={(e) => {
                       e.stopPropagation()
                       onContextAction(convo.thread_id, archiveAction(isArchived))
                     }}
                     title={t(archiveLabel(isArchived))}
+                    variant="icon"
                   >
                     <ArchiveIcon archived={isArchived} className="h-4 w-4" />
-                  </button>
-                  <button
+                  </ActionButton>
+                  <ActionButton
                     aria-label={t(starLabel(isFlagged))}
-                    className={getStarClass({ density: 'mobile', isFlagged })}
+                    aria-pressed={isFlagged}
+                    className="mail-row-touch-action"
                     onClick={(e) => {
                       e.stopPropagation()
                       onContextAction(convo.thread_id, starAction(isFlagged))
                     }}
                     title={t(starLabel(isFlagged))}
+                    variant="star"
                   >
                     <Star className="h-4 w-4" fill={starFill(isFlagged)} />
-                  </button>
+                  </ActionButton>
                 </span>
               )}
             </div>
@@ -364,19 +367,6 @@ function getSenderClass({ hasUnread, isOwn }: { hasUnread: boolean; isOwn: boole
   // double-ternary (`text-accent text-fg ...` resolves to the last token).
   const color = hasUnread ? 'text-fg font-semibold' : isOwn ? 'text-accent' : 'text-fg-secondary'
   return `truncate text-sm ${color}`
-}
-
-function getStarClass({
-  density,
-  isFlagged,
-}: {
-  density: 'desktop' | 'mobile'
-  isFlagged: boolean
-}): string {
-  const base =
-    density === 'mobile' ? 'mail-row-touch-action rounded' : 'hover:bg-bg-secondary rounded p-0.5'
-  const color = isFlagged ? 'text-warning' : 'text-fg-muted hover:text-fg-secondary'
-  return `${base} ${color}`
 }
 
 /** Which list the row is seen in, as the action table distinguishes them. */

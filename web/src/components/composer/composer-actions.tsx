@@ -4,6 +4,7 @@ import type { ComposerAi } from './use-composer-ai'
 import { Clock, Eye, Loader2, Send, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { sendLabel } from '@/lib/compose-labels'
 
@@ -14,9 +15,6 @@ const TONES: readonly { label: Key; value: string }[] = [
   { label: 'compose.tone.friendly', value: 'friendly' },
   { label: 'compose.tone.concise', value: 'concise' },
 ]
-
-const QUIET =
-  'text-accent hover:bg-accent/10 disabled:text-fg-muted flex h-8 shrink-0 items-center rounded-md px-2 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Send, schedule, template, the assistant and preview: the same bar in every shell. */
 export function ComposerActions({
@@ -47,43 +45,45 @@ export function ComposerActions({
             minute: '2-digit',
             month: 'short',
           })}
-          <button
+          <ActionButton
             aria-label={t('compose.clearSchedule')}
-            className="rounded-full p-0.5 hover:opacity-70"
+            className="size-5"
             onClick={() => {
               c.setScheduledAt('')
               setPicking(false)
             }}
             type="button"
+            variant="icon"
           >
             <X className="h-3 w-3" />
-          </button>
+          </ActionButton>
         </span>
       )}
-      <button
-        className="bg-accent hover:bg-accent-hover text-accent-fg flex h-8 shrink-0 items-center gap-1.5 rounded-md px-4 text-sm font-medium whitespace-nowrap transition-all hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+      <ActionButton
+        className="h-8 min-h-8 px-4"
         disabled={busy || c.offline}
         onClick={() => void c.send()}
         type="button"
+        variant="primary"
       >
         <Send className="h-3.5 w-3.5" />
         {t(sendLabel(busy))}
-      </button>
-      <button
+      </ActionButton>
+      <ActionButton
         aria-label={t('compose.schedule')}
         aria-pressed={picking}
-        className={scheduleClass(picking)}
         disabled={busy}
         onClick={() => setPicking((v) => !v)}
         title={t('compose.schedule')}
         type="button"
+        variant="icon"
       >
         <Clock className="h-4 w-4" />
-      </button>
+      </ActionButton>
       {picking && (
-        <input
+        <TextField
           aria-label={t('compose.scheduleTime')}
-          className="border-border bg-bg-secondary text-fg focus:border-accent h-8 w-44 max-w-full shrink-0 rounded-md border px-2 text-xs outline-none"
+          className="w-44 max-w-full"
           min={localDatetimeMin()}
           onChange={(e) => c.setScheduledAt(e.target.value)}
           type="datetime-local"
@@ -94,20 +94,21 @@ export function ComposerActions({
       <div className="bg-border mx-0.5 h-4 w-px" />
 
       <div className="relative flex shrink-0">
-        <button
+        <ActionButton
           aria-label={t('compose.polishWithTone', { tone: toneName(ai.tone, t) })}
-          className={QUIET}
+          density="compact"
           disabled={ai.polishing || busy}
           onClick={() => void ai.polish()}
           title={t('compose.polishWithTone', { tone: toneName(ai.tone, t) })}
           type="button"
+          variant="secondary"
         >
           {ai.polishing && <Loader2 className="h-3 w-3 animate-spin" />}
           {!ai.polishing && t('compose.polish')}
-        </button>
-        <select
+        </ActionButton>
+        <SelectField
           aria-label={t('compose.polishTone')}
-          className="text-accent hover:bg-accent/10 h-8 rounded-md bg-transparent px-1 text-xs focus-visible:outline disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-8 px-1 text-xs"
           disabled={ai.polishing || busy}
           onChange={(e) => ai.setTone(e.target.value)}
           value={ai.tone}
@@ -117,27 +118,28 @@ export function ComposerActions({
               {t(o.label)}
             </option>
           ))}
-        </select>
+        </SelectField>
       </div>
 
       {ai.canSuggest && (
-        <button
+        <ActionButton
           aria-label={t('compose.suggestReplies')}
-          className={QUIET}
+          density="compact"
           disabled={ai.suggesting || busy}
           onClick={() => void ai.suggest()}
           title={t('compose.suggestTitle')}
           type="button"
+          variant="secondary"
         >
           {ai.suggesting && <Loader2 className="h-3 w-3 animate-spin" />}
           {!ai.suggesting && t('compose.suggest')}
-        </button>
+        </ActionButton>
       )}
 
       {c.templates.length > 0 && (
-        <select
+        <SelectField
           aria-label={t('compose.applyTemplate')}
-          className="border-border bg-bg-secondary text-fg-secondary h-8 max-w-32 rounded-md border px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+          className="max-w-32"
           defaultValue=""
           disabled={busy}
           onChange={(e) => {
@@ -154,29 +156,33 @@ export function ComposerActions({
               {tpl.name}
             </option>
           ))}
-        </select>
+        </SelectField>
       )}
 
       <div className="ml-auto flex items-center gap-1">
-        <button
-          className="border-border text-fg hover:bg-bg-tertiary flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        <ActionButton
+          className="h-8 shrink-0 whitespace-nowrap"
+          density="compact"
           disabled={busy}
           onClick={onPreview}
           title={t('compose.previewTitle')}
           type="button"
+          variant="outline"
         >
           <Eye className="h-3.5 w-3.5" />
           {t('compose.preview')}
-        </button>
+        </ActionButton>
         {onCancel && (
-          <button
-            className="text-fg-muted hover:bg-bg-secondary flex h-8 shrink-0 items-center rounded-md px-3 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          <ActionButton
+            className="h-8 shrink-0"
+            density="compact"
             disabled={busy}
             onClick={onCancel}
             type="button"
+            variant="secondary"
           >
             {t('common.cancel')}
-          </button>
+          </ActionButton>
         )}
       </div>
     </div>
@@ -195,13 +201,6 @@ function localDatetimeMin(): string {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function scheduleClass(on: boolean): string {
-  const base =
-    'flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50'
-  if (on) return `${base} bg-accent/10 text-accent`
-  return `${base} text-fg-muted hover:bg-bg-secondary`
 }
 
 function toneName(tone: string, t: ReturnType<typeof useT>): string {

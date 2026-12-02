@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { ChevronUp, Maximize2, Minus, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import {
   closeComposerWindowAtom,
@@ -131,15 +132,16 @@ function WindowButton({
 }) {
   const t = useT()
   return (
-    <button
+    <ActionButton
       aria-label={t(label)}
-      className="text-fg-muted hover:bg-bg-tertiary hover:text-fg flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-7 w-7"
       disabled={disabled}
       onClick={onClick}
       title={t(label)}
       type="button"
+      variant="icon"
     >
       {children}
-    </button>
+    </ActionButton>
   )
 }

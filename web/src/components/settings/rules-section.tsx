@@ -1,22 +1,18 @@
 import type { WireRule } from '@/wire/schemas/rules'
 
-import { toast } from '@goliapkg/gds'
+import { Switch, toast } from '@goliapkg/gds'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { useLabels } from '@/hooks/use-labels'
 import { useApplyRule, useDeleteRule, useRules, useSaveRule } from '@/hooks/use-rules'
 import { useT } from '@/i18n'
 import { wirePreviewRule } from '@/wire/endpoints/rules'
 
-import {
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  ConfirmDialog,
-  SectionHeader,
-  Toggle,
-} from './_shared'
+import { ConfirmDialog } from './_shared'
 import { RuleForm } from './rule-form'
 import { errorText, PLAIN_ACTIONS, runToast } from './rules-shared'
 
@@ -41,13 +37,12 @@ export function RulesSection() {
   }
   return (
     <div className="space-y-4">
-      <SectionHeader title={t('settings.cat.rules')} />
-      <p className="text-fg-muted text-xs">{t('settings.rules.help')}</p>
+      <SectionHeader subtitle={t('settings.rules.help')} title={t('settings.cat.rules')} />
       {adding && <RuleForm initialQuery={fromSearch} onDone={done} />}
       {!adding && (
-        <button className={btnPrimary} onClick={() => setAdding(true)} type="button">
+        <ActionButton onClick={() => setAdding(true)} type="button" variant="primary">
           {t('settings.rules.new')}
-        </button>
+        </ActionButton>
       )}
       {(rules ?? []).map((r) => (
         <RuleRow key={r.id} rule={r} />
@@ -81,10 +76,11 @@ function RuleRow({ rule }: { rule: WireRule }) {
     }
   }
   return (
-    <div className={`${cardClass} space-y-2`}>
+    <Panel className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium">{rule.name}</span>
-        <Toggle
+        <Switch
+          aria-label={rule.name}
           checked={rule.enabled}
           onChange={(enabled) =>
             save.mutate(
@@ -97,16 +93,16 @@ function RuleRow({ rule }: { rule: WireRule }) {
       <p className="text-fg-secondary font-mono text-xs break-all">{rule.query}</p>
       <p className="text-sm">{rule.actions.map(describe).join(', ')}</p>
       <div className="flex justify-end gap-2">
-        <button className={btnSecondary} onClick={askToRun} type="button">
+        <ActionButton onClick={askToRun} type="button" variant="secondary">
           {t('settings.rules.applyExisting')}
-        </button>
-        <button
-          className={btnSecondary}
+        </ActionButton>
+        <ActionButton
           onClick={() => remove.mutate(rule.id, { onError: (e) => toast.error(errorText(e)) })}
           type="button"
+          variant="secondary"
         >
           {t('settings.rules.delete')}
-        </button>
+        </ActionButton>
       </div>
       {confirm !== null && (
         <ConfirmDialog
@@ -121,6 +117,6 @@ function RuleRow({ rule }: { rule: WireRule }) {
           }}
         />
       )}
-    </div>
+    </Panel>
   )
 }

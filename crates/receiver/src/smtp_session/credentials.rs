@@ -15,7 +15,9 @@ pub(super) async fn verify_credentials(
         return verify_namespace_token(ctx, username, password).await;
     }
     if ctx.users.verify(username, password) {
-        return true;
+        return permits_identity(ctx, username, false)
+            .await
+            .unwrap_or(false);
     }
     if let Some(ref cs) = ctx.credential_store {
         match cs.password_hash(username).await {
@@ -34,7 +36,9 @@ pub(super) async fn verify_credentials(
         match ds.password_hash(username).await {
             Ok(Some(hash)) => {
                 if UserStore::verify_hash(password, &hash) {
-                    return true;
+                    return permits_identity(ctx, username, false)
+                        .await
+                        .unwrap_or(false);
                 }
             }
             _ => {
@@ -45,9 +49,40 @@ pub(super) async fn verify_credentials(
     }
     // try LDAP as last fallback
     if let Some(ref ldap) = ctx.ldap_config {
-        return ldap.authenticate(username, password).await;
+        return permits_identity(ctx, username, false)
+            .await
+            .unwrap_or(false)
+            && ldap.authenticate(username, password).await;
     }
     false
+}
+
+pub(super) async fn permits_identity(
+    ctx: &ConnectionContext,
+    username: &str,
+    require_local: bool,
+) -> Result<bool, crate::AccountStoreError> {
+    if let Some(store) = &ctx.credential_store {
+        return store.permits_identity(username, require_local).await;
+    }
+    // A standalone receiver still shares the delivery alias table, even
+    // when users.toml is its credential authority.
+    if let Some(client) = &ctx.spam_lists_client {
+        use mailrs_alias_store_net::{AliasStore, NetworkKevyAliasStore};
+        let aliases = NetworkKevyAliasStore::new(client.url());
+        let username = username.to_owned();
+        let reserved = tokio::task::spawn_blocking(move || aliases.receive_only(&username))
+            .await
+            .map_err(|e| crate::AccountStoreError::Backend(e.to_string()))?
+            .map_err(|e| crate::AccountStoreError::Backend(e.to_string()))?;
+        if reserved {
+            return Ok(false);
+        }
+    }
+    if require_local && let Some(store) = &ctx.account_store {
+        return Ok(store.password_hash(username).await?.is_some());
+    }
+    Ok(!require_local)
 }
 
 /// `{namespace}@{mock domain}` with the namespace's SMTP token.

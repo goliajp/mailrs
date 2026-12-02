@@ -5,7 +5,7 @@
 //! `mailrs_server::domain_store`. Both mount the same `/v1/admin/aliases`
 //! contract from `mailrs_core_api::method::admin` so callers don't care.
 //!
-//! The trait is intentionally minimal: 4 methods, all sync `io::Result`.
+//! The trait is intentionally minimal, all sync `io::Result`.
 //! Async wrappers live at the caller (axum handlers already spawn on a
 //! blocking pool for the current KevyMailboxStore paths).
 
@@ -21,6 +21,23 @@ pub mod keys;
 /// Cycle / self-alias handling belongs to the impl (kevy uses a hop cap
 /// + byte-eq self-loop guard, see `mailrs_mailbox_kevy::KevyMailboxStore`).
 pub trait AliasStore: Send + Sync {
+    /// Exact source only. Catch-all routing must never shadow a login.
+    fn direct_target(&self, source: &str) -> io::Result<Option<String>>;
+
+    fn receive_only(&self, address: &str) -> io::Result<bool> {
+        let address = address.trim();
+        let lower = address.to_ascii_lowercase();
+        for source in std::iter::once(address).chain((lower != address).then_some(lower.as_str())) {
+            if self
+                .direct_target(source)?
+                .is_some_and(|target| !target.eq_ignore_ascii_case(address))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Resolve `address` through the alias chain. `Ok(Some(_))` = the
     /// terminal address; `Ok(None)` = no alias set (deliver to original,
     /// bounce, whatever the caller decides).
@@ -64,6 +81,10 @@ impl MemoryAliasStore {
 }
 
 impl AliasStore for MemoryAliasStore {
+    fn direct_target(&self, source: &str) -> io::Result<Option<String>> {
+        Ok(self.inner.lock().unwrap().get(source).cloned())
+    }
+
     fn resolve(&self, address: &str) -> io::Result<Option<String>> {
         // Match KevyMailboxStore's hop-cap semantics so tests written
         // against the trait behave uniformly regardless of backend.
@@ -184,6 +205,12 @@ pub fn assert_catch_all_contract(store: &dyn AliasStore) {
         Some(addr("bob")),
         "explicit alias must win over the catch-all"
     );
+
+    assert!(store.receive_only(&addr("sales")).unwrap());
+    assert!(store.receive_only(&addr("SALES")).unwrap());
+    assert!(!store.receive_only(&addr("bob")).unwrap());
+    store.upsert(&addr("Bob"), &addr("bob")).unwrap();
+    assert!(!store.receive_only(&addr("Bob")).unwrap());
 
     // 3. it does not rescue a deliberate alias with a dead target —
     //    that is a config error to surface, not to paper over

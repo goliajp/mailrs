@@ -299,6 +299,9 @@ export const en = {
   'list.snoozed': word('en', 'list.snoozed'),
   'list.snoozed.empty': 'Nothing snoozed',
   'login.accountEmail': 'Account Email',
+  'login.adminCode': 'Administrator approval code',
+  'login.adminHelp':
+    'Contact a super administrator to confirm this sign-in. The code works from your current IP address for 10 minutes.',
   'login.backToLogin': 'Back to login',
   'login.connectionFailed': 'Couldn’t reach the mail server. Check your connection and try again.',
   'login.email': 'Email',

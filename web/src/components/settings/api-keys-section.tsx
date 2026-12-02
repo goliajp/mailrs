@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Plus, SearchX } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -15,7 +17,7 @@ import {
   wireListAgentKeys,
 } from '@/wire/endpoints/settings'
 
-import { btnPrimary, btnSecondary, ConfirmDialog } from './_shared'
+import { ConfirmDialog } from './_shared'
 import { copyText } from './api-keys/copy-text'
 import { CreateKeyForm } from './api-keys/create-key-form'
 import { CreatedKeyPanel } from './api-keys/created-key-panel'
@@ -116,20 +118,16 @@ export function ApiKeysSection() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">{t('settings.apiKeys.title')}</h2>
-          <p className="text-fg-muted mt-0.5 text-xs">{t('settings.apiKeys.help')}</p>
-        </div>
-        <button
-          className={createButtonClass(adding)}
-          disabled={adding}
-          onClick={() => setAdding(true)}
-        >
-          <Plus aria-hidden className="h-4 w-4" />
-          {t('settings.apiKeys.create')}
-        </button>
-      </header>
+      <SectionHeader
+        actions={
+          <ActionButton disabled={adding} onClick={() => setAdding(true)} variant="primary">
+            <Plus aria-hidden className="h-4 w-4" />
+            {t('settings.apiKeys.create')}
+          </ActionButton>
+        }
+        subtitle={t('settings.apiKeys.help')}
+        title={t('settings.apiKeys.title')}
+      />
 
       {createdKey && <CreatedKeyPanel created={createdKey} onDismiss={() => setCreatedKey(null)} />}
 
@@ -224,12 +222,6 @@ export function ApiKeysSection() {
   )
 }
 
-function createButtonClass(adding: boolean): string {
-  const base = `${btnPrimary} inline-flex items-center gap-1.5`
-  if (adding) return `${base} pointer-events-none`
-  return base
-}
-
 function EmptyState({
   description,
   icon,
@@ -261,9 +253,9 @@ function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void })
       <p className="text-fg-secondary mt-1 text-xs">
         {errorMessage(error, t('settings.unknownError'))}
       </p>
-      <button className={`${btnSecondary} mt-2`} onClick={onRetry} type="button">
+      <ActionButton className="mt-2" onClick={onRetry} type="button" variant="secondary">
         {t('common.retry')}
-      </button>
+      </ActionButton>
     </div>
   )
 }

@@ -35,11 +35,14 @@ export function AdminTable<T>({
   return (
     <ScrollableTable>
       <table aria-label={label} className="w-full text-left text-sm">
-        <thead className="border-border border-b">
+        <thead className="border-border bg-bg-secondary border-b">
           <tr>
             {columns.map((c) => (
               <th
-                className={cn('text-fg-muted px-4 py-2 text-xs font-normal', alignClass(c.align))}
+                className={cn(
+                  'text-fg-secondary px-2.5 py-2 text-xs font-medium whitespace-nowrap @3xl:px-4',
+                  alignClass(c.align)
+                )}
                 key={c.key}
                 scope="col"
               >
@@ -53,7 +56,7 @@ export function AdminTable<T>({
             <Fragment key={rowKey(row)}>
               <tr className="border-border hover:bg-bg-secondary/60 border-b last:border-0">
                 {columns.map((c) => (
-                  <td className={cn('px-4 py-2.5', alignClass(c.align))} key={c.key}>
+                  <td className={cn('px-2.5 py-2.5 @3xl:px-4', alignClass(c.align))} key={c.key}>
                     {c.cell(row)}
                   </td>
                 ))}

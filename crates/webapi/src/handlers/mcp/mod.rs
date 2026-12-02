@@ -221,11 +221,16 @@ pub fn mcp_router(state: Arc<WebState>) -> axum::Router<Arc<WebState>> {
 /// path the REST endpoints use — an unauthenticated call runs with
 /// an empty user string and the tools return "not authenticated".
 pub async fn mcp_auth_middleware(
-    axum::extract::State(_state): axum::extract::State<Arc<WebState>>,
+    axum::extract::State(state): axum::extract::State<Arc<WebState>>,
     req: axum::http::Request<axum::body::Body>,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let auth = crate::session::resolve_auth_from_headers(req.headers()).await;
+    if let Some(auth) = &auth
+        && let Err(status) = crate::session::active_principal(&state, &auth.user).await
+    {
+        return axum::response::IntoResponse::into_response(status);
+    }
     // a send-only key has no tool it may call
     if auth
         .as_ref()

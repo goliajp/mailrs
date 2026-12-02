@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton } from '@/components/ui/form-controls'
+import { MenuSurface } from '@/components/ui/menu-surface'
 import { useT } from '@/i18n'
 import { rovingKeyDown } from '@/lib/roving'
 
@@ -40,28 +42,23 @@ export function ActionSheet({
         </div>
         <div className="px-2 pb-2">
           {items.map((item, idx) => (
-            <button
-              className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
-                item.danger ? 'text-danger active:bg-danger/10' : 'text-fg active:bg-bg-secondary'
-              }`}
+            <ActionButton
               key={`${item.label}-${idx}`}
               onClick={() => {
                 item.onClick()
                 onClose()
               }}
+              variant={item.danger ? 'destructiveMenuItem' : 'menuItem'}
             >
               {item.icon && <span className="shrink-0">{item.icon}</span>}
               {item.label}
-            </button>
+            </ActionButton>
           ))}
         </div>
         <div className="border-border border-t px-2 pt-1 pb-2">
-          <button
-            className="text-fg-muted active:bg-bg-secondary w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors"
-            onClick={onClose}
-          >
+          <ActionButton className="w-full" onClick={onClose} type="button" variant="secondary">
             {t('common.cancel')}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </MobileModal>
@@ -79,6 +76,26 @@ export function ContextMenu({
   position: null | Position
 }) {
   const ref = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const menu = ref.current
+    if (!position || !menu) return
+    const place = () => {
+      const gap = 8
+      menu.style.left =
+        Math.max(gap, Math.min(position.x, window.innerWidth - menu.offsetWidth - gap)) + 'px'
+      menu.style.top =
+        Math.max(gap, Math.min(position.y, window.innerHeight - menu.offsetHeight - gap)) + 'px'
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(menu)
+    window.addEventListener('resize', place)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [position])
 
   useEffect(() => {
     if (!position) return
@@ -108,28 +125,15 @@ export function ContextMenu({
   // virtualized list rows + SwipeableRow both apply transforms, which
   // would otherwise re-anchor `position: fixed` to the row instead of
   // the viewport — see CSS containing-block rules).
-  const style: React.CSSProperties = {
-    left: position.x,
-    position: 'fixed',
-    top: position.y,
-    zIndex: 50,
-  }
-
   return createPortal(
-    <div
-      className="border-border bg-surface hidden min-w-[160px] rounded-lg border py-1 shadow-lg md:block"
+    <MenuSurface
       onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', 'vertical')}
+      position="cursor"
       ref={ref}
       role="menu"
-      style={style}
     >
       {items.map((item) => (
-        <button
-          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors ${
-            item.danger
-              ? 'text-danger hover:bg-danger/10'
-              : 'text-fg-secondary hover:bg-bg-secondary'
-          }`}
+        <ActionButton
           key={item.label}
           onClick={() => {
             item.onClick()
@@ -138,12 +142,13 @@ export function ContextMenu({
           role="menuitem"
           tabIndex={-1}
           type="button"
+          variant={item.danger ? 'destructiveMenuItem' : 'menuItem'}
         >
           {item.icon && <span className="shrink-0">{item.icon}</span>}
           {item.label}
-        </button>
+        </ActionButton>
       ))}
-    </div>,
+    </MenuSurface>,
     document.body
   )
 }

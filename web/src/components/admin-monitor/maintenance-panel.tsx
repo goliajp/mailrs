@@ -6,6 +6,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { AdminSection, ConfirmAction } from '@/components/admin-page'
+import { SelectField, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
@@ -13,8 +14,6 @@ import { adminKeys } from '@/lib/query-keys'
 import { wireOpsMaintenance } from '@/wire/endpoints/ops'
 
 import { DURATIONS } from './texts'
-
-const FIELD = 'border-border bg-bg-secondary rounded-md border px-3 py-1.5 text-sm'
 
 /**
  * Maintenance: on until when and by whom, how many notifications it holds;
@@ -57,9 +56,8 @@ export function MaintenancePanel({ state }: { state: WireOpsDaemonState }) {
         )}
         <p className="text-fg-muted text-xs">{t('admin.monitor.maintenanceHelp')}</p>
         <div className="flex flex-wrap gap-2">
-          <select
+          <SelectField
             aria-label={t('admin.monitor.duration')}
-            className={FIELD}
             onChange={(e) => setForSecs(Number(e.target.value))}
             value={forSecs}
           >
@@ -68,10 +66,10 @@ export function MaintenancePanel({ state }: { state: WireOpsDaemonState }) {
                 {t(d.key)}
               </option>
             ))}
-          </select>
-          <input
+          </SelectField>
+          <TextField
             aria-label={t('admin.monitor.reason')}
-            className={`${FIELD} flex-1`}
+            className="flex-1"
             onChange={(e) => setReason(e.target.value)}
             placeholder={t('admin.monitor.reason')}
             value={reason}

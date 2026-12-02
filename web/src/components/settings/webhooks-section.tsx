@@ -2,20 +2,16 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
 import { wireCreateWebhook, wireDeleteWebhook, wireListWebhooks } from '@/wire/endpoints/settings'
 
-import {
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  ConfirmDialog,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { ConfirmDialog } from './_shared'
 
 /** The events a subscription can name (crates/core-api/src/webhook_events.rs, `ALL`). */
 const EVENTS = [
@@ -98,12 +94,14 @@ export function WebhooksSection() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <SectionHeader title={t('settings.cat.webhooks')} />
-        <button className={btnPrimary} onClick={() => setAdding(true)}>
-          {t('settings.webhooks.add')}
-        </button>
-      </div>
+      <SectionHeader
+        actions={
+          <ActionButton onClick={() => setAdding(true)} variant="primary">
+            {t('settings.webhooks.add')}
+          </ActionButton>
+        }
+        title={t('settings.cat.webhooks')}
+      />
 
       {createdSecret && (
         <div className="border-warning bg-warning/10 rounded-lg border p-4" role="status">
@@ -113,25 +111,27 @@ export function WebhooksSection() {
             <code className="bg-bg-secondary flex-1 rounded px-3 py-1.5 font-mono text-sm">
               {createdSecret}
             </code>
-            <button className={btnPrimary} onClick={() => copyToClipboard(createdSecret)}>
+            <ActionButton onClick={() => copyToClipboard(createdSecret)} variant="primary">
               {t('common.copy')}
-            </button>
+            </ActionButton>
           </div>
-          <button
-            className="text-fg-secondary mt-2 text-xs transition-colors hover:opacity-70"
+          <ActionButton
+            className="mt-2"
+            density="compact"
             onClick={() => setCreatedSecret(null)}
+            variant="mutedLink"
           >
             {t('compose.dismiss')}
-          </button>
+          </ActionButton>
         </div>
       )}
 
       {adding && (
-        <div className={cardClass + ' space-y-3'}>
-          <input
+        <Panel className="space-y-3">
+          <TextField
             aria-label={t('settings.webhooks.url')}
             autoFocus
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setForm({ ...form, url: e.target.value })}
             placeholder="https://example.com/webhook"
             type="url"
@@ -141,9 +141,9 @@ export function WebhooksSection() {
             <label className="text-fg-secondary mb-1 block text-xs font-medium">
               {t('settings.webhooks.eventType')}
             </label>
-            <select
+            <SelectField
               aria-label={t('settings.webhooks.eventType')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setForm({ ...form, event_type: e.target.value })}
               value={form.event_type}
             >
@@ -152,31 +152,31 @@ export function WebhooksSection() {
                   {ev}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
-          <input
+          <TextField
             aria-label={t('settings.webhooks.filterSender')}
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setForm({ ...form, filter_sender: e.target.value })}
             placeholder={t('settings.webhooks.filterSenderOptional')}
             value={form.filter_sender}
           />
-          <input
+          <TextField
             aria-label={t('settings.webhooks.filterThread')}
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setForm({ ...form, filter_thread_id: e.target.value })}
             placeholder={t('settings.webhooks.filterThreadOptional')}
             value={form.filter_thread_id}
           />
           <div className="flex gap-2">
-            <button className={btnPrimary} disabled={creating} onClick={handleCreate}>
+            <ActionButton disabled={creating} onClick={handleCreate} variant="primary">
               {t(createLabel(creating))}
-            </button>
-            <button className={btnSecondary} onClick={() => setAdding(false)}>
+            </ActionButton>
+            <ActionButton onClick={() => setAdding(false)} variant="secondary">
               {t('common.cancel')}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
 
       {webhooks.length === 0 && !adding && (
@@ -184,7 +184,7 @@ export function WebhooksSection() {
       )}
 
       {webhooks.map((wh) => (
-        <div className={cardClass} key={wh.id}>
+        <Panel key={wh.id}>
           <div className="flex items-start justify-between">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium" title={wh.url}>
@@ -213,11 +213,16 @@ export function WebhooksSection() {
                 </span>
               </div>
             </div>
-            <button className="text-danger ml-3 text-xs" onClick={() => setDeleteTarget(wh.id)}>
+            <ActionButton
+              className="ml-3"
+              density="compact"
+              onClick={() => setDeleteTarget(wh.id)}
+              variant="destructiveLink"
+            >
               {t('settings.rules.delete')}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       ))}
 
       {deleteTarget !== null && (

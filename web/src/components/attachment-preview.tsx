@@ -1,12 +1,12 @@
 import type { AttachmentInfo } from '@/lib/types'
 
-import { Download, File, FileText, X } from 'lucide-react'
-import { useState } from 'react'
+import { Download, File, FileText } from 'lucide-react'
 
 import { Copyable, CopyButton } from '@/components/copy-button'
-import { MobileModal } from '@/components/mobile-modal'
+import { ImagePreview } from '@/components/image-preview'
 import { OfficePreview } from '@/components/office-preview'
 import { PdfPreview } from '@/components/pdf-preview'
+import { ActionLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatSize } from '@/lib/format'
 import { visibleAttachments } from '@/lib/inline-attachments'
@@ -92,88 +92,40 @@ function FileRow({ att, index, uid }: { att: AttachmentInfo; index: number; uid:
       )}
       <div className="min-w-0 flex-1">
         <p className="text-fg-secondary truncate">
-          <a className="hover:underline" href={url} rel="noopener noreferrer" target="_blank">
+          <ActionLink href={url} rel="noopener noreferrer" target="_blank" variant="filename">
             {att.filename}
-          </a>
+          </ActionLink>
         </p>
         <p className="text-fg-muted text-xs">
           {att.content_type} · {formatSize(att.size)}
         </p>
       </div>
       <CopyButton value={att.filename} />
-      <a
+      <ActionLink
         aria-label={t('attachment.downloadNamed', { name: att.filename })}
-        className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary shrink-0 rounded-md p-1"
+        className="inline-flex items-center justify-center"
         download={att.filename}
         href={url}
         title={t('attachment.download')}
+        variant="icon"
       >
         <Download className="h-4 w-4" />
-      </a>
+      </ActionLink>
       {att.content_type === 'application/pdf' && <PdfPreview filename={att.filename} url={url} />}
       {isOfficeFile(att.content_type, att.filename) && <OfficePreview index={index} uid={uid} />}
     </div>
   )
 }
 
-// lightbox modal for full-size image preview
-function ImageLightbox({ alt, onClose, src }: { alt: string; onClose: () => void; src: string }) {
-  const t = useT()
-  return (
-    <MobileModal className="bg-black/70" onClose={onClose} open>
-      <div
-        aria-label={t('attachment.imagePreview', { name: alt })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          aria-label={t('attachment.closePreview')}
-          className="absolute top-4 right-4 rounded-md bg-black/50 p-2 text-white transition-colors hover:bg-black/70"
-          onClick={onClose}
-        >
-          <X className="h-5 w-5" />
-        </button>
-        <img
-          alt={alt}
-          className="max-h-[90vh] max-w-[90vw] rounded-md object-contain shadow-lg"
-          decoding="async"
-          src={src}
-        />
-      </div>
-    </MobileModal>
-  )
-}
-
-// single image thumbnail with click-to-expand
 function ImageThumbnail({ att, index, uid }: { att: AttachmentInfo; index: number; uid: number }) {
-  const t = useT()
-  const [lightboxOpen, setLightboxOpen] = useState(false)
-  const url = attachmentUrl(uid, index)
-
   return (
-    <>
-      <div className="group relative overflow-hidden">
-        <button
-          className="border-border block overflow-hidden rounded-md border transition-shadow hover:shadow-md"
-          onClick={() => setLightboxOpen(true)}
-          title={t('attachment.enlarge', { name: att.filename })}
-        >
-          <img
-            alt={att.filename}
-            className="max-h-32 object-contain"
-            decoding="async"
-            loading="lazy"
-            src={url}
-          />
-        </button>
-        <p className="text-fg-muted mt-1 truncate text-xs">
-          <Copyable value={att.filename}>{att.filename}</Copyable>
-          <span className="text-fg-muted ml-1">({formatSize(att.size)})</span>
-        </p>
-      </div>
-      {lightboxOpen && (
-        <ImageLightbox alt={att.filename} onClose={() => setLightboxOpen(false)} src={url} />
-      )}
-    </>
+    <div className="group relative min-w-0">
+      <ImagePreview name={att.filename} url={attachmentUrl(uid, index)} />
+      <p className="text-fg-muted mt-1 truncate text-xs">
+        <Copyable value={att.filename}>{att.filename}</Copyable>
+        <span className="text-fg-muted ml-1">({formatSize(att.size)})</span>
+      </p>
+    </div>
   )
 }
 

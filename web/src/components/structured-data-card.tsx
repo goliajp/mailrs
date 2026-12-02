@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 
 import { Copyable } from '@/components/copy-button'
+import { ActionLink } from '@/components/ui/form-controls'
 import { currentLocale, useT } from '@/i18n'
 
 export function StructuredDataCard({ data }: { data: StructuredData }) {
@@ -121,14 +122,9 @@ export function StructuredDataCard({ data }: { data: StructuredData }) {
               )}
               {e.location && <p>{e.location}</p>}
               {e.url && isSafeUrl(e.url) && (
-                <a
-                  className="text-accent hover:underline"
-                  href={e.url}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
+                <ActionLink href={e.url} rel="noopener noreferrer" target="_blank" variant="inline">
                   {t('structured.details')}
-                </a>
+                </ActionLink>
               )}
             </div>
           </div>
@@ -143,14 +139,15 @@ export function StructuredDataCard({ data }: { data: StructuredData }) {
               </span>
             </div>
             {a.url && isSafeUrl(a.url) && (
-              <a
-                className="text-accent mt-1 inline-block text-xs hover:underline"
+              <ActionLink
+                className="mt-1 inline-block text-xs"
                 href={a.url}
                 rel="noopener noreferrer"
                 target="_blank"
+                variant="inline"
               >
                 {a.name || t('drafts.open')}
-              </a>
+              </ActionLink>
             )}
           </div>
         ))}

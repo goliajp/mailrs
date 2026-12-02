@@ -1,6 +1,7 @@
 import { toast } from '@goliapkg/gds'
 import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { wireGetMessageSource } from '@/wire/endpoints/mail'
@@ -25,21 +26,19 @@ export function MessageSource({ uid }: { uid: number }) {
     return (
       <div className="mt-2">
         <div className="mb-1 flex items-center gap-3">
-          <button
-            className="text-fg-muted hover:text-fg text-xs underline"
-            onClick={() => setSource(null)}
-          >
+          <ActionButton density="compact" onClick={() => setSource(null)} variant="mutedLink">
             {t('source.hide')}
-          </button>
-          <button
-            className="text-fg-muted hover:text-fg text-xs underline"
+          </ActionButton>
+          <ActionButton
+            density="compact"
             onClick={() => {
               void navigator.clipboard.writeText(source)
               toast.success(t('common.copied'))
             }}
+            variant="mutedLink"
           >
             {t('common.copy')}
-          </button>
+          </ActionButton>
         </div>
         {/* Monospaced and not re-wrapped: a folded header means
             something, and rewrapping it to the pane width would be
@@ -52,13 +51,15 @@ export function MessageSource({ uid }: { uid: number }) {
   }
 
   return (
-    <button
-      className="text-fg-muted hover:text-fg mt-2 text-xs underline"
+    <ActionButton
+      className="mt-2"
+      density="compact"
       disabled={loading}
       onClick={() => void load()}
+      variant="mutedLink"
     >
       {t(viewLabel(loading))}
-    </button>
+    </ActionButton>
   )
 }
 

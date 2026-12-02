@@ -1,5 +1,6 @@
 import { useId } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 import { useAccountDraft } from './account-draft'
@@ -30,14 +31,14 @@ export function AddAccountForm() {
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.username')}
-          <input
+          <TextField
             aria-describedby={
               invalidUsername ? `${addressErrorId}-username` : conflict ? addressErrorId : undefined
             }
             aria-invalid={invalidUsername || conflict || undefined}
             autoCapitalize="none"
             autoFocus
-            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            className="min-w-0"
             onChange={(e) => setForm({ ...form, address: e.target.value })}
             onPaste={(event) => {
               const address = event.clipboardData.getData('text').trim()
@@ -53,13 +54,13 @@ export function AddAccountForm() {
         </label>
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.col.domain')}
-          <input
+          <TextField
             aria-describedby={
               invalidDomain ? `${addressErrorId}-domain` : conflict ? addressErrorId : undefined
             }
             aria-invalid={invalidDomain || conflict || undefined}
             autoCapitalize="none"
-            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            className="min-w-0"
             onChange={(e) => setForm({ ...form, domain: e.target.value })}
             placeholder="example.com"
             spellCheck={false}
@@ -87,17 +88,17 @@ export function AddAccountForm() {
         )}
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.displayName')}
-          <input
-            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+          <TextField
+            className="min-w-0"
             onChange={(e) => setForm({ ...form, displayName: e.target.value })}
             value={form.displayName}
           />
         </label>
         <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
           {t('admin.password')}
-          <input
+          <TextField
             autoComplete="new-password"
-            className="border-border bg-bg-secondary text-fg min-w-0 rounded-md border px-3 py-1.5"
+            className="min-w-0"
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             type="password"
             value={form.password}
@@ -105,20 +106,12 @@ export function AddAccountForm() {
         </label>
       </div>
       <div className="flex gap-2">
-        <button
-          className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
-          disabled={incomplete || pending}
-          type="submit"
-        >
+        <ActionButton disabled={incomplete || pending} type="submit" variant="primary">
           {t(saveLabel(pending))}
-        </button>
-        <button
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
-          onClick={close}
-          type="button"
-        >
+        </ActionButton>
+        <ActionButton onClick={close} type="button" variant="secondary">
           {t('common.cancel')}
-        </button>
+        </ActionButton>
       </div>
     </form>
   )

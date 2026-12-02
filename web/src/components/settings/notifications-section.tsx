@@ -1,7 +1,10 @@
-import { toast } from '@goliapkg/gds'
+import { Switch, toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
+import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -9,7 +12,7 @@ import { wireNotifyPrefs, wireNotifyStats, wirePutNotifyPrefs } from '@/wire/end
 import { wireWebPushState } from '@/wire/endpoints/web-push'
 import { type WireNotifyPrefs } from '@/wire/schemas/notify'
 
-import { btnPrimary, cardClass, Field, inputClass, SectionHeader, Toggle } from './_shared'
+import { Field } from './_shared'
 import { ImportantCard, OverridesCard, WebPushCard } from './notify-cards'
 import { clock, minutesOf, WEB_PUSH_KEY, weekTotals } from './notify-shared'
 
@@ -24,8 +27,10 @@ const MODES: { key: Key; value: WireNotifyPrefs['mode'] }[] = [
 
 /** When mail rings the reader's devices, and how often it did. */
 export function NotificationsSection() {
+  const t = useT()
   return (
     <div className="space-y-6">
+      <SectionHeader title={t('settings.cat.notifications')} />
       <PrefsCard />
       <WebPushCard />
       <ImportantCard />
@@ -65,13 +70,13 @@ function PrefsCard() {
   }
 
   return (
-    <section className={cardClass}>
-      <SectionHeader title={t('settings.notify.mode')} />
+    <Panel as="section">
+      <h3 className="mb-3 text-sm font-medium">{t('settings.notify.mode')}</h3>
       <p className="text-fg-muted mb-3 text-sm">{t('settings.notify.blurb')}</p>
       <fieldset className="mb-4 space-y-2">
         {MODES.map((m) => (
           <label className="flex items-center gap-2 text-sm" key={m.value}>
-            <input
+            <ChoiceField
               checked={prefs.mode === m.value}
               name="notify-mode"
               onChange={() => setPrefs({ ...prefs, mode: m.value })}
@@ -83,22 +88,22 @@ function PrefsCard() {
       </fieldset>
       <div className="space-y-3">
         <Field label={t('settings.notify.quiet')}>
-          <Toggle checked={quiet} onChange={setQuiet} />
+          <Switch aria-label={t('settings.notify.quiet')} checked={quiet} onChange={setQuiet} />
         </Field>
         {quiet && (
           <div className="flex items-center gap-2 text-sm">
             <span>{t('settings.notify.quietFrom')}</span>
-            <input
+            <TextField
               aria-label={t('settings.notify.quietFrom')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setPrefs({ ...prefs, quiet_start: minutesOf(e.target.value) })}
               type="time"
               value={clock(prefs.quiet_start ?? 0)}
             />
             <span>{t('settings.notify.quietTo')}</span>
-            <input
+            <TextField
               aria-label={t('settings.notify.quietTo')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setPrefs({ ...prefs, quiet_end: minutesOf(e.target.value) })}
               type="time"
               value={clock(prefs.quiet_end ?? 0)}
@@ -106,17 +111,18 @@ function PrefsCard() {
           </div>
         )}
         <Field label={t('settings.notify.hideContent')}>
-          <Toggle
+          <Switch
+            aria-label={t('settings.notify.hideContent')}
             checked={prefs.hide_content}
             onChange={(v) => setPrefs({ ...prefs, hide_content: v })}
           />
         </Field>
         <p className="text-fg-muted text-xs">{t('settings.notify.hideContentBlurb')}</p>
-        <button className={btnPrimary} onClick={() => void save()}>
+        <ActionButton onClick={() => void save()} variant="primary">
           {t('settings.notify.save')}
-        </button>
+        </ActionButton>
       </div>
-    </section>
+    </Panel>
   )
 }
 
@@ -134,8 +140,8 @@ function StatsCard() {
   })
   const { data: web } = useQuery({ queryFn: wireWebPushState, queryKey: WEB_PUSH_KEY })
   return (
-    <section className={cardClass}>
-      <SectionHeader title={t('settings.notify.stats')} />
+    <Panel as="section">
+      <h3 className="mb-3 text-sm font-medium">{t('settings.notify.stats')}</h3>
       <ul className="space-y-1 text-sm">
         {CHANNELS.map((c) => {
           const n = weekTotals(days, c.name)
@@ -162,6 +168,6 @@ function StatsCard() {
           )
         })}
       </ul>
-    </section>
+    </Panel>
   )
 }

@@ -3,6 +3,7 @@ import type { CheckResult, CheckStatus, DomainCheckReport } from '@/lib/types'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useLocale, useT } from '@/i18n'
 
 const statusConfig: Record<
@@ -32,7 +33,6 @@ const statusConfig: Record<
   },
 }
 
-const CURSOR: Record<string, string> = { false: 'cursor-default', true: 'cursor-pointer' }
 const CHEVRON: Record<string, string> = { false: 'rotate-0', true: 'rotate-180' }
 
 type DomainHealthCardProps = {
@@ -58,15 +58,11 @@ export function DomainHealthCard({ checking, onRecheck, report }: DomainHealthCa
           <h3 className="text-fg text-sm font-semibold">{t('health.title')}</h3>
           <p className="text-fg-secondary text-xs">{t('health.lastChecked', { time: timeStr })}</p>
         </div>
-        <button
-          className="bg-surface text-fg-secondary hover:bg-bg-secondary inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-          disabled={checking}
-          onClick={onRecheck}
-        >
+        <ActionButton density="compact" disabled={checking} onClick={onRecheck} variant="secondary">
           {checking && <Loader2 className="h-3 w-3 animate-spin" />}
           {checking && t('health.running')}
           {!checking && t('health.recheck')}
-        </button>
+        </ActionButton>
       </div>
 
       {/* summary bar */}
@@ -91,9 +87,12 @@ function CheckResultCard({ check }: { check: CheckResult }) {
 
   return (
     <div className={`rounded-lg border ${config.border} ${config.bg} transition-colors`}>
-      <button
-        className={`flex w-full items-center gap-3 px-3 py-2.5 text-left ${CURSOR[String(hasDetails)]}`}
-        onClick={() => hasDetails && setExpanded(!expanded)}
+      <ActionButton
+        aria-expanded={hasDetails ? expanded : undefined}
+        className="px-3 py-2.5 disabled:opacity-100"
+        disabled={!hasDetails}
+        onClick={() => setExpanded(!expanded)}
+        variant="row"
       >
         <StatusBadge status={check.status} />
         <span className="min-w-0 flex-1">
@@ -111,7 +110,7 @@ function CheckResultCard({ check }: { check: CheckResult }) {
             <path d="M19 9l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
-      </button>
+      </ActionButton>
       {expanded && hasDetails && (
         <div className="border-t border-inherit px-3 py-2">
           <div className="space-y-1">

@@ -239,11 +239,21 @@
         },
         "responses": {
           "200": {
-            "description": "Login successful",
+            "description": "Session issued or additional verification required",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/LoginResponse" },
+                    {
+                      "type": "object",
+                      "required": ["requires_totp"],
+                      "properties": {
+                        "requires_totp": { "type": "boolean", "enum": [true] },
+                        "factor": { "type": "string", "enum": ["administrator"] }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -7834,7 +7844,7 @@
     "/api/admin/accounts/{address}/send-as": {
       "get": {
         "operationId": "getAccountSendAs",
-        "summary": "The addresses an account was granted to send as, besides its own, its aliases and its email groups",
+        "summary": "The addresses an account was granted to send as, besides its own and its email groups",
         "tags": [
           "Admin"
         ],
@@ -18063,6 +18073,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "admin_code": {
+            "type": "string",
+            "description": "One-time super administrator approval for a challenged sign-in."
           },
           "totp_code": {
             "type": "string"

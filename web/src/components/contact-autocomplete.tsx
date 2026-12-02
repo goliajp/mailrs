@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { cn } from '@/lib/cn'
 import { contactsKeys } from '@/lib/query-keys'
 import { insertContactSuggestion, recipientSearchTerm } from '@/lib/recipients'
 import { fetchContactSuggestions } from '@/wire/endpoints/contacts'
@@ -76,13 +78,14 @@ export function ContactAutocomplete({
 
   return (
     <div className="relative flex-1">
-      <input
+      <TextField
+        appearance="inline"
         aria-activedescendant={activeIndex < 0 ? undefined : `${listId}-${activeIndex}`}
         aria-autocomplete="list"
         aria-controls={expanded ? listId : undefined}
         aria-expanded={expanded}
         autoFocus={autoFocus}
-        className={className || 'text-fg w-full bg-transparent py-2 text-sm outline-none'}
+        className={cn('w-full', className)}
         id={id}
         onBlur={close}
         onChange={(e) => {
@@ -105,13 +108,9 @@ export function ContactAutocomplete({
           role="listbox"
         >
           {suggestions.map((s, i) => (
-            <button
+            <ActionButton
               aria-selected={i === activeIndex}
-              className={`block w-full px-3 py-2 text-left text-sm break-all whitespace-normal transition-colors ${
-                i === activeIndex
-                  ? 'bg-accent/10 text-accent'
-                  : 'text-fg-secondary hover:bg-bg-secondary'
-              }`}
+              className="break-all whitespace-normal"
               id={`${listId}-${i}`}
               key={s}
               onClick={() => select(s)}
@@ -119,9 +118,10 @@ export function ContactAutocomplete({
               role="option"
               tabIndex={-1}
               type="button"
+              variant="option"
             >
               {s}
-            </button>
+            </ActionButton>
           ))}
         </div>
       )}

@@ -46,6 +46,16 @@ pub async fn upsert_local_alias(
     if body.source.is_empty() || body.target.is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
+    if !body.source.eq_ignore_ascii_case(&body.target) {
+        use mailrs_core_routes::store::AccountStore;
+        for source in [&body.source, &body.source.to_ascii_lowercase()] {
+            match state.exists(source).await {
+                Ok(true) => return Err(StatusCode::CONFLICT),
+                Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+                Ok(false) => {}
+            }
+        }
+    }
     state
         .domain
         .upsert_alias_by_source(&body.source, &body.target)

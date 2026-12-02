@@ -1,3 +1,4 @@
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { openNewMessageAtom } from '@/store/composer-windows'
 export { DateDivider } from '@/components/conversation-list-virtual'
@@ -197,12 +198,10 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
         {isSearching && <CreateRuleButton />}
         {/* batch select toggle — hidden during search */}
         {!isSearching && (
-          <button
+          <ActionButton
             aria-label={t(batchToggleLabel(batchMode))}
             aria-pressed={batchMode}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150 ${
-              batchMode ? 'bg-accent/10 text-accent' : 'text-fg-muted hover:bg-bg-secondary'
-            }`}
+            className="size-7"
             onClick={() => {
               if (batchMode) {
                 batch.exit()
@@ -211,15 +210,16 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
               }
             }}
             title={t('list.batchSelect')}
+            variant="icon"
           >
             <CheckCircle aria-hidden="true" className="h-4 w-4" />
-          </button>
+          </ActionButton>
         )}
 
         {!filters?.domains?.length && sortedConversations.some((c) => c.unread_count > 0) && (
-          <button
+          <ActionButton
             aria-label={t('list.markAllRead')}
-            className="text-fg-muted hover:bg-bg-secondary flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150"
+            className="h-7 w-7"
             onClick={async () => {
               try {
                 // Scoped to the list on screen, with the same axes the
@@ -240,19 +240,21 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
               }
             }}
             title={t('list.markAllRead')}
+            variant="icon"
           >
             <MailCheck aria-hidden="true" className="h-4 w-4" />
-          </button>
+          </ActionButton>
         )}
 
-        <button
+        <ActionButton
           aria-label={t('list.newConversation')}
-          className="text-fg-muted hover:bg-bg-secondary folders:hidden flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150"
+          className="folders:hidden size-7"
           onClick={() => openNewMessage()}
           title={t('list.newConversation')}
+          variant="icon"
         >
           <SquarePen aria-hidden="true" className="h-4 w-4" />
-        </button>
+        </ActionButton>
       </ListSearchInput>
 
       <StorageBanner />

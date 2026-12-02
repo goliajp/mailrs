@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { ConfirmAction } from '@/components/admin-page'
+import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -53,9 +54,9 @@ export function EmailGroupMembers({ group }: { group: EmailGroupInfo }) {
       <SharedToggle group={group} />
       <h4 className="text-fg-secondary mb-2 text-xs font-medium">{t('admin.members')}</h4>
       <div className="mb-2 flex gap-2">
-        <input
+        <TextField
           aria-label={t('admin.newMemberAddress')}
-          className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
+          className="flex-1"
           onChange={(e) => setNewMember(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleAddMember()
@@ -63,13 +64,13 @@ export function EmailGroupMembers({ group }: { group: EmailGroupInfo }) {
           placeholder="user@example.com"
           value={newMember}
         />
-        <button
-          className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
+        <ActionButton
           disabled={!newMember.trim() || addMember.isPending}
           onClick={handleAddMember}
+          variant="primary"
         >
           {t(pendingLabel(addMember.isPending, 'admin.adding', 'admin.addMember'))}
-        </button>
+        </ActionButton>
       </div>
       <MemberList address={group.address} members={data} onRemove={setRemoveTarget} />
       {removeTarget && (
@@ -111,13 +112,14 @@ function MemberList({
       {members.map((addr) => (
         <li className="flex items-center justify-between py-1.5" key={addr}>
           <span className="text-fg-secondary">{addr}</span>
-          <button
-            className="text-danger text-xs hover:opacity-70"
+          <ActionButton
+            className="text-xs"
             onClick={() => onRemove(addr)}
             type="button"
+            variant="destructiveLink"
           >
             {t('admin.remove')}
-          </button>
+          </ActionButton>
         </li>
       ))}
     </ul>
@@ -144,7 +146,7 @@ function SharedToggle({ group }: { group: EmailGroupInfo }) {
   })
   return (
     <label className="mb-3 flex items-start gap-2 text-sm">
-      <input
+      <ChoiceField
         checked={group.shared ?? false}
         className="mt-0.5"
         disabled={setShared.isPending}

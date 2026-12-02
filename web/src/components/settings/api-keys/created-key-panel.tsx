@@ -3,6 +3,7 @@ import type { CreatedAgentKey } from '../_shared'
 import { KeyRound, X } from 'lucide-react'
 import { useRef } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 import { CopyButton } from './copy-button'
@@ -31,21 +32,22 @@ export function CreatedKeyPanel({
       <header className="border-warning/25 flex items-center gap-2 border-b px-4 py-2.5">
         <KeyRound aria-hidden className="text-warning h-4 w-4" />
         <h3 className="text-sm font-semibold tracking-tight">{t('settings.apiKeys.shownOnce')}</h3>
-        <button
+        <ActionButton
           aria-label={t('compose.dismiss')}
-          className="text-fg-muted hover:bg-bg-secondary hover:text-fg ml-auto rounded-md p-1 transition-colors"
+          className="ml-auto"
           onClick={onDismiss}
           type="button"
+          variant="icon"
         >
           <X aria-hidden className="h-4 w-4" />
-        </button>
+        </ActionButton>
       </header>
 
       <div className="space-y-3 px-4 py-3.5">
         <div className="flex items-stretch gap-2">
-          <input
+          <TextField
             aria-label={t('settings.apiKeys.secretKey')}
-            className="border-border bg-bg-secondary text-fg focus:border-accent focus:ring-accent/30 text-mid min-w-0 flex-1 rounded-md border px-3 py-2 font-mono tracking-tight select-all focus:ring-1 focus:outline-none"
+            className="min-w-0 flex-1 font-mono"
             onFocus={() => input.current?.select()}
             readOnly
             ref={input}

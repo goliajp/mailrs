@@ -286,6 +286,8 @@ export const zh: Record<Key, string> = {
   'list.snoozed': word('zh', 'list.snoozed'),
   'list.snoozed.empty': '没有已延后的会话',
   'login.accountEmail': '账号邮箱',
+  'login.adminCode': '管理员验证码',
+  'login.adminHelp': '请联系超级管理员核实本次登录。验证码仅在当前网络地址有效，10 分钟后过期。',
   'login.backToLogin': '返回登录',
   'login.connectionFailed': '无法连接到邮件服务器。请检查网络连接后重试。',
   'login.email': '邮箱',

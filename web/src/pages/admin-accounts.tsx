@@ -19,6 +19,7 @@ import {
   AdminTableSkeleton,
   ConfirmAction,
 } from '@/components/admin-page'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
@@ -154,20 +155,20 @@ export function AdminAccounts() {
               })}
             </span>
             <div className="flex gap-1">
-              <button
-                className="hover:bg-bg-secondary rounded-md px-2.5 py-1 disabled:opacity-40"
+              <ActionButton
                 disabled={safePage === 0}
                 onClick={() => setParam('page', pageParam(safePage - 1))}
+                variant="secondary"
               >
                 {t('admin.prev')}
-              </button>
-              <button
-                className="hover:bg-bg-secondary rounded-md px-2.5 py-1 disabled:opacity-40"
+              </ActionButton>
+              <ActionButton
                 disabled={safePage >= totalPages - 1}
                 onClick={() => setParam('page', pageParam(safePage + 1))}
+                variant="secondary"
               >
                 {t('admin.next')}
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -179,20 +180,17 @@ export function AdminAccounts() {
     <AdminPageShell
       actions={
         <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3">
-          <input
+          <TextField
             aria-label={t('admin.accounts.filter')}
-            className="border-border bg-bg-secondary placeholder:text-fg-muted focus:border-accent min-w-0 flex-1 rounded-md border px-3 py-1.5 text-sm outline-none sm:w-64 sm:flex-none"
+            className="flex-1 sm:w-64 sm:flex-none"
             onChange={(e) => setParam('q', e.target.value)}
             placeholder={t('admin.accounts.filterPlaceholder')}
             value={filter}
           />
           {!adding && (
-            <button
-              className="bg-fg text-bg shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors hover:opacity-90"
-              onClick={() => setAdding(true)}
-            >
+            <ActionButton onClick={() => setAdding(true)} variant="primary">
               {t('admin.accounts.add')}
-            </button>
+            </ActionButton>
           )}
         </div>
       }

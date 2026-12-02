@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { isEditableTarget } from '@/lib/editable-target'
 import { SHORTCUT_GROUPS } from '@/lib/shortcuts'
@@ -26,13 +27,14 @@ export function KeyboardShortcutsDialog({ onClose, open }: Props) {
       >
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-fg text-base font-semibold">{t('shortcuts.title')}</h2>
-          <button
+          <ActionButton
             aria-label={t('common.close')}
-            className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+            className="h-7 w-7"
             onClick={onClose}
+            variant="icon"
           >
             <X className="h-4 w-4" />
-          </button>
+          </ActionButton>
         </div>
 
         <div className="space-y-5">

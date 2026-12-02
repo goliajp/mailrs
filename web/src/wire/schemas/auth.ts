@@ -76,6 +76,7 @@ export type WireResetCodeStatus = z.infer<typeof resetCodeStatusSchema>
 // ── /auth/login — union: TOTP-required OR auth token ─────────────
 
 const loginTotpRequiredSchema = z.object({
+  factor: z.literal('administrator').optional(),
   requires_totp: z.literal(true),
 })
 

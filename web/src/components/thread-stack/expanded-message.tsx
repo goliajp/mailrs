@@ -10,6 +10,7 @@ import { Copyable } from '@/components/copy-button'
 import { FraudVerdictPanel } from '@/components/fraud-verdict-panel'
 import { InviteCard } from '@/components/invite-card'
 import { linkifyNodes } from '@/components/linkify-nodes'
+import { MarkdownBody } from '@/components/markdown-body'
 import { MessageBubble } from '@/components/message-bubble'
 import { MessageMenu } from '@/components/message-menu'
 import { MessageSource } from '@/components/message-source'
@@ -20,6 +21,7 @@ import { SenderClaimBadge } from '@/components/sender-claim-badge'
 import { SenderChecks, SenderTrustBadge } from '@/components/sender-trust-badge'
 import { StructuredDataCard } from '@/components/structured-data-card'
 import { SmBtn } from '@/components/thread-view-bubble'
+import { ActionButton } from '@/components/ui/form-controls'
 import { UnsubscribeFooter } from '@/components/unsubscribe-footer'
 import { type Key, useT } from '@/i18n'
 import { extractEmail, extractName } from '@/lib/avatar'
@@ -60,6 +62,7 @@ export function ExpandedMessage({
   // A non-empty `html_body` is not the same as a message with a body: one
   // mailing carried only a stylesheet, a hidden preheader and a tracking
   // gif, and painted a white box. Then the text part is shown instead.
+  const text = m.clean_text || m.text_body || t('read.noText')
   const html = m.html_body
   const showHtml = useMemo(() => !!html && !htmlBodyPaintsNothing(html), [html])
   return (
@@ -69,12 +72,13 @@ export function ExpandedMessage({
             rather than squeezing the sender and date to nothing: the
             column asks for 14rem before it shares the row. */}
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
-          <button
+          <ActionButton
             aria-expanded
-            className="focus-visible:ring-accent/50 flex min-w-0 flex-[1_1_14rem] items-start gap-2.5 rounded-md text-left focus-visible:ring-2 focus-visible:outline-none"
+            className="min-w-0 flex-[1_1_14rem] items-start"
             data-stack-header
             onClick={onToggle}
             type="button"
+            variant="row"
           >
             {/* A spoof wearing your address would otherwise be drawn with
                 your own avatar, its most convincing part. */}
@@ -95,7 +99,7 @@ export function ExpandedMessage({
                 {formatFullDate(m.internal_date)}
               </span>
             </span>
-          </button>
+          </ActionButton>
           <div className="ml-auto flex h-5 shrink-0 items-center gap-0.5">
             <SmBtn onClick={() => onReply(m)} title={t('read.reply')}>
               <Reply className="h-3.5 w-3.5" />
@@ -148,16 +152,13 @@ export function ExpandedMessage({
       )}
       {!showHtml && (
         <div className="px-4 py-3 select-text">
-          <PlainTextLines
-            className="text-fg text-mid font-sans break-words"
-            renderLine={(line) =>
-              linkifyNodes(
-                highlightMentions(line, myEmail, myName),
-                'text-accent no-underline hover:underline'
-              )
-            }
-            text={m.clean_text || m.text_body || t('read.noText')}
-          />
+          <MarkdownBody body={text}>
+            <PlainTextLines
+              className="text-fg text-mid font-sans break-words"
+              renderLine={(line) => linkifyNodes(highlightMentions(line, myEmail, myName))}
+              text={text}
+            />
+          </MarkdownBody>
         </div>
       )}
       <div className="px-4 pb-3">

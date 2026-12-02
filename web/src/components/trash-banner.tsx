@@ -2,6 +2,7 @@ import { toast } from '@goliapkg/gds'
 import { useState } from 'react'
 
 import { BottomSheet } from '@/components/bottom-sheet'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useEmptyTrashMutation } from '@/hooks/use-trash-mutations'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
@@ -25,32 +26,25 @@ export function TrashBanner({ empty }: { empty: boolean }) {
   return (
     <div className="border-border text-fg-muted flex items-center gap-2 border-b px-3 py-2 text-xs">
       <span className="flex-1">{t('trash.note')}</span>
-      <button
-        className="text-danger hover:bg-danger/10 focus-visible:ring-danger/50 shrink-0 rounded-md px-2.5 py-1 font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+      <ActionButton
+        className="shrink-0 px-2.5 py-1"
         disabled={empty || emptyTrash.isPending}
         onClick={() => setAsking(true)}
         type="button"
+        variant="destructiveLink"
       >
         {t('trash.empty')}
-      </button>
+      </ActionButton>
       <BottomSheet onClose={() => setAsking(false)} open={asking}>
         <h3 className="text-fg text-sm font-semibold">{t('trash.confirmTitle')}</h3>
         <p className="text-fg-muted mt-1.5 text-sm">{t('trash.confirmBody')}</p>
         <div className="mt-4 flex justify-end gap-2">
-          <button
-            className="border-border text-fg-secondary hover:bg-bg-secondary rounded-md border px-3 py-2 text-sm transition-colors"
-            onClick={() => setAsking(false)}
-            type="button"
-          >
+          <ActionButton onClick={() => setAsking(false)} type="button" variant="outline">
             {t('common.cancel')}
-          </button>
-          <button
-            className="bg-danger focus-visible:ring-danger/50 rounded-md px-3 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none"
-            onClick={confirm}
-            type="button"
-          >
+          </ActionButton>
+          <ActionButton onClick={confirm} type="button" variant="danger">
             {t('trash.empty')}
-          </button>
+          </ActionButton>
         </div>
       </BottomSheet>
     </div>

@@ -1,8 +1,29 @@
 import { useAtomValue } from 'jotai'
+import {
+  Bell,
+  CalendarDays,
+  Fingerprint,
+  Forward,
+  KeyRound,
+  ListFilter,
+  Mail,
+  Palette,
+  PenLine,
+  ScrollText,
+  Shield,
+  ShieldCheck,
+  UserRound,
+  VenetianMask,
+  Webhook,
+} from 'lucide-react'
 import { lazy, Suspense, useId, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 
+import { SectionMenu, SectionMenuGroup, SectionMenuTab } from '@/components/ui/section-menu'
+import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
+import { SectionContent, SectionLayout } from '@/layouts/section-layout'
 import { authAtom } from '@/store/auth'
 
 const AccountSection = lazy(() =>
@@ -120,9 +141,23 @@ const CATEGORIES: { group: Group; key: Category; label: Key }[] = [
 
 const CATEGORY_KEYS = new Set(CATEGORIES.map((c) => c.key))
 
-// Sections that render a data table get the full panel width — a 42rem
-// column truncates columns that have the room to be read.
-const WIDE_CATEGORIES = new Set<Category>(['api-keys'])
+const icons = {
+  account: UserRound,
+  'api-keys': KeyRound,
+  appearance: Palette,
+  'calendar-feeds': CalendarDays,
+  forwarding: Forward,
+  keys: Fingerprint,
+  masked: VenetianMask,
+  notifications: Bell,
+  'reset-codes': ShieldCheck,
+  rules: ListFilter,
+  security: Shield,
+  senders: Mail,
+  signatures: PenLine,
+  templates: ScrollText,
+  webhooks: Webhook,
+} satisfies Record<Category, typeof Mail>
 
 // Table state (search / sort / page) lives in the URL; it belongs to the
 // section that put it there, so switching sections clears it.
@@ -131,12 +166,15 @@ const TABLE_PARAMS = ['dir', 'page', 'q', 'size', 'sort']
 export function Settings() {
   const t = useT()
   const tabIds = useId()
+  const compactMenu = useIsMobile()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [searchParams, setSearchParams] = useSearchParams()
   const active = parseTab(searchParams.get('tab'))
   // the server refuses a reset code to anyone else; the tab is only a convenience
   const issuer = useAtomValue(authAtom)?.is_reset_issuer === true
   const shown = CATEGORIES.filter((c) => c.key !== 'reset-codes' || issuer)
+
+  const nav = useActiveMenuItem(active, shown.length)
 
   const setActive = (key: Category) => {
     setSearchParams((prev) => {
@@ -150,15 +188,14 @@ export function Settings() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="border-border border-b px-4 py-3 sm:px-6">
+      <header className="sr-only">
         <h1 className="text-lg font-semibold tracking-tight">{t('settings.title')}</h1>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+      <SectionLayout>
         {/* sidebar - horizontal on mobile, vertical on desktop */}
-        <nav
+        <SectionMenu
           aria-label={t('settings.sections')}
-          className="border-border flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-56 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 sm:p-3"
           onKeyDown={(e) => {
             const from = shown.findIndex((c) => c.key === active)
             const to = nextTabIndex(e.key, from, shown.length)
@@ -167,59 +204,54 @@ export function Settings() {
             setActive(shown[to].key)
             tabRefs.current[to]?.focus()
           }}
+          ref={nav}
         >
           {GROUPS.map((group) => {
             const tabs = shown.filter((c) => c.group === group.key)
             if (tabs.length === 0) return null
             return (
-              <div className="flex shrink-0 gap-1 sm:flex-col" key={group.key}>
-                <p
-                  className="text-fg-muted break-phrase hidden px-3 pt-2 text-xs sm:block"
-                  id={`${tabIds}-group-${group.key}`}
-                >
-                  {t(group.label)}
-                </p>
-                <div
-                  aria-labelledby={`${tabIds}-group-${group.key}`}
-                  aria-orientation="vertical"
-                  className="flex gap-1 sm:flex-col"
-                  role="tablist"
-                >
-                  {tabs.map((cat) => {
-                    const i = shown.indexOf(cat)
-                    return (
-                      <button
-                        aria-controls={`${tabIds}-panel`}
-                        aria-selected={active === cat.key}
-                        className={tabClass(active === cat.key)}
-                        id={`${tabIds}-tab-${cat.key}`}
-                        key={cat.key}
-                        onClick={() => setActive(cat.key)}
-                        ref={(el) => {
-                          tabRefs.current[i] = el
-                        }}
-                        role="tab"
-                        tabIndex={active === cat.key ? 0 : -1}
-                        type="button"
-                      >
-                        {t(cat.label)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+              <SectionMenuGroup
+                id={`${tabIds}-group-${group.key}`}
+                key={group.key}
+                label={t(group.label)}
+                orientation={compactMenu ? 'horizontal' : 'vertical'}
+              >
+                {tabs.map((cat) => {
+                  const i = shown.indexOf(cat)
+                  const Icon = icons[cat.key]
+                  return (
+                    <SectionMenuTab
+                      aria-controls={`${tabIds}-panel`}
+                      aria-selected={active === cat.key}
+                      id={`${tabIds}-tab-${cat.key}`}
+                      key={cat.key}
+                      onClick={() => setActive(cat.key)}
+                      ref={(el) => {
+                        tabRefs.current[i] = el
+                      }}
+                      role="tab"
+                      tabIndex={active === cat.key ? 0 : -1}
+                      type="button"
+                    >
+                      <Icon aria-hidden className="size-4 shrink-0" />
+                      {t(cat.label)}
+                    </SectionMenuTab>
+                  )
+                })}
+              </SectionMenuGroup>
             )
           })}
-        </nav>
+        </SectionMenu>
 
         {/* content panel */}
-        <div
+        <SectionContent
           aria-labelledby={`${tabIds}-tab-${active}`}
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
           id={`${tabIds}-panel`}
+          key={active}
+          padded
           role="tabpanel"
         >
-          <div className={panelWidthClass(active)}>
+          <div className="@container w-full">
             <Suspense fallback={<SectionFallback />}>
               {active === 'account' && <AccountSection />}
               {active === 'security' && <SecuritySection />}
@@ -238,8 +270,8 @@ export function Settings() {
               {active === 'reset-codes' && <ResetCodesSection />}
             </Suspense>
           </div>
-        </div>
-      </div>
+        </SectionContent>
+      </SectionLayout>
     </div>
   )
 }
@@ -268,11 +300,6 @@ function nextTabIndex(key: string, from: number, count: number): null | number {
   }
 }
 
-function panelWidthClass(active: Category): string {
-  if (WIDE_CATEGORIES.has(active)) return 'w-full'
-  return 'mx-auto max-w-2xl'
-}
-
 function parseTab(raw: null | string): Category {
   if (raw && CATEGORY_KEYS.has(raw as Category)) return raw as Category
   return 'account'
@@ -286,12 +313,4 @@ function SectionFallback() {
       {t('common.loading')}
     </div>
   )
-}
-
-/// A section tab, selected or not.
-function tabClass(isActive: boolean): string {
-  const base =
-    'focus-visible:ring-accent/50 rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none'
-  if (isActive) return `${base} bg-accent text-accent-fg`
-  return `${base} text-fg-secondary hover:bg-bg-secondary`
 }

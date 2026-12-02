@@ -2,6 +2,7 @@ import type { FormatKind } from '@/lib/markdown-format'
 
 import { Bold, Code, Italic, Link, List, ListOrdered, Quote } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 const BUTTONS: { icon: typeof Bold; kind: FormatKind; label: Key }[] = [
@@ -30,18 +31,19 @@ export function FormatToolbar({
       role="toolbar"
     >
       {BUTTONS.map(({ icon: Icon, kind, label }) => (
-        <button
+        <ActionButton
           aria-label={t(label)}
-          className="text-fg-muted hover:bg-bg-secondary hover:text-fg flex h-6 w-6 items-center justify-center rounded transition-colors disabled:opacity-50"
+          className="h-6 w-6"
           disabled={disabled}
           key={kind}
           onClick={() => onFormat(kind)}
           onMouseDown={(e) => e.preventDefault()}
           title={t(label)}
           type="button"
+          variant="icon"
         >
           <Icon className="h-3.5 w-3.5" />
-        </button>
+        </ActionButton>
       ))}
     </div>
   )

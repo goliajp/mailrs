@@ -6,6 +6,7 @@ import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 
 import { AdminSection, ConfirmAction } from '@/components/admin-page'
+import { SelectField, TextField } from '@/components/ui/form-controls'
 import { langAtom, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
@@ -13,8 +14,6 @@ import { adminKeys } from '@/lib/query-keys'
 import { wireOpsEndSilence, wireOpsSilence } from '@/wire/endpoints/ops'
 
 import { DURATIONS, titleOf } from './texts'
-
-const FIELD = 'border-border bg-bg-secondary rounded-md border px-3 py-1.5 text-sm'
 
 /** The silences in force, ending one, and setting one: always with an end and a reason. */
 export function SilencesPanel({ state }: { state: WireOpsDaemonState }) {
@@ -108,9 +107,8 @@ function SilenceForm({ state }: { state: WireOpsDaemonState }) {
   return (
     <div className="border-border space-y-2 border-t pt-3">
       <div className="flex flex-wrap gap-2">
-        <select
+        <SelectField
           aria-label={t('admin.monitor.silenceRule')}
-          className={FIELD}
           onChange={(e) => setRule(e.target.value)}
           value={rule}
         >
@@ -120,17 +118,16 @@ function SilenceForm({ state }: { state: WireOpsDaemonState }) {
               {titleOf(lang, r)}
             </option>
           ))}
-        </select>
-        <input
+        </SelectField>
+        <TextField
           aria-label={t('admin.monitor.silenceObject')}
-          className={`${FIELD} flex-1`}
+          className="flex-1"
           onChange={(e) => setObject(e.target.value)}
           placeholder={t('admin.monitor.silenceObject')}
           value={object}
         />
-        <select
+        <SelectField
           aria-label={t('admin.monitor.duration')}
-          className={FIELD}
           onChange={(e) => setForSecs(Number(e.target.value))}
           value={forSecs}
         >
@@ -139,11 +136,11 @@ function SilenceForm({ state }: { state: WireOpsDaemonState }) {
               {t(d.key)}
             </option>
           ))}
-        </select>
+        </SelectField>
       </div>
-      <input
+      <TextField
         aria-label={t('admin.monitor.reason')}
-        className={`${FIELD} w-full`}
+        className="w-full"
         onChange={(e) => setReason(e.target.value)}
         placeholder={t('admin.monitor.reason')}
         value={reason}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PushStats } from '../push-stats'
@@ -53,29 +53,28 @@ describe('<PushStats />', () => {
   it('shows each channel per day with its two-week total, zeros as zeros', async () => {
     const fetch = stubFetch(200, STATS)
     renderIt()
-    const web = await screen.findByRole('table', { name: 'Browsers (Web Push)' })
+    const toggle = await screen.findByRole('button', { name: 'Browsers (Web Push)' })
+    const summary = within(toggle.closest('tr')!).getAllByRole('cell')
+    expect(summary.slice(1).map((c) => c.textContent)).toEqual(['7', '1', '0', '0'])
+    fireEvent.click(toggle)
+    const web = screen.getByRole('table', { name: 'Browsers (Web Push)' })
     const rows = within(web).getAllByRole('row')
-    // header, two days, total
-    expect(rows).toHaveLength(4)
+    expect(rows).toHaveLength(3)
     expect(rows[1]).toHaveTextContent('11-07')
     expect(
       within(rows[1])
         .getAllByRole('cell')
         .map((c) => c.textContent)
     ).toEqual(['2', '1', '0', '0'])
+    const android = screen.getByRole('button', { name: 'Android (UnifiedPush)' })
+    fireEvent.click(android)
+    expect(screen.queryByRole('table', { name: 'Browsers (Web Push)' })).toBeNull()
     expect(
-      within(rows[3])
+      within(android.closest('tr')!)
         .getAllByRole('cell')
-        .map((c) => c.textContent)
-    ).toEqual(['7', '1', '0', '0'])
-    const up = screen.getByRole('table', { name: 'Android (UnifiedPush)' })
-    const upTotal = within(up).getAllByRole('row')[3]
-    expect(
-      within(upTotal)
-        .getAllByRole('cell')
+        .slice(1)
         .map((c) => c.textContent)
     ).toEqual(['3', '0', '1', '4'])
-    expect(screen.getByRole('table', { name: 'iPhone (APNs)' })).toBeInTheDocument()
     expect(screen.getByText('Summed over all 12 accounts. Days are UTC days')).toBeInTheDocument()
     expect(String(fetch.mock.calls[0][0])).toContain('/api/admin/push-stats?days=14')
   })

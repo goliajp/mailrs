@@ -2,7 +2,11 @@ import type { Key } from '@/i18n'
 import type { AdminPushStats, ChannelTotals } from '@/wire/schemas/admin-push-stats'
 
 import { useQuery } from '@tanstack/react-query'
+import { ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 
+import { AdminTable } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { wireAdminPushStats } from '@/wire/endpoints/admin-push-stats'
@@ -44,6 +48,7 @@ export function PushStats() {
 
 function Body({ error, stats }: { error: Error | null; stats: AdminPushStats | null }) {
   const t = useT()
+  const [expanded, setExpanded] = useState<Channel | null>(null)
   if (error)
     return (
       <p className="text-danger text-sm">{t('admin.push.unreadable', { reason: error.message })}</p>
@@ -55,11 +60,42 @@ function Body({ error, stats }: { error: Error | null; stats: AdminPushStats | n
   return (
     <>
       <p className="text-fg-muted mb-2 text-xs">{t('admin.push.note', { n: stats.accounts })}</p>
-      <div className="grid gap-4 xl:grid-cols-3">
-        {CHANNELS.map((c) => (
-          <ChannelTable channel={c.key} key={c.key} label={t(c.label)} stats={stats} />
-        ))}
-      </div>
+      <AdminTable
+        columns={[
+          {
+            header: t('admin.push.channel'),
+            key: 'channel',
+            cell: (row) => (
+              <ActionButton
+                aria-expanded={expanded === row.key}
+                onClick={() => setExpanded(expanded === row.key ? null : row.key)}
+                type="button"
+                variant="disclosure"
+              >
+                <ChevronRight
+                  aria-hidden
+                  className={expanded === row.key ? 'size-4 rotate-90' : 'size-4'}
+                />
+                {t(row.label)}
+              </ActionButton>
+            ),
+          },
+          ...COLUMNS.map((col) => ({
+            align: 'end' as const,
+            header: t(col.label),
+            key: col.key,
+            cell: (row: { total: ChannelTotals }) => count(row.total[col.key]),
+          })),
+        ]}
+        detail={(row) =>
+          expanded === row.key ? (
+            <ChannelTable channel={row.key} label={t(row.label)} stats={stats} />
+          ) : null
+        }
+        label={t('admin.push.title', { n: DAYS })}
+        rowKey={(row) => row.key}
+        rows={CHANNELS.map((c) => ({ ...c, total: sum(stats.days.map((d) => d[c.key])) }))}
+      />
     </>
   )
 }
@@ -74,12 +110,10 @@ function ChannelTable({
   stats: AdminPushStats
 }) {
   const t = useT()
-  const total = sum(stats.days.map((d) => d[channel]))
+
   return (
     <table className="border-border w-full overflow-hidden rounded-lg border text-sm">
-      <caption className="text-fg-secondary px-1 pb-1 text-left text-xs font-medium">
-        {label}
-      </caption>
+      <caption className="sr-only">{label}</caption>
       <thead className="bg-surface text-fg-muted text-xs">
         <tr>
           <th className="px-3 py-1.5 text-left font-normal" scope="col">
@@ -95,7 +129,10 @@ function ChannelTable({
       <tbody className="divide-border divide-y">
         {stats.days.map((d) => (
           <tr key={d.day}>
-            <th className="text-fg-secondary px-3 py-1 text-left font-normal" scope="row">
+            <th
+              className="text-fg-secondary px-3 py-1 text-left font-normal whitespace-nowrap"
+              scope="row"
+            >
               {dayLabel(d.day)}
             </th>
             {COLUMNS.map((col) => (
@@ -106,18 +143,6 @@ function ChannelTable({
           </tr>
         ))}
       </tbody>
-      <tfoot className="border-border border-t">
-        <tr>
-          <th className="text-fg px-3 py-1.5 text-left font-medium" scope="row">
-            {t('admin.push.total')}
-          </th>
-          {COLUMNS.map((col) => (
-            <td className="text-fg px-3 py-1.5 text-right font-medium tabular-nums" key={col.key}>
-              {count(total[col.key])}
-            </td>
-          ))}
-        </tr>
-      </tfoot>
     </table>
   )
 }

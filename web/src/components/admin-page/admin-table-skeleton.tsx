@@ -15,7 +15,10 @@ export function AdminTableSkeleton({ cols, headers, rows = 5 }: AdminTableSkelet
           <thead className="border-border bg-bg-secondary border-b">
             <tr>
               {headers.map((h) => (
-                <th className="px-4 py-2.5 font-medium" key={h}>
+                <th
+                  className="text-fg-secondary px-4 py-2 text-xs font-medium whitespace-nowrap"
+                  key={h}
+                >
                   {h}
                 </th>
               ))}
@@ -26,8 +29,8 @@ export function AdminTableSkeleton({ cols, headers, rows = 5 }: AdminTableSkelet
           {Array.from({ length: rows }).map((_, r) => (
             <tr className="border-border border-b last:border-0" key={r}>
               {Array.from({ length: colCount }).map((__, c) => (
-                <td className="px-4 py-3" key={c}>
-                  <span className="bg-bg-secondary block h-4 w-3/4 animate-pulse rounded" />
+                <td className="px-4 py-2.5" key={c}>
+                  <span className="bg-bg-secondary block h-5 w-3/4 animate-pulse rounded" />
                 </td>
               ))}
             </tr>

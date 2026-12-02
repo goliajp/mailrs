@@ -1,10 +1,11 @@
 import { Alert, Button } from '@goliapkg/gds'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
+import { TextLink } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { wireResetPassword } from '@/wire/endpoints/auth'
 import { WireErrorException } from '@/wire/errors'
@@ -58,12 +59,8 @@ export function ResetPassword() {
           {t('reset.badToken')}
         </Alert>
         <div className="flex flex-col items-center gap-2">
-          <Link className="text-accent text-sm hover:underline" to="/login?mode=forgot-password">
-            {t('reset.requestNewLink')}
-          </Link>
-          <Link className="text-accent text-sm hover:underline" to="/login">
-            {t('reset.backToSignIn')}
-          </Link>
+          <TextLink to="/login?mode=forgot-password">{t('reset.requestNewLink')}</TextLink>
+          <TextLink to="/login">{t('reset.backToSignIn')}</TextLink>
         </div>
       </AuthCard>
     )
@@ -77,9 +74,7 @@ export function ResetPassword() {
           {t('reset.done')}
         </Alert>
         <div className="text-center">
-          <Link className="text-accent text-sm hover:underline" to="/login">
-            {t('login.signIn')}
-          </Link>
+          <TextLink to="/login">{t('login.signIn')}</TextLink>
         </div>
       </AuthCard>
     )
@@ -126,9 +121,7 @@ export function ResetPassword() {
       </Button>
 
       <div className="text-center">
-        <Link className="text-accent text-sm hover:underline" to="/login">
-          {t('reset.backToSignIn')}
-        </Link>
+        <TextLink to="/login">{t('reset.backToSignIn')}</TextLink>
       </div>
     </AuthCard>
   )

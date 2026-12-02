@@ -126,6 +126,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.domains.listName': 'ドメイン一覧',
   'admin.domains.newName': '新しいドメイン名',
   'admin.domains.removedToast': 'ドメイン「{name}」を削除しました',
+  'admin.domains.setupHelp': 'DNS 設定手順',
   'admin.domains.steps':
     'ドメインでメールを受信するには：ここで追加し、MX レコードを {host} に向けてから、「確認」で SPF・DKIM・DMARC・MX を確認します',
   'admin.domains.subtitle': '{steps}。ここで追加したドメインは 1 分以内に受け付けられます',
@@ -267,6 +268,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.protocol.title': 'プロトコルのサインイン',
   'admin.protocol.used': '{n} 回 · 最終 {last}',
   'admin.push.apns': 'iPhone（APNs）',
+  'admin.push.channel': 'チャネル',
   'admin.push.day': '日付',
   'admin.push.failed': '失敗',
   'admin.push.note': '全 {n} アカウントの合計。日付は UTC',

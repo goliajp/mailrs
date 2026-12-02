@@ -18,6 +18,7 @@ import {
 import { PausedSenders } from '@/components/admin-queues/paused-senders'
 import { QueuePager, QueueStatusFilter } from '@/components/admin-queues/queue-controls'
 import { ALL_STATUSES, statusLabels, statusStyles } from '@/components/admin-queues/queue-row'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { formatDate } from '@/lib/format'
@@ -249,14 +250,15 @@ function RetryButton({ onRetry, row }: { onRetry: () => void; row: QueueRow }) {
   const t = useT()
   if (row.status !== 'retrying') return null
   return (
-    <button
-      className="text-accent text-xs transition-colors hover:opacity-70"
+    <ActionButton
+      className="text-xs"
       onClick={onRetry}
       title={t('admin.queue.retryHint')}
       type="button"
+      variant="link"
     >
       {t('admin.queue.retryNow')}
-    </button>
+    </ActionButton>
   )
 }
 

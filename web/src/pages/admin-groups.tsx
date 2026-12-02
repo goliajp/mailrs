@@ -14,6 +14,8 @@ import {
   type Column,
   ConfirmAction,
 } from '@/components/admin-page'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -107,21 +109,17 @@ export function AdminGroups() {
       key: 'actions',
       cell: (g) => (
         <div className="flex justify-end gap-3 text-xs">
-          <button
-            className="text-accent hover:opacity-80"
-            onClick={() => toggle(g.id)}
-            type="button"
-          >
+          <ActionButton onClick={() => toggle(g.id)} type="button" variant="link">
             {t(manageLabel(expandedId === g.id))}
-          </button>
+          </ActionButton>
           {!g.is_builtin && (
-            <button
-              className="text-danger hover:opacity-70"
+            <ActionButton
               onClick={() => setDeleteTarget(g)}
               type="button"
+              variant="destructiveLink"
             >
               {t('admin.delete')}
-            </button>
+            </ActionButton>
           )}
         </div>
       ),
@@ -170,53 +168,50 @@ export function AdminGroups() {
     <AdminPageShell
       actions={
         !adding && (
-          <button
-            className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
-            onClick={() => setAdding(true)}
-          >
+          <ActionButton onClick={() => setAdding(true)} variant="primary">
             {t('admin.groups.add')}
-          </button>
+          </ActionButton>
         )
       }
       subtitle={t('admin.groups.subtitle')}
       title={t('admin.permissionGroups')}
     >
       {adding && (
-        <div className="border-border mb-4 space-y-2 rounded-lg border p-4">
-          <input
+        <Panel className="mb-4 space-y-2">
+          <TextField
             aria-label={t('admin.groups.name')}
             autoFocus
-            className="border-border bg-bg-secondary w-full rounded-md border px-3 py-1.5 text-sm"
+            className="w-full"
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder={t('admin.groups.name')}
             value={form.name}
           />
-          <input
+          <TextField
             aria-label={t('admin.col.description')}
-            className="border-border bg-bg-secondary w-full rounded-md border px-3 py-1.5 text-sm"
+            className="w-full"
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             placeholder={t('admin.col.description')}
             value={form.description}
           />
           <div className="flex gap-2">
-            <button
-              className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
+            <ActionButton
               disabled={!form.name.trim() || addGroup.isPending}
               onClick={handleAdd}
+              variant="primary"
             >
               {t(pendingLabel(addGroup.isPending, 'admin.saving', 'admin.save'))}
-            </button>
-            <button
-              className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
+            </ActionButton>
+            <ActionButton
               onClick={() => {
                 setForm(EMPTY_FORM)
                 setAdding(false)
               }}
+              variant="secondary"
             >
               {t('common.cancel')}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
 
       {renderList()}

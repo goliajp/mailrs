@@ -1,13 +1,13 @@
 import { toast } from '@goliapkg/gds'
 import { useRef, useState } from 'react'
 
+import { ActionButton, FilePickerInput } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { invalidateMail } from '@/lib/mail-cache'
 import { wireImportMbox } from '@/wire/endpoints/mail-import'
 import { type WireMailImportReport } from '@/wire/schemas/mail-import'
-
-import { btnPrimary, cardClass } from './_shared'
 
 /** Upload an mbox (a Gmail Takeout, another client's export, or ours). */
 export function MboxImportCard() {
@@ -32,25 +32,24 @@ export function MboxImportCard() {
   }
 
   return (
-    <div className={cardClass}>
+    <Panel>
       <h3 className="mb-2 text-sm font-medium">{t('settings.account.import')}</h3>
       <p className="text-fg-muted mb-3 text-xs">{t('settings.account.importHelp')}</p>
-      <input
+      <FilePickerInput
         accept=".mbox,application/mbox,text/plain"
         aria-label={t('settings.account.importFile')}
-        className="hidden"
+
         onChange={(e) => {
           const file = e.target.files?.[0]
           if (file) void upload(file)
         }}
         ref={input}
-        type="file"
       />
-      <button className={btnPrimary} disabled={busy} onClick={() => input.current?.click()}>
+      <ActionButton disabled={busy} onClick={() => input.current?.click()} variant="primary">
         {t(buttonLabel(busy))}
-      </button>
+      </ActionButton>
       {report && <ImportReport report={report} />}
-    </div>
+    </Panel>
   )
 }
 

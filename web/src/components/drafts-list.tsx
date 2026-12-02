@@ -12,12 +12,14 @@ import { DateDivider } from '@/components/conversation-list'
 import { FilterBar } from '@/components/conversation-list-filter-bar'
 import { ListSearchInput } from '@/components/list-search-input'
 import { SenderAvatar } from '@/components/sender-avatar'
+import { ActionButton } from '@/components/ui/form-controls'
+import { MailRowButton } from '@/components/ui/mail-row-button'
 import { useDraftRows } from '@/hooks/use-current-list'
 import { useDeleteDraftMutation } from '@/hooks/use-drafts'
 import { teamConvOf } from '@/hooks/use-team'
 import { useT } from '@/i18n'
 import { dateGroupLabel, formatFullDate } from '@/lib/format'
-import { MAIL_ROW_CONTENT, MAIL_ROW_FOCUS, mailRowStateClass } from '@/lib/list-row-class'
+import { mailRowStateClass } from '@/lib/list-row-class'
 import { splitAddressList } from '@/lib/recipients'
 import { composeDraftSourceAtom, composeReplySourceAtom, composingNewAtom } from '@/store/ui'
 import { wireClearSharedDraft } from '@/wire/endpoints/shared'
@@ -149,7 +151,7 @@ const DraftRow = memo(function DraftRow({
 
   return (
     <div
-      className={`group relative h-16 border-l-[3px] ${mailRowStateClass({})}`}
+      className={`group group/action relative h-16 border-l-[3px] ${mailRowStateClass({})}`}
       onTouchEnd={ctx.onTouchEnd}
       onTouchMove={ctx.onTouchMove}
       onTouchStart={ctx.onTouchStart}
@@ -161,8 +163,8 @@ const DraftRow = memo(function DraftRow({
           from Inbox to Draft shunted the whole column of text 48px
           left and re-centred it vertically. The comment above claimed
           it matched; it did not. */}
-      <button
-        className={`${MAIL_ROW_CONTENT} ${MAIL_ROW_FOCUS}`}
+      <MailRowButton
+        layout="content"
         onClick={() => onOpen(draft)}
         onContextMenu={ctx.open}
         type="button"
@@ -187,18 +189,20 @@ const DraftRow = memo(function DraftRow({
             {t('drafts.to', { to: draft.to || '—' })} · {draftPreview(draft.body)}
           </span>
         </div>
-      </button>
+      </MailRowButton>
       {/* `focus-visible` beside `group-hover`: the button could be
           focused and stayed at `opacity-0`, so a keyboard user could
           land on Delete without seeing it. */}
-      <button
+      <ActionButton
         aria-label={t('drafts.delete')}
-        className="text-fg-muted hover:text-danger focus-visible:ring-accent/50 absolute top-1/2 right-3 -translate-y-1/2 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
+        className="absolute top-1/2 right-3 size-7 -translate-y-1/2"
         onClick={() => onDelete(Number(draft.id))}
+        revealOnHover
         type="button"
+        variant="destructiveIcon"
       >
         <Trash2 className="h-4 w-4" />
-      </button>
+      </ActionButton>
       <ContextMenu items={items} onClose={ctx.close} position={ctx.position} />
       <ActionSheet items={items} onClose={ctx.close} open={ctx.actionSheetOpen} />
     </div>

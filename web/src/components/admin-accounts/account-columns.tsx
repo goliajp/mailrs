@@ -2,9 +2,10 @@ import type { Column } from '@/components/admin-page'
 import type { AccountInfo } from '@/lib/types'
 
 import { Copyable } from '@/components/copy-button'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
-import { activeLabel, stateDotClass } from '@/lib/status-label'
 
+import { AccountStatus } from './account-status'
 import { DisplayNameCell } from './display-name-cell'
 import { PasswordCell } from './password-cell'
 import { QuotaCell } from './quota-cell'
@@ -54,12 +55,7 @@ export function accountColumns({
       header: t('admin.col.status'),
       key: 'status',
       // the word next to the dot: colour alone does not say whether it is on
-      cell: (a) => (
-        <span className="flex items-center gap-1.5">
-          <span className={stateDotClass(a.active, 'bg-border')} />
-          <span className="text-fg-secondary text-xs">{t(activeLabel(a.active))}</span>
-        </span>
-      ),
+      cell: (a) => <AccountStatus active={a.active} />,
     },
     { header: t('admin.password'), key: 'password', cell: (a) => <PasswordCell account={a} /> },
     {
@@ -69,27 +65,15 @@ export function accountColumns({
       key: 'actions',
       cell: (a) => (
         <div className="flex justify-end gap-3 text-xs">
-          <button
-            className="text-accent hover:opacity-80"
-            onClick={() => onToggle(a.address, 'groups')}
-            type="button"
-          >
+          <ActionButton onClick={() => onToggle(a.address, 'groups')} type="button" variant="link">
             {toggleLabel(a.address, 'groups', 'admin.accounts.groups')}
-          </button>
-          <button
-            className="text-accent hover:opacity-80"
-            onClick={() => onToggle(a.address, 'sieve')}
-            type="button"
-          >
+          </ActionButton>
+          <ActionButton onClick={() => onToggle(a.address, 'sieve')} type="button" variant="link">
             {toggleLabel(a.address, 'sieve', 'admin.accounts.sieve')}
-          </button>
-          <button
-            className="text-danger hover:opacity-70"
-            onClick={() => onDelete(a.address)}
-            type="button"
-          >
+          </ActionButton>
+          <ActionButton onClick={() => onDelete(a.address)} type="button" variant="destructiveLink">
             {t('admin.delete')}
-          </button>
+          </ActionButton>
         </div>
       ),
     },

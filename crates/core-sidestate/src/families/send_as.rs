@@ -1,32 +1,11 @@
-//! The addresses an account may send as, beyond its own: the ones an
-//! administrator granted it, the aliases that point at it and the email
-//! groups it belongs to. Both cores build
-//! `EffectivePermissionsResponse::send_as` with [`union`], each from its own
-//! store of grants and aliases.
+//! Outbound sender permissions come from explicit grants and group membership.
 
-/// Sources of the aliases whose target is `address`. A domain catch-all
-/// (`@domain`) is inbound routing, not an identity: counting it would let
-/// whoever receives the catch-all send as every address in the domain.
-pub fn alias_sources_for<'a>(
-    aliases: impl IntoIterator<Item = (&'a str, &'a str)>,
-    address: &str,
-) -> Vec<String> {
-    aliases
-        .into_iter()
-        .filter(|(source, target)| {
-            !source.trim_start().starts_with('@') && target.trim().eq_ignore_ascii_case(address)
-        })
-        .map(|(source, _)| source.trim().to_string())
-        .collect()
-}
-
-/// Granted, alias and group addresses as one sorted list, each address
+/// Granted and group addresses as one sorted list, each address
 /// once (compared ASCII case-insensitively, first spelling kept).
-pub fn union(granted: &[String], alias_sources: Vec<String>, groups: Vec<String>) -> Vec<String> {
+pub fn union(granted: &[String], groups: Vec<String>) -> Vec<String> {
     let mut all: Vec<String> = granted
         .iter()
         .map(|s| s.trim().to_string())
-        .chain(alias_sources)
         .chain(groups)
         .filter(|s| !s.is_empty())
         .collect();
@@ -54,7 +33,7 @@ pub fn normalize_grants(list: &[String]) -> Result<Vec<String>, String> {
         }
         out.push(s.to_string());
     }
-    Ok(union(&out, Vec::new(), Vec::new()))
+    Ok(union(&out, Vec::new()))
 }
 
 #[cfg(test)]
@@ -62,25 +41,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn aliases_count_but_the_catch_all_does_not() {
-        let aliases = [
-            ("ceo@x.test", "lihao@x.test"),
-            ("@x.test", "lihao@x.test"),
-            ("sales@x.test", "bob@x.test"),
-            ("lab@x.test", "LIHAO@x.test"),
-        ];
-        assert_eq!(
-            alias_sources_for(aliases, "lihao@x.test"),
-            vec!["ceo@x.test", "lab@x.test"]
-        );
-    }
-
-    #[test]
     fn the_union_is_sorted_and_says_each_address_once() {
         let got = union(
             &["noreply@x.test".into(), "Team@x.test".into()],
-            vec!["team@x.test".into(), "ceo@x.test".into()],
-            vec!["all@x.test".into()],
+            vec![
+                "team@x.test".into(),
+                "ceo@x.test".into(),
+                "all@x.test".into(),
+            ],
         );
         assert_eq!(
             got,

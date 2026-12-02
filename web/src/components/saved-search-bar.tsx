@@ -4,6 +4,7 @@ import { Bookmark, ListFilter, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import {
   useCreateSavedSearch,
   useDeleteSavedSearch,
@@ -18,15 +19,16 @@ export function CreateRuleButton() {
   const [query] = useAtom(searchQueryAtom)
   const navigate = useNavigate()
   return (
-    <button
+    <ActionButton
       aria-label={t('search.createRule')}
-      className="text-fg-muted hover:bg-bg-secondary flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150"
+      className="h-7 w-7"
       onClick={() => navigate(`/settings?tab=rules&rule_query=${encodeURIComponent(query.trim())}`)}
       title={t('search.createRule')}
       type="button"
+      variant="icon"
     >
       <ListFilter aria-hidden="true" className="h-4 w-4" />
-    </button>
+    </ActionButton>
   )
 }
 
@@ -46,24 +48,24 @@ export function SavedSearchBar() {
     >
       {saved.map((s) => (
         <span className={chipClass(query.trim() === s.query)} key={s.id}>
-          <button
+          <ActionButton
             aria-pressed={query.trim() === s.query}
-            className="flex items-center gap-1.5"
             onClick={() => setQuery(s.query)}
             title={s.query}
             type="button"
+            variant="mutedLink"
           >
             <Search aria-hidden="true" className="h-3 w-3" />
             <span className="max-w-32 truncate">{s.name}</span>
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             aria-label={t('search.deleteNamed', { name: s.name })}
-            className="text-fg-muted hover:text-fg rounded"
             onClick={() => remove.mutate(s.id, { onError: (e) => toast.error(errorText(e)) })}
             type="button"
+            variant="mutedLink"
           >
             <X aria-hidden="true" className="h-3 w-3" />
-          </button>
+          </ActionButton>
         </span>
       ))}
     </div>
@@ -91,19 +93,20 @@ export function SaveSearchButton() {
   }
   return (
     <div className="relative">
-      <button
+      <ActionButton
         aria-expanded={open}
         aria-label={t('search.save')}
-        className="text-fg-muted hover:bg-bg-secondary flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-150"
+        className="h-7 w-7"
         onClick={() => {
           setName(query.trim())
           setOpen(!open)
         }}
         title={t('search.save')}
         type="button"
+        variant="icon"
       >
         <Bookmark aria-hidden="true" className="h-4 w-4" />
-      </button>
+      </ActionButton>
       {open && (
         <form
           className="bg-surface border-border absolute top-9 right-0 z-20 flex w-64 flex-col gap-2 rounded-xl border p-3 shadow-lg"
@@ -115,29 +118,24 @@ export function SaveSearchButton() {
           <label className="text-fg-secondary text-xs" htmlFor="saved-search-name">
             {t('search.name')}
           </label>
-          <input
+          <TextField
             autoFocus
-            className="border-border bg-bg text-fg focus:border-accent rounded-md border px-2 py-1 text-sm outline-none"
             id="saved-search-name"
             maxLength={64}
             onChange={(e) => setName(e.target.value)}
             value={name}
           />
           <div className="flex justify-end gap-2">
-            <button
-              className="text-fg-secondary hover:bg-bg-secondary rounded-md px-2 py-1 text-xs"
-              onClick={() => setOpen(false)}
-              type="button"
-            >
+            <ActionButton onClick={() => setOpen(false)} type="button" variant="secondary">
               {t('common.cancel')}
-            </button>
-            <button
-              className="bg-accent text-accent-fg rounded-md px-2 py-1 text-xs disabled:opacity-50"
+            </ActionButton>
+            <ActionButton
               disabled={name.trim().length === 0 || create.isPending}
               type="submit"
+              variant="primary"
             >
               {t('search.saveButton')}
-            </button>
+            </ActionButton>
           </div>
         </form>
       )}

@@ -2,6 +2,7 @@ import type { Lang } from '@/i18n'
 
 import { useAtom } from 'jotai'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { chosenLangAtom, LANGS, useT } from '@/i18n'
 
 import { Field } from './_shared'
@@ -19,33 +20,27 @@ export function LanguageField() {
   return (
     <Field label={t('lang.setting')}>
       <div className="flex flex-wrap gap-1">
-        <button
+        <ActionButton
           aria-pressed={chosen === null}
-          className={optionClass(chosen === null)}
           onClick={() => setChosen(null)}
           type="button"
+          variant="tab"
         >
           {t('lang.setting.browser')}
-        </button>
+        </ActionButton>
         {LANGS.map((l) => (
-          <button
+          <ActionButton
             aria-pressed={chosen === l}
-            className={optionClass(chosen === l)}
             key={l}
             lang={l}
             onClick={() => setChosen(l)}
             type="button"
+            variant="tab"
           >
             {t(NAME[l])}
-          </button>
+          </ActionButton>
         ))}
       </div>
     </Field>
   )
-}
-
-function optionClass(selected: boolean): string {
-  const base = 'rounded-md px-3 py-1.5 text-sm transition-colors'
-  if (selected) return `${base} bg-accent text-accent-fg`
-  return `${base} bg-surface text-fg-secondary hover:bg-bg-secondary`
 }

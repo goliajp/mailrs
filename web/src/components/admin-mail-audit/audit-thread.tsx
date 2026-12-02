@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { AdminErrorState, AdminPageShell } from '@/components/admin-page'
 import { HtmlFrame } from '@/components/html-frame'
+import { ActionLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFullDate, formatSize } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -116,14 +117,14 @@ function MessageView({ msg, targetUser }: { msg: AuditMessage; targetUser: strin
         </div>
         <div className="flex shrink-0 items-center gap-3 text-xs">
           <span className="text-fg-muted tabular-nums">{formatFullDate(msg.internal_date)}</span>
-          <a
+          <ActionLink
             aria-label={t('admin.mailAudit.downloadLabel')}
-            className="text-accent hover:opacity-80"
             href={`/api/admin/audit/messages/${msg.uid}/raw?user=${enc(targetUser)}`}
             title={t('admin.mailAudit.downloadRecorded')}
+            variant="link"
           >
             {t('admin.mailAudit.download')}
-          </a>
+          </ActionLink>
         </div>
       </div>
 

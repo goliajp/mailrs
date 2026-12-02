@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { AdminSidebar } from '@/components/admin-sidebar'
+import { SectionContent, SectionLayout } from '@/layouts/section-layout'
 
 // admin sub-pages are lazy: an admin landing on /admin/overview shouldn't
 // pay the bytes for system-config + mail-audit + audit-log etc. each sub-
@@ -68,10 +69,11 @@ const AdminSystemConfig = lazy(() =>
 )
 
 export function Admin() {
+  const { pathname } = useLocation()
   return (
-    <div className="flex h-full flex-col md:flex-row">
+    <SectionLayout>
       <AdminSidebar />
-      <div className="min-h-0 flex-1 overflow-auto">
+      <SectionContent key={pathname}>
         <Suspense fallback={<PaneFallback />}>
           <Routes>
             <Route element={<AdminOverview />} path="overview" />
@@ -97,8 +99,8 @@ export function Admin() {
             <Route element={<Navigate replace to="overview" />} path="*" />
           </Routes>
         </Suspense>
-      </div>
-    </div>
+      </SectionContent>
+    </SectionLayout>
   )
 }
 

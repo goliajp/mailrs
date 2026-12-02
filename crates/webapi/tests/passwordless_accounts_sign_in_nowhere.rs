@@ -14,8 +14,7 @@ const KEVY: &str = "mem://webapi-passwordless-accounts-sign-in-nowhere";
 const CLEAR_VALUE: &str = "clear-text-1";
 const SERVICE: &str = "service@example.test";
 
-/// Each account is tried at most four times, under the login guard's five,
-/// and all of them sixteen, under its twenty from one source.
+/// Exercise the three independent entry points from separate client addresses.
 async fn account(live: &live::Live, address: &str, stored: &str) {
     live.add_account(address, "a-real-password-1").await;
     live.core
@@ -49,6 +48,7 @@ async fn dav(live: &live::Live, address: &str, password: &str) -> u16 {
         )
         .header("authorization", format!("Basic {basic}"))
         .header("depth", "0")
+        .header("x-forwarded-for", "192.0.2.12")
         .send()
         .await
         .expect("dav")
@@ -94,6 +94,28 @@ async fn no_password_signs_into_an_account_without_a_usable_one() {
         }
     }
 
+    // An incomplete authenticator record must never turn a correct password
+    // into a single-factor sign-in, including for an internal identity provider.
+    let broken = "incomplete-enrollment@example.test";
+    live.add_account(broken, "another-real-password").await;
+    let key = mailrs_core_sidestate::keys::credentials::totp_key(broken);
+    kevy_client::Connection::connect(KEVY)
+        .unwrap()
+        .hset(key.as_bytes(), &[(b"enabled", b"1")])
+        .unwrap();
+    assert_eq!(login(&live, broken, "another-real-password").await, 500);
+    assert_eq!(
+        live.call(
+            Method::POST,
+            "/api/auth/verify",
+            &service,
+            Some(serde_json::json!({"address":broken, "password":"another-real-password"}))
+        )
+        .await
+        .0,
+        500
+    );
+
     // every refusal that did not happen, so one run names each way in
     let mut let_in = Vec::new();
     let tries = |kind: &str| {
@@ -116,7 +138,7 @@ async fn no_password_signs_into_an_account_without_a_usable_one() {
                 Method::POST,
                 "/api/auth/verify",
                 &service,
-                Some(serde_json::json!({ "address": address, "password": password })),
+                Some(serde_json::json!({ "address": address, "password": password, "client_ip": "192.0.2.11" })),
             )
             .await;
         if (status, &body["valid"]) != (200, &serde_json::json!(false)) {

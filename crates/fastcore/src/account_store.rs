@@ -25,6 +25,16 @@ impl AccountStore for FastcoreState {
         self.net_url.is_some()
     }
 
+    async fn receive_only(&self, address: &str) -> StoreResult<bool> {
+        let store = self.alias_store.clone();
+        let addr = address.to_owned();
+        Ok(
+            tokio::task::spawn_blocking(move || store.receive_only(&addr))
+                .await
+                .map_err(|e| StoreError(e.to_string()))??,
+        )
+    }
+
     async fn exists(&self, address: &str) -> StoreResult<bool> {
         Ok(self.mailbox.get_account_blob(address)?.is_some())
     }

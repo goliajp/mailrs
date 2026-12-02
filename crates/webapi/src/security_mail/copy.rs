@@ -69,7 +69,7 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::AccountLocked => Copy {
             level: Level::Check,
             title: format!("有人在猜 {s} 的密码"),
-            meaning: "短时间内有好几个不同的地址用错误的密码登录这个账号。系统已经暂时只允许它从常用的地方登录，账号的主人在自己常用的设备上照常使用。".into(),
+            meaning: "这个账号在 24 小时内连续登录失败 5 次。下次使用密码登录网页时需要超级管理员验证码。已登录的会话可以继续使用。".into(),
             steps: v(&[
                 "如果账号的主人刚换了设备、或者忘了密码在反复试，可以不用管。",
                 "如果不是，请让他换一个更长的密码，并打开两步验证。",
@@ -78,8 +78,8 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::SourceLocked => Copy {
             level: Level::Note,
-            title: format!("地址 {s} 在试很多个账号，已被暂时拦下"),
-            meaning: "同一个地址在短时间内对好几个账号登录失败，这通常是网上的自动扫描。锁定期间这个地址的所有登录都会被拒绝，其他人不受影响。".into(),
+            title: format!("地址 {s} 登录失败次数过多，已被暂时拦下"),
+            meaning: "这个地址一小时内累计登录失败 5 次。从这个地址发起的新密码认证会暂时被拒绝，共用该地址的其他人也可能受到影响。".into(),
             steps: v(&[
                 "一般不需要处理。",
                 "如果这是你们公司的出口地址（很多人共用一个），说明有人在反复输错密码，可以在登录记录里看是哪些账号。",
@@ -88,8 +88,8 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::GlobalLocked => Copy {
             level: Level::Act,
-            title: "整台服务器登录失败太多，已暂停陌生地址登录".into(),
-            meaning: "所有账号加起来的登录失败超过了上限，可能有人在大规模猜密码。在失败数降下来之前，没有在某个账号上成功登录过的地址都会被拒绝；已经在用的设备照常登录。".into(),
+            title: "整台服务器登录失败太多，已限制近期失败过的陌生地址登录".into(),
+            meaning: "所有账号加起来的登录失败超过了上限，可能有人在大规模猜密码。在失败数降下来之前，有近期失败记录的陌生地址会被限流。没有失败记录的地址可以正常登录。".into(),
             steps: v(&[
                 "看一下登录记录，确认是不是集中的攻击、针对的是哪些账号。",
                 "如果有人反映登录不了，请他用平时用的设备登录，或者过一会儿再试。",
@@ -197,7 +197,7 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         Kind::AccountLocked => Copy {
             level: Level::Check,
             title: format!("Someone is guessing the password of {s}"),
-            meaning: "Several different addresses failed to sign in to this account within a short time. It now accepts sign-ins only from places it has signed in from before, so its owner keeps working on their usual devices.".into(),
+            meaning: "Five consecutive sign-ins failed within 24 hours. A new web password sign-in requires a super administrator approval code. Existing sessions continue to work.".into(),
             steps: v(&[
                 "If the owner has just changed devices or forgotten the password, nothing needs doing.",
                 "Otherwise, ask them to choose a longer password and turn on two-step verification.",
@@ -206,8 +206,8 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::SourceLocked => Copy {
             level: Level::Note,
-            title: format!("{s} tried many accounts and is blocked for now"),
-            meaning: "One address failed to sign in to several accounts within a short time, which is usually an automated scan. Every sign-in from it is refused while the block lasts; nobody else is affected.".into(),
+            title: format!("Too many failed sign-ins from {s}"),
+            meaning: "Five sign-ins failed from this address within one hour. New password authentication is temporarily blocked for everyone sharing the address.".into(),
             steps: v(&[
                 "Usually nothing needs doing.",
                 "If it is your office's shared address, someone is mistyping a password; the sign-in records show which accounts.",
@@ -216,8 +216,8 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::GlobalLocked => Copy {
             level: Level::Act,
-            title: "Too many failed sign-ins server-wide; unfamiliar addresses are refused".into(),
-            meaning: "Failed sign-ins across all accounts passed the limit, which may be a large guessing attack. Until the count falls, addresses that never signed in to the account they try are refused; devices already in use keep working.".into(),
+            title: "Too many failed sign-ins server-wide; unfamiliar addresses with recent failures are throttled".into(),
+            meaning: "Failed sign-ins across all accounts passed the limit, which may be a large guessing attack. Until the count falls, unfamiliar addresses with recent failures are throttled. New clients without a recent failure may still sign in.".into(),
             steps: v(&[
                 "Check the sign-in records for an attack and the accounts it targets.",
                 "If someone cannot sign in, ask them to use their usual device or try again later.",

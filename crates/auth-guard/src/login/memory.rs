@@ -43,6 +43,21 @@ impl MemoryOps {
 }
 
 impl Ops for MemoryOps {
+    fn recent(&mut self, key: &str, now: u64, limit: u32, ttl: u64) -> io::Result<Option<u64>> {
+        let entry = self
+            .entries
+            .entry(key.to_owned())
+            .or_insert((Value::List(Vec::new()), now + ttl));
+        entry.1 = now + ttl;
+        let Value::List(values) = &mut entry.0 else {
+            return Err(io::Error::other("expected list"));
+        };
+        values.insert(0, now.to_be_bytes().to_vec());
+        values.truncate(limit as usize);
+        Ok((values.len() == limit as usize)
+            .then(|| u64::from_be_bytes(values.last().unwrap().as_slice().try_into().unwrap())))
+    }
+
     fn get(&mut self, key: &str) -> io::Result<Option<u64>> {
         Ok(match self.entries.get(key) {
             Some((Value::Counter(n), _)) => Some(*n),
@@ -155,6 +170,22 @@ impl LoginGuard for MemoryLoginGuard {
         .unwrap_or(Verdict::Allowed)
     }
 
+    async fn password_gate(&self, source: IpAddr, account: &str) -> (Verdict, u64) {
+        self.run(|o, p| crate::login::interactive(o, p, source, account, o.now))
+            .ok()
+            .unwrap_or((
+                Verdict::Locked {
+                    retry_after_secs: 60,
+                },
+                0,
+            ))
+    }
+
+    async fn approved(&self, account: &str) -> io::Result<()> {
+        let key = crate::login::challenge_key(account);
+        self.run(|o, _| o.del(&[key]))
+    }
+
     async fn failed(&self, source: IpAddr, account: &str) {
         let _ = self.run(|ops, p| {
             let now = ops.now;
@@ -166,6 +197,13 @@ impl LoginGuard for MemoryLoginGuard {
         let _ = self.run(|ops, p| {
             let now = ops.now;
             record_success(ops, p, source, account, now)
+        });
+    }
+
+    async fn app_succeeded(&self, source: IpAddr, account: &str) {
+        let _ = self.run(|ops, p| {
+            let now = ops.now;
+            crate::login::record_familiar(ops, p, source, account, now)
         });
     }
 

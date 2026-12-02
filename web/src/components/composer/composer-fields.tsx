@@ -5,11 +5,11 @@ import { Loader2, Sparkles } from 'lucide-react'
 import { useId } from 'react'
 
 import { ContactAutocomplete } from '@/components/contact-autocomplete'
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 const ROW = 'border-border flex min-h-9 items-center border-b px-4'
 const LABEL = 'text-fg-muted w-14 shrink-0 text-xs'
-const INPUT = 'text-fg min-w-0 flex-1 bg-transparent py-2 text-sm outline-none'
 
 /** To, Cc/Bcc, From and Subject: the same fields in every shell. */
 export function ComposerFields({
@@ -38,13 +38,14 @@ export function ComposerFields({
           value={c.to}
         />
         {!c.showCcBcc && (
-          <button
-            className="text-fg-muted hover:text-fg-secondary shrink-0 text-xs transition-colors"
+          <ActionButton
+            className="shrink-0 text-xs"
             onClick={() => c.setShowCcBcc(true)}
             type="button"
+            variant="mutedLink"
           >
             {t('compose.ccBcc')}
-          </button>
+          </ActionButton>
         )}
       </div>
       {c.showCcBcc && (
@@ -78,8 +79,8 @@ export function ComposerFields({
           <label className={LABEL} htmlFor={`${id}-from`}>
             {t('composer.from')}
           </label>
-          <select
-            className={INPUT}
+          <SelectField
+            appearance="inline"
             id={`${id}-from`}
             onChange={(e) => c.setFrom(e.target.value)}
             value={c.from}
@@ -89,31 +90,32 @@ export function ComposerFields({
                 {a}
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
       )}
       <div className={ROW}>
         <label className={LABEL} htmlFor={`${id}-subject`}>
           {t('compose.subject')}
         </label>
-        <input
-          className={INPUT}
+        <TextField
+          appearance="inline"
           id={`${id}-subject`}
           onChange={(e) => c.setSubject(e.target.value)}
           type="text"
           value={c.subject}
         />
-        <button
+        <ActionButton
           aria-label={t('compose.aiSubject')}
-          className="text-fg-muted hover:bg-accent/10 hover:text-accent shrink-0 rounded-md p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          className="size-7"
           disabled={ai.generatingSubject || c.sending}
           onClick={() => void ai.generateSubject()}
           title={t('compose.aiSubject')}
           type="button"
+          variant="icon"
         >
           {ai.generatingSubject && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {!ai.generatingSubject && <Sparkles className="h-3.5 w-3.5" />}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )

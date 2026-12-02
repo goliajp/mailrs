@@ -36,6 +36,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "logg
 # are pulled without their default features: the receiver uses only the
 # backend-generic surface (GreylistDb over a GreylistBackend trait, the
 # DMARC verifier), so it carries no SQL driver and no embedded kevy.
+mailrs-alias-store-net = { path = "../alias-store-net" }
 mailrs-core-sidestate = { path = "../core-sidestate" }
 mailrs-egress = { path = "../egress" }
 mailrs-fraud = { path = "../fraud", version = "0" }

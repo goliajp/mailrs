@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
 
+import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminListGet } from '@/wire/endpoints/admin'
@@ -28,9 +28,9 @@ export function RecentAudit() {
     <section aria-label={t('admin.recent.title')}>
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="text-fg text-sm font-medium">{t('admin.recent.title')}</h3>
-        <Link className="text-fg-muted hover:text-fg text-xs" to="/admin/audit-log">
+        <TextLink className="text-xs" to="/admin/audit-log" variant="mutedLink">
           {t('admin.auditLog')}
-        </Link>
+        </TextLink>
       </div>
       <Rows error={audit.error} rows={rows} />
     </section>

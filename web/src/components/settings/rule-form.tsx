@@ -1,12 +1,13 @@
 import { toast } from '@goliapkg/gds'
 import { useState } from 'react'
 
+import { ActionButton, ChoiceField, SelectField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { useLabels } from '@/hooks/use-labels'
 import { useApplyRule, useSaveRule } from '@/hooks/use-rules'
 import { useT } from '@/i18n'
 import { wirePreviewRule } from '@/wire/endpoints/rules'
 
-import { btnPrimary, btnSecondary, cardClass, inputClass } from './_shared'
 import { errorText, PLAIN_ACTIONS, runToast } from './rules-shared'
 
 /** A new rule: the search, what to do, and how many it would change now. */
@@ -61,8 +62,9 @@ export function RuleForm({ initialQuery, onDone }: { initialQuery: string; onDon
   }
 
   return (
-    <form
-      className={`${cardClass} space-y-3`}
+    <Panel
+      as="form"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
@@ -70,8 +72,8 @@ export function RuleForm({ initialQuery, onDone }: { initialQuery: string; onDon
     >
       <label className="block space-y-1 text-sm">
         <span className="text-fg-secondary">{t('settings.rules.name')}</span>
-        <input
-          className={inputClass}
+        <TextField
+          className="w-full"
           maxLength={64}
           onChange={(e) => setName(e.target.value)}
           value={name}
@@ -79,8 +81,8 @@ export function RuleForm({ initialQuery, onDone }: { initialQuery: string; onDon
       </label>
       <label className="block space-y-1 text-sm">
         <span className="text-fg-secondary">{t('settings.rules.matches')}</span>
-        <input
-          className={`${inputClass} font-mono`}
+        <TextField
+          className="w-full font-mono"
           onChange={(e) => {
             setQuery(e.target.value)
             setPreview(null)
@@ -93,7 +95,7 @@ export function RuleForm({ initialQuery, onDone }: { initialQuery: string; onDon
         <legend className="text-fg-secondary mb-1">{t('settings.rules.doThis')}</legend>
         {PLAIN_ACTIONS.map((a) => (
           <label className="mr-4 inline-flex items-center gap-1.5" key={a.value}>
-            <input
+            <ChoiceField
               checked={actions.includes(a.value)}
               onChange={() => toggle(a.value)}
               type="checkbox"
@@ -103,40 +105,44 @@ export function RuleForm({ initialQuery, onDone }: { initialQuery: string; onDon
         ))}
         <label className="flex items-center gap-2 pt-1">
           {t('settings.rules.label')}
-          <select className={inputClass} onChange={(e) => setLabel(e.target.value)} value={label}>
+          <SelectField className="w-full" onChange={(e) => setLabel(e.target.value)} value={label}>
             <option value="">{t('settings.rules.none')}</option>
             {(labels ?? []).map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <button className={btnSecondary} disabled={!query.trim()} onClick={check} type="button">
+        <ActionButton disabled={!query.trim()} onClick={check} type="button" variant="secondary">
           {t('compose.preview')}
-        </button>
+        </ActionButton>
         {preview !== null && <span>{t('settings.rules.matchNow', { count: preview })}</span>}
         {preview !== null && preview > 0 && (
           <label className="inline-flex items-center gap-1.5">
-            <input checked={runNow} onChange={(e) => setRunNow(e.target.checked)} type="checkbox" />
+            <ChoiceField
+              checked={runNow}
+              onChange={(e) => setRunNow(e.target.checked)}
+              type="checkbox"
+            />
             {t('settings.rules.alsoApply')}
           </label>
         )}
       </div>
       <div className="flex justify-end gap-2">
-        <button className={btnSecondary} onClick={onDone} type="button">
+        <ActionButton onClick={onDone} type="button" variant="secondary">
           {t('common.cancel')}
-        </button>
-        <button
-          className={btnPrimary}
+        </ActionButton>
+        <ActionButton
           disabled={!name.trim() || !query.trim() || chosen().length === 0 || save.isPending}
           type="submit"
+          variant="primary"
         >
           {t('settings.rules.save')}
-        </button>
+        </ActionButton>
       </div>
-    </form>
+    </Panel>
   )
 }

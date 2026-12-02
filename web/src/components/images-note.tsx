@@ -1,3 +1,4 @@
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 const NOTE = 'border-border bg-bg-secondary text-fg-secondary border-b px-3 py-2 text-xs'
 
@@ -7,9 +8,9 @@ export function ImagesHeldNote({ onShow }: { onShow: () => void }) {
   return (
     <p className={NOTE}>
       {t('images.heldNote')}{' '}
-      <button className="text-accent hover:underline" onClick={onShow} type="button">
+      <ActionButton onClick={onShow} type="button" variant="link">
         {t('images.showAnyway')}
-      </button>
+      </ActionButton>
     </p>
   )
 }
@@ -33,15 +34,15 @@ export function ImagesHiddenNote({
   return (
     <p className={NOTE}>
       {t('images.hidden')}{' '}
-      <button className="text-accent hover:underline" onClick={onShow} type="button">
+      <ActionButton onClick={onShow} type="button" variant="link">
         {t('images.show')}
-      </button>
+      </ActionButton>
       {onTrust && sender && (
         <>
           {' · '}
-          <button className="text-accent hover:underline" onClick={onTrust} type="button">
+          <ActionButton onClick={onTrust} type="button" variant="link">
             {t('images.alwaysFrom', { sender })}
-          </button>
+          </ActionButton>
         </>
       )}
     </p>

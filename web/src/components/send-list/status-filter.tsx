@@ -1,5 +1,6 @@
 import type { WireSendStatus } from '@/wire/schemas/sends'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 import { statusLabel } from './send-model'
@@ -27,18 +28,26 @@ export function StatusFilter({
   const t = useT()
   return (
     <div className="border-border/60 flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
-      <button className={chipClass(value === null)} onClick={() => onChange(null)} type="button">
+      <ActionButton
+        aria-pressed={value === null}
+        density="compact"
+        onClick={() => onChange(null)}
+        type="button"
+        variant="tab"
+      >
         {t('sends.all')}
-      </button>
+      </ActionButton>
       {OPTIONS.map((status) => (
-        <button
-          className={chipClass(value === status)}
+        <ActionButton
+          aria-pressed={value === status}
+          density="compact"
           key={status}
           onClick={() => onChange(pick(value, status))}
           type="button"
+          variant="tab"
         >
           {statusLabel(status)}
-        </button>
+        </ActionButton>
       ))}
       {attention > 0 && (
         <span className="bg-danger/10 text-danger text-mini ml-auto shrink-0 rounded px-1.5 py-0.5">
@@ -52,12 +61,6 @@ export function StatusFilter({
 function attentionLabel(n: number): string {
   if (n === 1) return '1 needs attention'
   return `${n} need attention`
-}
-
-function chipClass(active: boolean): string {
-  const base = 'text-mini shrink-0 rounded-md px-2 py-0.5 transition-colors whitespace-nowrap'
-  if (active) return `${base} bg-fg text-bg`
-  return `${base} text-fg-secondary hover:bg-bg-secondary`
 }
 
 /** Clicking the active chip clears the filter rather than re-applying it. */

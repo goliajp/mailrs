@@ -5,11 +5,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { useState } from 'react'
 
+import { ActionButton, TextAreaField, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { mockKeys } from '@/lib/query-keys'
 import { wireMockSend } from '@/wire/endpoints/mock'
 
-import { btnPrimary, inputClass } from '../settings/_shared'
 import { errorText } from './errors'
 import { splitRecipients } from './format'
 
@@ -44,35 +44,36 @@ export function SendForm({ namespace }: { namespace: string }) {
   return (
     <section aria-label={t('mock.tool.send')} className="space-y-3">
       <form className="space-y-2" onSubmit={submit}>
-        <input
+        <TextField
           aria-label={t('compose.to')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setTo(e.target.value)}
           placeholder={t('mock.send.toPlaceholder')}
           value={to}
         />
-        <input
+        <TextField
           aria-label={t('compose.subject')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setSubject(e.target.value)}
           placeholder={t('compose.subject')}
           value={subject}
         />
-        <textarea
+        <TextAreaField
           aria-label={t('mock.text')}
-          className={`${inputClass} min-h-20`}
+          className="min-h-20 w-full"
           onChange={(e) => setText(e.target.value)}
           placeholder={t('mock.text')}
           value={text}
         />
-        <button
-          className={`${btnPrimary} inline-flex items-center gap-1.5`}
+        <ActionButton
+          className="inline-flex items-center gap-1.5"
           disabled={!canSend}
           type="submit"
+          variant="primary"
         >
           <Send aria-hidden className="h-4 w-4" />
           {t('compose.send')}
-        </button>
+        </ActionButton>
       </form>
       {shown && <SendOutcome result={shown} />}
     </section>

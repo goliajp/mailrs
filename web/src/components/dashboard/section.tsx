@@ -1,5 +1,7 @@
 import { ChevronRight, Mail } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+
 export function Section({
   action,
   children,
@@ -19,13 +21,10 @@ export function Section({
           <h3 className="text-fg text-sm font-medium">{title}</h3>
         </div>
         {action && (
-          <button
-            className="text-accent hover:text-accent-hover flex items-center gap-1 text-xs transition-colors"
-            onClick={action.onClick}
-          >
+          <ActionButton className="text-xs" onClick={action.onClick} variant="link">
             {action.label}
             <ChevronRight className="h-3 w-3" />
-          </button>
+          </ActionButton>
         )}
       </div>
       <div className="p-2">{children}</div>

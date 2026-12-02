@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -55,9 +55,10 @@ describe('<AdminDomains />', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps the steps above a list that is not empty', async () => {
+  it('opens the DNS instructions above a populated list', async () => {
     renderPage([{ created_at: 1_792_206_288, name: 'golia.jp' }], 'mail.golia.ai')
     expect(await screen.findByText('golia.jp')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'DNS setup' }))
     expect(await screen.findByText(/accepted within a minute$/)).toBeInTheDocument()
   })
 })

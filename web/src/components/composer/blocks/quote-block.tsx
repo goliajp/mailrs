@@ -3,6 +3,7 @@ import type { QuoteBlockData } from '../types'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
 import { HtmlFrame } from '@/components/html-frame'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 type Props = {
@@ -20,14 +21,15 @@ export function QuoteBlock({ data, mode, onChange }: Props) {
 
   return (
     <div className="border-border border-t border-l-2">
-      <button
-        className="text-fg-muted hover:bg-bg-secondary flex w-full cursor-pointer items-center gap-1 px-4 py-2 text-xs transition-colors"
+      <ActionButton
+        className="gap-1 px-4 py-2 text-xs"
         onClick={() => onChange({ ...data, collapsed: !collapsed })}
         type="button"
+        variant="row"
       >
         {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
         {t(quoteToggle(collapsed, mode === 'forward'))}
-      </button>
+      </ActionButton>
       {!collapsed && previewHtml && (
         <div className="border-border border-l-2">
           {/* iframe preserves the sender's styling (tables, inline css,

@@ -253,3 +253,30 @@ it.each(['accepted', 'failed'])(
     )
   }
 )
+
+it('retains administrator approval while asking for the enrolled authenticator', async () => {
+  vi.mocked(wireLogin)
+    .mockResolvedValueOnce({ factor: 'administrator', requires_totp: true })
+    .mockResolvedValue({ requires_totp: true })
+  render(
+    <MemoryRouter>
+      <Login />
+    </MemoryRouter>
+  )
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.test' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fixture' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  const field = await screen.findByLabelText('Administrator approval code')
+  fireEvent.change(field, { target: { value: 'ADMIN-CODE' } })
+  fireEvent.submit(field.closest('form')!)
+  const authenticator = await screen.findByLabelText('Verification Code', { exact: false })
+  fireEvent.change(authenticator, { target: { value: '123456' } })
+  fireEvent.submit(authenticator.closest('form')!)
+  expect(wireLogin).toHaveBeenLastCalledWith(
+    'user@example.test',
+    'fixture',
+    '123456',
+    expect.any(AbortSignal),
+    'ADMIN-CODE'
+  )
+})

@@ -13,6 +13,7 @@ import {
   AdminSection,
 } from '@/components/admin-page'
 import { MockSettingsForm } from '@/components/mock/settings-form'
+import { UsageMeter } from '@/components/ui/usage-meter'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { wireAdminMockOverview } from '@/wire/endpoints/mock'
@@ -92,16 +93,9 @@ function Figure({ detail, label, value }: { detail?: string; label: string; valu
   )
 }
 
-function meterTone(share: number): string {
-  if (share >= 0.9) return 'bg-danger'
-  if (share >= 0.7) return 'bg-warning'
-  return 'bg-accent'
-}
-
 function Usage({ data }: { data: MockAdminOverview }) {
   const t = useT()
   const max = data.settings.max_total_mb * 1024 * 1024
-  const share = Math.min(1, data.usage.bytes / max)
   const u = data.usage
   return (
     <div className="space-y-4 px-4 py-4">
@@ -115,16 +109,7 @@ function Usage({ data }: { data: MockAdminOverview }) {
             {t('admin.mock.usedOf', { max: bytes(max), used: bytes(u.bytes) })}
           </span>
         </div>
-        <div
-          aria-label={t('admin.mock.storageUsed')}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={Math.round(share * 100)}
-          className="bg-border mt-2 h-2 overflow-hidden rounded-full"
-          role="meter"
-        >
-          <div className={`h-full ${meterTone(share)}`} style={{ width: `${share * 100}%` }} />
-        </div>
+        <UsageMeter capacity={max} label={t('admin.mock.storageUsed')} used={u.bytes} />
       </div>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
         <Figure

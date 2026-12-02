@@ -2,6 +2,7 @@ import type { ConfigEntry } from './entry'
 
 import { useEffect, useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { currentLocale, type Key, useT } from '@/i18n'
 
 import { resetVerb } from './entry'
@@ -46,13 +47,14 @@ export function ConfigField({
   const saved = savedBy(entry, t)
 
   const resetButton = entry.source === 'database' && (
-    <button
-      className="text-danger text-xs hover:opacity-70"
+    <ActionButton
+      className="text-xs"
       onClick={() => onReset(entry)}
       type="button"
+      variant="destructiveLink"
     >
       {t(resetVerb(entry))}
-    </button>
+    </ActionButton>
   )
 
   if (!entry.editable) {
@@ -78,21 +80,21 @@ export function ConfigField({
       </div>
       {entry.description && <p className="text-fg-secondary mb-2 text-xs">{entry.description}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <input
+        <TextField
           aria-label={entry.key}
-          className="border-border bg-bg-secondary w-full max-w-md rounded-md border px-3 py-1.5 text-sm tabular-nums"
+          className="w-full max-w-md tabular-nums"
           onChange={(e) => setLocalValue(e.target.value)}
           type="text"
           value={localValue}
         />
-        <button
-          className="bg-fg text-bg rounded-md px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90 disabled:opacity-50"
+        <ActionButton
           disabled={!dirty || saving}
           onClick={() => onSave(entry.key, localValue)}
           type="button"
+          variant="primary"
         >
           {t(saveLabel(saving))}
-        </button>
+        </ActionButton>
         {resetButton}
       </div>
     </div>

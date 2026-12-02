@@ -12,6 +12,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { SelectField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -77,9 +78,8 @@ export function AdminProtocolLogins() {
       header: t('admin.protocol.setting'),
       key: 'policy',
       cell: (r) => (
-        <select
+        <SelectField
           aria-label={t('admin.protocol.settingFor', { account: r.account })}
-          className="border-border bg-bg rounded border px-1 text-xs"
           onChange={(e) => void set(r.account, e.target.value as WirePolicy)}
           value={data?.policies[r.account] ?? 'inherit'}
         >
@@ -88,7 +88,7 @@ export function AdminProtocolLogins() {
               {t(policyLabel(p))}
             </option>
           ))}
-        </select>
+        </SelectField>
       ),
     },
   ]

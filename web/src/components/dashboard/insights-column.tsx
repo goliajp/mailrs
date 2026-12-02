@@ -3,6 +3,7 @@ import type { CategoryCount, ConversationSummary } from '@/lib/types'
 import { AlertTriangle, Mail, ShieldAlert, TrendingUp, Users } from 'lucide-react'
 
 import { SenderAvatar } from '@/components/sender-avatar'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
 import { formatBytes } from './_shared'
@@ -41,11 +42,12 @@ export function InsightsColumn({
         <Section icon={ShieldAlert} title={t('home.securityAlerts')}>
           <div className="space-y-0.5">
             {securityAlerts.map((c) => (
-              <button
-                className="hover:bg-bg-secondary flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors"
+              <ActionButton
+                className="px-2 py-1.5"
                 key={c.thread_id}
                 onClick={() => onOpenThread(c.thread_id)}
                 type="button"
+                variant="row"
               >
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-500/10">
                   <AlertTriangle className="h-3.5 w-3.5 text-red-500" />
@@ -56,7 +58,7 @@ export function InsightsColumn({
                   </p>
                   <p className="text-danger truncate text-xs">{c.category}</p>
                 </div>
-              </button>
+              </ActionButton>
             ))}
           </div>
         </Section>

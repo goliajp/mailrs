@@ -2,6 +2,7 @@ import type { AccountInfo } from '@/lib/types'
 
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -32,25 +33,27 @@ export function DisplayNameCell({ account }: { account: AccountInfo }) {
 
   if (!editing) {
     return (
-      <button
-        className="text-fg-secondary w-full cursor-pointer text-left hover:underline"
+      <ActionButton
+        className="w-full justify-start text-left"
         onClick={() => {
           setValue(account.display_name)
           setEditing(true)
         }}
         title={t('admin.clickToEdit')}
+        type="button"
+        variant="mutedLink"
       >
         {account.display_name || '—'}
-      </button>
+      </ActionButton>
     )
   }
 
   return (
     <div className="flex items-center gap-1.5">
-      <input
+      <TextField
         aria-label={t('admin.displayName')}
         autoFocus
-        className="border-border bg-bg-secondary w-32 rounded-md border px-2 py-0.5 text-sm"
+        className="w-32"
         disabled={updateName.isPending}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
@@ -59,20 +62,22 @@ export function DisplayNameCell({ account }: { account: AccountInfo }) {
         }}
         value={value}
       />
-      <button
-        className="text-success text-xs hover:opacity-80 disabled:opacity-50"
+      <ActionButton
+        density="compact"
         disabled={updateName.isPending}
         onClick={handleSave}
+        variant="confirmLink"
       >
         {t(saveLabel(updateName.isPending))}
-      </button>
-      <button
-        className="text-fg-muted hover:text-fg-secondary text-xs transition-colors"
+      </ActionButton>
+      <ActionButton
+        density="compact"
         disabled={updateName.isPending}
         onClick={() => setEditing(false)}
+        variant="mutedLink"
       >
         {t('common.cancel')}
-      </button>
+      </ActionButton>
     </div>
   )
 }

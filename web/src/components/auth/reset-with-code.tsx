@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { contactText, type ResetContact } from '@/lib/password-clear'
 import { wireResetPasswordWithCode } from '@/wire/endpoints/auth'
@@ -130,9 +131,9 @@ export function ResetWithCode({ address: initialAddress, contact, onCancel, onDo
       </Button>
 
       <div className="text-center">
-        <button className="text-accent text-sm hover:underline" onClick={onCancel} type="button">
+        <ActionButton className="text-sm" onClick={onCancel} type="button" variant="link">
           {t('reset.backToSignIn')}
-        </button>
+        </ActionButton>
       </div>
     </AuthCard>
   )

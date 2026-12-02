@@ -402,12 +402,29 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     // 6. five wrong passwords end the session, tell the operators without
     //    the password, and count toward the same lockout as signing in
     let victim = live.login(VICTIM, PW).await;
+    // This client has its own source. Earlier TOTP failures came from
+    // the operator's client and must not use one of these five attempts.
+    let confirm_victim = || async {
+        let response = live
+            .http
+            .post(format!("{}/api/auth/confirm", live.base))
+            .bearer_auth(&victim)
+            .header("x-forwarded-for", "192.0.2.44")
+            .json(&json!({"password": "guess-SECRET"}))
+            .send()
+            .await
+            .unwrap();
+        (
+            response.status().as_u16(),
+            response.json::<Value>().await.unwrap(),
+        )
+    };
     for remaining in (1..5).rev() {
-        let (status, got) = confirm(victim.clone(), json!({ "password": "guess-SECRET" })).await;
+        let (status, got) = confirm_victim().await;
         assert_eq!((status, error_of(&got)), (401, "confirm_failed"));
         assert_eq!(got["remaining"], remaining);
     }
-    let (status, got) = confirm(victim.clone(), json!({ "password": "guess-SECRET" })).await;
+    let (status, got) = confirm_victim().await;
     assert_eq!((status, error_of(&got)), (401, "session_revoked"));
     let (status, _) = call(victim.clone(), Method::GET, "/api/auth/me".into(), None).await;
     assert_eq!(status, 401, "the session is gone");
@@ -429,6 +446,7 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     let signing_in = live
         .http
         .post(format!("{}/api/auth/login", live.base))
+        .header("x-forwarded-for", "192.0.2.44")
         .json(&json!({ "address": VICTIM, "password": PW }))
         .send()
         .await

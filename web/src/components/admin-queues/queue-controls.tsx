@@ -1,15 +1,9 @@
 import type { QueueRow, QueueStatus } from './queue-row'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
-import { ALL_STATUSES, statusLabels, statusStyles } from './queue-row'
-
-const filterBaseStyle = 'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer'
-const filterActiveStyle = 'ring-2 ring-offset-1 ring-border ring-offset-bg'
-const filterAllStyle = 'bg-border text-fg-secondary'
-
-const pagerButton =
-  'border-border hover:bg-bg-secondary rounded-md border px-3 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+import { ALL_STATUSES, statusLabels } from './queue-row'
 
 export function QueuePager({
   onPage,
@@ -32,22 +26,22 @@ export function QueuePager({
         {t('admin.queuePager', { page, pages: totalPages, total })}
       </span>
       <div className="flex gap-2">
-        <button
-          className={pagerButton}
+        <ActionButton
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
           type="button"
+          variant="outline"
         >
           {t('admin.previous')}
-        </button>
-        <button
-          className={pagerButton}
+        </ActionButton>
+        <ActionButton
           disabled={page >= totalPages}
           onClick={() => onPage(page + 1)}
           type="button"
+          variant="outline"
         >
           {t('admin.next')}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )
@@ -65,32 +59,29 @@ export function QueueStatusFilter({
   const t = useT()
   return (
     <div className="mb-4 flex flex-wrap gap-2">
-      <button
+      <ActionButton
         aria-pressed={value === null}
-        className={`${filterBaseStyle} ${filterAllStyle} ${activeIf(value === null)}`}
+        density="compact"
         onClick={() => onChange(null)}
         type="button"
+        variant="tab"
       >
         {t('admin.allCount', { n: queue.length })}
-      </button>
+      </ActionButton>
       {ALL_STATUSES.map((status) => (
-        <button
+        <ActionButton
           aria-pressed={value === status}
-          className={`${filterBaseStyle} ${statusStyles[status]} ${activeIf(value === status)}`}
+          density="compact"
           key={status}
           onClick={() => onChange(toggled(value, status))}
           type="button"
+          variant="tab"
         >
           <span className="capitalize">{t(statusLabels[status])}</span> ({countOf(queue, status)})
-        </button>
+        </ActionButton>
       ))}
     </div>
   )
-}
-
-function activeIf(active: boolean): string {
-  if (active) return filterActiveStyle
-  return ''
 }
 
 function countOf(queue: readonly QueueRow[], status: QueueStatus): number {

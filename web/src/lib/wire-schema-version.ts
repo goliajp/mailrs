@@ -11,9 +11,9 @@
  * recomputes it and fails when a schema changed without this version
  * moving. Bump the version, then copy the hash the test prints.
  */
-export const WIRE_SCHEMA_VERSION = 29
+export const WIRE_SCHEMA_VERSION = 30
 
-export const WIRE_SCHEMAS_HASH = '78a59235'
+export const WIRE_SCHEMAS_HASH = 'f20e9812'
 
 /** FNV-1a over the files' names and contents, in name order. */
 export function hashSchemas(files: Record<string, string>): string {

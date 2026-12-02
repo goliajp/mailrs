@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 
 import { LabelDot } from '@/components/label-chip'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useUnreadCounts } from '@/hooks/use-current-mail-filters'
 import { useLabels } from '@/hooks/use-labels'
 import { useOpenList } from '@/hooks/use-open-list'
@@ -73,24 +74,26 @@ export function MailFolders() {
     <nav className="flex h-full flex-col overflow-y-auto px-2 pb-2 select-none">
       <div className="h-pane-header flex shrink-0 items-center justify-between pr-0.5 pl-2.5">
         <h2 className="text-fg text-base font-semibold">{t('nav.mail')}</h2>
-        <button
+        <ActionButton
           aria-label={t('folders.collapse')}
-          className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary focus-visible:ring-accent/50 flex h-8 w-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="h-8 w-8"
           onClick={() => setFoldersOpen(false)}
           title={t('folders.collapse')}
           type="button"
+          variant="icon"
         >
           <PanelLeftClose aria-hidden className="h-4 w-4" />
-        </button>
+        </ActionButton>
       </div>
-      <button
-        className={`${folderClass(false)} mb-3`}
+      <ActionButton
+        className="mb-3"
         onClick={() => openNewMessage()}
         type="button"
+        variant="navigationItem"
       >
         <SquarePen aria-hidden className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 text-left">{t('list.newConversation')}</span>
-      </button>
+      </ActionButton>
       <div
         aria-label={t('list.tabs')}
         aria-orientation="vertical"
@@ -117,16 +120,16 @@ export function MailFolders() {
         <div aria-label={t('labels.title')} className="mt-4 flex flex-col gap-0.5" role="group">
           <h3 className="text-fg-muted px-2.5 pb-1 text-xs">{t('labels.title')}</h3>
           {labels.map((l) => (
-            <button
+            <ActionButton
               aria-pressed={active === 'label' && activeLabel === l.id}
-              className={folderClass(active === 'label' && activeLabel === l.id)}
               key={l.id}
               onClick={() => selectLabel(l.id)}
               type="button"
+              variant="navigationItem"
             >
               <LabelDot color={l.color} />
               <span className="min-w-0 flex-1 truncate text-left">{l.name}</span>
-            </button>
+            </ActionButton>
           ))}
         </div>
       )}
@@ -150,13 +153,13 @@ function FolderButton({
   tabbable: boolean
 }) {
   return (
-    <button
+    <ActionButton
       aria-selected={selected}
-      className={folderClass(selected)}
       onClick={onClick}
       role="tab"
       tabIndex={tabbable ? 0 : -1}
       type="button"
+      variant="navigationItem"
     >
       <Icon aria-hidden className="h-4 w-4 shrink-0" />
       {/* wraps rather than cuts, between phrases in Japanese */}
@@ -164,13 +167,6 @@ function FolderButton({
         {label}
       </span>
       {count > 0 && <span className="text-fg-muted text-xs tabular-nums">{count}</span>}
-    </button>
+    </ActionButton>
   )
-}
-
-function folderClass(selected: boolean): string {
-  const base =
-    'focus-visible:ring-accent/50 flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none'
-  if (selected) return `${base} bg-accent/10 text-fg font-medium`
-  return `${base} text-fg-secondary hover:bg-bg-secondary`
 }

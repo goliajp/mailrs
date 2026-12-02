@@ -13,6 +13,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatDate, formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -200,9 +201,8 @@ export function AdminAuditLog() {
       title={t('admin.auditLog')}
     >
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <select
+        <SelectField
           aria-label={t('admin.audit.filterAction')}
-          className="border-border bg-bg-secondary rounded-md border px-2 py-1.5 text-sm"
           onChange={(e) => setParam('action', e.target.value)}
           value={actionFilter}
         >
@@ -211,10 +211,10 @@ export function AdminAuditLog() {
               {t(g.label)}
             </option>
           ))}
-        </select>
-        <input
+        </SelectField>
+        <TextField
           aria-label={t('admin.audit.filterActor')}
-          className="border-border bg-bg-secondary w-64 max-w-full rounded-md border px-3 py-1.5 text-sm"
+          className="w-64 max-w-full"
           onChange={(e) => setParam('actor', e.target.value)}
           placeholder={t('admin.audit.actorPlaceholder')}
           value={actorFilter}
@@ -246,13 +246,14 @@ function DetailToggle({
   const t = useT()
   if (entry.detail.length <= 40 && prettyJson(entry.detail) === null) return null
   return (
-    <button
-      className="text-accent text-xs hover:opacity-80"
+    <ActionButton
+      className="text-xs"
       onClick={() => onToggle(entry.id)}
       type="button"
+      variant="link"
     >
       {t(toggleLabel(open))}
-    </button>
+    </ActionButton>
   )
 }
 

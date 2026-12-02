@@ -4,7 +4,8 @@ import type { AccountInfo } from '@/lib/types'
 import { ChevronDown } from 'lucide-react'
 
 import { useT } from '@/i18n'
-import { activeLabel, stateDotClass } from '@/lib/status-label'
+
+import { AccountStatus } from './account-status'
 
 export function MobileAccountList({
   accounts,
@@ -31,10 +32,7 @@ export function MobileAccountList({
                   <span className="text-fg-secondary block text-xs">{account.display_name}</span>
                 )}
               </span>
-              <span className="text-fg-secondary flex items-center gap-1.5 text-xs">
-                <span className={stateDotClass(account.active, 'bg-border')} />
-                {t(activeLabel(account.active))}
-              </span>
+              <AccountStatus active={account.active} />
               <ChevronDown
                 aria-hidden="true"
                 className="text-fg-muted size-4 shrink-0 group-open:rotate-180"

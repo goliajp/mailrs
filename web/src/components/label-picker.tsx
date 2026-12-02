@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import { LabelDot } from '@/components/label-chip'
 import { MobileModal } from '@/components/mobile-modal'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useConversationRows } from '@/hooks/use-current-list'
 import {
   useCreateLabel,
@@ -37,13 +38,14 @@ export function LabelPicker() {
       <div className="bg-surface border-border mx-4 w-full max-w-sm rounded-xl border p-4 shadow-xl">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-fg text-sm font-semibold">{t(title(managing))}</h3>
-          <button
-            className="text-accent text-xs hover:underline"
+          <ActionButton
+            className="text-xs"
             onClick={() => setManaging(!managing)}
             type="button"
+            variant="link"
           >
             {t(switchLabel(managing))}
-          </button>
+          </ActionButton>
         </div>
         {managing && <ManageLabels />}
         {!managing && <ApplyLabels threadIds={open.threadIds} />}
@@ -83,19 +85,19 @@ function ApplyLabels({ threadIds }: { threadIds: string[] }) {
       <ul className="max-h-72 overflow-y-auto">
         {labels.map((l) => (
           <li key={l.id}>
-            <button
+            <ActionButton
               aria-checked={onAll(l.id)}
-              className="hover:bg-bg-secondary flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
               onClick={() => toggle(l)}
               role="menuitemcheckbox"
               type="button"
+              variant="menuItem"
             >
               <span className="flex h-4 w-4 items-center justify-center">
                 {onAll(l.id) && <Check className="h-3.5 w-3.5" />}
               </span>
               <LabelDot color={l.color} />
               <span className="truncate">{l.name}</span>
-            </button>
+            </ActionButton>
           </li>
         ))}
         {labels.length === 0 && (
@@ -109,20 +111,16 @@ function ApplyLabels({ threadIds }: { threadIds: string[] }) {
           if (name.trim()) add()
         }}
       >
-        <input
+        <TextField
           aria-label={t('labels.new')}
-          className="border-border bg-bg flex-1 rounded-md border px-2 py-1 text-sm"
+          className="flex-1"
           onChange={(e) => setName(e.target.value)}
           placeholder={t('labels.new')}
           value={name}
         />
-        <button
-          className="bg-accent text-accent-fg rounded-md px-3 py-1 text-sm font-medium disabled:opacity-50"
-          disabled={!name.trim() || create.isPending}
-          type="submit"
-        >
+        <ActionButton disabled={!name.trim() || create.isPending} type="submit" variant="primary">
           {t('appPasswords.create')}
-        </button>
+        </ActionButton>
       </form>
     </div>
   )
@@ -157,34 +155,35 @@ function ManageRow({ label }: { label: WireLabel }) {
   return (
     <li className="border-border rounded-md border p-2">
       <div className="flex items-center gap-2">
-        <input
+        <TextField
           aria-label={t('labels.nameOf', { name: label.name })}
-          className="border-border bg-bg flex-1 rounded-md border px-2 py-1 text-sm"
+          className="flex-1"
           onBlur={() => {
             if (name.trim() && name !== label.name) save({ name })
           }}
           onChange={(e) => setName(e.target.value)}
           value={name}
         />
-        <button
+        <ActionButton
           aria-label={t('labels.deleteNamed', { name: label.name })}
-          className="text-fg-muted hover:text-danger rounded-md p-1"
+          className="size-7"
           onClick={() => setAsking(true)}
           type="button"
+          variant="destructiveIcon"
         >
           <Trash2 className="h-4 w-4" />
-        </button>
+        </ActionButton>
       </div>
       <div className="mt-2 flex gap-1.5">
         {LABEL_COLORS.map((c) => (
-          <button
+          <ActionButton
             aria-label={c}
             aria-pressed={label.color === c}
-            className={swatchClass(label.color === c)}
             key={c}
             onClick={() => save({ color: c })}
             style={{ backgroundColor: labelColor(c) }}
             type="button"
+            variant="swatch"
           />
         ))}
       </div>
@@ -192,31 +191,26 @@ function ManageRow({ label }: { label: WireLabel }) {
         <div className="mt-2 text-xs">
           <p className="text-fg-secondary">{t('labels.deleteConfirm', { name: label.name })}</p>
           <div className="mt-1.5 flex justify-end gap-2">
-            <button
-              className="text-fg-secondary px-2 py-1"
+            <ActionButton
+              density="compact"
               onClick={() => setAsking(false)}
               type="button"
+              variant="secondary"
             >
               {t('common.cancel')}
-            </button>
-            <button
-              className="bg-danger rounded-md px-2 py-1 font-medium text-white"
+            </ActionButton>
+            <ActionButton
               onClick={() => remove.mutate(label.id, { onError: (e) => toast.error(errorText(e)) })}
               type="button"
+              variant="danger"
             >
               {t('labels.delete')}
-            </button>
+            </ActionButton>
           </div>
         </div>
       )}
     </li>
   )
-}
-
-function swatchClass(active: boolean): string {
-  const base = 'h-5 w-5 rounded-full'
-  if (active) return `${base} ring-fg ring-2 ring-offset-1`
-  return base
 }
 
 function switchLabel(managing: boolean): Key {

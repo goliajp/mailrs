@@ -5,11 +5,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { CopyButton } from '@/components/settings/api-keys/copy-button'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { mockKeys } from '@/lib/query-keys'
 import { wireClearMockWebhook, wireSetMockWebhook } from '@/wire/endpoints/mock'
 
-import { btnPrimary, btnSecondary, inputClass } from '../settings/_shared'
 import { errorText } from './errors'
 
 /**
@@ -59,25 +59,25 @@ export function WebhookPanel({
       <p className="text-fg-secondary text-xs">{t('mock.hook.help')}</p>
       <p className="text-fg-muted text-xs">{currentLabel(current, t)}</p>
       <form className="flex flex-wrap gap-2" onSubmit={submit}>
-        <input
+        <TextField
           aria-label={t('mock.hook.url')}
-          className={`${inputClass} min-w-0 flex-1`}
+          className="w-full min-w-0 flex-1"
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/hooks/mock"
           value={url}
         />
-        <button className={btnPrimary} disabled={save.isPending} type="submit">
+        <ActionButton disabled={save.isPending} type="submit" variant="primary">
           {t('admin.save')}
-        </button>
+        </ActionButton>
         {current !== null && (
-          <button
-            className={btnSecondary}
+          <ActionButton
             disabled={clear.isPending}
             onClick={() => clear.mutate()}
             type="button"
+            variant="secondary"
           >
             {t('admin.remove')}
-          </button>
+          </ActionButton>
         )}
       </form>
       {hook && (

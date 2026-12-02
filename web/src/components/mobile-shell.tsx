@@ -1,7 +1,8 @@
 import { useAtomValue } from 'jotai'
 import { CalendarDays, Home, Inbox, Server, Settings } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 
+import { AppNavLink } from '@/components/ui/form-controls'
 import { useCurrentUnreadCount } from '@/hooks/use-current-mail-filters'
 import { useVisualViewport } from '@/hooks/use-visual-viewport'
 import { useT } from '@/i18n'
@@ -65,12 +66,10 @@ function MobileNav() {
       {items.map((item) => {
         const active = activeSection === item.href
         return (
-          <Link
+          <AppNavLink
             aria-current={active ? 'page' : undefined}
-            className={`text-mini relative flex flex-1 flex-col items-center gap-0.5 py-2 transition-colors ${
-              active ? 'text-accent' : 'text-fg-muted'
-            }`}
             key={item.href}
+            placement="bottom"
             to={item.href}
           >
             <item.icon className="h-5 w-5" />
@@ -80,7 +79,7 @@ function MobileNav() {
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
-          </Link>
+          </AppNavLink>
         )
       })}
     </nav>

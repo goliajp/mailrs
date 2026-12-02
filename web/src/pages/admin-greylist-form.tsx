@@ -2,6 +2,8 @@ import type { GreylistLocalKind, GreylistLocalListName } from '@/lib/types'
 
 import { useState } from 'react'
 
+import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
 import { type Key, useT } from '@/i18n'
 
 export type GreylistForm = {
@@ -47,7 +49,7 @@ export function GreylistAddForm({
   if (saving) saveLabel = 'admin.adding'
 
   return (
-    <div className="border-border mb-4 space-y-2 rounded-lg border p-4">
+    <Panel className="mb-4 space-y-2">
       <p className="text-fg-secondary text-xs">
         <strong className="text-fg">{t('admin.greylist.white')}</strong>{' '}
         {t('admin.greylist.form.whiteHelp')}{' '}
@@ -55,29 +57,29 @@ export function GreylistAddForm({
         {t('admin.greylist.form.blackHelp')}
       </p>
       <div className="flex flex-wrap gap-2">
-        <select
+        <SelectField
           aria-label={t('admin.col.type')}
-          className="border-border bg-bg-secondary w-28 rounded-md border px-3 py-1.5 text-sm"
+          className="w-28"
           onChange={(e) => setForm({ ...form, kind: e.target.value as GreylistLocalKind })}
           value={form.kind}
         >
           <option value="domain">{t('admin.col.domain')}</option>
           <option value="email">{t('admin.greylist.kind.email')}</option>
           <option value="cidr">CIDR</option>
-        </select>
-        <select
+        </SelectField>
+        <SelectField
           aria-label={t('admin.greylist.list')}
-          className="border-border bg-bg-secondary w-24 rounded-md border px-3 py-1.5 text-sm"
+          className="w-24"
           onChange={(e) => setForm({ ...form, list: e.target.value as GreylistLocalListName })}
           value={form.list}
         >
           <option value="white">{t('admin.greylist.white')}</option>
           <option value="black">{t('admin.greylist.black')}</option>
-        </select>
-        <input
+        </SelectField>
+        <TextField
           aria-label={t('admin.greylist.value')}
           autoFocus
-          className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
+          className="flex-1"
           onChange={(e) => {
             setForm({ ...form, value: e.target.value })
             setFormError(null)
@@ -86,34 +88,34 @@ export function GreylistAddForm({
           value={form.value}
         />
       </div>
-      <input
+      <TextField
         aria-label={t('admin.greylist.noteLabel')}
-        className="border-border bg-bg-secondary w-full rounded-md border px-3 py-1.5 text-sm"
+        className="w-full"
         onChange={(e) => setForm({ ...form, note: e.target.value })}
         placeholder={t('admin.greylist.notePlaceholder')}
         value={form.note}
       />
       {formError && <p className="text-danger text-xs">{t(formError)}</p>}
       <div className="flex gap-2">
-        <button
-          className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
+        <ActionButton
           disabled={saving || !form.value.trim()}
           onClick={handleSave}
+          variant="primary"
         >
           {t(saveLabel)}
-        </button>
-        <button
-          className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
+        </ActionButton>
+        <ActionButton
           onClick={() => {
             setForm(EMPTY_FORM)
             setFormError(null)
             onCancel()
           }}
+          variant="secondary"
         >
           {t('common.cancel')}
-        </button>
+        </ActionButton>
       </div>
-    </div>
+    </Panel>
   )
 }
 

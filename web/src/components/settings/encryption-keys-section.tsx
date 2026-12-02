@@ -2,21 +2,16 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, TextAreaField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
 import { wireDeleteKey, wireGetKeyStatus, wireUploadKey } from '@/wire/endpoints/settings'
 
-import {
-  btnDanger,
-  btnPrimary,
-  cardClass,
-  ConfirmDialog,
-  Field,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { ConfirmDialog, Field } from './_shared'
 
 export function EncryptionKeysSection() {
   const t = useT()
@@ -68,75 +63,75 @@ export function EncryptionKeysSection() {
     <div className="space-y-6">
       <SectionHeader title={t('settings.keys.title')} />
 
-      <div className={cardClass + ' space-y-4'}>
+      <Panel className="space-y-4">
         <h3 className="text-sm font-medium">{t('settings.keys.pgp')}</h3>
         <Field label={t('settings.keys.fingerprint')}>
           <span className="text-fg-secondary font-mono text-xs">
             {status?.pgp_fingerprint ?? t('settings.account.notConfigured')}
           </span>
         </Field>
-        <textarea
+        <TextAreaField
           aria-label={t('settings.keys.pgpPublic')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setPgpKey(e.target.value)}
           placeholder={t('settings.keys.pgpPlaceholder')}
           rows={4}
           value={pgpKey}
         />
         <div className="flex gap-2">
-          <button
-            className={btnPrimary}
+          <ActionButton
             disabled={saving === 'pgp'}
             onClick={() => handleUpload('pgp', pgpKey)}
+            variant="primary"
           >
             {t(saveLabel(saving === 'pgp', 'settings.keys.savePgp'))}
-          </button>
+          </ActionButton>
           {status?.pgp_fingerprint && (
-            <button
-              className={btnDanger}
+            <ActionButton
               disabled={saving === 'pgp'}
               onClick={() => setDeleteKeyTarget('pgp')}
+              variant="danger"
             >
               {t('settings.rules.delete')}
-            </button>
+            </ActionButton>
           )}
         </div>
-      </div>
+      </Panel>
 
-      <div className={cardClass + ' space-y-4'}>
+      <Panel className="space-y-4">
         <h3 className="text-sm font-medium">{t('settings.keys.smime')}</h3>
         <Field label={t('settings.keys.fingerprint')}>
           <span className="text-fg-secondary font-mono text-xs">
             {status?.smime_fingerprint ?? t('settings.account.notConfigured')}
           </span>
         </Field>
-        <textarea
+        <TextAreaField
           aria-label={t('settings.keys.smimeCert')}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setSmimeCert(e.target.value)}
           placeholder={t('settings.keys.smimePlaceholder')}
           rows={4}
           value={smimeCert}
         />
         <div className="flex gap-2">
-          <button
-            className={btnPrimary}
+          <ActionButton
             disabled={saving === 'smime'}
             onClick={() => handleUpload('smime', smimeCert)}
+            variant="primary"
           >
             {t(saveLabel(saving === 'smime', 'settings.keys.saveSmime'))}
-          </button>
+          </ActionButton>
           {status?.smime_fingerprint && (
-            <button
-              className={btnDanger}
+            <ActionButton
               disabled={saving === 'smime'}
               onClick={() => setDeleteKeyTarget('smime')}
+              variant="danger"
             >
               {t('settings.rules.delete')}
-            </button>
+            </ActionButton>
           )}
         </div>
-      </div>
+      </Panel>
 
       {deleteKeyTarget && (
         <ConfirmDialog

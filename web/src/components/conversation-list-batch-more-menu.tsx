@@ -1,9 +1,10 @@
 import { MoreVertical } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
+import { MenuSurface } from '@/components/ui/menu-surface'
 import { useT } from '@/i18n'
 import { type ActionId, ACTIONS } from '@/lib/actions'
-import { BATCH_ICON_BUTTON } from '@/lib/batch-bar-class'
 import { rovingKeyDown } from '@/lib/roving'
 
 /** The batch bar's actions that are not drawn inline, in a menu that opens upward. */
@@ -40,36 +41,37 @@ export function BatchMoreMenu({
 
   return (
     <div className="relative shrink-0" ref={ref}>
-      <button
+      <ActionButton
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={t('batch.more')}
-        className={`${BATCH_ICON_BUTTON} ${open ? 'bg-bg-secondary text-fg' : ''}`}
+        className="touch-target"
         disabled={disabled}
         onClick={() => onOpenChange(!open)}
         title={t('batch.more')}
         type="button"
+        variant="icon"
       >
         <MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
-      </button>
+      </ActionButton>
       {open && (
-        <div
-          className="border-border bg-surface absolute right-0 bottom-full z-50 mb-2 min-w-[192px] rounded-lg border py-1 shadow-lg"
+        <MenuSurface
           onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', 'vertical')}
+          position="aboveEnd"
           role="menu"
         >
           {ids.map((id) => {
             const spec = ACTIONS[id]
             const Icon = spec.icon
             return (
-              <button
-                className="text-fg-secondary hover:bg-bg-secondary focus-visible:bg-bg-secondary flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm whitespace-nowrap focus-visible:outline-none"
+              <ActionButton
                 data-batch-action={id}
                 key={id}
                 onClick={() => onRun(id)}
                 role="menuitem"
                 tabIndex={-1}
                 type="button"
+                variant="menuItem"
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span className="flex-1">{t(spec.label)}</span>
@@ -78,10 +80,10 @@ export function BatchMoreMenu({
                     {spec.keys[0]}
                   </kbd>
                 )}
-              </button>
+              </ActionButton>
             )
           })}
-        </div>
+        </MenuSurface>
       )}
     </div>
   )

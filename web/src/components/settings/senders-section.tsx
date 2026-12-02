@@ -2,12 +2,14 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { invalidateSenderLists, sendersQuery } from '@/lib/sender-lists'
 import { type SenderListName, wireAddSender, wireRemoveSender } from '@/wire/endpoints/settings'
 
-import { btnPrimary, btnSecondary, cardClass, inputClass, SectionHeader } from './_shared'
 import { SenderRulesCard } from './sender-rules-card'
 
 const LISTS: { blurb: Key; name: SenderListName; title: Key }[] = [
@@ -26,8 +28,10 @@ const LISTS: { blurb: Key; name: SenderListName; title: Key }[] = [
  * nothing able to show that it was there.
  */
 export function SendersSection() {
+  const t = useT()
   return (
     <div className="space-y-6">
+      <SectionHeader title={t('settings.cat.senders')} />
       <SenderRulesCard />
       {LISTS.map((list) => (
         <SenderList key={list.name} {...list} />
@@ -70,20 +74,24 @@ function SenderList({ blurb, name, title }: { blurb: Key; name: SenderListName; 
   }
 
   return (
-    <section className={cardClass}>
-      <SectionHeader title={t(title)} />
+    <Panel as="section">
+      <h3 className="mb-3 text-sm font-medium">{t(title)}</h3>
       <p className="text-fg-muted mb-3 text-sm">{t(blurb)}</p>
       <div className="mb-3 flex gap-2">
-        <input
+        <TextField
           aria-label={t('settings.senders.addTo', { list: t(title) })}
-          className={inputClass}
+          className="w-full"
           onChange={(e) => setAdding(e.target.value)}
           placeholder="someone@example.com"
           value={adding}
         />
-        <button className={btnPrimary} disabled={busy || !adding.trim()} onClick={() => void add()}>
+        <ActionButton
+          disabled={busy || !adding.trim()}
+          onClick={() => void add()}
+          variant="primary"
+        >
           {t('settings.senders.add')}
-        </button>
+        </ActionButton>
       </div>
       {entries.length === 0 ? (
         <p className="text-fg-muted text-sm">{t('settings.senders.empty')}</p>
@@ -92,13 +100,13 @@ function SenderList({ blurb, name, title }: { blurb: Key; name: SenderListName; 
           {entries.map((address) => (
             <li className="flex items-center justify-between py-2" key={address}>
               <span className="text-fg text-sm">{address}</span>
-              <button className={btnSecondary} onClick={() => void remove(address)}>
+              <ActionButton onClick={() => void remove(address)} variant="secondary">
                 {t('settings.senders.remove')}
-              </button>
+              </ActionButton>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Panel>
   )
 }

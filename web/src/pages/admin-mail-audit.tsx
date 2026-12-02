@@ -11,6 +11,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminListGet } from '@/wire/endpoints/admin'
@@ -106,9 +107,9 @@ export function AdminMailAudit() {
 
   return (
     <AdminPageShell subtitle={t('admin.mailAudit.subtitle')} title={t('admin.mailAudit.title')}>
-      <input
+      <TextField
         aria-label={t('admin.mailAudit.search')}
-        className="border-border bg-bg-secondary mb-4 w-64 max-w-full rounded-md border px-3 py-1.5 text-sm"
+        className="mb-4 w-64 max-w-full"
         onChange={(e) => setSearch(e.target.value)}
         placeholder={t('admin.mailAudit.searchPlaceholder')}
         type="search"
@@ -194,13 +195,14 @@ function AccountList({
       hideHeader: true,
       key: 'actions',
       cell: (a) => (
-        <button
-          className="text-accent text-xs hover:opacity-80"
+        <ActionButton
+          className="text-xs"
           onClick={() => onView(a.address)}
           type="button"
+          variant="link"
         >
           {t('admin.mailAudit.viewMail')}
-        </button>
+        </ActionButton>
       ),
     },
   ]

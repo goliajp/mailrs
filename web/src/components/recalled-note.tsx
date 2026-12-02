@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useOpenList } from '@/hooks/use-open-list'
 import { useT } from '@/i18n'
 import { activeListAtom } from '@/store/ui'
@@ -32,13 +33,9 @@ export function RecalledNote() {
   return (
     <p className="border-border bg-bg-secondary text-fg-secondary border-b px-3 py-2 text-xs">
       {t('list.recalled', { count })}{' '}
-      <button
-        className="text-accent hover:underline"
-        onClick={() => openList('quarantine')}
-        type="button"
-      >
+      <ActionButton onClick={() => openList('quarantine')} type="button" variant="link">
         {t('list.recalledOpen')}
-      </button>
+      </ActionButton>
     </p>
   )
 }

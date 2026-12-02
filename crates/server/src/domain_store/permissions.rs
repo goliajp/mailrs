@@ -4,7 +4,7 @@ use super::{CACHE_TTL_SECS, DomainStore, Result};
 
 impl DomainStore {
     /// Load effective permissions for an account, cached for
-    /// [`CACHE_TTL_SECS`]. `send_as` is left empty: aliases and email groups
+    /// [`CACHE_TTL_SECS`]. `send_as` is left empty: grants and email groups
     /// change without passing through here, so [`Self::send_as`] reads them
     /// on every call instead.
     pub async fn load_account_permissions(
@@ -81,24 +81,12 @@ impl DomainStore {
 }
 
 impl DomainStore {
-    /// The addresses `address` may send as besides its own: its grants, the
-    /// active aliases pointing at it and the email groups (in the network
+    /// The addresses `address` may send as besides its own: its grants and the
+    /// email groups (in the network
     /// kevy at `net_url`) it belongs to.
     pub async fn send_as(&self, address: &str, net_url: Option<&str>) -> Result<Vec<String>> {
         use mailrs_core_sidestate::families::{email_groups, send_as};
-        let pool = self.pg()?;
         let grants = self.send_as_grants(address).await?;
-        let aliases: Vec<(String, String)> = sqlx::query_as(
-            "SELECT source_address, target_address FROM aliases \
-             WHERE target_address = $1 AND alias_type = 'alias' AND active = true",
-        )
-        .bind(address)
-        .fetch_all(pool)
-        .await?;
-        let aliases = send_as::alias_sources_for(
-            aliases.iter().map(|(s, t)| (s.as_str(), t.as_str())),
-            address,
-        );
         let groups = match net_url.map(str::to_string) {
             Some(url) => {
                 let addr = address.to_string();
@@ -113,7 +101,7 @@ impl DomainStore {
             }
             None => Vec::new(),
         };
-        Ok(send_as::union(&grants, aliases, groups))
+        Ok(send_as::union(&grants, groups))
     }
 
     /// The addresses an administrator granted `address` to send as.

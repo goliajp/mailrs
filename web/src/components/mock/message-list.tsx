@@ -1,5 +1,6 @@
 import type { MockDirection, MockMessageMeta } from '@/wire/schemas/mock'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useLocale, useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 
@@ -43,15 +44,12 @@ export function MessageList({
       <ul aria-label={t('mock.list.label')} className="space-y-1">
         {messages.map((m) => (
           <li key={m.id}>
-            <button
+            <ActionButton
               aria-current={m.id === selected || undefined}
-              className={cn(
-                'w-full rounded-md border px-3 py-2 text-left transition-colors',
-                m.id === selected && 'border-accent bg-accent/5',
-                m.id !== selected && 'border-border hover:bg-bg-secondary'
-              )}
+              className="block w-full px-3 py-2"
               onClick={() => onSelect(m.id)}
               type="button"
+              variant="card"
             >
               <span className="flex items-center gap-2">
                 <DirectionBadge direction={m.direction} />
@@ -65,7 +63,7 @@ export function MessageList({
               <span className="text-fg-muted mt-0.5 block truncate text-xs">
                 {m.from} → {m.rcpt}
               </span>
-            </button>
+            </ActionButton>
           </li>
         ))}
       </ul>

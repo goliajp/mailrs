@@ -130,13 +130,30 @@ where
             result,
         )
     };
-    let verdict = ctx.auth_guard.check(source, &username).await;
+    let (verdict, account_lock) = ctx.auth_guard.password_gate(source, &username).await;
     let app = match verdict {
         Verdict::Locked { .. } => ProtocolCheck::TryAccountPassword,
         _ => ctx.auth_guard.protocol_password(&username, &password).await,
     };
+    let verdict = if account_lock > 0 {
+        Verdict::Locked {
+            retry_after_secs: account_lock,
+        }
+    } else {
+        verdict
+    };
+    let app = match app {
+        ProtocolCheck::AppPassword(_) => {
+            match super::credentials::permits_identity(ctx, &username, true).await {
+                Ok(true) => app,
+                Ok(false) => ProtocolCheck::AppOnly,
+                Err(_) => ProtocolCheck::Unavailable,
+            }
+        }
+        other => other,
+    };
     let resp = if let ProtocolCheck::AppPassword(id) = app {
-        ctx.auth_guard.succeeded(source, &username).await;
+        ctx.auth_guard.app_succeeded(source, &username).await;
         let mut e = event(Outcome::Ok);
         e.credential = Credential::AppPassword;
         e.key_id = Some(id);

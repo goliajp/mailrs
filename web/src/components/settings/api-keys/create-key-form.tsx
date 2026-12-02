@@ -2,9 +2,9 @@ import type { ScopePreset } from './scopes'
 
 import { useState } from 'react'
 
+import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 
-import { btnPrimary, btnSecondary, inputClass } from '../_shared'
 import { SCOPE_PRESETS } from './scopes'
 
 /**
@@ -44,9 +44,9 @@ export function CreateKeyForm({
           <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
             {t('settings.rules.name')}
           </span>
-          <input
+          <TextField
             autoFocus
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setName(e.target.value)}
             placeholder="ci-deploy-bot"
             value={name}
@@ -75,12 +75,12 @@ export function CreateKeyForm({
       </div>
 
       <div className="mt-4 flex gap-2">
-        <button className={btnPrimary} disabled={!canSubmit} type="submit">
+        <ActionButton disabled={!canSubmit} type="submit" variant="primary">
           {t('settings.apiKeys.createKey')}
-        </button>
-        <button className={btnSecondary} onClick={onCancel} type="button">
+        </ActionButton>
+        <ActionButton onClick={onCancel} type="button" variant="secondary">
           {t('common.cancel')}
-        </button>
+        </ActionButton>
       </div>
     </form>
   )
@@ -105,9 +105,9 @@ function ScopeOption({
 }) {
   return (
     <label className={optionClass(checked)}>
-      <input
+      <ChoiceField
         checked={checked}
-        className="accent-accent mt-0.5"
+        className="mt-0.5"
         name="agent-key-scope"
         onChange={onSelect}
         type="radio"

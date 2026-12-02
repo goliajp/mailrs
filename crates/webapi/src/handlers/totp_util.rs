@@ -108,9 +108,17 @@ pub fn second_factor(address: &str, code: Option<&str>) -> Result<SecondFactor, 
         crate::kevy_pool::with_conn(|c| {
             let secret = c.hget(key.as_bytes(), b"secret")?;
             let enabled = c.hget(key.as_bytes(), b"enabled")?;
-            let (Some(secret), Some(b"1")) = (secret, enabled.as_deref()) else {
-                return Ok(SecondFactor::NotEnrolled);
-            };
+            match enabled.as_deref() {
+                None | Some(b"0") => return Ok(SecondFactor::NotEnrolled),
+                Some(b"1") => {}
+                Some(_) => {
+                    return Err(std::io::Error::other(
+                        "invalid authenticator enrollment flag",
+                    ));
+                }
+            }
+            let secret = secret
+                .ok_or_else(|| std::io::Error::other("enrolled authenticator has no secret"))?;
             let Some(code) = code else {
                 return Ok(SecondFactor::Missing);
             };

@@ -10,6 +10,15 @@ use crate::AccountStoreError;
 
 #[async_trait::async_trait]
 pub trait CredentialStore: Send + Sync {
+    /// Whether a credential issued elsewhere can be used with this name.
+    /// App passwords require a live local account. LDAP and users.toml
+    /// may supply their own principal unless the directory reserves it.
+    async fn permits_identity(
+        &self,
+        address: &str,
+        require_local: bool,
+    ) -> Result<bool, AccountStoreError>;
+
     /// The argon2 hash for `address`, `None` when there is no such account.
     async fn password_hash(&self, address: &str) -> Result<Option<String>, AccountStoreError>;
 
@@ -42,9 +51,24 @@ impl CoreCredentialStore {
 
 #[async_trait::async_trait]
 impl CredentialStore for CoreCredentialStore {
+    async fn permits_identity(
+        &self,
+        address: &str,
+        require_local: bool,
+    ) -> Result<bool, AccountStoreError> {
+        use mailrs_core_api::error::CoreApiError;
+        match self.client.login_active(address).await {
+            Ok(active) => Ok(active),
+            Err(CoreApiError::Forbidden) => Ok(false),
+            Err(CoreApiError::NotFound(_)) => Ok(!require_local),
+            Err(e) => Err(AccountStoreError::Backend(e.to_string())),
+        }
+    }
+
     async fn password_hash(&self, address: &str) -> Result<Option<String>, AccountStoreError> {
         match self.client.get_account_with_hash(address).await {
-            Ok(account) => Ok(account.password_hash),
+            Ok(account) if account.public.active => Ok(account.password_hash),
+            Ok(_) | Err(mailrs_core_api::error::CoreApiError::Forbidden) => Ok(None),
             Err(mailrs_core_api::error::CoreApiError::NotFound(_)) => Ok(None),
             Err(e) => Err(AccountStoreError::Backend(e.to_string())),
         }

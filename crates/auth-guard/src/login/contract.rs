@@ -49,33 +49,35 @@ fn locks_by_source_and_account<O: Ops + crate::events::EventOps>(
     record_failure(&mut o, p, ip("198.51.100.7"), "alice@x.test", t).unwrap();
     assert!(matches!(
         check(&mut o, p, ip("198.51.100.7"), "Alice@X.test", t).unwrap(),
-        Verdict::Locked { retry_after_secs } if retry_after_secs > 1700 && retry_after_secs <= 1800
+        Verdict::Locked { retry_after_secs } if retry_after_secs == 3600
     ));
     // a different source is not affected by that scope
     assert_eq!(
-        check(&mut o, p, ip("198.51.100.8"), "alice@x.test", t).unwrap(),
-        Verdict::Allowed
+        super::interactive(&mut o, p, ip("198.51.100.8"), "alice@x.test", t).unwrap(),
+        (Verdict::Allowed, 86400)
     );
     assert!(
-        alerts::take(&mut o, 100).unwrap().is_empty(),
-        "one source against one account raises no alert"
+        alerts::take(&mut o, 100)
+            .unwrap()
+            .iter()
+            .any(|a| a.kind == Kind::SourceLocked),
+        "five failures lock the source"
     );
 
-    // account scope: ten sources, one failure each, lock the account
-    // for unfamiliar sources but not for a familiar one
+    // five sources trigger the same challenge on both familiar and new networks
     let mut o = fresh();
     advance(&mut o, t);
     record_success(&mut o, p, ip("203.0.113.9"), "bob@x.test", t).unwrap();
-    for i in 0..10 {
+    for i in 0..5 {
         record_failure(&mut o, p, ip(&format!("192.0.2.{i}")), "bob@x.test", t).unwrap();
     }
     assert!(matches!(
         check(&mut o, p, ip("192.0.2.200"), "bob@x.test", t).unwrap(),
-        Verdict::Locked { retry_after_secs } if retry_after_secs <= 900
+        Verdict::Locked { retry_after_secs } if retry_after_secs == 86400
     ));
     assert_eq!(
-        check(&mut o, p, ip("203.0.113.77"), "bob@x.test", t).unwrap(),
-        Verdict::Allowed,
+        super::interactive(&mut o, p, ip("203.0.113.77"), "bob@x.test", t).unwrap(),
+        (Verdict::Allowed, 86400),
         "same /24 as a past sign-in"
     );
     assert_eq!(
@@ -118,12 +120,12 @@ fn networks_and_sources<O: Ops + crate::events::EventOps>(
         "once an hour"
     );
 
-    // source scope: twenty accounts from one address lock the address,
-    // except for an account that knows it
+    // source scope: five accounts from one address lock the address,
+    // including an account that knows it
     let mut o = fresh();
     advance(&mut o, t);
     record_success(&mut o, p, ip("198.51.100.20"), "dave@x.test", t).unwrap();
-    for i in 0..20 {
+    for i in 0..5 {
         record_failure(&mut o, p, ip("198.51.100.20"), &format!("u{i}@x.test"), t).unwrap();
     }
     assert!(matches!(
@@ -132,12 +134,14 @@ fn networks_and_sources<O: Ops + crate::events::EventOps>(
     ));
     assert_eq!(
         check(&mut o, p, ip("198.51.100.20"), "dave@x.test", t).unwrap(),
-        Verdict::Allowed
+        Verdict::Locked {
+            retry_after_secs: 3600
+        }
     );
     // IPv6 counts by /64
     let mut o = fresh();
     advance(&mut o, t);
-    for i in 0..20 {
+    for i in 0..5 {
         record_failure(
             &mut o,
             p,
@@ -173,6 +177,12 @@ fn the_global_count_and_lock_lengths<O: Ops + crate::events::EventOps>(
         let src = format!("10.{}.{}.1", i / 200, i % 200);
         record_failure(&mut o, p, ip(&src), &format!("g{}@x.test", i % 7), t).unwrap();
     }
+    assert_eq!(
+        check(&mut o, p, ip("192.0.2.99"), "new@x.test", t).unwrap(),
+        Verdict::Allowed,
+        "failures elsewhere do not lock out a clean new client"
+    );
+    record_failure(&mut o, p, ip("192.0.2.99"), "new@x.test", t).unwrap();
     assert!(matches!(
         check(&mut o, p, ip("192.0.2.99"), "new@x.test", t).unwrap(),
         Verdict::Locked { .. }
@@ -195,10 +205,12 @@ fn the_global_count_and_lock_lengths<O: Ops + crate::events::EventOps>(
     for _ in 0..5 {
         record_failure(&mut o, p, ip("198.51.100.30"), "gina@x.test", t).unwrap();
     }
-    let after = t + 1801;
+    let after = t + 3601;
     advance(&mut o, after);
     assert_eq!(
-        check(&mut o, p, ip("198.51.100.30"), "gina@x.test", after).unwrap(),
+        super::interactive(&mut o, p, ip("198.51.100.30"), "gina@x.test", after)
+            .unwrap()
+            .0,
         Verdict::Allowed
     );
     for _ in 0..5 {
@@ -213,7 +225,7 @@ fn the_global_count_and_lock_lengths<O: Ops + crate::events::EventOps>(
     for _ in 0..12 {
         advance(&mut o, now);
         record_failure(&mut o, p, ip("198.51.100.40"), "hank@x.test", now).unwrap();
-        now += 1000;
+        now += 86401;
     }
     advance(&mut o, now);
     assert_eq!(
@@ -235,7 +247,7 @@ fn successes_and_familiar_sources<O: Ops + crate::events::EventOps>(
         record_failure(&mut o, p, ip("198.51.100.50"), "ida@x.test", t).unwrap();
     }
     record_success(&mut o, p, ip("198.51.100.50"), "ida@x.test", t).unwrap();
-    record_failure(&mut o, p, ip("198.51.100.50"), "ida@x.test", t).unwrap();
+    record_failure(&mut o, p, ip("198.51.100.51"), "ida@x.test", t).unwrap();
     assert_eq!(
         check(&mut o, p, ip("198.51.100.50"), "ida@x.test", t).unwrap(),
         Verdict::Allowed

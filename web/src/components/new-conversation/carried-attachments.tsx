@@ -1,7 +1,8 @@
 import type { ComposeRedraftSource } from '@/store/ui'
 
-import { Paperclip, X } from 'lucide-react'
+import { Paperclip } from 'lucide-react'
 
+import { AttachmentChip } from '@/components/composer/attachment-chip'
 import { useT } from '@/i18n'
 
 type Carried = ComposeRedraftSource['attachments'][number]
@@ -46,29 +47,15 @@ export function CarriedAttachments({
 
 function Chip({ item, kept, onToggle }: { item: Carried; kept: boolean; onToggle: () => void }) {
   return (
-    <span className={chipClass(kept)}>
+    <AttachmentChip
+      action={toggleLabel(kept, item.filename)}
+      included={kept}
+      onClick={onToggle}
+      size={formatSize(item.size)}
+    >
       <span className="max-w-[16rem] truncate">{item.filename}</span>
-      <span className="text-fg-muted text-mini">{formatSize(item.size)}</span>
-      <button
-        aria-label={toggleLabel(kept, item.filename)}
-        className="hover:text-fg -mr-0.5 rounded p-0.5 transition-colors"
-        onClick={onToggle}
-        type="button"
-      >
-        <X aria-hidden className="h-3 w-3" />
-      </button>
-    </span>
+    </AttachmentChip>
   )
-}
-
-function chipClass(kept: boolean): string {
-  const base =
-    'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-mid transition-colors'
-  if (kept) return `${base} border-border bg-bg-secondary text-fg-secondary`
-  // A dropped chip stays visible and struck through rather than
-  // disappearing, so removing the wrong one is undoable without
-  // reopening the whole re-edit.
-  return `${base} border-border/40 text-fg-muted line-through`
 }
 
 function formatSize(bytes: number): string {

@@ -2,6 +2,7 @@ import type { ConversationSummary } from '@/lib/types'
 
 import { AlertTriangle, Clock, Mail, Pin, Plus, Shield } from 'lucide-react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 import { ConversationRow } from './conversation-row'
@@ -90,10 +91,11 @@ export function MainColumn({
             <div className="text-fg-muted flex flex-col items-center gap-2 py-6">
               <Shield aria-hidden="true" className="h-8 w-8" />
               <p className="text-sm">{emptyText(totalUnread, t)}</p>
-              <button
-                className="bg-accent/10 text-accent hover:bg-accent hover:text-accent-fg mt-2 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
+              <ActionButton
+                className="mt-2"
                 onClick={handleEmptyAction}
                 type="button"
+                variant="secondary"
               >
                 {totalUnread > 0 ? (
                   <>
@@ -106,7 +108,7 @@ export function MainColumn({
                     {t('home.composeNew')}
                   </>
                 )}
-              </button>
+              </ActionButton>
             </div>
           </Section>
           {conversations.length > 0 && (

@@ -6,14 +6,12 @@
 //! | scope | default | lock |
 //! |---|---|---|
 //! | source + account | 5 in 15 min | 30 min, doubling |
-//! | source (IPv4 /32, IPv6 /64) | 20 in 1 h | 1 h, doubling |
-//! | account, any source | 10 in 1 h | 15 min, doubling up to 2 h |
+//! | source (IPv4 /32, IPv6 /64) | 5 in 1 h | 1 h, doubling |
+//! | account, any source | 5 consecutive in 24 h | administrator code for web login, 24 h maximum |
 //! | everything | 100 in 10 min | while the window stays full |
 //!
-//! A source the account signed in from within the last 30 days (IPv4 /24,
-//! IPv6 /64, at most 20 kept) is *familiar*, and only the source + account
-//! scope applies to it. Someone guessing at an account from elsewhere
-//! cannot lock its owner out of the networks the owner uses.
+//! Familiar networks bypass only the global throttle. A challenged account
+//! can still use its existing app passwords outside a blocked source.
 //!
 //! The policy is written once against [`Ops`], a handful of key-value
 //! primitives, so the in-process [`MemoryLoginGuard`] and a shared-store
@@ -22,9 +20,7 @@
 //! at the password and report the outcome afterwards; a locked attempt is
 //! answered without verifying the password at all.
 //!
-//! A store that cannot be reached lets the login through and logs an
-//! error: a guard that is down for a while is better than nobody being
-//! able to sign in.
+//! If the configured shared store is unavailable, defer new password logins.
 
 use std::io;
 use std::net::IpAddr;
@@ -54,7 +50,7 @@ pub struct LoginPolicy {
     pub source_account: Limits,
     /// One source, any account.
     pub source: Limits,
-    /// One account, any source. Applies to unfamiliar sources only.
+    /// Consecutive failures against one account from any source.
     pub account: Limits,
     /// Failures across everything that close the door to unfamiliar
     /// sources until the window has room again.
@@ -77,16 +73,16 @@ impl Default for LoginPolicy {
                 max_lock_secs: 24 * 3600,
             },
             source: Limits {
-                max_failures: 20,
+                max_failures: 5,
                 window_secs: 3600,
                 base_lock_secs: 3600,
                 max_lock_secs: 24 * 3600,
             },
             account: Limits {
-                max_failures: 10,
-                window_secs: 3600,
-                base_lock_secs: 15 * 60,
-                max_lock_secs: 2 * 3600,
+                max_failures: 5,
+                window_secs: 86400,
+                base_lock_secs: 86400,
+                max_lock_secs: 86400,
             },
             global_max_failures: 100,
             global_window_secs: 10 * 60,
@@ -146,12 +142,29 @@ pub trait LoginGuard: Send + Sync {
     /// Before verifying credentials. Records nothing.
     async fn check(&self, source: IpAddr, account: &str) -> Verdict;
 
+    /// Interactive sign-in may satisfy an account lock with an administrator code.
+    /// A source or global lock still takes precedence.
+    async fn password_gate(&self, source: IpAddr, account: &str) -> (Verdict, u64) {
+        (self.check(source, account).await, 0)
+    }
+
+    /// Clear an armed challenge only after all required factors passed.
+    async fn approved(&self, _account: &str) -> io::Result<()> {
+        Ok(())
+    }
+
     /// The credentials were wrong, or name no account.
     async fn failed(&self, source: IpAddr, account: &str);
 
     /// The credentials were right. Clears this source's count against
     /// this account and makes the source familiar to it.
     async fn succeeded(&self, source: IpAddr, account: &str);
+
+    /// An independent application credential establishes familiarity but
+    /// does not interrupt a run of guesses against the account password.
+    async fn app_succeeded(&self, source: IpAddr, account: &str) {
+        self.succeeded(source, account).await
+    }
 
     /// Keep the fact of an attempt, and log it.
     async fn record(&self, event: crate::events::LoginEvent);
@@ -178,6 +191,9 @@ pub trait LoginGuard: Send + Sync {
 /// The storage primitives the policy needs. Every key carries its own
 /// expiry; nothing has to be swept.
 pub trait Ops {
+    /// Append a failure and return the oldest of the last `limit` timestamps
+    /// once that many are present. Refresh the expiry on each append.
+    fn recent(&mut self, key: &str, now: u64, limit: u32, ttl: u64) -> io::Result<Option<u64>>;
     /// The number stored at `key`.
     fn get(&mut self, key: &str) -> io::Result<Option<u64>>;
     /// Store `value` at `key`, expiring in `ttl_secs`.
@@ -246,6 +262,10 @@ fn lock_key(scope: &str) -> String {
     format!("ag:l:{scope}")
 }
 
+pub(crate) fn challenge_key(account: &str) -> String {
+    lock_key(&format!("a:{}", normalize_account(account)))
+}
+
 fn strike_key(scope: &str) -> String {
     format!("ag:k:{scope}")
 }
@@ -263,9 +283,14 @@ fn bucket_key(scope: &str, index: u64) -> String {
 /// They all expire; a purge of the account removes them sooner.
 pub fn account_key_globs(account: &str) -> Vec<String> {
     let a = crate::glob_escape(&normalize_account(account));
-    let mut out = vec![format!("ag:f:{a}")];
+    let mut out = vec![
+        format!("ag:f:{a}"),
+        format!("ag:approval:{a}:*"),
+        format!("ag:approval-rate:{a}:*"),
+    ];
     for scope in [format!("a:{a}"), format!("sa:*:{a}")] {
         out.push(recent_key(&scope));
+        out.push(format!("ag:attempts:{scope}"));
         out.push(lock_key(&scope));
         out.push(strike_key(&scope));
         out.push(format!("ag:w:{scope}:*"));
@@ -302,31 +327,45 @@ pub fn lock_secs(limits: &Limits, strikes: u32) -> u64 {
 }
 
 /// The policy's answer before credentials are verified.
-pub fn check<O: Ops>(
+pub fn check<O: Ops + EventOps>(
     ops: &mut O,
     policy: &LoginPolicy,
     source: IpAddr,
     account: &str,
     now: u64,
 ) -> io::Result<Verdict> {
+    let (verdict, challenge) = interactive(ops, policy, source, account, now)?;
+    Ok(if verdict == Verdict::Allowed && challenge > 0 {
+        locked(challenge)
+    } else {
+        verdict
+    })
+}
+
+pub(crate) fn interactive<O: Ops + EventOps>(
+    ops: &mut O,
+    policy: &LoginPolicy,
+    source: IpAddr,
+    account: &str,
+    now: u64,
+) -> io::Result<(Verdict, u64)> {
     let s = Scopes::of(source, account);
-    if let Some(left) = lock_left(ops, &s.source_account, now)? {
-        return Ok(locked(left));
+    let src = lock_left(ops, &s.source, now)?.unwrap_or(0);
+    let pair = lock_left(ops, &s.source_account, now)?.unwrap_or(0);
+    if src.max(pair) > 0 {
+        return Ok((locked(src.max(pair)), 0));
     }
-    if is_familiar(ops, policy, &s, now)? {
-        return Ok(Verdict::Allowed);
-    }
-    for scope in [&s.source, &s.account] {
-        if let Some(left) = lock_left(ops, scope, now)? {
-            return Ok(locked(left));
-        }
-    }
-    if window_count(ops, GLOBAL, policy.global_window_secs, now)?
-        >= u64::from(policy.global_max_failures)
+    if !is_familiar(ops, policy, &s, now)?
+        && window_count(ops, GLOBAL, policy.global_window_secs, now)?
+            >= u64::from(policy.global_max_failures)
+        && ops.len(&format!("ag:attempts:{}", s.source))? > 0
     {
-        return Ok(locked(bucket_width(policy.global_window_secs)));
+        return Ok((locked(bucket_width(policy.global_window_secs)), 0));
     }
-    Ok(Verdict::Allowed)
+    Ok((
+        Verdict::Allowed,
+        lock_left(ops, &s.account, now)?.unwrap_or(0),
+    ))
 }
 
 /// Seconds left on `scope`'s lock. A lock stores when it ends, so the
@@ -370,12 +409,18 @@ pub fn record_failure<O: Ops + EventOps>(
         (&s.source, &policy.source, "source"),
         (&s.account, &policy.account, "account"),
     ] {
-        let total = count_failure(ops, scope, limits.window_secs, now)?;
-        if total >= u64::from(limits.max_failures) && lock_left(ops, scope, now)?.is_none() {
+        if lock_left(ops, scope, now)?.is_some() {
+            continue;
+        }
+        let history = format!("ag:attempts:{scope}");
+        let full = ops
+            .recent(&history, now, limits.max_failures.max(1), limits.window_secs)?
+            .is_some_and(|first| now.saturating_sub(first) < limits.window_secs);
+        if full {
             let strikes = ops.incr(&strike_key(scope), STRIKE_MEMORY_SECS)?;
             let secs = lock_secs(limits, u32::try_from(strikes - 1).unwrap_or(u32::MAX));
             ops.set(&lock_key(scope), now + secs, secs)?;
-            ops.del(&window_keys(scope, limits.window_secs, now))?;
+            ops.del(&[history])?;
             let account = loggable_account(account);
             tracing::warn!(event = "auth_lockout", scope = name, %source, account, lock_secs = secs);
             // one source against one account is most often the owner
@@ -417,7 +462,7 @@ pub fn record_failure<O: Ops + EventOps>(
     if total == u64::from(policy.global_max_failures) {
         tracing::warn!(event = "auth_lockout", scope = "global", failures = total);
         let detail = format!(
-            "{total} failed sign-ins server-wide within {} minutes; sources that never signed in to the account they try are refused until the count drops",
+            "{total} failed sign-ins server-wide within {} minutes; unfamiliar sources with recent failures are refused until the count drops",
             policy.global_window_secs / 60
         );
         let alert = Alert {
@@ -444,9 +489,22 @@ pub fn record_success<O: Ops + EventOps>(
     now: u64,
 ) -> io::Result<()> {
     let s = Scopes::of(source, account);
-    let mut clear = window_keys(&s.source_account, policy.source_account.window_secs, now);
-    clear.push(strike_key(&s.source_account));
-    ops.del(&clear)?;
+    ops.del(&[
+        strike_key(&s.source_account),
+        format!("ag:attempts:{}", s.source_account),
+        format!("ag:attempts:{}", s.account),
+    ])?;
+    record_familiar(ops, policy, source, account, now)
+}
+
+pub(crate) fn record_familiar<O: Ops + EventOps>(
+    ops: &mut O,
+    policy: &LoginPolicy,
+    source: IpAddr,
+    account: &str,
+    now: u64,
+) -> io::Result<()> {
+    let s = Scopes::of(source, account);
     ops.hset(
         &s.familiar_key,
         &s.familiar_field,

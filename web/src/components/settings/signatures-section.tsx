@@ -4,6 +4,9 @@ import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ActionButton, ChoiceField, TextAreaField, TextField } from '@/components/ui/form-controls'
+import { Panel } from '@/components/ui/panel'
+import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -14,14 +17,7 @@ import {
   wireListSignatures,
 } from '@/wire/endpoints/settings'
 
-import {
-  btnPrimary,
-  btnSecondary,
-  cardClass,
-  ConfirmDialog,
-  inputClass,
-  SectionHeader,
-} from './_shared'
+import { ConfirmDialog } from './_shared'
 
 export function SignaturesSection() {
   const t = useT()
@@ -70,29 +66,31 @@ export function SignaturesSection() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <SectionHeader title={t('settings.cat.signatures')} />
-        <button
-          className={btnPrimary}
-          onClick={() =>
-            setEditing({
-              html_content: '',
-              is_default: false,
-              name: '',
-              text_content: '',
-            })
-          }
-        >
-          {t('settings.signatures.add')}
-        </button>
-      </div>
+      <SectionHeader
+        actions={
+          <ActionButton
+            onClick={() =>
+              setEditing({
+                html_content: '',
+                is_default: false,
+                name: '',
+                text_content: '',
+              })
+            }
+            variant="primary"
+          >
+            {t('settings.signatures.add')}
+          </ActionButton>
+        }
+        title={t('settings.cat.signatures')}
+      />
 
       {editing && (
-        <div className={cardClass + ' space-y-3'}>
-          <input
+        <Panel className="space-y-3">
+          <TextField
             aria-label={t('settings.signatures.name')}
             autoFocus
-            className={inputClass}
+            className="w-full"
             onChange={(e) => setEditing({ ...editing, name: e.target.value })}
             placeholder={t('settings.signatures.name')}
             value={editing.name ?? ''}
@@ -101,9 +99,9 @@ export function SignaturesSection() {
             <label className="text-fg-secondary mb-1 block text-xs font-medium">
               {t('settings.signatures.text')}
             </label>
-            <textarea
+            <TextAreaField
               aria-label={t('settings.signatures.text')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setEditing({ ...editing, text_content: e.target.value })}
               rows={3}
               value={editing.text_content ?? ''}
@@ -113,16 +111,16 @@ export function SignaturesSection() {
             <label className="text-fg-secondary mb-1 block text-xs font-medium">
               {t('settings.signatures.html')}
             </label>
-            <textarea
+            <TextAreaField
               aria-label={t('settings.signatures.html')}
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setEditing({ ...editing, html_content: e.target.value })}
               rows={3}
               value={editing.html_content ?? ''}
             />
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input
+            <ChoiceField
               checked={editing.is_default ?? false}
               onChange={(e) => setEditing({ ...editing, is_default: e.target.checked })}
               type="checkbox"
@@ -130,14 +128,14 @@ export function SignaturesSection() {
             {t('settings.signatures.defaultSignature')}
           </label>
           <div className="flex gap-2">
-            <button className={btnPrimary} disabled={saving} onClick={handleSave}>
+            <ActionButton disabled={saving} onClick={handleSave} variant="primary">
               {t(saveLabel(saving))}
-            </button>
-            <button className={btnSecondary} onClick={() => setEditing(null)}>
+            </ActionButton>
+            <ActionButton onClick={() => setEditing(null)} variant="secondary">
               {t('common.cancel')}
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       )}
 
       {signatures.length === 0 && !editing && (
@@ -145,7 +143,7 @@ export function SignaturesSection() {
       )}
 
       {signatures.map((sig) => (
-        <div className={cardClass} key={sig.id}>
+        <Panel key={sig.id}>
           <div className="flex items-start justify-between">
             <div>
               <span className="text-sm font-medium">{sig.name}</span>
@@ -162,15 +160,19 @@ export function SignaturesSection() {
               )}
             </div>
             <div className="flex gap-2">
-              <button className="text-accent text-xs" onClick={() => setEditing(sig)}>
+              <ActionButton className="text-xs" onClick={() => setEditing(sig)} variant="link">
                 {t('settings.signatures.edit')}
-              </button>
-              <button className="text-danger text-xs" onClick={() => setDeleteTarget(sig.id)}>
+              </ActionButton>
+              <ActionButton
+                className="text-xs"
+                onClick={() => setDeleteTarget(sig.id)}
+                variant="destructiveLink"
+              >
                 {t('settings.rules.delete')}
-              </button>
+              </ActionButton>
             </div>
           </div>
-        </div>
+        </Panel>
       ))}
 
       {deleteTarget !== null && (

@@ -77,6 +77,7 @@ pub async fn ws_smtp_trace(
     let (user, source) = crate::session::resolve_session_user(&headers)
         .await
         .ok_or(StatusCode::UNAUTHORIZED)?;
+    crate::session::active_principal(&state, &user).await?;
     if !crate::session::websocket_origin_ok(&headers, source) {
         return Err(StatusCode::FORBIDDEN);
     }

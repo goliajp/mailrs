@@ -9,6 +9,12 @@ import unusedImports from 'eslint-plugin-unused-imports'
 import globals from 'globals'
 import eslintTs from 'typescript-eslint'
 
+const listResponseRule = {
+  selector: 'CallExpression[callee.name="fetchJson"] > TSTypeParameterInstantiation > TSArrayType',
+  message:
+    'Do not use fetchJson<T[]>. Use fetchList<T>() from @/lib/api — the backend wraps list responses as {items: T[]} and a bare-array type crashes on .map at runtime.',
+}
+
 export default eslintTs.config(
   { ignores: ['dist', 'src/lib/types.openapi.ts'] },
 
@@ -46,15 +52,7 @@ export default eslintTs.config(
       // a bare array via `fetchJson<T[]>` is a lie and blows up at
       // runtime. Use `fetchList<T>` from `@/lib/api` — it handles both
       // the enveloped and bare shapes and returns `T[]`.
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'CallExpression[callee.name="fetchJson"] > TSTypeParameterInstantiation > TSArrayType',
-          message:
-            'Do not use fetchJson<T[]>. Use fetchList<T>() from @/lib/api — the backend wraps list responses as {items: T[]} and a bare-array type crashes on .map at runtime.',
-        },
-      ],
+      'no-restricted-syntax': ['error', listResponseRule],
       // Every request goes through `http()` in @/lib/http: a write must carry
       // the session's CSRF token, and a call that forgets it fails only in
       // production, where the check is on.
@@ -200,6 +198,58 @@ export default eslintTs.config(
               name: 'zod',
             },
           ],
+        },
+      ],
+    },
+  },
+
+  {
+    files: ['src/pages/**/*.tsx'],
+    ignores: ['**/__tests__/**', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        listResponseRule,
+        {
+          selector: 'JSXAttribute[name.name="style"]',
+          message: 'Keep presentation in the shared component.',
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name=/^(a|Link|NavLink)$/] > JSXAttribute[name.name="className"]',
+          message: 'Use a shared link component.',
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name=/(Button|Field|Input|Select|Panel|Card|Link)$/] > JSXAttribute[name.name="className"] > Literal[value=/(bg-|rounded|border-|shadow|hover:|focus:)/]',
+          message:
+            'Select a control variant. Keep colours, borders and interaction states in the component.',
+        },
+        {
+          selector: 'JSXOpeningElement[name.name=/^(button|input|select|textarea|table)$/]',
+          message:
+            'Use a shared control from components/ui, GDS or the feature component that owns this interaction.',
+        },
+      ],
+    },
+  },
+
+  {
+    files: ['src/components/**/*.tsx', 'src/layouts/**/*.tsx'],
+    ignores: ['src/components/ui/**', '**/__tests__/**', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        listResponseRule,
+        {
+          selector:
+            'JSXOpeningElement[name.name=/^(a|Link|NavLink|button|input|select|textarea)$/]',
+          message: 'Use a shared control so focus, selection and hit areas stay consistent.',
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name=/^(ActionButton|ActionLink|TextLink|AppNavLink|TextField|TextAreaField|SelectField)$/] > JSXAttribute[name.name="className"] > Literal[value=/(bg-|rounded|shadow-|hover:|focus-visible:)/]',
+          message: 'Choose a shared variant for the appearance and interaction state.',
         },
       ],
     },

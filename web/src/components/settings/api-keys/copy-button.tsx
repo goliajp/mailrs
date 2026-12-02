@@ -1,17 +1,12 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
 import { copyText } from './copy-text'
 
 type Variant = 'ghost' | 'solid'
-
-const VARIANT_CLASS: Record<Variant, string> = {
-  ghost:
-    'text-fg-muted hover:text-fg hover:bg-bg-secondary border border-transparent hover:border-border',
-  solid: 'bg-fg text-bg hover:opacity-90 border border-transparent',
-}
 
 /**
  * Copy-to-clipboard button that confirms in place for 1.4s. `label` names
@@ -50,23 +45,19 @@ export function CopyButton({
   }
 
   const icon = renderIcon(copied)
-  const classes = [
-    'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors',
-    'focus-visible:ring-accent/50 focus-visible:ring-2 focus-visible:outline-none',
-    VARIANT_CLASS[variant],
-    className,
-  ].join(' ')
 
   return (
-    <button
+    <ActionButton
       aria-label={t('settings.copyNamed', { label })}
-      className={classes}
+      className={className}
+      density="compact"
       onClick={handleClick}
       type="button"
+      variant={variant === 'solid' ? 'primary' : 'icon'}
     >
       {icon}
       {withText && <span>{t(copyWord(copied))}</span>}
-    </button>
+    </ActionButton>
   )
 }
 

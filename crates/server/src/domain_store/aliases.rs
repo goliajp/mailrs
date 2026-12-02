@@ -18,6 +18,19 @@ fn domain_of(addr: &str) -> String {
 }
 
 impl DomainStore {
+    pub(crate) async fn receive_only(&self, address: &str) -> Result<bool> {
+        if let Some(store) = self.alias_store.clone() {
+            let address = address.to_owned();
+            return tokio::task::spawn_blocking(move || store.receive_only(&address))
+                .await
+                .map_err(|_| super::StoreError::Unavailable)?
+                .map_err(|_| super::StoreError::Unavailable);
+        }
+        let row: (bool,) = sqlx::query_as("SELECT EXISTS(SELECT 1 FROM aliases WHERE lower(source_address) = lower($1) AND lower(target_address) <> lower($1) AND active AND alias_type = 'alias')")
+            .bind(address).fetch_one(self.pg()?).await?;
+        Ok(row.0)
+    }
+
     pub async fn list_aliases(&self) -> Result<Vec<Alias>> {
         // RFC 20260705 Step 3: when the alias_store seam is wired
         // (network kevy backend), it is authoritative — the PG rows

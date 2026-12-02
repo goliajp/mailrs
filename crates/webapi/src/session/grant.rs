@@ -66,7 +66,7 @@ impl Held {
         use mailrs_core_api::error::CoreApiError;
         let account = match state.core.get_account_with_hash(&self.user).await {
             Ok(a) => a,
-            Err(CoreApiError::NotFound(_)) => return false,
+            Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => return false,
             Err(e) => {
                 tracing::warn!(error = %e, user = %self.user, "connection recheck: the core cannot be asked");
                 return true;

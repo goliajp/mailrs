@@ -34,7 +34,7 @@ const LENGTH: usize = 10;
 const DEFAULT_TTL_HOURS: u64 = 24;
 
 /// A new code.
-fn new_code() -> String {
+pub(crate) fn new_code() -> String {
     let mut bytes = [0u8; LENGTH];
     rand_core::Rng::fill_bytes(&mut rand_core::UnwrapErr(getrandom::SysRng), &mut bytes);
     bytes

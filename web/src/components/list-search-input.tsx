@@ -4,6 +4,7 @@ import { useAtom, useSetAtom } from 'jotai'
 import { PanelLeftOpen, Search, X } from 'lucide-react'
 import { useId, useState } from 'react'
 
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { foldersOpenAtom } from '@/store/folders-column'
 import { searchQueryAtom } from '@/store/ui'
@@ -50,24 +51,25 @@ export function ListSearchInput({
   return (
     <div className="border-border min-h-pane-header flex flex-col justify-center border-b px-3 py-1.5">
       <div className="flex items-center gap-2">
-        <button
+        <ActionButton
           aria-label={t('folders.expand')}
-          className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary focus-visible:ring-accent/50 folders-closed:flex hidden h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="folders-closed:flex hidden"
           onClick={() => setFoldersOpen(true)}
           title={t('folders.expand')}
           type="button"
+          variant="icon"
         >
           <PanelLeftOpen aria-hidden="true" className="h-4 w-4" />
-        </button>
+        </ActionButton>
         <div className="relative flex-1" role="search">
           <Search
             aria-hidden="true"
             className="text-fg-muted absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2"
           />
-          <input
+          <TextField
             aria-describedby={hintIdOf(showHint, hintId)}
             aria-label={label}
-            className="border-border bg-bg-secondary text-fg placeholder:text-fg-muted focus:border-accent focus:bg-bg w-full rounded-md border py-2 pr-8 pl-9 text-sm transition-colors outline-none"
+            className="w-full pr-8 pl-9"
             onBlur={() => setFocused(false)}
             onChange={(e) => setValue(e.target.value)}
             onFocus={() => setFocused(true)}
@@ -76,14 +78,15 @@ export function ListSearchInput({
             value={value}
           />
           {active && (
-            <button
+            <ActionButton
               aria-label={t('search.clear')}
-              className="text-fg-muted hover:bg-bg-secondary hover:text-fg-secondary focus-visible:ring-accent/50 absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              className="absolute top-1/2 right-1.5 size-7 -translate-y-1/2"
               onClick={() => setValue('')}
               type="button"
+              variant="icon"
             >
               <X className="h-4 w-4" />
-            </button>
+            </ActionButton>
           )}
         </div>
         {children}

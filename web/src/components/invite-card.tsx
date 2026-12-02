@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Calendar, Check, MapPin, Users, Video, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { ActionButton, ActionLink, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { answerWanted, inviteBadge } from '@/lib/invite-badge'
 import { compactStatusLabel, guestSummary, partstatDot, partstatWord } from '@/lib/invite-guests'
@@ -244,20 +245,21 @@ export function InviteCard({
           </details>
         )}
         {joinUrl && !cancelled && (
-          <a
+          <ActionLink
+            className="mt-3 sm:mt-2"
+            href={joinUrl}
+            rel="noreferrer noopener"
+            target="_blank"
             /* The most-used thing on a meeting invitation, and on a
                phone it was a line of 12px text between two other lines
                of 12px text. A filled target at 44px on small screens,
                back to a quiet link on a desktop where the pointer is
                precise and the row is not the only thing on screen. */
-            className="bg-accent text-accent-fg sm:text-accent mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md text-sm font-medium sm:mt-2 sm:inline-flex sm:min-h-0 sm:w-auto sm:justify-start sm:bg-transparent sm:text-xs sm:font-normal sm:hover:underline"
-            href={joinUrl}
-            rel="noreferrer noopener"
-            target="_blank"
+            variant="join"
           >
             <Video className="h-4 w-4 sm:h-3 sm:w-3" />
             {t('invite.join')}
-          </a>
+          </ActionLink>
         )}
       </div>
 
@@ -272,15 +274,15 @@ export function InviteCard({
             </div>
           ) : (
             <div>
-              <button
+              <ActionButton
                 aria-expanded={conflictsExpanded}
-                className="text-amber-300 hover:underline"
                 onClick={() => setConflictsExpanded((v) => !v)}
                 type="button"
+                variant="link"
               >
                 ⚠ {t('invite.conflictsMany', { n: conflicts.length })}{' '}
                 {t(showHide(conflictsExpanded))}
-              </button>
+              </ActionButton>
               {conflictsExpanded && (
                 <ul className="text-fg-muted mt-1 space-y-0.5">
                   {conflicts.map((c) => (
@@ -299,13 +301,14 @@ export function InviteCard({
       {answerWanted(payload.method) && !cancelled && showPersisted && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <RsvpStatusPill at={detail?.rsvp_at ?? null} partstat={persistedStatus!} />
-          <button
-            className="text-fg-muted hover:text-fg ml-auto text-xs underline-offset-2 hover:underline"
+          <ActionButton
+            className="ml-auto text-xs"
             onClick={() => setOverridePersisted(true)}
             type="button"
+            variant="mutedLink"
           >
             {t('invite.change')}
-          </button>
+          </ActionButton>
         </div>
       )}
 
@@ -317,41 +320,45 @@ export function InviteCard({
               `min-h-11` is 44px — the smallest target Apple and Google
               both agree on, and these were 32. */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              className="border-border text-fg hover:bg-bg-tertiary flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md border px-3 py-1.5 text-sm transition-colors disabled:opacity-50 sm:min-h-0 sm:flex-none"
+            <ActionButton
+              className="min-h-11 flex-1 sm:min-h-0 sm:flex-none"
               disabled={rsvp === 'pending' || rsvp === 'sent'}
               onClick={() => void send('ACCEPTED')}
               type="button"
+              variant="outline"
             >
               <Check className="h-3.5 w-3.5" />
               {t('invite.accept')}
-            </button>
-            <button
-              className="border-border text-fg hover:bg-bg-tertiary flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md border px-3 py-1.5 text-sm transition-colors disabled:opacity-50 sm:min-h-0 sm:flex-none"
+            </ActionButton>
+            <ActionButton
+              className="min-h-11 flex-1 sm:min-h-0 sm:flex-none"
               disabled={rsvp === 'pending' || rsvp === 'sent'}
               onClick={() => void send('TENTATIVE')}
               type="button"
+              variant="outline"
             >
               {t('invite.tentative')}
-            </button>
-            <button
-              className="border-border text-fg hover:bg-bg-tertiary flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md border px-3 py-1.5 text-sm transition-colors disabled:opacity-50 sm:min-h-0 sm:flex-none"
+            </ActionButton>
+            <ActionButton
+              className="min-h-11 flex-1 sm:min-h-0 sm:flex-none"
               disabled={rsvp === 'pending' || rsvp === 'sent'}
               onClick={() => void send('DECLINED')}
               type="button"
+              variant="outline"
             >
               <X className="h-3.5 w-3.5" />
               {t('invite.decline')}
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton
               aria-expanded={counterOpen}
-              className="text-fg-muted hover:text-fg ml-auto text-xs underline-offset-2 hover:underline disabled:opacity-50"
+              className="ml-auto text-xs"
               disabled={rsvp === 'pending' || rsvp === 'sent'}
               onClick={() => setCounterOpen((v) => !v)}
               type="button"
+              variant="mutedLink"
             >
               {t(counterLabel(counterOpen))}
-            </button>
+            </ActionButton>
           </div>
           {rsvp !== 'idle' && (
             <div className="text-fg-muted mt-1.5 text-xs">
@@ -370,9 +377,8 @@ export function InviteCard({
                 <label className="text-fg-muted text-xs" htmlFor="counter-start">
                   {t('invite.start')}
                 </label>
-                <input
+                <TextField
                   aria-label={t('invite.counterStart')}
-                  className="border-border text-fg bg-bg-secondary rounded border px-2 py-1 text-sm"
                   id="counter-start"
                   onChange={(e) => setCounterStart(e.target.value)}
                   type="datetime-local"
@@ -381,22 +387,21 @@ export function InviteCard({
                 <label className="text-fg-muted text-xs" htmlFor="counter-end">
                   {t('invite.end')}
                 </label>
-                <input
+                <TextField
                   aria-label={t('invite.counterEnd')}
-                  className="border-border text-fg bg-bg-secondary rounded border px-2 py-1 text-sm"
                   id="counter-end"
                   onChange={(e) => setCounterEnd(e.target.value)}
                   type="datetime-local"
                   value={counterEnd}
                 />
-                <button
-                  className="bg-accent text-accent-fg hover:bg-accent-hover rounded-md px-3 py-1.5 text-sm transition-colors disabled:opacity-50"
+                <ActionButton
                   disabled={!counterStart || !counterEnd || rsvp === 'pending'}
                   onClick={() => void sendCounter()}
                   type="button"
+                  variant="primary"
                 >
                   {t('invite.sendCounter')}
-                </button>
+                </ActionButton>
               </div>
             </div>
           )}

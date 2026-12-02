@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { MobileModal } from '@/components/mobile-modal'
-import { btnDanger, btnSecondary, inputClass } from '@/components/settings/_shared'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -78,9 +78,9 @@ export function CompromiseResetDialog({ address, onClose }: Props) {
         {outcome?.kind !== 'done' && (
           <label className="flex flex-col gap-1">
             <span className="text-fg-secondary text-xs font-medium">{t('admin.newPassword')}</span>
-            <input
+            <TextField
               autoComplete="new-password"
-              className={inputClass}
+              className="w-full"
               onChange={(e) => setPassword(e.target.value)}
               type="password"
               value={password}
@@ -89,18 +89,18 @@ export function CompromiseResetDialog({ address, onClose }: Props) {
         )}
 
         <div className="flex justify-end gap-2">
-          <button className={btnSecondary} onClick={onClose} type="button">
+          <ActionButton onClick={onClose} type="button" variant="secondary">
             {t(closeLabel(outcome?.kind === 'done'))}
-          </button>
+          </ActionButton>
           {outcome?.kind !== 'done' && (
-            <button
-              className={btnDanger}
+            <ActionButton
               disabled={!password || listed.isPending || reset.isPending || !!listed.error}
               onClick={() => reset.mutate(keys.map((k) => k.id))}
               type="button"
+              variant="danger"
             >
               {t('admin.compromise.submit', { n: keys.length })}
-            </button>
+            </ActionButton>
           )}
         </div>
       </div>

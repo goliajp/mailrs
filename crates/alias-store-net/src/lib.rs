@@ -13,7 +13,7 @@
 
 use std::io;
 
-use mailrs_alias_store::AliasStore;
+pub use mailrs_alias_store::AliasStore;
 
 const MAX_HOPS: usize = 4;
 
@@ -82,6 +82,15 @@ impl NetworkKevyAliasStore {
 }
 
 impl AliasStore for NetworkKevyAliasStore {
+    fn direct_target(&self, source: &str) -> io::Result<Option<String>> {
+        let raw = self
+            .connect()?
+            .hget(alias_key_v2(source).as_bytes(), b"target")?;
+        raw.map(String::from_utf8)
+            .transpose()
+            .map_err(io::Error::other)
+    }
+
     fn resolve(&self, address: &str) -> io::Result<Option<String>> {
         let mut conn = self.connect()?;
         let mut current = address.to_string();

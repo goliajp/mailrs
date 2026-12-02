@@ -3,6 +3,7 @@ import type { MockAttachment, MockLink } from '@/wire/schemas/mock'
 import { Paperclip } from 'lucide-react'
 
 import { CopyButton } from '@/components/settings/api-keys/copy-button'
+import { ActionLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatSize } from '@/lib/format'
 
@@ -54,15 +55,16 @@ export function LinkList({ links }: { links: readonly MockLink[] }) {
         <li className="flex min-w-0 items-center gap-2" key={link.url}>
           <div className="min-w-0 flex-1">
             {link.text !== '' && <p className="truncate text-xs font-medium">{link.text}</p>}
-            <a
-              className="text-accent block truncate font-mono text-xs hover:underline"
+            <ActionLink
+              className="block truncate font-mono text-xs"
               href={link.url}
               rel="noopener noreferrer"
               target="_blank"
               title={link.url}
+              variant="inline"
             >
               {link.url}
-            </a>
+            </ActionLink>
           </div>
           <CopyButton label={t('mock.link')} value={link.url} />
         </li>

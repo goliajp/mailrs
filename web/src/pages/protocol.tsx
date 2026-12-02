@@ -2,6 +2,7 @@ import type { ConnectionInfo, SmtpEvent } from '@/lib/types'
 
 import { useEffect, useRef, useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useSmtpEvents } from '@/hooks/use-smtp-events'
 import { either, type Key, type Translate, useT } from '@/i18n'
 import { formatUptime } from '@/lib/format'
@@ -92,16 +93,17 @@ export function Protocol() {
         role="group"
       >
         {panels.map(({ label, name }) => (
-          <button
+          <ActionButton
             aria-pressed={panel === name}
-            className="text-fg-muted aria-pressed:border-accent aria-pressed:text-fg min-h-11 flex-1 border-b-2 border-transparent px-2 text-sm aria-pressed:font-medium"
+            className="flex-1"
             key={name}
             onClick={() => setPanel(name)}
             ref={name === 'conversation' ? conversationButton : undefined}
             type="button"
+            variant="tab"
           >
             {t(label)}
-          </button>
+          </ActionButton>
         ))}
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -176,13 +178,12 @@ function ConnectionRow({
   selected: boolean
 }) {
   return (
-    <button
+    <ActionButton
       aria-pressed={selected}
-      className={`flex w-full items-center gap-3 rounded px-3 py-2 text-left text-sm transition-colors ${
-        selected ? 'bg-accent/20 text-fg' : 'text-fg-secondary hover:bg-bg-secondary'
-      }`}
+      className="w-full justify-start"
       onClick={onClick}
       type="button"
+      variant="tab"
     >
       <span className="text-fg-muted font-mono text-xs">#{conn.id}</span>
       <span className="truncate">{conn.addr}</span>
@@ -199,7 +200,7 @@ function ConnectionRow({
           {conn.state}
         </span>
       </div>
-    </button>
+    </ActionButton>
   )
 }
 

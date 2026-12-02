@@ -33,6 +33,16 @@ pub(crate) async fn upsert_local_alias(
     if body.source.is_empty() || body.target.is_empty() {
         return axum::http::StatusCode::BAD_REQUEST.into_response();
     }
+    if !body.source.eq_ignore_ascii_case(&body.target) {
+        use mailrs_core_routes::store::AccountStore;
+        for source in [&body.source, &body.source.to_ascii_lowercase()] {
+            match state.exists(source).await {
+                Ok(true) => return axum::http::StatusCode::CONFLICT.into_response(),
+                Err(_) => return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                Ok(false) => {}
+            }
+        }
+    }
     match state.alias_store.upsert(&body.source, &body.target) {
         Ok(()) => axum::http::StatusCode::NO_CONTENT.into_response(),
         Err(e) => {

@@ -19,17 +19,21 @@ const THREADS = ['t1', 't2', 't3'].map((id, i) => ({
   unread_count: 0,
 }))
 
-async function app(page: Page): Promise<string[]> {
+async function app(page: Page, withImage = false): Promise<string[]> {
   const calls: string[] = []
   await page.route('**/api/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
     if (req.method() !== 'GET') calls.push(`${req.method()} ${path}`)
+    if (withImage && path.endsWith('/attachments/0')) {
+      await route.fulfill({ body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNkYPjPwMDAxAAGAAsfAQMU4wsAAAAAAElFTkSuQmCC', 'base64'), contentType: 'image/png' })
+      return
+    }
     let json: unknown = {}
     if (/conversations$/.test(path) && req.method() === 'GET')
       json = { has_more: false, items: THREADS, next_cursor: null }
     else if (/categories|labels$|saved-searches$|rules$|sessions$/.test(path)) json = []
-    else if (/conversations\/t\d$/.test(path) && req.method() === 'GET') json = [message(path)]
+    else if (/conversations\/t\d$/.test(path) && req.method() === 'GET') json = [message(path, withImage)]
     // the action endpoints answer 204, as the server does
     if (req.method() !== 'GET') {
       await route.fulfill({ body: '', status: 204 })
@@ -61,10 +65,10 @@ async function app(page: Page): Promise<string[]> {
   return calls
 }
 
-function message(path: string) {
+function message(path: string, withImage = false) {
   const n = Number(path.slice(-1))
   return {
-    attachments: [],
+    attachments: withImage ? [{ filename: 'photo.png', content_type: 'image/png', size: 68 }] : [],
     html_body: '',
     internal_date: 1754400000,
     recipients: 'a@example.com',
@@ -324,3 +328,70 @@ test('floating drafts remain editable when the window narrows', async ({ page })
     ).toHaveValue(subject + ' revised')
   }
 })
+
+test('archive notification has a uniform frame and supports Undo on narrow screens', async ({
+  page,
+}, testInfo) => {
+  const calls = await app(page)
+  await page.keyboard.press('e')
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const notification = page.locator('[data-component="toast"]').filter({ has: undo })
+  await expect(notification).toHaveCSS('border-radius', '0px')
+  const box = await notification.evaluate((element) => {
+    const style = getComputedStyle(element)
+    const rect = element.getBoundingClientRect()
+    return {
+      left: rect.left,
+      right: rect.right,
+      leftBorder: style.borderLeft,
+      rightBorder: style.borderRight,
+    }
+  })
+  expect(box.leftBorder).toBe(box.rightBorder)
+  expect(box.left).toBeGreaterThanOrEqual(0)
+  expect(box.right).toBeLessThanOrEqual(390)
+  await notification.screenshot({ path: testInfo.outputPath('notification.png') })
+  await undo.click()
+  await expect.poll(() => calls).toContain('POST /api/conversations/t1/unarchive')
+})
+
+test('the row menu stays inside the viewport at the bottom right and after resize', async ({ page }) => {
+  await app(page)
+  await current(page).evaluate((row) => {
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 1439, clientY: 899 }))
+  })
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
+  for (const [width, height] of [[1440, 900], [1080, 620]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => {
+      const rect = await menu.boundingBox()
+      return rect !== null && rect.x >= 8 && rect.y >= 8 &&
+        rect.x + rect.width <= width - 8 && rect.y + rect.height <= height - 8
+    }).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})
+
+for (const width of [390, 1440]) {
+  test(`image preview opens from the keyboard and restores focus at ${width}px`, async ({ page }) => {
+    await app(page, true)
+    if (width === 390) {
+      await page.setViewportSize({ height: 844, width })
+      await page.goto('/mail')
+      await page.getByRole('listitem').first().click()
+    }
+    const thumbnail = page.getByTitle('photo.png - click to enlarge').first()
+    await thumbnail.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'Image preview: photo.png' })
+    await expect(dialog.getByRole('button', { name: 'Close preview' })).toBeFocused()
+    await expect(dialog.getByRole('img')).toHaveJSProperty('naturalWidth', 2)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(thumbnail).toBeFocused()
+  })
+}

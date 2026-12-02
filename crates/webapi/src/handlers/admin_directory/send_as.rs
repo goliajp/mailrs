@@ -1,5 +1,5 @@
 //! The addresses an administrator grants an account to send as. An
-//! account's own address, the aliases pointing at it and its email groups
+//! account's own address and its email groups
 //! need no grant; `/api/auth/me` shows the union.
 
 use std::sync::Arc;

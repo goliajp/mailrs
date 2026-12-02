@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ConversationItem } from '@/components/conversation-item'
 import { SwipeableRow } from '@/components/swipeable-row'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useHoverPrefetch } from '@/hooks/use-prefetch-threads'
 import { useSectionedInbox } from '@/hooks/use-sectioned-inbox'
 import { useSwipeSetting } from '@/hooks/use-swipe-setting'
@@ -246,13 +247,9 @@ export function VirtualConversationList({
           <p className="text-fg-muted mt-1 text-xs">
             {listErrorMessage(error, t('list.noAnswer'))}
           </p>
-          <button
-            className="border-border hover:bg-bg-secondary focus-visible:ring-accent/50 mt-3 rounded-md border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            onClick={() => void onRefresh?.()}
-            type="button"
-          >
+          <ActionButton onClick={() => void onRefresh?.()} type="button" variant="outline">
             {t('common.tryAgain')}
-          </button>
+          </ActionButton>
         </div>
       </div>
     )
@@ -363,13 +360,14 @@ export function VirtualConversationList({
                       <span className="text-fg-muted text-xs" role="status">
                         {t('list.moreFailed')}
                       </span>
-                      <button
-                        className="text-accent min-h-11 px-2 text-sm"
+                      <ActionButton
+                        className="min-h-11 px-2 text-sm"
                         onClick={onNearEnd}
                         type="button"
+                        variant="link"
                       >
                         {t('common.retry')}
-                      </button>
+                      </ActionButton>
                     </>
                   )}
                   {loadingMore && (

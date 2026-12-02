@@ -4,6 +4,7 @@ import { toast } from '@goliapkg/gds'
 import { useAtom, useAtomValue } from 'jotai'
 import { useState } from 'react'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { useConversationRows } from '@/hooks/use-current-list'
 import { useOpenList } from '@/hooks/use-open-list'
 import { type SectionCount, useSectionCount } from '@/hooks/use-section-count'
@@ -102,28 +103,30 @@ export function InboxSectionChips({
         role="tablist"
       >
         {chips.map((s, i) => (
-          <button
+          <ActionButton
             aria-selected={chosen(s)}
-            className={chipClass(chosen(s))}
+            density="compact"
             key={s}
             onClick={() => pick(s)}
             role="tab"
             tabIndex={tabStop(chosen(s) || (noneSelected && i === 0))}
             type="button"
+            variant="tab"
           >
             {sectionText(withCount(t(LABELS[s]), counts[s]), inInbox)}
-          </button>
+          </ActionButton>
         ))}
-        <button
+        <ActionButton
           aria-selected={!inInbox}
-          className={chipClass(!inInbox)}
+          density="compact"
           onClick={() => openList('np')}
           role="tab"
           tabIndex={tabStop(!inInbox || (noneSelected && chips.length === 0))}
           type="button"
+          variant="tab"
         >
           {feedText(t('sections.feed'), inInbox)}
-        </button>
+        </ActionButton>
       </div>
       {inInbox && section === 'new' && <AcceptAll />}
     </div>
@@ -151,21 +154,17 @@ function AcceptAll() {
     }
   }
   return (
-    <button
-      className="text-accent shrink-0 text-xs hover:underline disabled:opacity-50"
+    <ActionButton
+      className="shrink-0"
+      density="compact"
       disabled={busy}
       onClick={() => void accept()}
       type="button"
+      variant="link"
     >
       {t('sections.accept')}
-    </button>
+    </ActionButton>
   )
-}
-
-function chipClass(active: boolean): string {
-  const base = 'cursor-pointer rounded-md px-2 py-1 text-xs transition-colors'
-  if (active) return `${base} bg-border-strong text-fg font-semibold`
-  return `${base} bg-bg-secondary text-fg-secondary hover:bg-bg-tertiary hover:text-fg`
 }
 
 function feedText(label: string, inInbox: boolean): string {

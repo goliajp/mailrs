@@ -4,6 +4,7 @@ import { toast } from '@goliapkg/gds'
 import { useState } from 'react'
 
 import { BottomSheet } from '@/components/bottom-sheet'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { errorText } from '@/lib/error-text'
 import { formatFullDate } from '@/lib/format'
@@ -37,13 +38,9 @@ export function DeletedNoteButton({
   }
   return (
     <>
-      <button
-        className="text-accent text-xs hover:opacity-80"
-        onClick={() => void read()}
-        type="button"
-      >
+      <ActionButton className="text-xs" onClick={() => void read()} type="button" variant="link">
         {t('team.deleted.read')}
-      </button>
+      </ActionButton>
       <BottomSheet onClose={() => setNote(null)} open={note !== null}>
         <h3 className="text-fg text-sm font-semibold">{t('team.deleted.title')}</h3>
         <p className="text-fg-muted mt-1 text-xs">{t('team.deleted.recorded')}</p>

@@ -15,6 +15,7 @@ import {
 } from '@/components/admin-page'
 import { Copyable } from '@/components/copy-button'
 import { DomainHealthCard } from '@/components/domain-health-card'
+import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -41,6 +42,7 @@ export function AdminDomains() {
     host: mailHost(systemConfig?.entries) ?? t('admin.domains.thisHost'),
   })
 
+  const [showHelp, setShowHelp] = useState(false)
   const [adding, setAdding] = useState(false)
   const [newDomain, setNewDomain] = useState('')
   const [checking, setChecking] = useState<null | string>(null)
@@ -128,21 +130,21 @@ export function AdminDomains() {
       key: 'actions',
       cell: (d) => (
         <div className="flex justify-end gap-3 text-xs">
-          <button
-            className="text-accent hover:opacity-80 disabled:opacity-50"
+          <ActionButton
             disabled={checking === d.name}
             onClick={() => toggleReport(d.name)}
             type="button"
+            variant="link"
           >
             {t(checkLabel(checking === d.name, Boolean(reports[d.name])))}
-          </button>
-          <button
-            className="text-danger hover:opacity-70"
+          </ActionButton>
+          <ActionButton
             onClick={() => setDeleteTarget(d.name)}
             type="button"
+            variant="destructiveLink"
           >
             {t('admin.delete')}
-          </button>
+          </ActionButton>
         </div>
       ),
     },
@@ -196,24 +198,35 @@ export function AdminDomains() {
   return (
     <AdminPageShell
       actions={
-        !adding && (
-          <button
-            className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
-            onClick={() => setAdding(true)}
-          >
-            {t('admin.domains.add')}
-          </button>
-        )
+        <>
+          {domains.length > 0 && !adding && (
+            <ActionButton
+              aria-expanded={showHelp}
+              onClick={() => setShowHelp(!showHelp)}
+              type="button"
+              variant="secondary"
+            >
+              {t('admin.domains.setupHelp')}
+            </ActionButton>
+          )}
+          {!adding && (
+            <ActionButton onClick={() => setAdding(true)} variant="primary">
+              {t('admin.domains.add')}
+            </ActionButton>
+          )}
+        </>
       }
-      subtitle={domainsSubtitle(domains.length, steps, t)}
       title={t('admin.domains.title')}
     >
+      {(showHelp || adding) && (
+        <p className="text-fg-secondary mb-4 text-sm">{t('admin.domains.subtitle', { steps })}</p>
+      )}
       {adding && (
         <div className="mb-4 flex gap-2">
-          <input
+          <TextField
             aria-label={t('admin.domains.newName')}
             autoFocus
-            className="border-border bg-bg-secondary flex-1 rounded-md border px-3 py-1.5 text-sm"
+            className="flex-1"
             onChange={(e) => setNewDomain(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAdd()
@@ -222,19 +235,16 @@ export function AdminDomains() {
             placeholder="example.com"
             value={newDomain}
           />
-          <button
-            className="bg-fg text-bg rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
+          <ActionButton
             disabled={addDomain.isPending || !newDomain.trim()}
             onClick={handleAdd}
+            variant="primary"
           >
             {t(pendingLabel(addDomain.isPending, 'admin.saving', 'admin.save'))}
-          </button>
-          <button
-            className="text-fg-secondary hover:bg-bg-secondary rounded-md px-3 py-1.5 text-sm transition-colors"
-            onClick={() => setAdding(false)}
-          >
+          </ActionButton>
+          <ActionButton onClick={() => setAdding(false)} variant="secondary">
             {t('common.cancel')}
-          </button>
+          </ActionButton>
         </div>
       )}
 
@@ -260,15 +270,6 @@ function checkLabel(running: boolean, shown: boolean): Key {
   if (running) return 'admin.domains.checking'
   if (shown) return 'admin.hide'
   return 'admin.domains.check'
-}
-
-function domainsSubtitle(
-  count: number,
-  steps: string,
-  t: ReturnType<typeof useT>
-): string | undefined {
-  if (count === 0) return undefined
-  return t('admin.domains.subtitle', { steps })
 }
 
 function mailHost(entries: SystemConfigEntry[] | undefined): string | undefined {

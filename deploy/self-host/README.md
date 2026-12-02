@@ -202,6 +202,17 @@ docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{pri
 
 Set `MAILRS_TRUSTED_PROXIES` in the installation’s `.env` to the proxy’s actual peer address, using `/32` for IPv4 or `/128` for IPv6. For example, if Caddy connects from `172.19.0.1`, set `MAILRS_TRUSTED_PROXIES=172.19.0.1/32`. A proxy in its own container uses its own address. Trust only addresses controlled by the proxy and recheck the address after recreating the network. Apply the setting with `docker compose up -d --wait web`. Mailrs uses it to recognize HTTPS for JMAP password sign-in and to attribute login attempts to the client IP.
 
+### Repeated password failures
+
+The login guard shares failures across webmail, JMAP, DAV, SMTP submission, IMAP, POP3 and ManageSieve when the services use the same network Kevy. Five failures within a rolling hour block new password authentication from that source for an hour. Repeated blocks can last up to 24 hours. IPv4 uses one address and IPv6 uses a /64. A shared office or carrier address therefore shares the source limit.
+
+Five consecutive failures against a mailbox within 24 hours require administrator approval for a new password login. Open webmail and enter the mailbox password. The page asks for a code even when the password is wrong. A correct password queues a ten-minute code for active super administrators. Before sharing it, confirm the owner and the IP in the message through a known channel. The code works once for that mailbox and IP. Accounts with an authenticator still need their usual second factor. Completing the web login clears the account challenge. For a client without an administrator-code field, complete that web login and retry the client. A source block takes precedence.
+
+An ordinary delivery alias receives mail in its target mailbox. Sign in using the account address. Creating an alias grants no sender identity. To send from a specific alias, grant that address to the originating account under Send As. Before upgrading, inventory integrations that sent from an alias and authorize the ones you intend to retain. Update the core before the web API and receiver so principal status checks are available.
+
+Established sessions continue to work. Outside a blocked source, previously issued app passwords can keep mail clients connected during account approval. Keep a reachable super-administrator mailbox, including when the challenged mailbox belongs to the administrator. Check the sign-in records and the outbound queue if approval mail is delayed.
+
+
 Validate and reload the proxy configuration. From another machine, run the same readiness check through your public HTTPS hostname.
 
 ```sh

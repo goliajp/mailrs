@@ -4,6 +4,7 @@ import type { RecipientSummary } from '@/lib/recipients'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Copyable } from '@/components/copy-button'
+import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { splitAddresses, summarizeRecipients } from '@/lib/recipients'
 
@@ -91,14 +92,15 @@ export function RecipientList({ label, value }: { label: string; value: string }
       <span className="flex min-w-0 flex-wrap items-center gap-x-1">
         {people.map((person, i) => (
           <span className="inline-flex items-center" key={`${person.address}-${i}`}>
-            <button
-              className="hover:text-fg focus-visible:ring-accent/50 max-w-[14rem] truncate rounded underline decoration-dotted underline-offset-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            <ActionButton
+              className="max-w-[14rem] truncate"
               onClick={() => setOpen(open === i ? null : i)}
               title={person.address}
               type="button"
+              variant="detailLink"
             >
               {person.name}
-            </button>
+            </ActionButton>
             {i < people.length - 1 && <span aria-hidden="true">,</span>}
           </span>
         ))}
@@ -141,14 +143,15 @@ function RecipientSummaryLine({
       <span className="min-w-0 truncate" title={names.join(', ')}>
         {names.join(', ')}
       </span>
-      <button
+      <ActionButton
         aria-label={t('read.recipients.showAll', { n: summary.total })}
-        className="hover:text-fg focus-visible:ring-accent/50 shrink-0 rounded underline decoration-dotted underline-offset-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        className="shrink-0"
         onClick={onExpand}
         type="button"
+        variant="detailLink"
       >
         {t(othersKey(summary.rest), { n: summary.rest })}
-      </button>
+      </ActionButton>
     </p>
   )
 }

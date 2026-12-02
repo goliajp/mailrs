@@ -1,8 +1,8 @@
-import { cx } from '@goliapkg/gds'
 import { useAtom } from 'jotai'
 import { Fragment } from 'react'
 import { useNavigate } from 'react-router'
 
+import { ActionButton } from '@/components/ui/form-controls'
 import { selectedDomainsAtom } from '@/store/ui'
 
 /**
@@ -19,10 +19,10 @@ export function SidebarDomains({ domains, mailOpen }: { domains: string[]; mailO
   return domains.map((d) => {
     const active = mailOpen && selected.length === 1 && selected[0] === d
     return (
-      <button
+      <ActionButton
         aria-label={d}
         aria-pressed={active}
-        className={domainClass(active)}
+        className="block w-12 px-0.5 py-1 text-center text-[9px] leading-tight break-words"
         key={d}
         onClick={() => {
           setSelected(nextSelection(active, d))
@@ -30,9 +30,10 @@ export function SidebarDomains({ domains, mailOpen }: { domains: string[]; mailO
         }}
         title={d}
         type="button"
+        variant="tab"
       >
         {breakAfterDots(d)}
-      </button>
+      </ActionButton>
     )
   })
 }
@@ -46,13 +47,6 @@ function breakAfterDots(domain: string) {
       </Fragment>
     )
   })
-}
-
-function domainClass(active: boolean): string {
-  const base =
-    'w-12 rounded-md px-0.5 py-1 text-center text-[9px] leading-tight font-semibold break-words transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50'
-  if (active) return cx(base, 'bg-accent/10 text-accent')
-  return cx(base, 'text-fg-muted hover:bg-bg-tertiary hover:text-fg-secondary')
 }
 
 function nextSelection(active: boolean, domain: string): string[] {

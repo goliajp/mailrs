@@ -11,6 +11,7 @@ import {
   AdminTableSkeleton,
   type Column,
 } from '@/components/admin-page'
+import { ActionButton } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -87,13 +88,14 @@ export function AdminScreening() {
       cell: (r) => {
         if (r.stance === 'retract' || withdrawn.has(r.id)) return null
         return (
-          <button
-            className="text-accent text-xs hover:underline"
+          <ActionButton
+            className="text-xs"
             onClick={() => withdraw(r.id, isHash, reload, t)}
             type="button"
+            variant="link"
           >
             {t('admin.screening.withdraw')}
-          </button>
+          </ActionButton>
         )
       },
     },

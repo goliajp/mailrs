@@ -70,8 +70,8 @@ describe('Calendar', () => {
     events.mockResolvedValue(rows())
     show('/calendar?date=2026-09-02')
     const declined = await screen.findByText('Board meeting')
-    expect(declined.closest('button')?.className).toContain('line-through')
-    expect(screen.getByText('Standup').closest('button')?.className).not.toContain('line-through')
+    expect(declined.closest('button')).toHaveAttribute('data-cancelled', 'true')
+    expect(screen.getByText('Standup').closest('button')).toHaveAttribute('data-cancelled', 'false')
     const [start, end] = events.mock.calls[0]
     expect(start).toEqual(new Date(2026, 7, 31))
     expect(end).toEqual(new Date(2026, 8, 7))

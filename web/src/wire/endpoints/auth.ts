@@ -66,12 +66,14 @@ export const wireLogin = (
   address: string,
   password: string,
   totpCode?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  adminCode?: string
 ): Promise<WireLoginResponse> =>
   wireFetch(loginResponseSchema, {
     body: {
       address,
       password,
+      ...(adminCode ? { admin_code: adminCode } : {}),
       ...(totpCode ? { totp_code: totpCode } : {}),
     },
     method: 'POST',

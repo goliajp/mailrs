@@ -111,7 +111,7 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - GET /api/admin/ops/state, GET /api/admin/ops/history, POST /api/admin/ops/silences, POST /api/admin/ops/silences/{id}/end, POST /api/admin/ops/maintenance — the ops daemon as webapi sees it (`reach` says whether it was reached), its last day of changes, and silences and maintenance, which need an end and a reason (super administrator; changes need a recent confirmation)
 - A send from a paused account answers 423 `outbound_paused`; SMTP submission answers 550 5.7.1 at MAIL FROM
 - GET/PUT /api/admin/accounts/{address}/forwards — other accounts here that get a copy of everything delivered to an account, written straight into their mailboxes (admin.accounts)
-- GET/PUT /api/admin/accounts/{address}/send-as — the addresses an account was granted to send as, besides its own, its aliases and its email groups (admin.accounts)
+- GET/PUT /api/admin/accounts/{address}/send-as — the addresses an account was granted to send as, besides its own and its email groups (admin.accounts)
 - GET /api/admin/auth-events — sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first; filter with account, source, result, channel, since, until, limit (admin.accounts)
 - POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; read-only (admin)
 

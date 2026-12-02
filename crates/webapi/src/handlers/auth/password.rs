@@ -16,7 +16,8 @@ pub(crate) async fn verify(
     password: &str,
 ) -> Result<Option<AccountWithHashWire>, StatusCode> {
     let acct = match state.core.get_account_with_hash(address).await {
-        Ok(a) => a,
+        Ok(a) if a.public.active => a,
+        Ok(_) | Err(mailrs_core_api::error::CoreApiError::Forbidden) => return Ok(None),
         Err(mailrs_core_api::error::CoreApiError::NotFound(_)) => return Ok(None),
         Err(e) => {
             tracing::warn!(error = %e, "password check: get_account_with_hash failed");
