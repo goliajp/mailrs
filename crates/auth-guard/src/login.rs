@@ -491,6 +491,7 @@ pub fn approval_key(account: &str, digest: &str) -> String {
     format!("ag:approval:{}:{digest}", account.to_ascii_lowercase())
 }
 
+/// Mailbox-wide delivery quota for one approval-code interval.
 pub fn approval_rate_key(account: &str, window: i64) -> String {
     format!("ag:approval-rate:{account}:{window}")
 }
