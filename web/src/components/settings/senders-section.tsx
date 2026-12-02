@@ -4,8 +4,8 @@ import { useState } from 'react'
 
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { invalidateSenderLists, sendersQuery } from '@/lib/sender-lists'
 import { type SenderListName, wireAddSender, wireRemoveSender } from '@/wire/endpoints/settings'
@@ -30,13 +30,12 @@ const LISTS: { blurb: Key; name: SenderListName; title: Key }[] = [
 export function SendersSection() {
   const t = useT()
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.senders')} />
+    <SectionPage title={t('settings.cat.senders')}>
       <SenderRulesCard />
       {LISTS.map((list) => (
         <SenderList key={list.name} {...list} />
       ))}
-    </div>
+    </SectionPage>
   )
 }
 

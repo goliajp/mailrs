@@ -69,8 +69,11 @@ for (const width of [390, 1024, 1530]) {
             const lines = await text.evaluate((el) => {
               const range = document.createRange()
               range.selectNodeContents(el.lastChild ?? el)
-              return new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.bottom))
-                .filter((bottom) => bottom > 0)).size
+              return new Set(
+                Array.from(range.getClientRects(), (rect) => Math.round(rect.bottom)).filter(
+                  (bottom) => bottom > 0
+                )
+              ).size
             })
             expect(lines).toBe(1)
           }
@@ -98,11 +101,122 @@ for (const width of [390, 1024, 1530]) {
     await expect(rules).toBeFocused()
     await rules.press('End')
     await page.setViewportSize({ width, height: 440 })
-    await expect.poll(() => page.locator('nav.section-menu').evaluate((menu) => {
-      const bounds = menu.getBoundingClientRect()
-      const active = menu.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
-      return active.left >= bounds.left - 1 && active.right <= bounds.right + 1 &&
-        active.top >= bounds.top - 1 && active.bottom <= bounds.bottom + 1
-    })).toBe(true)
+    await expect
+      .poll(() =>
+        page.locator('nav.section-menu').evaluate((menu) => {
+          const bounds = menu.getBoundingClientRect()
+          const active = menu.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+          return (
+            active.left >= bounds.left - 1 &&
+            active.right <= bounds.right + 1 &&
+            active.top >= bounds.top - 1 &&
+            active.bottom <= bounds.bottom + 1
+          )
+        })
+      )
+      .toBe(true)
+  })
+}
+
+for (const width of [390, 2160]) {
+  test(`every management page uses the same content bounds at ${width}px`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height: 900 })
+    const profile = {
+      address: 'qa@example.test',
+      display_name: 'QA',
+      is_admin: true,
+      is_super: true,
+      is_reset_issuer: true,
+      permissions: ['*'],
+      accessible_domains: ['example.test'],
+    }
+    await page.addInitScript((auth) => {
+      localStorage.setItem('mailrs_auth', JSON.stringify(auth))
+    }, profile)
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/auth/me') return route.fulfill({ json: profile })
+      if (path === '/api/admin/queues')
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                attempts: 1,
+                id: 7,
+                recipient: 'receiver@example.test',
+                sender: profile.address,
+                status: 'retrying',
+              },
+            ],
+          },
+        })
+      if (path === '/api/agent/keys')
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                created_at: 1780000000,
+                id: 7,
+                name: 'queue-layout-test',
+                prefix: 'mk_demo',
+                scopes: ['mail:send'],
+              },
+            ],
+          },
+        })
+      return route.fulfill({ status: 503, json: { error: 'unavailable' } })
+    })
+    let baseline: number[] | undefined
+    for (const area of ['admin/overview', 'settings']) {
+      await page.goto('/' + area)
+      const items = page.locator('nav.section-menu').getByRole(area === 'settings' ? 'tab' : 'link')
+      const count = area === 'settings' ? 15 : 20
+      await expect(items).toHaveCount(count)
+      const paths = await items.evaluateAll((menuItems) =>
+        menuItems.map((item) =>
+          item instanceof HTMLAnchorElement
+            ? item.pathname
+            : '/settings?tab=' + item.id.split('-tab-').pop()
+        )
+      )
+      for (const path of paths) {
+        await page.goto(path)
+        const region = page.locator(
+          'main[role=region]:visible:has(> header > h2):not(:has(> div > [role=status][aria-busy=true]))'
+        )
+        await expect(region).toHaveCount(1)
+        const header = region.locator(':scope > header')
+        const body = region.locator(':scope > header + div')
+        await expect(header).toBeVisible()
+        await expect(body).toBeVisible()
+        const h = (await header.boundingBox())!
+        const b = (await body.boundingBox())!
+        expect([h.x, h.y, h.width]).toEqual(baseline ?? [h.x, h.y, h.width])
+        baseline = [h.x, h.y, h.width]
+        if (width >= 1280) {
+          const menu = (await page.locator('nav.section-menu').boundingBox())!
+          expect(h.x - menu.x - menu.width).toBe(32)
+          expect(width - h.x - h.width).toBeGreaterThanOrEqual(32)
+          expect(width - h.x - h.width).toBeLessThanOrEqual(56)
+          const url = new URL(page.url())
+          if (url.pathname.endsWith('/queues') || url.searchParams.get('tab') === 'api-keys') {
+            await expect(
+              body.getByText(
+                url.pathname.endsWith('/queues') ? 'receiver@example.test' : 'queue-layout-test',
+                { exact: true }
+              )
+            ).toBeVisible()
+            const table = (await body.getByRole('table').last().boundingBox())!
+            expect(Math.abs(table.x - h.x)).toBeLessThanOrEqual(2)
+            expect(Math.abs(table.width - h.width)).toBeLessThanOrEqual(4)
+          }
+        }
+        expect([b.x, b.width]).toEqual([h.x, h.width])
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width
+        )
+      }
+    }
   })
 }

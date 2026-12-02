@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { ResetCodePanel } from '@/components/reset-code-panel'
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 
 /**
  * Handing out reset codes: for the accounts whose password an
@@ -21,12 +21,7 @@ export function ResetCodesSection() {
   }
 
   return (
-    <div className="space-y-4">
-      <SectionHeader
-        subtitle={t('settings.resetCodes.help')}
-        title={t('settings.cat.reset-codes')}
-      />
-
+    <SectionPage subtitle={t('settings.resetCodes.help')} title={t('settings.cat.reset-codes')}>
       <form className="flex gap-2" onSubmit={lookUp}>
         <TextField
           aria-label={t('settings.resetCodes.account')}
@@ -53,6 +48,6 @@ export function ResetCodesSection() {
           <ResetCodePanel address={address} key={address} />
         </Panel>
       )}
-    </div>
+    </SectionPage>
   )
 }

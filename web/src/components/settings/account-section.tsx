@@ -5,9 +5,9 @@ import { useState } from 'react'
 
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { ensureConfirmed } from '@/lib/ensure-confirmed'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
@@ -86,9 +86,7 @@ export function AccountSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.account')} />
-
+    <SectionPage title={t('settings.cat.account')}>
       <Panel>
         <div className="space-y-3">
           <Field label={t('login.email')}>
@@ -238,7 +236,7 @@ export function AccountSection() {
           onConfirm={doLogout}
         />
       )}
-    </div>
+    </SectionPage>
   )
 }
 

@@ -4,8 +4,8 @@ import { useState } from 'react'
 
 import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -93,16 +93,14 @@ export function WebhooksSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        actions={
-          <ActionButton onClick={() => setAdding(true)} variant="primary">
-            {t('settings.webhooks.add')}
-          </ActionButton>
-        }
-        title={t('settings.cat.webhooks')}
-      />
-
+    <SectionPage
+      actions={
+        <ActionButton onClick={() => setAdding(true)} variant="primary">
+          {t('settings.webhooks.add')}
+        </ActionButton>
+      }
+      title={t('settings.cat.webhooks')}
+    >
       {createdSecret && (
         <div className="border-warning bg-warning/10 rounded-lg border p-4" role="status">
           <p className="mb-2 text-sm font-semibold">{t('settings.webhooks.secret')}</p>
@@ -232,7 +230,7 @@ export function WebhooksSection() {
           onConfirm={() => handleDelete(deleteTarget)}
         />
       )}
-    </div>
+    </SectionPage>
   )
 }
 

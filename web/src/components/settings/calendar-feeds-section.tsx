@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { currentLocale, type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -74,9 +74,7 @@ export function CalendarFeedsSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader subtitle={t('settings.feeds.help')} title={t('settings.feeds.title')} />
-
+    <SectionPage subtitle={t('settings.feeds.help')} title={t('settings.feeds.title')}>
       <Panel className="space-y-3">
         <div className="text-fg text-sm font-medium">{t('settings.feeds.addTitle')}</div>
         <TextField
@@ -167,7 +165,7 @@ export function CalendarFeedsSection() {
           </ul>
         )}
       </div>
-    </div>
+    </SectionPage>
   )
 }
 

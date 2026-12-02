@@ -4,8 +4,8 @@ import { useState } from 'react'
 
 import { ActionButton, TextAreaField, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { mailKeys } from '@/lib/query-keys'
@@ -59,9 +59,7 @@ export function TemplatesSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader subtitle={t('settings.templates.intro')} title={t('settings.cat.templates')} />
-
+    <SectionPage subtitle={t('settings.templates.intro')} title={t('settings.cat.templates')}>
       <Panel className="space-y-3">
         <TextField
           aria-label={t('settings.templates.name')}
@@ -128,6 +126,6 @@ export function TemplatesSection() {
           onConfirm={() => void remove(deleting)}
         />
       )}
-    </div>
+    </SectionPage>
   )
 }

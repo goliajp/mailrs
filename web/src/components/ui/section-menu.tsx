@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 import { NavLink } from 'react-router'
 
@@ -31,6 +31,17 @@ export function SectionMenuGroup({
         {children}
       </div>
     </div>
+  )
+}
+
+export function SectionMenuItemLabel({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <>
+      <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+        {icon}
+      </span>
+      <span>{label}</span>
+    </>
   )
 }
 

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 
 import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { wireNotifyPrefs, wireNotifyStats, wirePutNotifyPrefs } from '@/wire/endpoints/notify'
@@ -29,14 +29,13 @@ const MODES: { key: Key; value: WireNotifyPrefs['mode'] }[] = [
 export function NotificationsSection() {
   const t = useT()
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.notifications')} />
+    <SectionPage title={t('settings.cat.notifications')}>
       <PrefsCard />
       <WebPushCard />
       <ImportantCard />
       <OverridesCard />
       <StatsCard />
-    </div>
+    </SectionPage>
   )
 }
 

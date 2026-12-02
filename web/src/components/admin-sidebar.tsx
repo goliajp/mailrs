@@ -2,7 +2,12 @@ import { useAtomValue } from 'jotai'
 import { useId } from 'react'
 import { useLocation } from 'react-router'
 
-import { SectionMenu, SectionMenuGroup, SectionMenuLink } from '@/components/ui/section-menu'
+import {
+  SectionMenu,
+  SectionMenuGroup,
+  SectionMenuItemLabel,
+  SectionMenuLink,
+} from '@/components/ui/section-menu'
 import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
 import { useT } from '@/i18n'
 import { canOpenAdminPage } from '@/lib/admin-access'
@@ -26,8 +31,7 @@ export function AdminSidebar() {
         <SectionMenuGroup id={id + group.label} key={group.label} label={t(group.label)}>
           {group.items.map((item) => (
             <SectionMenuLink key={item.to} to={item.to}>
-              {item.icon}
-              <span>{t(item.label)}</span>
+              <SectionMenuItemLabel icon={item.icon} label={t(item.label)} />
             </SectionMenuLink>
           ))}
         </SectionMenuGroup>

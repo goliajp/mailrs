@@ -6,8 +6,8 @@ import { useState } from 'react'
 
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useLocale, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -37,8 +37,7 @@ export function MaskedEmailsSection() {
   })
   const masks = query.data ?? EMPTY
   return (
-    <div className="space-y-6">
-      <SectionHeader subtitle={t('settings.masked.blurb')} title={t('settings.cat.masked')} />
+    <SectionPage subtitle={t('settings.masked.blurb')} title={t('settings.cat.masked')}>
       <CreateMask />
       <Panel>
         {masks.length === 0 && (
@@ -51,7 +50,7 @@ export function MaskedEmailsSection() {
         </ul>
       </Panel>
       <MaskedForwardersHelp />
-    </div>
+    </SectionPage>
   )
 }
 

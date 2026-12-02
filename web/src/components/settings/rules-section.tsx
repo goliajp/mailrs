@@ -6,10 +6,10 @@ import { useSearchParams } from 'react-router'
 
 import { ActionButton } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useLabels } from '@/hooks/use-labels'
 import { useApplyRule, useDeleteRule, useRules, useSaveRule } from '@/hooks/use-rules'
 import { useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { wirePreviewRule } from '@/wire/endpoints/rules'
 
 import { ConfirmDialog } from './_shared'
@@ -36,8 +36,7 @@ export function RulesSection() {
     })
   }
   return (
-    <div className="space-y-4">
-      <SectionHeader subtitle={t('settings.rules.help')} title={t('settings.cat.rules')} />
+    <SectionPage subtitle={t('settings.rules.help')} title={t('settings.cat.rules')}>
       {adding && <RuleForm initialQuery={fromSearch} onDone={done} />}
       {!adding && (
         <ActionButton onClick={() => setAdding(true)} type="button" variant="primary">
@@ -50,7 +49,7 @@ export function RulesSection() {
       {rules && rules.length === 0 && !adding && (
         <p className="text-fg-muted text-sm">{t('settings.rules.empty')}</p>
       )}
-    </div>
+    </SectionPage>
   )
 }
 

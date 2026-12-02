@@ -403,7 +403,7 @@ label,
 }
 
 @utility section-menu {
-  @apply border-border flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2 select-none md:w-52 md:flex-col md:items-stretch md:gap-0 md:overflow-x-hidden md:overflow-y-auto md:border-r md:border-b-0 md:py-3;
+  @apply border-border flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2 select-none md:w-56 md:flex-col md:items-stretch md:gap-0 md:overflow-x-hidden md:overflow-y-auto md:border-r md:border-b-0 md:py-3;
 }
 
 @utility section-menu-label {

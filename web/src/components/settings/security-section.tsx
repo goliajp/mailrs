@@ -8,8 +8,8 @@ import { useState } from 'react'
 
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -28,13 +28,12 @@ import { SessionsCard } from './sessions-card'
 export function SecuritySection() {
   const t = useT()
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.security')} />
+    <SectionPage title={t('settings.cat.security')}>
       <h3 className="text-sm font-medium">{t('security.totp.title')}</h3>
       <TwoStepVerification />
       <AppPasswordsCard />
       <SessionsCard />
-    </div>
+    </SectionPage>
   )
 }
 

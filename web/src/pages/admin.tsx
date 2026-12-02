@@ -1,8 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 
+import { navGroups } from '@/components/admin-nav'
 import { AdminSidebar } from '@/components/admin-sidebar'
+import { useT } from '@/i18n'
 import { SectionContent, SectionLayout } from '@/layouts/section-layout'
+import { SectionPageLoading } from '@/layouts/section-page'
 
 // admin sub-pages are lazy: an admin landing on /admin/overview shouldn't
 // pay the bytes for system-config + mail-audit + audit-log etc. each sub-
@@ -70,11 +73,15 @@ const AdminSystemConfig = lazy(() =>
 
 export function Admin() {
   const { pathname } = useLocation()
+  const t = useT()
+  const label =
+    navGroups.flatMap((group) => group.items).find((item) => item.to === pathname)?.label ??
+    'nav.admin'
   return (
-    <SectionLayout>
+    <SectionLayout title={t('nav.admin')}>
       <AdminSidebar />
       <SectionContent key={pathname}>
-        <Suspense fallback={<PaneFallback />}>
+        <Suspense fallback={<SectionPageLoading title={t(label)} />}>
           <Routes>
             <Route element={<AdminOverview />} path="overview" />
             <Route element={<AdminDomains />} path="domains" />
@@ -101,13 +108,5 @@ export function Admin() {
         </Suspense>
       </SectionContent>
     </SectionLayout>
-  )
-}
-
-function PaneFallback() {
-  return (
-    <div className="flex h-full items-center justify-center p-8">
-      <div className="border-border border-t-accent h-5 w-5 animate-spin rounded-full border-2" />
-    </div>
   )
 }

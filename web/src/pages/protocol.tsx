@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useSmtpEvents } from '@/hooks/use-smtp-events'
 import { either, type Key, type Translate, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { formatUptime } from '@/lib/format'
 
 // Format a counter that may legitimately be `null` from the backend.
@@ -45,26 +46,24 @@ export function Protocol() {
   const selectedConn = selectedId !== null ? (connections.get(selectedId) ?? null) : null
 
   return (
-    <main className="flex h-full min-h-[26rem] flex-col lg:min-h-0">
-      {/* header */}
-      <div className="border-border flex items-center justify-between border-b px-4 py-3">
-        <div>
-          <h1 className="text-lg font-semibold">{t('monitor.title')}</h1>
-          <p className="text-fg-muted mt-0.5 text-sm">{t('monitor.subtitle')}</p>
-        </div>
+    <SectionPage
+      actions={
         <div aria-live="polite" className="flex items-center gap-2" role="status">
           <div className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-success' : 'bg-danger'}`} />
           <span className="text-fg-muted text-xs">
             {t(either(connected, 'monitor.connected', 'monitor.disconnected'))}
           </span>
         </div>
-      </div>
-
+      }
+      fill
+      subtitle={t('monitor.subtitle')}
+      title={t('monitor.title')}
+    >
       {/* status cards. Backend nulls a counter when this webapi process
        * can't observe it directly (fastcore split: SMTP counters live in
        * mailrs-receiver, not here). Show `-` for those instead of a
        * misleading zero. */}
-      <div className="border-border grid grid-cols-2 gap-3 border-b px-6 py-3 md:grid-cols-4">
+      <div className="border-border grid grid-cols-2 gap-3 border-b pb-3 md:grid-cols-4">
         <StatusCard
           color="text-success"
           label={t('monitor.active')}
@@ -164,7 +163,7 @@ export function Protocol() {
           </div>
         </section>
       </div>
-    </main>
+    </SectionPage>
   )
 }
 

@@ -7,8 +7,8 @@ import { useCallback, useState } from 'react'
 
 import { ActionButton } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import {
   hideSuspectedFraudAtom,
   notificationsAtom,
@@ -68,9 +68,7 @@ export function AppearanceSection() {
   )
 
   return (
-    <div className="space-y-6">
-      <SectionHeader title={t('settings.cat.appearance')} />
-
+    <SectionPage title={t('settings.cat.appearance')}>
       <Panel>
         <LanguageField />
       </Panel>
@@ -154,6 +152,6 @@ export function AppearanceSection() {
           <p className="text-fg-muted text-xs">{t('settings.appearance.hideFraudHelp')}</p>
         </div>
       </Panel>
-    </div>
+    </SectionPage>
   )
 }

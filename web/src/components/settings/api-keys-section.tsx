@@ -7,8 +7,8 @@ import { KeyRound, Plus, SearchX } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { ActionButton } from '@/components/ui/form-controls'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
 import {
@@ -117,18 +117,16 @@ export function ApiKeysSection() {
   }
 
   return (
-    <div className="space-y-5">
-      <SectionHeader
-        actions={
-          <ActionButton disabled={adding} onClick={() => setAdding(true)} variant="primary">
-            <Plus aria-hidden className="h-4 w-4" />
-            {t('settings.apiKeys.create')}
-          </ActionButton>
-        }
-        subtitle={t('settings.apiKeys.help')}
-        title={t('settings.apiKeys.title')}
-      />
-
+    <SectionPage
+      actions={
+        <ActionButton disabled={adding} onClick={() => setAdding(true)} variant="primary">
+          <Plus aria-hidden className="h-4 w-4" />
+          {t('settings.apiKeys.create')}
+        </ActionButton>
+      }
+      subtitle={t('settings.apiKeys.help')}
+      title={t('settings.apiKeys.title')}
+    >
       {createdKey && <CreatedKeyPanel created={createdKey} onDismiss={() => setCreatedKey(null)} />}
 
       {adding && (
@@ -218,7 +216,7 @@ export function ApiKeysSection() {
           onConfirm={() => void handleRevoke(revokeTargets)}
         />
       )}
-    </div>
+    </SectionPage>
   )
 }
 

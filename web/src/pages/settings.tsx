@@ -19,11 +19,17 @@ import {
 import { lazy, Suspense, useId, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { SectionMenu, SectionMenuGroup, SectionMenuTab } from '@/components/ui/section-menu'
+import {
+  SectionMenu,
+  SectionMenuGroup,
+  SectionMenuItemLabel,
+  SectionMenuTab,
+} from '@/components/ui/section-menu'
 import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
 import { SectionContent, SectionLayout } from '@/layouts/section-layout'
+import { SectionPageLoading } from '@/layouts/section-page'
 import { authAtom } from '@/store/auth'
 
 const AccountSection = lazy(() =>
@@ -169,11 +175,12 @@ export function Settings() {
   const compactMenu = useIsMobile()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [searchParams, setSearchParams] = useSearchParams()
-  const active = parseTab(searchParams.get('tab'))
   // the server refuses a reset code to anyone else; the tab is only a convenience
   const issuer = useAtomValue(authAtom)?.is_reset_issuer === true
   const shown = CATEGORIES.filter((c) => c.key !== 'reset-codes' || issuer)
 
+  const category = shown.find((c) => c.key === parseTab(searchParams.get('tab'))) ?? shown[0]
+  const active = category.key
   const nav = useActiveMenuItem(active, shown.length)
 
   const setActive = (key: Category) => {
@@ -187,92 +194,82 @@ export function Settings() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <header className="sr-only">
-        <h1 className="text-lg font-semibold tracking-tight">{t('settings.title')}</h1>
-      </header>
+    <SectionLayout title={t('settings.title')}>
+      {/* sidebar - horizontal on mobile, vertical on desktop */}
+      <SectionMenu
+        aria-label={t('settings.sections')}
+        onKeyDown={(e) => {
+          const from = shown.findIndex((c) => c.key === active)
+          const to = nextTabIndex(e.key, from, shown.length)
+          if (to === null) return
+          e.preventDefault()
+          setActive(shown[to].key)
+          tabRefs.current[to]?.focus()
+        }}
+        ref={nav}
+      >
+        {GROUPS.map((group) => {
+          const tabs = shown.filter((c) => c.group === group.key)
+          if (tabs.length === 0) return null
+          return (
+            <SectionMenuGroup
+              id={`${tabIds}-group-${group.key}`}
+              key={group.key}
+              label={t(group.label)}
+              orientation={compactMenu ? 'horizontal' : 'vertical'}
+            >
+              {tabs.map((cat) => {
+                const i = shown.indexOf(cat)
+                const Icon = icons[cat.key]
+                return (
+                  <SectionMenuTab
+                    aria-controls={`${tabIds}-panel`}
+                    aria-selected={active === cat.key}
+                    id={`${tabIds}-tab-${cat.key}`}
+                    key={cat.key}
+                    onClick={() => setActive(cat.key)}
+                    ref={(el) => {
+                      tabRefs.current[i] = el
+                    }}
+                    role="tab"
+                    tabIndex={active === cat.key ? 0 : -1}
+                    type="button"
+                  >
+                    <SectionMenuItemLabel icon={<Icon className="size-4" />} label={t(cat.label)} />
+                  </SectionMenuTab>
+                )
+              })}
+            </SectionMenuGroup>
+          )
+        })}
+      </SectionMenu>
 
-      <SectionLayout>
-        {/* sidebar - horizontal on mobile, vertical on desktop */}
-        <SectionMenu
-          aria-label={t('settings.sections')}
-          onKeyDown={(e) => {
-            const from = shown.findIndex((c) => c.key === active)
-            const to = nextTabIndex(e.key, from, shown.length)
-            if (to === null) return
-            e.preventDefault()
-            setActive(shown[to].key)
-            tabRefs.current[to]?.focus()
-          }}
-          ref={nav}
-        >
-          {GROUPS.map((group) => {
-            const tabs = shown.filter((c) => c.group === group.key)
-            if (tabs.length === 0) return null
-            return (
-              <SectionMenuGroup
-                id={`${tabIds}-group-${group.key}`}
-                key={group.key}
-                label={t(group.label)}
-                orientation={compactMenu ? 'horizontal' : 'vertical'}
-              >
-                {tabs.map((cat) => {
-                  const i = shown.indexOf(cat)
-                  const Icon = icons[cat.key]
-                  return (
-                    <SectionMenuTab
-                      aria-controls={`${tabIds}-panel`}
-                      aria-selected={active === cat.key}
-                      id={`${tabIds}-tab-${cat.key}`}
-                      key={cat.key}
-                      onClick={() => setActive(cat.key)}
-                      ref={(el) => {
-                        tabRefs.current[i] = el
-                      }}
-                      role="tab"
-                      tabIndex={active === cat.key ? 0 : -1}
-                      type="button"
-                    >
-                      <Icon aria-hidden className="size-4 shrink-0" />
-                      {t(cat.label)}
-                    </SectionMenuTab>
-                  )
-                })}
-              </SectionMenuGroup>
-            )
-          })}
-        </SectionMenu>
-
-        {/* content panel */}
-        <SectionContent
-          aria-labelledby={`${tabIds}-tab-${active}`}
-          id={`${tabIds}-panel`}
-          key={active}
-          padded
-          role="tabpanel"
-        >
-          <div className="@container w-full">
-            <Suspense fallback={<SectionFallback />}>
-              {active === 'account' && <AccountSection />}
-              {active === 'security' && <SecuritySection />}
-              {active === 'signatures' && <SignaturesSection />}
-              {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <RulesSection />}
-              {active === 'forwarding' && <ForwardingSection />}
-              {active === 'senders' && <SendersSection />}
-              {active === 'masked' && <MaskedEmailsSection />}
-              {active === 'notifications' && <NotificationsSection />}
-              {active === 'keys' && <EncryptionKeysSection />}
-              {active === 'api-keys' && <ApiKeysSection />}
-              {active === 'webhooks' && <WebhooksSection />}
-              {active === 'calendar-feeds' && <CalendarFeedsSection />}
-              {active === 'appearance' && <AppearanceSection />}
-              {active === 'reset-codes' && <ResetCodesSection />}
-            </Suspense>
-          </div>
-        </SectionContent>
-      </SectionLayout>
-    </div>
+      {/* content panel */}
+      <SectionContent
+        aria-labelledby={`${tabIds}-tab-${active}`}
+        id={`${tabIds}-panel`}
+        key={active}
+        role="tabpanel"
+      >
+        <Suspense fallback={<SectionPageLoading title={t(category.label)} />}>
+          {active === 'account' && <AccountSection />}
+          {active === 'security' && <SecuritySection />}
+          {active === 'signatures' && <SignaturesSection />}
+          {active === 'templates' && <TemplatesSection />}
+          {active === 'rules' && <RulesSection />}
+          {active === 'forwarding' && <ForwardingSection />}
+          {active === 'senders' && <SendersSection />}
+          {active === 'masked' && <MaskedEmailsSection />}
+          {active === 'notifications' && <NotificationsSection />}
+          {active === 'keys' && <EncryptionKeysSection />}
+          {active === 'api-keys' && <ApiKeysSection />}
+          {active === 'webhooks' && <WebhooksSection />}
+          {active === 'calendar-feeds' && <CalendarFeedsSection />}
+          {active === 'appearance' && <AppearanceSection />}
+          {active === 'reset-codes' && <ResetCodesSection />}
+        </Suspense>
+      </SectionContent>
+    </SectionLayout>
   )
 }
 
@@ -303,14 +300,4 @@ function nextTabIndex(key: string, from: number, count: number): null | number {
 function parseTab(raw: null | string): Category {
   if (raw && CATEGORY_KEYS.has(raw as Category)) return raw as Category
   return 'account'
-}
-
-function SectionFallback() {
-  const t = useT()
-  return (
-    <div className="text-fg-muted flex items-center gap-2 py-4 text-sm" role="status">
-      <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      {t('common.loading')}
-    </div>
-  )
 }

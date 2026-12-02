@@ -1,5 +1,5 @@
-import { SectionHeader } from '@/components/ui/section-header'
 import { useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 
 import { ForwardingCard } from './forwarding-card'
 import { VacationCard } from './vacation-card'
@@ -8,10 +8,9 @@ import { VacationCard } from './vacation-card'
 export function ForwardingSection() {
   const t = useT()
   return (
-    <div className="space-y-4">
-      <SectionHeader title={t('settings.forwarding.title')} />
+    <SectionPage title={t('settings.forwarding.title')}>
       <ForwardingCard />
       <VacationCard />
-    </div>
+    </SectionPage>
   )
 }

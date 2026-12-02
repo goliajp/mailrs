@@ -6,8 +6,8 @@ import { useState } from 'react'
 
 import { ActionButton, ChoiceField, TextAreaField, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
-import { SectionHeader } from '@/components/ui/section-header'
 import { type Key, useT } from '@/i18n'
+import { SectionPage } from '@/layouts/section-page'
 import { errorText } from '@/lib/error-text'
 import { queryClient } from '@/lib/query-client'
 import { settingsKeys } from '@/lib/query-keys'
@@ -65,26 +65,24 @@ export function SignaturesSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        actions={
-          <ActionButton
-            onClick={() =>
-              setEditing({
-                html_content: '',
-                is_default: false,
-                name: '',
-                text_content: '',
-              })
-            }
-            variant="primary"
-          >
-            {t('settings.signatures.add')}
-          </ActionButton>
-        }
-        title={t('settings.cat.signatures')}
-      />
-
+    <SectionPage
+      actions={
+        <ActionButton
+          onClick={() =>
+            setEditing({
+              html_content: '',
+              is_default: false,
+              name: '',
+              text_content: '',
+            })
+          }
+          variant="primary"
+        >
+          {t('settings.signatures.add')}
+        </ActionButton>
+      }
+      title={t('settings.cat.signatures')}
+    >
       {editing && (
         <Panel className="space-y-3">
           <TextField
@@ -182,7 +180,7 @@ export function SignaturesSection() {
           onConfirm={() => handleDelete(deleteTarget)}
         />
       )}
-    </div>
+    </SectionPage>
   )
 }
 
