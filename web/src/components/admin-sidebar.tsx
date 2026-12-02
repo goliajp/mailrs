@@ -1,4 +1,5 @@
 import { useAtomValue } from 'jotai'
+import { KeyRound } from 'lucide-react'
 import { useId } from 'react'
 import { useLocation } from 'react-router'
 
@@ -18,12 +19,20 @@ import { navGroups } from './admin-nav'
 export function AdminSidebar() {
   const t = useT()
   const who = useAtomValue(authAtom)
-  const groups = navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => canOpenAdminPage(who, i.to)) }))
-    .filter((g) => g.items.length > 0)
   const { pathname } = useLocation()
+  const groups = navGroups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (i) => (pathname === '/admin/domains' && i.to === pathname) || canOpenAdminPage(who, i.to)
+      ),
+    }))
+    .filter((g) => g.items.length > 0)
   const id = useId()
-  const itemCount = groups.reduce((n, g) => n + g.items.length, 0)
+  const itemCount = groups.reduce(
+    (n, g) => n + g.items.length,
+    pathname === '/admin/domains' ? 1 : 0
+  )
   const nav = useActiveMenuItem(pathname, itemCount)
   return (
     <SectionMenu aria-label={t('nav.admin')} ref={nav}>
@@ -36,6 +45,13 @@ export function AdminSidebar() {
           ))}
         </SectionMenuGroup>
       ))}
+      {pathname === '/admin/domains' && (
+        <SectionMenuGroup id={id + '-management-session'} label={t('adminLogin.title')}>
+          <SectionMenuLink to="/admin/login">
+            <SectionMenuItemLabel icon={<KeyRound size={16} />} label={t('adminLogin.logout')} />
+          </SectionMenuLink>
+        </SectionMenuGroup>
+      )}
     </SectionMenu>
   )
 }

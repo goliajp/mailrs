@@ -244,12 +244,15 @@ fn csrf(session: &str) -> String {
     hex::encode(Sha256::digest(format!("management:v3:csrf:{session}")))
 }
 
-pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
-    let token = read_cookie(&headers, SESSION)?;
-    let info = store(move |db| {
-        let raw = db
-            .get(reference("session", &token).as_bytes())?
-            .ok_or_else(denied)?;
+/// A validated management principal. The founder currently has instance-wide
+/// authority. Mailbox identities and service keys cannot construct this value.
+#[derive(Clone)]
+pub(crate) struct Founder(pub String);
+
+async fn current(token: &str) -> Result<Session, StatusCode> {
+    let key = reference("session", token);
+    store(move |db| {
+        let raw = db.get(key.as_bytes())?.ok_or_else(denied)?;
         let session: Session = serde_json::from_slice(&raw)?;
         let (admin, raw) = login::registered(db)?;
         let (_, key, at) = factor(&raw)?;
@@ -260,12 +263,51 @@ pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
         {
             return Err(denied());
         }
-        Ok(
-            json!({"username":admin.founding_username, "id":session.admin_id,
-            "authenticated_at":session.authenticated_at, "csrf_token":csrf(&token)}),
-        )
+        Ok(session)
     })
-    .await?;
+    .await
+}
+
+pub(crate) async fn founder_gate(
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<Response, StatusCode> {
+    let token = read_cookie(req.headers(), SESSION)?;
+    let session = current(&token).await?;
+    if !req.method().is_safe() {
+        relying_party(req.headers())?;
+        if req
+            .headers()
+            .get("x-mailrs-admin-csrf")
+            .and_then(|h| h.to_str().ok())
+            != Some(&csrf(&token))
+        {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        if chrono::Utc::now()
+            .timestamp()
+            .saturating_sub(session.authenticated_at)
+            >= crate::session::confirm::CONFIRM_TTL.as_secs() as i64
+        {
+            return Ok((
+                StatusCode::FORBIDDEN,
+                Json(json!({"error":"management_reauthentication_required"})),
+            )
+                .into_response());
+        }
+    }
+    req.extensions_mut().insert(Founder(session.admin_id));
+    let mut response = next.run(req).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
+    let token = read_cookie(&headers, SESSION)?;
+    let session = current(&token).await?;
+    let info = json!({"username":session.username,"id":session.admin_id,"authenticated_at":session.authenticated_at,"csrf_token":csrf(&token)});
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(info)).into_response())
 }
 

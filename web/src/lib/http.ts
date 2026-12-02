@@ -32,6 +32,29 @@ export async function http(input: string, init?: RequestInit): Promise<Response>
   // A host enrollment grant is independent of the signed-in mailbox.
   if (init?.credentials === 'omit' || input.startsWith('/api/management/'))
     return fetch(input, init)
+  if (/^\/api\/admin\/domains(?:[/?]|$)/.test(input)) {
+    const method = (init?.method ?? 'GET').toUpperCase()
+    let request = init
+    if (!SAFE_METHODS.has(method)) {
+      const session = await fetch('/api/management/session', {
+        cache: 'no-store',
+        signal: init?.signal,
+      })
+      if (!session.ok) return session
+      const { csrf_token } = await session.json()
+      if (typeof csrf_token !== 'string' || !csrf_token) {
+        throw new Error('Management session has no CSRF token')
+      }
+      const headers = new Headers(init?.headers)
+      headers.set('X-Mailrs-Admin-CSRF', csrf_token)
+      request = { ...init, headers }
+    }
+    const res = await fetch(input, request)
+    if (res.status === 403 && (await errorCode(res)) === 'management_reauthentication_required') {
+      window.location.assign('/admin/login?reauth')
+    }
+    return res
+  }
   const owner = csrfToken()
   let res = await send(input, init)
   if (res.status === 503 && SAFE_METHODS.has((init?.method ?? 'GET').toUpperCase())) {

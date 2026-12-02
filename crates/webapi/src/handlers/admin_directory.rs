@@ -201,9 +201,11 @@ pub async fn remove_alias(
 /// domain-gated UI.
 pub async fn list_domains(
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
-) -> Result<Json<wire::DomainListResponse>, StatusCode> {
-    state.core.list_domains().await.map(Json).map_err(map_err)
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let domains = state.core.list_domains().await.map_err(map_err)?;
+    Ok(Json(
+        serde_json::json!({"items":domains.items,"mail_hostname":std::env::var("MAILRS_HOSTNAME").ok()}),
+    ))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -212,9 +214,11 @@ pub struct AddDomainBody {
 }
 
 /// POST /api/admin/domains — writes through fastcore RPC.
-pub async fn add_domain(
+pub(crate) async fn add_domain(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(crate::handlers::management_login::Founder(actor)): Extension<
+        crate::handlers::management_login::Founder,
+    >,
     Json(req): Json<AddDomainBody>,
 ) -> Result<StatusCode, StatusCode> {
     state.core.add_domain(&req.name).await.map_err(map_err)?;
@@ -223,9 +227,11 @@ pub async fn add_domain(
 }
 
 /// DELETE /api/admin/domains/{name} — deletes through fastcore RPC.
-pub async fn remove_domain(
+pub(crate) async fn remove_domain(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(crate::handlers::management_login::Founder(actor)): Extension<
+        crate::handlers::management_login::Founder,
+    >,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> Result<StatusCode, StatusCode> {
     state.core.remove_domain(&name).await.map_err(map_err)?;

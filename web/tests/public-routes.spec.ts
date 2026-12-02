@@ -317,3 +317,25 @@ test('first administrator enrollment serializes a browser-created passkey', asyn
   await page.getByRole('button', { name: 'Register passkey' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Your administrator passkey is registered' })).toBeVisible()
 })
+
+
+test('domain management opens without a mailbox and uses administrator CSRF', async ({ page }) => {
+  await page.route('**/api/management/session', route => route.fulfill({json:{ username:'operator',csrf_token:'admin-proof' }}))
+  let created = false
+  await page.route('**/api/admin/domains', route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('admin-proof')
+      expect(route.request().postDataJSON()).toEqual({name:'added.example.test'})
+      created = true
+      return route.fulfill({status:204})
+    }
+    return route.fulfill({json:{items:created ? [{name:'added.example.test',created_at:1}] : [],mail_hostname:'mx.example.test'}})
+  })
+  await page.goto('/admin/domains')
+  const pane = page.getByRole('region', { name:'Domains',exact:true })
+  await expect(pane.getByRole('heading',{name:'Domains',exact:true})).toBeVisible()
+  await pane.getByRole('button',{name:'Add domain',exact:true}).click()
+  await pane.getByRole('textbox').fill('added.example.test')
+  await pane.getByRole('textbox').press('Enter')
+  await expect(pane.getByText('added.example.test',{exact:true})).toBeVisible()
+})

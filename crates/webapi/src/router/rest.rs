@@ -113,10 +113,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
                 .delete(handlers::admin::delete_account_sieve),
         )
         .route(
-            "/api/admin/domains/{name}/check",
-            post(handlers::admin::check_domain_dns),
-        )
-        .route(
             "/api/admin/reconcile-maildir",
             post(handlers::admin::reconcile_maildir),
         )
@@ -139,14 +135,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/spam-feedback-stats",
             get(handlers::admin::get_spam_feedback_stats),
-        )
-        .route(
-            "/api/admin/domains",
-            get(handlers::admin::list_domains).post(handlers::admin::add_domain),
-        )
-        .route(
-            "/api/admin/domains/{name}",
-            delete(handlers::admin::remove_domain),
         )
         .route(
             "/api/admin/webhook-subscriptions",
@@ -374,4 +362,25 @@ pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crat
         .route("/api/management/enrollment/start", post(start))
         .route("/api/management/enrollment/finish", post(finish))
         .layer(DefaultBodyLimit::max(64 * 1024))
+}
+
+/// Canonical domain operations use the installation administrator session.
+pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{delete, get, post};
+    axum::Router::new()
+        .route(
+            "/api/admin/domains",
+            get(handlers::admin::list_domains).post(handlers::admin::add_domain),
+        )
+        .route(
+            "/api/admin/domains/{name}",
+            delete(handlers::admin::remove_domain),
+        )
+        .route(
+            "/api/admin/domains/{name}/check",
+            post(handlers::admin::check_domain_dns),
+        )
+        .route_layer(axum::middleware::from_fn(
+            handlers::management_login::founder_gate,
+        ))
 }

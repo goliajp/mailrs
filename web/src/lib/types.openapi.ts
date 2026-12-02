@@ -10851,15 +10851,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Domain"][];
+                    "application/json": {
+                        items: components["schemas"]["Domain"][];
+                        mail_hostname?: string | null;
+                    };
                 };
+            };
+            /** @description A current installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     addDomain: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10876,12 +10888,28 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description A current installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request origin, CSRF proof, or recent administrator authentication required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     removeDomain: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 name: string;
             };
@@ -10896,12 +10924,28 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description A current installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request origin, CSRF proof, or recent administrator authentication required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     checkDomain: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 name: string;
             };
@@ -10932,6 +10976,20 @@ export interface operations {
                         }[];
                     };
                 };
+            };
+            /** @description A current installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request origin, CSRF proof, or recent administrator authentication required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

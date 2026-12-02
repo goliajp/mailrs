@@ -15,6 +15,7 @@ interface Session {
 
 export function AdminLogin() {
   const t = useT()
+  const reauthenticate = new URLSearchParams(window.location.search).has('reauth')
   const [username, setUsername] = useState('')
   const [session, setSession] = useState<null | Session>(null)
   const [busy, setBusy] = useState(true)
@@ -22,7 +23,7 @@ export function AdminLogin() {
   useEffect(() => {
     const controller = new AbortController()
     readSession(controller.signal)
-      .then(setSession)
+      .then((current) => setSession(reauthenticate ? null : current))
       .catch(() => {
         if (!controller.signal.aborted) setError(t('adminLogin.unavailable'))
       })
@@ -30,7 +31,7 @@ export function AdminLogin() {
         if (!controller.signal.aborted) setBusy(false)
       })
     return () => controller.abort()
-  }, [t])
+  }, [t, reauthenticate])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -75,6 +76,10 @@ export function AdminLogin() {
       if (!result.ok) throw new Error()
       const current = await readSession()
       if (!current) throw new Error()
+      if (reauthenticate) {
+        window.location.replace('/admin/domains')
+        return
+      }
       setSession(current)
     } catch {
       setError(t(session ? 'adminLogin.unavailable' : 'adminLogin.failed'))
@@ -108,6 +113,7 @@ export function AdminLogin() {
       <Button disabled={busy} fullWidth loading={busy} type="submit" variant="primary">
         {t(session ? 'adminLogin.logout' : 'adminLogin.signIn')}
       </Button>
+      {session && <TextLink to="/admin/domains">{t('admin.domains.title')}</TextLink>}
       {!session && <TextLink to="/admin/enroll">{t('adminEnroll.title')}</TextLink>}
     </AuthCard>
   )

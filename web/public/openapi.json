@@ -2276,15 +2276,35 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Domain"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Domain"
+                      }
+                    },
+                    "mail_hostname": {
+                      "type": "string",
+                      "nullable": true
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "A current installation administrator session is required."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "addDomain",
@@ -2305,8 +2325,29 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "A current installation administrator session is required."
+          },
+          "403": {
+            "description": "Request origin, CSRF proof, or recent administrator authentication required."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/domains/{name}": {
@@ -2324,13 +2365,32 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "A current installation administrator session is required."
+          },
+          "403": {
+            "description": "Request origin, CSRF proof, or recent administrator authentication required."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/domains/{name}/check": {
@@ -2344,6 +2404,14 @@
           {
             "name": "name",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -2416,8 +2484,19 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "A current installation administrator session is required."
+          },
+          "403": {
+            "description": "Request origin, CSRF proof, or recent administrator authentication required."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts": {

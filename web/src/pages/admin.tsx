@@ -82,29 +82,32 @@ export function Admin() {
       <AdminSidebar />
       <SectionContent key={pathname}>
         <Suspense fallback={<SectionPageLoading title={t(label)} />}>
-          <Routes>
-            <Route element={<AdminOverview />} path="overview" />
-            <Route element={<AdminDomains />} path="domains" />
-            <Route element={<AdminDmarc />} path="dmarc" />
-            <Route element={<AdminAccounts />} path="accounts" />
-            <Route element={<AdminPasswordClear />} path="password-clear" />
-            <Route element={<AdminAliases />} path="aliases" />
-            <Route element={<AdminGroups />} path="groups" />
-            <Route element={<AdminEmailGroups />} path="email-groups" />
-            <Route element={<AdminQueues />} path="queues" />
-            <Route element={<AdminMonitor />} path="monitor" />
-            <Route element={<AdminGreylist />} path="greylist" />
-            <Route element={<AdminMock />} path="mock" />
-            <Route element={<AdminAuditLog />} path="audit-log" />
-            <Route element={<AdminSignIns />} path="sign-ins" />
-            <Route element={<AdminScreening />} path="screening" />
-            <Route element={<AdminReports />} path="reports" />
-            <Route element={<AdminRecallBatches />} path="recall-batches" />
-            <Route element={<AdminProtocolLogins />} path="protocol-sign-ins" />
-            <Route element={<AdminMailAudit />} path="mail-audit" />
-            <Route element={<AdminSystemConfig />} path="system-config" />
-            <Route element={<Navigate replace to="overview" />} path="*" />
-          </Routes>
+          {pathname === '/admin/domains' ? (
+            <AdminDomains />
+          ) : (
+            <Routes>
+              <Route element={<AdminOverview />} path="overview" />
+              <Route element={<AdminDmarc />} path="dmarc" />
+              <Route element={<AdminAccounts />} path="accounts" />
+              <Route element={<AdminPasswordClear />} path="password-clear" />
+              <Route element={<AdminAliases />} path="aliases" />
+              <Route element={<AdminGroups />} path="groups" />
+              <Route element={<AdminEmailGroups />} path="email-groups" />
+              <Route element={<AdminQueues />} path="queues" />
+              <Route element={<AdminMonitor />} path="monitor" />
+              <Route element={<AdminGreylist />} path="greylist" />
+              <Route element={<AdminMock />} path="mock" />
+              <Route element={<AdminAuditLog />} path="audit-log" />
+              <Route element={<AdminSignIns />} path="sign-ins" />
+              <Route element={<AdminScreening />} path="screening" />
+              <Route element={<AdminReports />} path="reports" />
+              <Route element={<AdminRecallBatches />} path="recall-batches" />
+              <Route element={<AdminProtocolLogins />} path="protocol-sign-ins" />
+              <Route element={<AdminMailAudit />} path="mail-audit" />
+              <Route element={<AdminSystemConfig />} path="system-config" />
+              <Route element={<Navigate replace to="overview" />} path="*" />
+            </Routes>
+          )}
         </Suspense>
       </SectionContent>
     </SectionLayout>

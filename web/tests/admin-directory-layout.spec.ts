@@ -41,6 +41,8 @@ for (const width of [390, 1024, 1530]) {
     await page.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/me') return route.fulfill({ json: profile })
+      if (path === '/api/management/session')
+        return route.fulfill({ json: { username: 'operator', csrf_token: 'test-management' } })
       if (path === '/api/conversations/unseen-count')
         return route.fulfill({ json: { count: 0, inbox: 0, np: 0 } })
       if (path === '/api/mail/templates') return route.fulfill({ json: [] })
@@ -137,6 +139,8 @@ for (const width of [390, 2160]) {
     await page.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/me') return route.fulfill({ json: profile })
+      if (path === '/api/management/session')
+        return route.fulfill({ json: { username: 'operator', csrf_token: 'test-management' } })
       if (path === '/api/admin/queues')
         return route.fulfill({
           json: {

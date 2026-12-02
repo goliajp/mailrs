@@ -19,27 +19,23 @@ import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
-import { adminDelete, adminListGet, adminObjectGet, adminPost } from '@/wire/endpoints/admin'
+import { adminDelete, adminObjectGet, adminPost } from '@/wire/endpoints/admin'
 
 const HEADERS: Key[] = ['admin.col.domain', 'admin.domains.added']
-
-type SystemConfigEntry = { key: string; value: null | string }
 
 export function AdminDomains() {
   const t = useT()
   const { data, error, isPending, refetch } = useQuery({
-    queryKey: adminKeys.domains(),
-    queryFn: ({ signal }) => adminListGet<DomainInfo>('/admin/domains', signal),
-  })
-  const domains = data ?? []
-  // the MX target is the server's own hostname, which System Config shows
-  const { data: systemConfig } = useQuery({
-    queryKey: adminKeys.systemConfig(),
+    queryKey: [...adminKeys.domains(), 'directory'],
     queryFn: ({ signal }) =>
-      adminObjectGet<{ entries?: SystemConfigEntry[] }>('/admin/system-config', signal),
+      adminObjectGet<{ items: DomainInfo[]; mail_hostname?: null | string }>(
+        '/admin/domains',
+        signal
+      ),
   })
+  const domains = data?.items ?? []
   const steps = t('admin.domains.steps', {
-    host: mailHost(systemConfig?.entries) ?? t('admin.domains.thisHost'),
+    host: data?.mail_hostname || t('admin.domains.thisHost'),
   })
 
   const [showHelp, setShowHelp] = useState(false)
@@ -270,12 +266,6 @@ function checkLabel(running: boolean, shown: boolean): Key {
   if (running) return 'admin.domains.checking'
   if (shown) return 'admin.hide'
   return 'admin.domains.check'
-}
-
-function mailHost(entries: SystemConfigEntry[] | undefined): string | undefined {
-  const host = entries?.find((e) => e.key === 'hostname')?.value
-  if (host) return host
-  return undefined
 }
 
 function pendingLabel(pending: boolean, busy: Key, idle: Key): Key {

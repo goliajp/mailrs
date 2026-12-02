@@ -6,13 +6,15 @@ import { adminStringListSchema } from '../schemas/admin'
 function answer(status: number, body?: unknown) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      Promise.resolve(
-        new Response(body === undefined ? null : JSON.stringify(body), {
-          headers: { 'content-type': 'application/json' },
-          status,
-        })
-      )
+    vi.fn(async (input: string) =>
+      input === '/api/management/session'
+        ? Response.json({ csrf_token: 'management-proof' })
+        : Promise.resolve(
+            new Response(body === undefined ? null : JSON.stringify(body), {
+              headers: { 'content-type': 'application/json' },
+              status,
+            })
+          )
     )
   )
 }

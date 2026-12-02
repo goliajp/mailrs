@@ -1,11 +1,10 @@
 import type { QueryKey, UseMutationOptions } from '@tanstack/react-query'
 
 import { toast } from '@goliapkg/gds'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { tNow } from '@/i18n'
 import { errorText } from '@/lib/error-text'
-import { queryClient } from '@/lib/query-client'
 
 // Generic admin-mutation template. All admin pages share the same shape:
 //   1. fire a POST/PUT/DELETE against `/admin/...`
@@ -29,6 +28,7 @@ export function useAdminMutation<TVars, TResult = unknown>(opts: {
   options?: Omit<UseMutationOptions<TResult, Error, TVars>, 'mutationFn' | 'onError' | 'onSuccess'>
   successMsg: ((vars: TVars, result: TResult) => string) | string
 }) {
+  const queryClient = useQueryClient()
   return useMutation<TResult, Error, TVars>({
     mutationFn: opts.mutationFn,
     onError: (err) => {

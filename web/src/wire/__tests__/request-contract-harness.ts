@@ -34,6 +34,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/management/session')
+        return Promise.resolve(Response.json({ csrf_token: 'proof' }))
       captured = {
         body: init?.body ? JSON.parse(init.body as string) : undefined,
         method: init?.method,

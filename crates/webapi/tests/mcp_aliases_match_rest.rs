@@ -89,12 +89,19 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     assert_eq!(via_mcp["items"].as_array().map(Vec::len), Some(2));
 
     // the source domain joins the domain list, as it does through REST
-    let (_, domains) = live
-        .call(Method::GET, "/api/admin/domains", &token, None)
-        .await;
+    let domains = live.core.list_domains().await.unwrap();
+    assert!(domains.items.iter().any(|row| row.name == "shop.test"));
+
+    let listed = mcp
+        .tool("list_domains", serde_json::json!({}))
+        .await
+        .expect("domain list");
     assert!(
-        domains.to_string().contains("shop.test"),
-        "domain listed: {domains}"
+        listed["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["name"] == "shop.test")
     );
 
     // removed by source address over MCP; REST no longer lists it

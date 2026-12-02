@@ -76,8 +76,15 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     let (status, _) = live.call(Method::DELETE, sieve, &admin, None).await;
     assert_eq!(status, 403, "deleting a sieve script");
 
+    let (status, _) = live
+        .call(Method::GET, "/api/admin/domains", &root, None)
+        .await;
+    assert_eq!(
+        status, 401,
+        "mailbox super administrator cannot enter the V3 domain API"
+    );
     let (status, body) = live
-        .call(Method::GET, "/api/admin/domains", &admin, None)
+        .call(Method::GET, "/api/admin/accounts", &admin, None)
         .await;
     assert_eq!(status, 200, "the rest of the admin surface: {body}");
 

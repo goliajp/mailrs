@@ -1,4 +1,5 @@
 import { AppShell, themeAtom, themePresets, useResolvedMode, useThemeEffect } from '@goliapkg/gds'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { getDefaultStore } from 'jotai'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
@@ -6,6 +7,7 @@ import {
   createBrowserRouter,
   Navigate,
   Outlet,
+  redirect,
   RouterProvider,
   useLocation,
   useMatch,
@@ -96,6 +98,25 @@ const router = createBrowserRouter([
         errorElement: <RouteErrorFallback />,
         path: '/admin/login',
         lazy: async () => ({ Component: (await import('@/pages/admin-login')).AdminLogin }),
+      },
+      {
+        children: [
+          {
+            element: <ManagementPage />,
+            errorElement: <RouteErrorFallback />,
+            path: '/admin/domains',
+            loader: async ({ request }) => {
+              const res = await http('/api/management/session', {
+                cache: 'no-store',
+                signal: request.signal,
+              })
+              if (res.status === 401) return redirect('/admin/login')
+              if (!res.ok) throw res
+              return null
+            },
+          },
+        ],
+        Component: ManagementShell,
       },
       { element: <Login />, errorElement: <RouteErrorFallback />, path: '/login' },
       {
@@ -226,6 +247,22 @@ function MailboxControls() {
 // Each `PageX` is `PagePane` + `Suspense` + the lazy-loaded page —
 // hoisted out of the JSX-in-a-Route form so the router config stays
 // declarative.
+
+function ManagementPage() {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  )
+  return (
+    <QueryClientProvider client={client}>
+      <PageAdmin />
+    </QueryClientProvider>
+  )
+}
+
+function ManagementShell() {
+  const mailbox = useAtomValue(authAtom)
+  return mailbox ? <ResponsiveShell /> : <Outlet />
+}
 
 function PageAdmin() {
   return (

@@ -59,7 +59,7 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     assert!(finished.headers().get("set-cookie").is_none());
     assert_eq!(finish(ORIGIN).await.unwrap().status(), 403);
     assert!(issue(&mut db, "test.owner", &grant).is_err());
-    management_session(&live, &mut authenticator, ORIGIN).await;
+    management_session(&live, &mut authenticator, ORIGIN, &mut db).await;
 }
 
 fn cookie(response: &reqwest::Response, name: &str) -> String {
@@ -109,7 +109,12 @@ async fn sign_in(
     result
 }
 
-async fn management_session(live: &live::Live, authenticator: &mut SoftPasskey, origin: &str) {
+async fn management_session(
+    live: &live::Live,
+    authenticator: &mut SoftPasskey,
+    origin: &str,
+    db: &mut kevy_client::Connection,
+) {
     assert_eq!(
         sign_in(live, authenticator, origin, "another")
             .await
@@ -156,6 +161,110 @@ async fn management_session(live: &live::Live, authenticator: &mut SoftPasskey, 
             .send()
     };
     let csrf = admin["csrf_token"].as_str().unwrap();
+    assert_eq!(
+        get("/api/admin/domains", &mailbox).await.unwrap().status(),
+        401
+    );
+    assert_eq!(
+        get("/api/admin/domains", &management)
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let domain = "managed.example.test";
+    let add = |source: &str, proof: &str| {
+        live.http
+            .post(format!("{}/api/admin/domains", live.base))
+            .header("origin", source)
+            .header("cookie", &both)
+            .header("x-mailrs-admin-csrf", proof)
+            .json(&serde_json::json!({"name":domain}))
+            .send()
+    };
+    assert_eq!(
+        add("https://other.example.test", csrf)
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(add(origin, "wrong").await.unwrap().status(), 403);
+    assert_eq!(add(origin, csrf).await.unwrap().status(), 204);
+    let rows: serde_json::Value = get("/api/admin/domains", &both)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        rows["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["name"] == domain)
+    );
+    let removed = live
+        .http
+        .delete(format!("{}/api/admin/domains/{domain}", live.base))
+        .header("origin", origin)
+        .header("cookie", &management)
+        .header("x-mailrs-admin-csrf", csrf)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(removed.status(), 204);
+    // Both domain mutations are attributable to the immutable administrator,
+    // including when the browser sends an ordinary mailbox cookie with them.
+    let events = db
+        .lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, 30)
+        .unwrap();
+    let actions: Vec<String> = events
+        .iter()
+        .map(|v| {
+            serde_json::from_slice::<mailrs_core_sidestate::families::audit::AuditFact>(v).unwrap()
+        })
+        .filter(|fact| fact.target == domain && fact.actor == admin["id"].as_str().unwrap())
+        .map(|fact| fact.action)
+        .collect();
+    assert_eq!(actions, ["domain.delete", "domain.create"]);
+    let dns = live
+        .http
+        .post(format!("{}/api/admin/domains/{domain}/check", live.base))
+        .header("cookie", &mailbox)
+        .header("origin", origin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(dns.status(), 401);
+    // Advance the stored sign-in time without waiting ten minutes. The
+    // session still reads the directory, but another mutation needs a passkey.
+    use sha2::{Digest, Sha256};
+    let (_, secret) = management.split_once('=').unwrap();
+    let key = format!(
+        "management:v3:session:{}",
+        hex::encode(Sha256::digest(secret))
+    );
+    let mut aged: serde_json::Value =
+        serde_json::from_slice(&db.get(key.as_bytes()).unwrap().unwrap()).unwrap();
+    aged["authenticated_at"] = (chrono::Utc::now().timestamp() - 601).into();
+    db.set_with_ttl(
+        key.as_bytes(),
+        &serde_json::to_vec(&aged).unwrap(),
+        std::time::Duration::from_secs(60),
+    )
+    .unwrap();
+    assert_eq!(
+        get("/api/admin/domains", &both).await.unwrap().status(),
+        200
+    );
+    let refused = add(origin, csrf).await.unwrap();
+    assert_eq!(refused.status(), 403);
+    assert_eq!(
+        refused.json::<serde_json::Value>().await.unwrap()["error"],
+        "management_reauthentication_required"
+    );
+
     assert_eq!(
         logout("https://elsewhere.example.test", csrf)
             .await

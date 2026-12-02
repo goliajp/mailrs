@@ -7,12 +7,11 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    extract::{Extension, Path, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 
 use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
 
 mod report;
 mod signer;
@@ -44,7 +43,6 @@ async fn txt(r: &hickory_resolver::TokioResolver, name: &str) -> Lookup {
 
 pub async fn check_domain_dns(
     State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
     Path(name): Path<String>,
 ) -> Result<Json<DomainCheckReport>, StatusCode> {
     let resolver = hickory_resolver::TokioResolver::builder_tokio()

@@ -25,19 +25,14 @@ impl MailrsMcpService {
     async fn list_domains(&self) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/domains").await?;
-        // domains are shared side-state (env + network kevy admin:domains),
-        // not switchable-core data — read network kevy directly.
-        let flat = crate::handlers::kevy_util::with_kevy(|c| {
-            c.hgetall(b"admin:domains").map_err(std::io::Error::from)
-        })
-        .map_err(|_| McpError::internal_error("domains read failed", None))?;
-        let items: Vec<serde_json::Value> = flat
-            .chunks(2)
-            .filter_map(|p| p.get(1))
-            .filter_map(|v| serde_json::from_slice(v).ok())
-            .collect();
+        let directory = self
+            .state
+            .core
+            .list_domains()
+            .await
+            .map_err(|_| McpError::internal_error("domains read failed", None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "domains": items }).to_string(),
+            serde_json::json!({ "domains": directory.items }).to_string(),
         )]))
     }
 

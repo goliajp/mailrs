@@ -17,10 +17,8 @@ function renderPage(domains: unknown[], hostname: null | string) {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/admin/system-config')) {
-        return json({ entries: [{ key: 'hostname', value: hostname }], success: true })
-      }
-      return json({ items: domains })
+      expect(url).toBe('/api/admin/domains')
+      return json({ items: domains, mail_hostname: hostname })
     })
   )
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } })
