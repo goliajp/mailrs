@@ -14,6 +14,7 @@ name = "mailrs-webapi"
 path = "src/main.rs"
 
 [dependencies]
+webauthn-rs = { version = "0.6.2", default-features = false, features = ["danger-allow-state-serialisation"] }
 mailrs-ops-report = { path = "../ops-report", features = ["push"] }
 mailrs-attachment-extract = { path = "../attachment-extract", version = "1" }
 mailrs-oauth-client = { path = "../oauth-client", version = "0.2" }
@@ -112,6 +113,7 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 metrics = "0.24"
 
 [dev-dependencies]
+webauthn-authenticator-rs = { version = "0.6.2", features = ["softpasskey"] }
 # a JMAP client someone else wrote, against the real router
 jmap-client = { version = "0.4.3", default-features = false, features = ["async", "aws_lc_rs"] }
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }

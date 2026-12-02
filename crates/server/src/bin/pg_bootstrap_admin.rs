@@ -7,9 +7,14 @@ async fn main() -> std::process::ExitCode {
     {
         return mailrs_core_sidestate::installation::host_init(username);
     }
+    if let [command, username] = args.as_slice()
+        && command == "enroll"
+    {
+        return mailrs_core_sidestate::installation::host_enroll(username);
+    }
     let [address] = args.as_slice() else {
         eprintln!(
-            "Usage: mailrs-bootstrap-admin init USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
+            "Usage: mailrs-bootstrap-admin init USERNAME | enroll USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
         );
         return std::process::ExitCode::from(2);
     };

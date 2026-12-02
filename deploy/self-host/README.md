@@ -356,7 +356,17 @@ docker compose up -d --wait kevy
 python3 setup-admin.py --username operator
 ```
 
-The command prints the immutable installation and founding administrator IDs. Retrying with the same username returns the original IDs. A different username is rejected. Both mailbox backends use the shared volume for this record. This step reserves the identity only. Interactive administrator sign-in requires factor enrollment, which is still under development.
+The command prints the immutable installation and founding administrator IDs. Retrying with the same username returns the original IDs. A different username is rejected. Both mailbox backends use the shared volume for this record.
+
+To enroll the first passkey, choose a new private file on the installation host.
+
+```sh
+python3 setup-admin.py --username operator --enrollment-file ~/mailrs-admin-enrollment
+```
+
+Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username and the code from the file, then follow the browser’s passkey prompt. Setup creates the file with mode 0600 and refuses to overwrite an existing path. The code expires after ten minutes. Starting registration consumes it and gives the browser five minutes to finish. To restart an interrupted enrollment, issue a new code to a new file. Reissuing cancels the previous code and its pending registration. After successful enrollment, remove the local code file. A registered first passkey cannot be replaced using bootstrap.
+
+The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the web service to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. Administrator sign-in and recovery are separate steps under development.
 
 ### Existing 2.x mailbox administrator
 

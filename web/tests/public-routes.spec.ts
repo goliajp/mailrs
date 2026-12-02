@@ -276,3 +276,44 @@ test('returning from recovery can start a new sign-in while the previous request
     releaseFirst()
   }
 })
+
+test('first administrator enrollment handles a refused host code', async ({ page }) => {
+  await page.route('**/api/management/enrollment/start', route => route.fulfill({ status: 403 }))
+  await page.goto('/admin/enroll')
+  await page.locator('#admin-username').fill('operator')
+  await page.locator('#enrollment-grant').fill('expired')
+  await page.getByRole('button', { name: 'Register passkey' }).click()
+  await expect(page.getByRole('alert')).toContainText('fresh enrollment code')
+  await expect(page).toHaveURL(/\/admin\/enroll$/)
+})
+
+test('first administrator enrollment serializes a browser-created passkey', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium DevTools Protocol')
+  const session = await page.context().newCDPSession(page)
+  await session.send('WebAuthn.enable')
+  await session.send('WebAuthn.addVirtualAuthenticator', { options: {
+    protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
+    hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+  } })
+  await page.route('**/api/management/enrollment/start', route => route.fulfill({json: {
+    publicKey: { rp: { id: 'localhost', name: 'Mailrs' },
+      user: { id: 'b3BlcmF0b3I', name: 'operator', displayName: 'operator' },
+      challenge: Buffer.alloc(32, 42).toString('base64url'),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      authenticatorSelection: { userVerification: 'required' },
+    },
+  }}))
+  await page.route('**/api/management/enrollment/finish', route => {
+    const payload = route.request().postDataJSON()
+    expect(payload.username).toBe('operator')
+    expect(payload.credential.type).toBe('public-key')
+    expect(payload.credential.response.attestationObject).toBeTruthy()
+    expect(payload).not.toHaveProperty('grant')
+    return route.fulfill({status: 204})
+  })
+  await page.goto('/admin/enroll')
+  await page.locator('#admin-username').fill('operator')
+  await page.locator('#enrollment-grant').fill('fixture')
+  await page.getByRole('button', { name: 'Register passkey' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Your administrator passkey is registered' })).toBeVisible()
+})

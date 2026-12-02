@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import os
 from pathlib import Path
+import secrets
 import signal
 import subprocess
 import sys
@@ -18,12 +19,27 @@ def main():
     identity = parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
     identity.add_argument("--username", help="initialize the independent V3 administrator")
+    parser.add_argument("--enrollment-file", type=Path, metavar="PATH",
+                        help="save a ten-minute first-factor grant in a new private file")
     args = parser.parse_args()
+    if args.enrollment_file is not None:
+        if not args.username:
+            parser.error("--enrollment-file requires --username")
+        args.enrollment_file = args.enrollment_file.absolute()
     os.chdir(Path(__file__).resolve().parent)
     if args.username is not None:
-        subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T",
-                        "--entrypoint", "mailrs-bootstrap-admin", "core", "init",
-                        args.username], check=True)
+        command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
+                   "--entrypoint", "mailrs-bootstrap-admin", "core"]
+        subprocess.run([*command, "init", args.username], check=True)
+        if args.enrollment_file is not None:
+            token = secrets.token_urlsafe(32).encode("ascii") + b"\n"
+            fd = os.open(args.enrollment_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(token)
+                stream.flush()
+                os.fsync(stream.fileno())
+            subprocess.run([*command, "enroll", args.username], input=token, check=True)
+            print(f"Enrollment grant saved to {args.enrollment_file}. It expires in ten minutes.")
         return
     # Hold the installation directory through restart. A second operator cannot
     # reopen the core while the first grant still owns its storage.

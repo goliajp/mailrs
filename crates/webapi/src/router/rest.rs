@@ -357,3 +357,12 @@ pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::dav::well_known_carddav).fallback(handlers::dav::discover_method),
         )
 }
+
+pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crate::WebState>> {
+    use crate::handlers::management_enrollment::{finish, start};
+    use axum::routing::post;
+    axum::Router::new()
+        .route("/api/management/enrollment/start", post(start))
+        .route("/api/management/enrollment/finish", post(finish))
+        .layer(DefaultBodyLimit::max(64 * 1024))
+}

@@ -17429,6 +17429,163 @@
           }
         }
       }
+    },
+    "/api/management/enrollment/start": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start administrator passkey enrollment",
+        "security": [],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured HTTPS administrator origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "grant"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "grant": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 43,
+                    "maxLength": 43
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WebAuthn creation options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "publicKey"
+                  ],
+                  "properties": {
+                    "publicKey": {
+                      "type": "object",
+                      "description": "PublicKeyCredentialCreationOptionsJSON"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or enrollment proof refused"
+          },
+          "503": {
+            "description": "Registration service unavailable"
+          }
+        }
+      }
+    },
+    "/api/management/enrollment/finish": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Finish administrator passkey enrollment",
+        "security": [],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured HTTPS administrator origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "credential"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "rawId",
+                      "type",
+                      "response"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "rawId": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "const": "public-key"
+                      },
+                      "response": {
+                        "type": "object",
+                        "required": [
+                          "clientDataJSON",
+                          "attestationObject"
+                        ],
+                        "properties": {
+                          "clientDataJSON": {
+                            "type": "string"
+                          },
+                          "attestationObject": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "First passkey registered"
+          },
+          "403": {
+            "description": "Origin or enrollment proof refused"
+          },
+          "503": {
+            "description": "Registration service unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

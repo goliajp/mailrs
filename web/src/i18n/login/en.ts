@@ -1,4 +1,15 @@
 export const loginEn = {
+  'adminEnroll.browser': 'Use a browser with passkey registration support over HTTPS.',
+  'adminEnroll.done': 'Your administrator passkey is registered.',
+  'adminEnroll.grant': 'Enrollment code',
+  'adminEnroll.help': 'Paste the code from the private file created during host setup.',
+  'adminEnroll.incomplete':
+    'Enrollment did not finish. Obtain a new code from the installation host and try again.',
+  'adminEnroll.invalid': 'Check the username and use a fresh enrollment code.',
+  'adminEnroll.register': 'Register passkey',
+  'adminEnroll.title': 'Register your first administrator passkey',
+  'adminEnroll.unavailable': 'The enrollment service is unavailable.',
+  'adminEnroll.username': 'Administrator username',
   'login.accountEmail': 'Account Email',
   'login.adminCode': 'Sign-in verification code',
   'login.adminHelp':

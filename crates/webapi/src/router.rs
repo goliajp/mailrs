@@ -92,6 +92,7 @@ pub fn build_router(state: Arc<WebState>) -> axum::Router {
     );
 
     let app = unauth
+        .merge(management_enrollment_routes())
         .merge(authenticated)
         .merge(dav)
         .merge(jmap)

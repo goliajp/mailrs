@@ -49,3 +49,71 @@ async fn an_empty_installation_gets_one_founding_principal() {
         *winner
     );
 }
+
+#[tokio::test]
+async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use mailrs_core_sidestate::installation::enrollment::{begin, finish, issue};
+
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let mut db = Connection::connect(&url).unwrap();
+    let owner = initialize(&mut db, "Owner").unwrap();
+    let redeem = |db: &mut Connection, name: &str, token: &str| {
+        begin(db, name, token, |r| {
+            Ok((r.founding_admin_id.clone(), b"pending".to_vec()))
+        })
+    };
+    let old = URL_SAFE_NO_PAD.encode([1; 32]);
+    let new = URL_SAFE_NO_PAD.encode([2; 32]);
+    assert!(issue(&mut db, "other", &old).is_err());
+    issue(&mut db, "Owner", &old).unwrap();
+    let key = format!(
+        "management:v3:first-factor:{}:{}",
+        owner.installation_id, owner.founding_admin_id
+    );
+    assert!((1..=600_000).contains(&db.ttl_ms(key.as_bytes()).unwrap()));
+    db.expire(key.as_bytes(), std::time::Duration::from_millis(1))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert!(redeem(&mut db, "owner", &old).is_err());
+    issue(&mut db, "Owner", &old).unwrap();
+    issue(&mut db, "Owner", &new).unwrap();
+    assert!(redeem(&mut db, "owner", &old).is_err());
+    assert!(redeem(&mut db, "other", &new).is_err());
+    let start = Barrier::new(8);
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut db = Connection::connect(&url).unwrap();
+                    start.wait();
+                    redeem(&mut db, "OWNER", &new)
+                })
+            })
+            .collect();
+        let mut wins = 0;
+        for t in threads {
+            match t.join().unwrap() {
+                Ok(found) => {
+                    assert_eq!(found, owner.founding_admin_id);
+                    wins += 1;
+                }
+                Err(e) => assert_eq!(e.kind(), ErrorKind::PermissionDenied),
+            }
+        }
+        assert_eq!(wins, 1);
+    });
+    assert!(redeem(&mut db, "owner", &new).is_err());
+    issue(&mut db, "owner", &old).unwrap();
+    assert!(finish(&mut db, "owner", |_, _| Ok(vec![1])).is_err());
+    redeem(&mut db, "owner", &old).unwrap();
+    assert!((1..=300_000).contains(&db.ttl_ms(key.as_bytes()).unwrap()));
+    finish(&mut db, "owner", |state, _| {
+        assert_eq!(state, b"pending");
+        Ok(vec![1])
+    })
+    .unwrap();
+    assert!(finish(&mut db, "owner", |_, _| Ok(vec![2])).is_err());
+    assert_eq!(db.ttl_ms(key.as_bytes()).unwrap(), -1);
+    assert!(issue(&mut db, "owner", &new).is_err());
+}

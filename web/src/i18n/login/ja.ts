@@ -1,4 +1,15 @@
 export const loginJa = {
+  'adminEnroll.browser': 'HTTPS でパスキー登録に対応したブラウザーをお使いください。',
+  'adminEnroll.done': '管理者のパスキーを登録しました。',
+  'adminEnroll.grant': '登録コード',
+  'adminEnroll.help': 'セットアップ時にホストに保存したファイルからコードを貼り付けてください。',
+  'adminEnroll.incomplete':
+    '登録が完了しませんでした。ホストで新しいコードを発行してやり直してください。',
+  'adminEnroll.invalid': 'ユーザー名を確認し、新しい登録コードを使用してください。',
+  'adminEnroll.register': 'パスキーを登録',
+  'adminEnroll.title': '初代管理者のパスキー登録',
+  'adminEnroll.unavailable': '現在、登録サービスを利用できません。',
+  'adminEnroll.username': '管理者ユーザー名',
   'login.accountEmail': 'アカウントのメールアドレス',
   'login.adminCode': 'ログイン確認コード',
   'login.adminHelp':

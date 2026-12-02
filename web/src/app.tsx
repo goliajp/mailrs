@@ -85,6 +85,13 @@ syncDocumentLang()
 const router = createBrowserRouter([
   {
     children: [
+      {
+        errorElement: <RouteErrorFallback />,
+        path: '/admin/enroll',
+        lazy: async () => ({
+          Component: (await import('@/pages/admin-enrollment')).AdminEnrollment,
+        }),
+      },
       { element: <Login />, errorElement: <RouteErrorFallback />, path: '/login' },
       {
         element: <ResetPassword />,

@@ -1,7 +1,9 @@
 //! Host-only V3 installation bootstrap, shared by both mailbox backends.
 //! This immutable record identifies the installation and its founding admin.
 //! Authentication factors and subsequent role grants have separate lifetimes.
-use std::io;
+pub mod enrollment;
+
+use std::io::{self, Read};
 
 use kevy_client::{Connection, Reply};
 use serde::{Deserialize, Serialize};
@@ -73,14 +75,35 @@ pub fn initialize(db: &mut Connection, name: &str) -> io::Result<Installation> {
     }
 }
 
+fn store() -> io::Result<Connection> {
+    let url = std::env::var("MAILRS_KEVY_URL")
+        .map_err(|_| io::Error::other("MAILRS_KEVY_URL is required"))?;
+    Connection::connect(&url).map_err(|_| io::Error::other("installation store unavailable"))
+}
+
+pub fn host_enroll(name: &str) -> std::process::ExitCode {
+    let result = (|| {
+        let mut input = String::new();
+        io::stdin().take(45).read_to_string(&mut input)?;
+        enrollment::issue(
+            &mut store()?,
+            name,
+            input.strip_suffix('\n').unwrap_or(&input),
+        )
+    })();
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Enrollment setup failed: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn host_init(name: &str) -> std::process::ExitCode {
     let result = (|| {
         username(name)?;
-        let url = std::env::var("MAILRS_KEVY_URL")
-            .map_err(|_| io::Error::other("MAILRS_KEVY_URL is required"))?;
-        let mut db = Connection::connect(&url)
-            .map_err(|_| io::Error::other("installation store unavailable"))?;
-        initialize(&mut db, name)
+        initialize(&mut store()?, name)
     })();
     match result {
         Ok(record) => {

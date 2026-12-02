@@ -1,4 +1,14 @@
 export const loginZh = {
+  'adminEnroll.browser': '请通过 HTTPS 使用支持通行密钥登记的浏览器。',
+  'adminEnroll.done': '管理员通行密钥已登记。',
+  'adminEnroll.grant': '登记码',
+  'adminEnroll.help': '粘贴安装主机生成的私密文件中的登记码。',
+  'adminEnroll.incomplete': '登记未完成。请从安装主机获取新的登记码后重试。',
+  'adminEnroll.invalid': '请检查用户名，并使用新的登记码。',
+  'adminEnroll.register': '登记通行密钥',
+  'adminEnroll.title': '登记首位管理员的通行密钥',
+  'adminEnroll.unavailable': '登记服务暂时不可用。',
+  'adminEnroll.username': '管理员用户名',
   'login.accountEmail': '账号邮箱',
   'login.adminCode': '登录验证码',
   'login.adminHelp':
