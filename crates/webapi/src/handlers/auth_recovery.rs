@@ -320,6 +320,11 @@ pub async fn set_recovery_email(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct TotpCodeRequest {
+    pub code: String,
+}
+
 /// GET /api/auth/totp/status — returns `{ enabled: bool, address }`.
 pub async fn totp_status(
     State(state): State<Arc<WebState>>,
