@@ -43,6 +43,7 @@ fn an_archive_restores_what_it_took_and_old_ones_go() {
         .flat_map(|n| sha2::Sha256::digest(n.to_le_bytes()))
         .collect();
     write(&d.join("dkim/sample"), &sample);
+    #[allow(deprecated, reason = "Exercise existing X25519 backup identities")]
     let identity = age::x25519::Identity::generate();
     let plan = Plan {
         sources: vec![

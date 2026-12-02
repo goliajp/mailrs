@@ -119,6 +119,10 @@ pub fn run(
     Ok(outcome)
 }
 
+#[allow(
+    deprecated,
+    reason = "Support existing operator-configured X25519 recipients"
+)]
 fn attempt(
     plan: &Plan,
     file: &str,
@@ -156,6 +160,10 @@ fn attempt(
     Ok((bytes, sha256))
 }
 
+#[allow(
+    deprecated,
+    reason = "Keep archives readable with existing X25519 identities"
+)]
 fn write_archive(
     plan: &Plan,
     recipient: &age::x25519::Recipient,

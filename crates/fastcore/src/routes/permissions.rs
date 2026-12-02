@@ -56,7 +56,7 @@ struct DerivedSendAs {
 }
 
 /// The email groups and masks belonging to `address`.
-/// Degrades like [`group_membership`]: when either store cannot be read
+/// As with group membership lookup, when either store cannot be read
 /// the account keeps the grants in its own blob and loses only these, so
 /// an outage refuses some sends instead of every permission check.
 async fn derived_send_as(state: &Arc<FastcoreState>, address: &str) -> DerivedSendAs {
