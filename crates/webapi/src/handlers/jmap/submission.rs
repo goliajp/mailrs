@@ -188,6 +188,7 @@ async fn submit(ctx: &Ctx, view: &View, spec: &Value) -> Result<(String, u32, bo
         .unwrap_or_default();
     let identity = identity::address_of(ctx, identity_id)
         .await
+        .map_err(|_| refuse("serverFail", "could not load sender identities"))?
         .ok_or_else(|| refuse("invalidProperties", format!("no identity {identity_id}")))?;
     let core = &ctx.state.core;
     let w = core

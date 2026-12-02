@@ -29,7 +29,11 @@ pub(crate) async fn effective_permissions(
                 StatusCode::INTERNAL_SERVER_ERROR
             })?,
         ),
-        Ok(None) => None,
+        Ok(None) => state
+            .mailbox
+            .get_account_blob(&address)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map(|_| mailbox_permissions(&address)),
         Err(e) => {
             tracing::warn!(error = %e, %address, "get_permissions_blob failed");
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
@@ -48,6 +52,17 @@ pub(crate) async fn effective_permissions(
     perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;
     Ok(Json(perms))
+}
+
+fn mailbox_permissions(address: &str) -> adm::EffectivePermissionsResponse {
+    adm::EffectivePermissionsResponse {
+        address: address.to_string(),
+        permissions: Vec::new(),
+        groups: Vec::new(),
+        is_super: false,
+        send_as: Vec::new(),
+        masks: Vec::new(),
+    }
 }
 
 struct DerivedSendAs {
@@ -121,14 +136,7 @@ pub(crate) fn send_as_permissions_blocking(
             None
         }
     };
-    let mut perms = own.unwrap_or_else(|| adm::EffectivePermissionsResponse {
-        address: user.to_string(),
-        permissions: Vec::new(),
-        groups: Vec::new(),
-        is_super: false,
-        send_as: Vec::new(),
-        masks: Vec::new(),
-    });
+    let mut perms = own.unwrap_or_else(|| mailbox_permissions(user));
     let derived = match read_derived(state, user) {
         Ok(d) => d,
         Err(e) => {
