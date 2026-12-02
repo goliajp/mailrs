@@ -134,7 +134,16 @@ pub async fn verify_credentials(
         .await;
     let totp_required = match crate::handlers::totp_util::second_factor(&acct.public.address, None)
     {
-        Ok(crate::handlers::totp_util::SecondFactor::NotEnrolled) => false,
+        Ok(crate::handlers::totp_util::SecondFactor::NotEnrolled) => {
+            let id = crate::handlers::root_recovery::principal(
+                &acct.public.address,
+                acct.public.created_at,
+            );
+            match crate::handlers::root_recovery::designated(&id) {
+                Ok(required) => required,
+                Err(status) => return status.into_response(),
+            }
+        }
         Ok(_) => true,
         Err(status) => return status.into_response(),
     };

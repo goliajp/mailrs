@@ -114,10 +114,10 @@ export const confirmRefusalSchema = z.object({
 // ── /auth/totp/* ─────────────────────────────────────────────────
 
 export const totpStatusSchema = z.object({
+  enabled: z.boolean(),
   root_recovery: z
     .object({ generation: z.string(), remaining: z.number().int().nonnegative() })
     .optional(),
-  enabled: z.boolean(),
 })
 
 export type WireTotpStatus = z.infer<typeof totpStatusSchema>

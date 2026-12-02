@@ -2,7 +2,7 @@ export const loginJa = {
   'login.accountEmail': 'アカウントのメールアドレス',
   'login.adminCode': 'ログイン確認コード',
   'login.adminHelp':
-    '認証アプリのコードまたはリカバリーコードを入力してください。認証アプリを登録していない場合は、スーパー管理者に今回のログインコードを依頼してください。',
+    '認証アプリのコードまたはリカバリーコードを入力してください。認証アプリを登録していない場合は、スーパー管理者に今回のログインコードを依頼してください。ルート管理者はオフライン復旧キットも利用できます。',
   'login.backToLogin': 'サインインに戻る',
   'login.connectionFailed':
     'メールサーバーに接続できません。ネットワーク接続を確認して、もう一度お試しください。',
@@ -33,11 +33,11 @@ export const loginJa = {
     'アカウントと再設定用メールアドレスが一致すれば、再設定リンクを送信しました。',
   'login.resetRequestFailed': '再設定リンクをリクエストできませんでした。もう一度お試しください。',
   'login.resetTitle': 'パスワードの再設定',
-  'login.rootTitle': 'ルート管理者の復旧',
-  'login.rootRemaining': '未使用のリカバリーコード',
-  'login.rootKit': 'SecretStore 復旧キット',
   'login.rootHelp':
     '信頼できる端末でキットを復号し、ログインの確認画面でコードを一つ入力してください。残りが少なくなったら運用端末で更新してください。',
+  'login.rootKit': 'SecretStore 復旧キット',
+  'login.rootRemaining': '未使用のリカバリーコード',
+  'login.rootTitle': 'ルート管理者の復旧',
   'login.sendResetLink': '再設定リンクを送信',
   'login.signIn': 'サインイン',
   'login.signingIn': 'サインインしています…',

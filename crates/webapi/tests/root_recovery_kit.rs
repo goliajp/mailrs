@@ -53,6 +53,9 @@ async fn only_the_root_can_redeem_its_kit_once_with_its_password() {
         401
     );
     assert_eq!(attempt(&live, ACCOUNT, "wrong", CODE).await.0, 401);
+    let (status, prompt) = attempt(&live, ACCOUNT, PASSWORD, "").await;
+    assert!(!prompt["token"].is_string());
+    assert!(status == 200 || status == 401);
     let (one, two) = tokio::join!(
         attempt(&live, ACCOUNT, PASSWORD, CODE),
         attempt(&live, ACCOUNT, PASSWORD, CODE)

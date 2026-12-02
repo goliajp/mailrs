@@ -2,7 +2,7 @@ export const loginZh = {
   'login.accountEmail': '账号邮箱',
   'login.adminCode': '登录验证码',
   'login.adminHelp':
-    '输入验证器或备用恢复码。尚未绑定验证器时，请向超级管理员索取本次登录的验证码。',
+    '输入验证器或备用恢复码。尚未绑定验证器时，请向超级管理员索取本次登录的验证码。根管理员也可以使用离线恢复包。',
   'login.backToLogin': '返回登录',
   'login.connectionFailed': '无法连接到邮件服务器。请检查网络连接后重试。',
   'login.email': '邮箱',
@@ -28,11 +28,11 @@ export const loginZh = {
   'login.resetLinkSent': '如果账号和找回邮箱对得上，重置链接已经发出。',
   'login.resetRequestFailed': '未能请求重置链接，请重试。',
   'login.resetTitle': '重置密码',
-  'login.rootTitle': '根管理员恢复',
-  'login.rootRemaining': '剩余一次性恢复码',
-  'login.rootKit': 'SecretStore 恢复包',
   'login.rootHelp':
     '在可信设备解密此恢复包。登录提示验证时，输入其中一个恢复码。恢复码快用完时，请在运维端轮换。',
+  'login.rootKit': 'SecretStore 恢复包',
+  'login.rootRemaining': '剩余一次性恢复码',
+  'login.rootTitle': '根管理员恢复',
   'login.sendResetLink': '发送重置链接',
   'login.signIn': '登录',
   'login.signingIn': '正在登录…',

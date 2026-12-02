@@ -2,7 +2,7 @@ export const loginEn = {
   'login.accountEmail': 'Account Email',
   'login.adminCode': 'Sign-in verification code',
   'login.adminHelp':
-    'Enter your authenticator or recovery code. If you have no authenticator, ask a super administrator for the code for this sign-in.',
+    'Enter your authenticator or recovery code. If you have no authenticator, ask a super administrator for the code for this sign-in. Root administrators can also use an offline kit code.',
   'login.backToLogin': 'Back to login',
   'login.connectionFailed': 'Couldn’t reach the mail server. Check your connection and try again.',
   'login.email': 'Email',
@@ -31,11 +31,11 @@ export const loginEn = {
   'login.resetLinkSent': 'If the account and recovery email match, a reset link has been sent.',
   'login.resetRequestFailed': 'Could not request a reset link. Try again.',
   'login.resetTitle': 'Reset your password',
-  'login.rootTitle': 'Installation root recovery',
-  'login.rootRemaining': 'Unused recovery codes',
-  'login.rootKit': 'SecretStore kit',
   'login.rootHelp':
     'Decrypt this kit on your trusted device. Enter one code at sign-in when asked for verification. Rotate it from the host when codes run low.',
+  'login.rootKit': 'SecretStore kit',
+  'login.rootRemaining': 'Unused recovery codes',
+  'login.rootTitle': 'Installation root recovery',
   'login.sendResetLink': 'Send Reset Link',
   'login.signIn': 'Sign in',
   'login.signingIn': 'Signing in…',

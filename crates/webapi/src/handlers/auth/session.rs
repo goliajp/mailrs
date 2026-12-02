@@ -101,12 +101,13 @@ pub async fn login(
     };
 
     use crate::handlers::totp_util::{SecondFactor, second_factor};
-    let code = req
-        .totp_code
-        .as_deref()
-        .or_else(|| challenged.then_some(req.admin_code.as_deref()).flatten());
+    let code = req.totp_code.as_deref().or(req.admin_code.as_deref());
     use crate::handlers::root_recovery;
     let root_id = root_recovery::principal(&acct.public.address, acct.public.created_at);
+    let root = match root_recovery::designated(&root_id) {
+        Ok(root) => root,
+        Err(status) => return status.into_response(),
+    };
     let factor = if let Some(proof) = code.filter(|v| v.starts_with("MR-")) {
         root_recovery::consume(&state, &acct.public.address, &root_id, proof)
             .await
@@ -125,7 +126,7 @@ pub async fn login(
             tracing::warn!(addr = %req.address, "login: TOTP check failed; rejecting to fail-closed");
             return status.into_response();
         }
-        Ok(SecondFactor::NotEnrolled) => challenged,
+        Ok(SecondFactor::NotEnrolled) => challenged || root,
         Ok(SecondFactor::Passed) => false,
         Ok(SecondFactor::Missing) => {
             guard
@@ -154,12 +155,8 @@ pub async fn login(
     };
 
     if needs_admin {
-        let kit = match root_recovery::status(&root_id) {
-            Ok(kit) => kit,
-            Err(status) => return status.into_response(),
-        };
         let Some(code) = req.admin_code.as_deref() else {
-            if kit.is_none()
+            if !root
                 && let Err(status) =
                     super::admin_code::issue(&state, &acct.public.address, source).await
             {
@@ -170,7 +167,7 @@ pub async fn login(
                 .await;
             return super::admin_code::prompt();
         };
-        let accepted = if kit.is_some() {
+        let accepted = if root {
             Ok(false)
         } else {
             super::admin_code::valid(&acct.public.address, source, code)

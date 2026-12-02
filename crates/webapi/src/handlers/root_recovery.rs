@@ -14,6 +14,10 @@ pub(super) fn principal(address: &str, created_at: i64) -> String {
     format!("{}:{created_at}", address.to_ascii_lowercase())
 }
 
+pub(super) fn designated(principal: &str) -> Result<bool, StatusCode> {
+    with_kevy(|c| Ok(c.hget(KEY, b"principal")?.as_deref() == Some(principal.as_bytes())))
+}
+
 pub(super) fn status(principal: &str) -> Result<Option<serde_json::Value>, StatusCode> {
     with_kevy(|c| {
         let fields = c.hgetall(KEY)?;
@@ -45,7 +49,7 @@ pub(super) async fn consume(
     if code.len() != 35 || !code.starts_with("MR-") {
         return Ok(false);
     }
-    if status(principal)?.is_none() {
+    if !designated(principal)? {
         return Ok(false);
     }
     crate::handlers::kevy_util::require_super(state, address).await?;
