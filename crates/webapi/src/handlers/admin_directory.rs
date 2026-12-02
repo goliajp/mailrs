@@ -108,6 +108,24 @@ pub(crate) async fn store_alias(
     target: &str,
 ) -> Result<(), StatusCode> {
     super::masked_email::refuse_if_masked(source)?;
+    let (local, domain) = source.rsplit_once('@').ok_or(StatusCode::BAD_REQUEST)?;
+    if domain.is_empty() || local.contains('@') {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let configured = std::env::var("MAILRS_LOCAL_DOMAINS").unwrap_or_default();
+    if !configured
+        .split(',')
+        .any(|d| d.trim().eq_ignore_ascii_case(domain))
+    {
+        let directory = state.core.list_domains().await.map_err(map_err)?;
+        if !directory
+            .items
+            .iter()
+            .any(|entry| entry.name.eq_ignore_ascii_case(domain))
+        {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
     state
         .core
         .upsert_local_alias(source, target)
@@ -115,13 +133,6 @@ pub(crate) async fn store_alias(
         .map_err(|e| {
             StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
         })?;
-    // a new source domain is added to the domain index, which the admin
-    // dropdowns read; the alias is already written, so a failure only warns
-    if let Some((_, domain)) = source.split_once('@')
-        && let Err(e) = state.core.add_domain(domain).await
-    {
-        tracing::warn!(err = %e, %domain, "add_domain self-heal from add_alias failed");
-    }
     Ok(())
 }
 
@@ -167,8 +178,13 @@ pub async fn add_alias(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(actor)): Extension<AuthedUser>,
     Json(req): Json<AddAliasRequest>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    store_alias(&state, &req.source_address, &req.target_address).await?;
+) -> Result<Json<serde_json::Value>, axum::response::Response> {
+    use axum::response::IntoResponse;
+    store_alias(&state, &req.source_address, &req.target_address).await.map_err(|code| {
+        if code == StatusCode::UNPROCESSABLE_ENTITY {
+            (code,Json(serde_json::json!({"code":"alias_domain_not_hosted","error":"Add the source domain before creating its alias."}))).into_response()
+        } else {code.into_response()}
+    })?;
     super::audit::record(
         &actor,
         "alias.create",

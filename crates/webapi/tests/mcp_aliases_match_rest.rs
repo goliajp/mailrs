@@ -20,7 +20,10 @@ async fn rest_rows(live: &live::Live, token: &str) -> serde_json::Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mcp_alias_tools_read_and_write_what_rest_does() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_LOCAL_DOMAINS", "boot.example.test");
+    }
     let live = live::start(KEVY).await;
     live.add_account(ADMIN, "pw").await;
     live.grant(ADMIN, "admin.aliases").await;
@@ -36,6 +39,59 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
         .expect("list");
     assert_eq!(empty, serde_json::json!({ "items": [] }));
 
+    let unknown = serde_json::json!({"source_address":"@shop.test","target_address":ADMIN});
+    let (status, error) = live
+        .call(
+            Method::POST,
+            "/api/admin/aliases",
+            &token,
+            Some(unknown.clone()),
+        )
+        .await;
+    assert_eq!(status, 422);
+    assert_eq!(error["code"], "alias_domain_not_hosted");
+    assert!(mcp.tool("add_alias", unknown).await.is_err());
+    assert_eq!(rest_rows(&live, &token).await, empty);
+    assert!(
+        !live
+            .core
+            .list_domains()
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .any(|row| row.name == "shop.test")
+    );
+    let configured =
+        serde_json::json!({"source_address":"@boot.example.test","target_address":ADMIN});
+    let (status, _) = live
+        .call(Method::POST, "/api/admin/aliases", &token, Some(configured))
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        live.mailbox
+            .resolve_alias("incoming@boot.example.test")
+            .unwrap()
+            .as_deref(),
+        Some(ADMIN)
+    );
+    assert!(
+        !live
+            .core
+            .list_domains()
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .any(|row| row.name == "boot.example.test")
+    );
+    mcp.tool(
+        "remove_alias",
+        serde_json::json!({"source_address":"@boot.example.test"}),
+    )
+    .await
+    .expect("remove catch-all");
+    live.core.add_domain("shop.test").await.unwrap();
     // written over MCP, listed by REST
     let added = mcp
         .tool(
@@ -88,7 +144,7 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     assert_eq!(via_mcp, via_rest);
     assert_eq!(via_mcp["items"].as_array().map(Vec::len), Some(2));
 
-    // the source domain joins the domain list, as it does through REST
+    // The existing hosted domain is also visible to the MCP directory.
     let domains = live.core.list_domains().await.unwrap();
     assert!(domains.items.iter().any(|row| row.name == "shop.test"));
 

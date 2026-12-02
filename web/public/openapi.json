@@ -2917,6 +2917,9 @@
           }
         },
         "responses": {
+          "422": {
+            "description": "The source domain must already be hosted (alias_domain_not_hosted)."
+          },
           "200": {
             "description": "Result",
             "content": {

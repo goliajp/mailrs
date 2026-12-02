@@ -152,6 +152,8 @@ async function handleResponse<T>(
         const weak = weakPassword(asRecord.code)
         if (res.status === 409 && asRecord.code === 'inline_image_unavailable')
           message = tNow('compose.inlineImageUnavailable')
+        else if (res.status === 422 && asRecord.code === 'alias_domain_not_hosted')
+          message = tNow('admin.aliases.domainRequired')
         else if (weak) message = weak
         else if (typeof asRecord.error === 'string') message = asRecord.error
         else if (typeof asRecord.message === 'string') message = asRecord.message

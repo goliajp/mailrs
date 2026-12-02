@@ -41,6 +41,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.aliases.deleted': '别名已删除',
   'admin.aliases.deleteOne':
     '发给 {source} 的邮件不再投到 {target}。如果 {domain} 有 catch-all 别名，改由它接收。{target} 里已有的邮件会保留',
+  'admin.aliases.domainRequired': '请先在「域名」中添加源地址所属的域名，再创建别名。',
   'admin.aliases.empty': '还没有别名',
   'admin.aliases.emptyHelp':
     '别名把发给一个地址的邮件投进另一个邮箱。源地址写成 @example.com 时，会接收这个域名下所有没有自己邮箱或别名的地址',

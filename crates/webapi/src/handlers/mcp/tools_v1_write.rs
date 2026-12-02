@@ -123,7 +123,7 @@ impl MailrsMcpService {
     }
 
     #[tool(
-        description = "Add an email alias (requires an admin permission). Mail to `source_address` is delivered to `target_address`; an existing alias with the same source is replaced. Returns the alias id, which is its source address."
+        description = "Add an email alias on an existing hosted domain (requires an admin permission). Mail to `source_address` is delivered to `target_address`; an existing alias with the same source is replaced. Returns the alias id, which is its source address."
     )]
     async fn add_alias(
         &self,
@@ -138,7 +138,15 @@ impl MailrsMcpService {
             &params.target_address,
         )
         .await
-        .map_err(|code| McpError::internal_error(format!("add_alias: {code}"), None))?;
+        .map_err(|code| match code {
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY => {
+                McpError::invalid_params("the alias source must belong to a hosted domain", None)
+            }
+            axum::http::StatusCode::BAD_REQUEST => {
+                McpError::invalid_params("invalid alias source address", None)
+            }
+            _ => McpError::internal_error(format!("add_alias: {code}"), None),
+        })?;
         crate::handlers::audit::record(
             &user,
             "alias.create",
@@ -190,7 +198,7 @@ impl MailrsMcpService {
     }
 
     #[tool(
-        description = "Remove a managed domain and its dependent accounts/aliases (requires an admin permission)."
+        description = "Remove a domain from the hosted directory while keeping accounts, aliases and mail (requires an admin permission)."
     )]
     async fn remove_domain(
         &self,

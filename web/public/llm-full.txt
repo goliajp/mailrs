@@ -96,7 +96,7 @@ Config for Claude Code or any MCP client:
 |------|-----------|-------------|
 | list_domains | any authenticated | List all managed domains (name, creation date) |
 | add_domain | admin.domains | Add a new domain |
-| remove_domain | admin.domains | Remove a domain and all its accounts/aliases |
+| remove_domain | admin.domains | Remove a domain from the hosted directory, preserving its accounts, aliases and mail |
 
 ### Alias Management
 

@@ -43,6 +43,7 @@ export const adminEn = {
   'admin.aliases.deleted': 'Alias deleted',
   'admin.aliases.deleteOne':
     'Mail to {source} stops going to {target}. If {domain} has a catch-all alias, that alias receives it instead. Mail already in {target} is kept',
+  'admin.aliases.domainRequired': 'Add the source domain under Domains before creating this alias.',
   'admin.aliases.empty': 'No aliases yet',
   'admin.aliases.emptyHelp':
     'An alias delivers mail sent to one address into another mailbox. A source of @example.com catches every address in that domain that has no mailbox or alias of its own',

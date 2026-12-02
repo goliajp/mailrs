@@ -44,6 +44,8 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.aliases.deleted': 'エイリアスを削除しました',
   'admin.aliases.deleteOne':
     '{source} 宛てのメールは {target} に届かなくなります。{domain} にキャッチオールのエイリアスがあれば、そちらが受け取ります。{target} にあるメールは残ります',
+  'admin.aliases.domainRequired':
+    '先に「ドメイン」で転送元ドメインを追加してから、エイリアスを作成してください。',
   'admin.aliases.empty': 'エイリアスはまだありません',
   'admin.aliases.emptyHelp':
     'エイリアスは、あるアドレス宛てのメールを別のメールボックスに届けます。転送元を @example.com にすると、そのドメインで専用のメールボックスやエイリアスがないアドレスをすべて受け取ります',
