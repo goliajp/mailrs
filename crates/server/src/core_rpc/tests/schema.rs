@@ -94,3 +94,54 @@ async fn version_74_adds_the_pending_body_queue() {
     assert_eq!(pending, 0);
     assert_eq!(version(&pool).await, SCHEMA_VERSION);
 }
+
+#[tokio::test]
+async fn removing_a_hosted_domain_preserves_its_directory_and_mail_after_upgrade() {
+    let (_db, pool) = empty_db().await;
+    ensure(&pool).await.unwrap();
+    sqlx::raw_sql("ALTER TABLE domains DROP COLUMN is_hosted;
+        UPDATE schema_version SET version=75;
+        INSERT INTO domains(name) VALUES ('sample.test');
+        INSERT INTO accounts(address,domain) VALUES ('owner@sample.test','sample.test');
+        INSERT INTO aliases(source_address,target_address,domain) VALUES ('team@sample.test','owner@sample.test','sample.test');
+        INSERT INTO groups(name,domain) VALUES ('staff','sample.test');
+        INSERT INTO email_groups(address,domain,name) VALUES ('list@sample.test','sample.test','team');
+        INSERT INTO mailboxes(id,user_address,name,uidvalidity) VALUES (42,'owner@sample.test','INBOX',1);
+        INSERT INTO messages(mailbox_id,uid,maildir_id,internal_date,subject) VALUES (42,1,'fixture',1,'keep this mail');")
+        .execute(&pool).await.unwrap();
+    ensure(&pool).await.unwrap();
+    let directory = crate::domain_store::DomainStore::new(Some(pool.clone()), None);
+    assert_eq!(directory.domain_names().await.unwrap(), ["sample.test"]);
+    assert!(directory.remove_domain("sample.test").await.unwrap());
+    assert!(!directory.remove_domain("sample.test").await.unwrap());
+    assert!(directory.list_domains().await.unwrap().is_empty());
+    assert!(directory.domain_names().await.unwrap().is_empty());
+    for query in [
+        "SELECT COUNT(*) FROM accounts WHERE address='owner@sample.test'",
+        "SELECT COUNT(*) FROM aliases WHERE source_address='team@sample.test'",
+        "SELECT COUNT(*) FROM groups WHERE name='staff'",
+        "SELECT COUNT(*) FROM email_groups WHERE address='list@sample.test'",
+        "SELECT COUNT(*) FROM messages WHERE mailbox_id=42 AND subject='keep this mail'",
+    ] {
+        let (count,): (i64,) = sqlx::query_as(query).fetch_one(&pool).await.unwrap();
+        assert_eq!(count, 1, "{query}");
+    }
+    // Environment-hosted aliases need an FK parent without advertising a
+    // second hosted domain. Removing the env setting must end that routing.
+    directory
+        .upsert_alias_by_source("@boot.test", "owner@sample.test")
+        .await
+        .unwrap();
+    assert!(directory.domain_names().await.unwrap().is_empty());
+    assert!(
+        directory
+            .list_aliases()
+            .await
+            .unwrap()
+            .iter()
+            .any(|a| a.source_address == "@boot.test")
+    );
+    directory.add_domain("sample.test", 0).await.unwrap();
+    directory.add_domain("sample.test", 0).await.unwrap();
+    assert_eq!(directory.domain_names().await.unwrap(), ["sample.test"]);
+}

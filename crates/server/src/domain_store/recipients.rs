@@ -62,7 +62,7 @@ impl DomainStore {
     /// The domains added on the admin Domains page, oldest first.
     pub(crate) async fn domain_names(&self) -> Result<Vec<String>> {
         let rows: Vec<(String,)> =
-            sqlx::query_as("SELECT name FROM domains ORDER BY created_at, name")
+            sqlx::query_as("SELECT name FROM domains WHERE is_hosted ORDER BY created_at, name")
                 .fetch_all(self.pool()?)
                 .await?;
         Ok(rows.into_iter().map(|(d,)| d).collect())

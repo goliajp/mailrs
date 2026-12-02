@@ -63,13 +63,14 @@ impl DomainStore {
         .await?;
 
         // get all domains for super user domain list
-        let all_domains: Vec<String> =
-            sqlx::query_as::<_, (String,)>("SELECT name FROM domains ORDER BY name")
-                .fetch_all(pool)
-                .await?
-                .into_iter()
-                .map(|(n,)| n)
-                .collect();
+        let all_domains: Vec<String> = sqlx::query_as::<_, (String,)>(
+            "SELECT name FROM domains WHERE is_hosted ORDER BY name",
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(|(n,)| n)
+        .collect();
 
         let perms = compute_effective_permissions(&groups, &override_rows, &all_domains);
 

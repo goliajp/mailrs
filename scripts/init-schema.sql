@@ -6,6 +6,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE TABLE domains (
     name TEXT PRIMARY KEY,
+    is_hosted BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -1034,4 +1035,4 @@ CREATE TABLE IF NOT EXISTS folder_body_removals (
     PRIMARY KEY (user_address, maildir_id)
 );
 
-INSERT INTO schema_version (version) VALUES (75);
+INSERT INTO schema_version (version) VALUES (76);

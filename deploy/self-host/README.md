@@ -368,6 +368,11 @@ Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username a
 
 The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the web service to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. After enrollment, open `/admin/login` at the same origin and enter the administrator username. Verify the passkey prompt to establish a 30-minute management session. Use **Sign out of administration** to end it immediately. Personal webmail keeps its own sign-in. In the V3 candidate, select **Domains** to list, add, check, or remove a hosted domain. This page works before you have a mailbox. A domain change or DNS check requires a passkey sign-in within the last ten minutes. After signing in again, review and submit the action. The remaining administrative routes and host-assisted recovery are still being migrated.
 
+Create aliases only for a source domain in the hosted directory or in `MAILRS_LOCAL_DOMAINS`. This also applies to catch-all aliases. Removing a domain from the directory keeps its accounts, mail, aliases and groups. A domain named in `MAILRS_LOCAL_DOMAINS` continues to receive mail. Add the domain again to resume directory-based hosting with its existing data.
+
+The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. For a rollback to a binary that supports schema 75, restore the pre-upgrade backup before starting that binary.
+
+
 ### Existing 2.x mailbox administrator
 
 Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the mailbox address you used at creation. Both commands accept an internationalized domain in Unicode or ASCII form:

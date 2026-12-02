@@ -103,6 +103,14 @@ impl DomainStore {
         // replaces every row for the source: the table's unique key is
         // (source, target), so there is no conflict target for "by source"
         let mut tx = pool.begin().await?;
+        // A boot-configured domain can receive mail before it has a directory
+        // entry. Its foreign-key parent must not enable directory-based hosting.
+        if !domain.is_empty() {
+            sqlx::query("INSERT INTO domains (name, is_hosted) VALUES ($1, false) ON CONFLICT (name) DO NOTHING")
+            .bind(domain)
+            .execute(&mut *tx)
+            .await?;
+        }
         sqlx::query("DELETE FROM aliases WHERE source_address = $1")
             .bind(source)
             .execute(&mut *tx)
