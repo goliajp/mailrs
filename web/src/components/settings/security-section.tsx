@@ -22,6 +22,7 @@ import {
 
 import { Field } from './_shared'
 import { AppPasswordsCard } from './app-passwords-card'
+import { RootRecoveryCard } from './root-recovery-card'
 import { SessionsCard } from './sessions-card'
 
 export function SecuritySection() {
@@ -134,14 +135,11 @@ function TwoStepVerification() {
         </Field>
       </Panel>
 
-      {statusQuery.data.root_recovery && (
-        <Panel>
-          <SectionHeader title={t('login.rootTitle')} />
-          <Field label={t('login.rootRemaining')}>{statusQuery.data.root_recovery.remaining}</Field>
-          <Field label={t('login.rootKit')}>{statusQuery.data.root_recovery.generation}</Field>
-          <p>{t('login.rootHelp')}</p>
-        </Panel>
-      )}
+      <RootRecoveryCard
+        kit={statusQuery.data.root_recovery}
+        onRefresh={() => void statusQuery.refetch()}
+        refreshing={statusQuery.isFetching}
+      />
 
       {!enabled && !setup && (
         <ActionButton disabled={submitting} onClick={handleSetup} type="button" variant="primary">

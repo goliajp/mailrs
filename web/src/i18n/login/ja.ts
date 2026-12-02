@@ -36,7 +36,10 @@ export const loginJa = {
   'login.rootHelp':
     '信頼できる端末でキットを復号し、ログインの確認画面でコードを一つ入力してください。残りが少なくなったら運用端末で更新してください。',
   'login.rootKit': 'SecretStore 復旧キット',
+  'login.rootRefresh': '復旧状態を更新',
   'login.rootRemaining': '未使用のリカバリーコード',
+  'login.rootSetup':
+    'このアカウントに復旧キットは登録されていません。信頼できる運用端末で manage.py prepare を実行し、activate で復号を確認して有効にしてください。',
   'login.rootTitle': 'ルート管理者の復旧',
   'login.sendResetLink': '再設定リンクを送信',
   'login.signIn': 'サインイン',

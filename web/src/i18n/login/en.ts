@@ -34,7 +34,10 @@ export const loginEn = {
   'login.rootHelp':
     'Decrypt this kit on your trusted device. Enter one code at sign-in when asked for verification. Rotate it from the host when codes run low.',
   'login.rootKit': 'SecretStore kit',
+  'login.rootRefresh': 'Refresh recovery status',
   'login.rootRemaining': 'Unused recovery codes',
+  'login.rootSetup':
+    'This account has no root recovery kit. On a trusted operations device, use manage.py prepare to create one, then activate to verify it and enable recovery.',
   'login.rootTitle': 'Installation root recovery',
   'login.sendResetLink': 'Send Reset Link',
   'login.signIn': 'Sign in',

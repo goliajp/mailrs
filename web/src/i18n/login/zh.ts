@@ -31,7 +31,10 @@ export const loginZh = {
   'login.rootHelp':
     '在可信设备解密此恢复包。登录提示验证时，输入其中一个恢复码。恢复码快用完时，请在运维端轮换。',
   'login.rootKit': 'SecretStore 恢复包',
+  'login.rootRefresh': '刷新恢复状态',
   'login.rootRemaining': '剩余一次性恢复码',
+  'login.rootSetup':
+    '此账号尚未绑定根恢复包。请在可信运维设备上使用 manage.py prepare 创建加密包，再用 activate 验证并启用。',
   'login.rootTitle': '根管理员恢复',
   'login.sendResetLink': '发送重置链接',
   'login.signIn': '登录',
