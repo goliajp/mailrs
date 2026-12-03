@@ -5898,7 +5898,7 @@
     "/api/admin/audit/conversations": {
       "get": {
         "summary": "Get admin audit conversations",
-        "description": "Stub — full schema TBD.",
+        "description": "Returns conversation metadata. The compatibility snippet field is empty. Message bodies are accessed separately.",
         "responses": {
           "200": {
             "description": "Success",
@@ -11133,7 +11133,7 @@
         "tags": [
           "Audit"
         ],
-        "description": "Records an `audit.read_thread` audit row. The messages are at .../messages.",
+        "description": "Returns conversation metadata. The compatibility snippet field is empty. Reading this metadata records an audit.read_thread row. The messages are at .../messages.",
         "parameters": [
           {
             "name": "thread_id",

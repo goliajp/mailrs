@@ -2379,7 +2379,7 @@ export interface paths {
         };
         /**
          * Get admin audit conversations
-         * @description Stub — full schema TBD.
+         * @description Returns conversation metadata. The compatibility snippet field is empty. Message bodies are accessed separately.
          */
         get: {
             parameters: {
@@ -5740,7 +5740,7 @@ export interface paths {
         };
         /**
          * Read one conversation's summary row as a target user sees it
-         * @description Records an `audit.read_thread` audit row. The messages are at .../messages.
+         * @description Returns conversation metadata. The compatibility snippet field is empty. Reading this metadata records an audit.read_thread row. The messages are at .../messages.
          */
         get: operations["auditConversationDetail"];
         put?: never;

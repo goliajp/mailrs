@@ -45,7 +45,7 @@ async fn each_audit_read_is_recorded_before_it_answers() {
             category: "inbox",
             is_own: false,
             latest_date: 1_786_000_000,
-            latest_preview: "hello",
+            latest_preview: "private body fragment",
             senders_csv: "Friend <friend@partner.example>",
             subject: "hello",
             thread_id: TID,
@@ -70,6 +70,20 @@ async fn each_audit_read_is_recorded_before_it_answers() {
         .await;
     assert_eq!(status, 200);
     assert_eq!(listed["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(listed["items"][0]["snippet"], "");
+    assert!(!listed.to_string().contains("private body fragment"));
+    let (status, detail) = live
+        .call(
+            Method::GET,
+            &format!("/api/admin/audit/conversations/{TID}?user=alice%40example.test"),
+            &admin,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(detail["thread_id"], TID);
+    assert_eq!(detail["snippet"], "");
+    assert!(!detail.to_string().contains("private body fragment"));
     assert!(has_row(
         &rows(&mut kv),
         "audit.list_conversations",
@@ -89,12 +103,15 @@ async fn each_audit_read_is_recorded_before_it_answers() {
 
     let mut mcp = live.mcp(&admin).await;
     let before = rows(&mut kv).len();
-    mcp.tool(
-        "audit_list_conversations",
-        serde_json::json!({ "target_user": ALICE }),
-    )
-    .await
-    .expect("audit_list_conversations");
+    let metadata = mcp
+        .tool(
+            "audit_list_conversations",
+            serde_json::json!({ "target_user": ALICE }),
+        )
+        .await
+        .expect("audit_list_conversations");
+    assert_eq!(metadata["items"][0]["snippet"], "");
+    assert!(!metadata.to_string().contains("private body fragment"));
     let after = rows(&mut kv);
     assert_eq!(after.len(), before + 1);
     assert!(has_row(&after, "audit.list_conversations", "via mcp"));

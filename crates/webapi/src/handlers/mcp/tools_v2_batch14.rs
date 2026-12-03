@@ -82,7 +82,7 @@ impl MailrsMcpService {
                     "message_count": c.message_count,
                     "last_date": c.last_date,
                     "category": c.category,
-                    "snippet": c.snippet,
+                    "snippet": "",
                 })
             })
             .collect();

@@ -24,7 +24,6 @@ export type AuditConversation = {
   message_count: number
   /** comma-separated, as the core stores it */
   participants: string
-  snippet: string
   subject: string
   thread_id: string
 }
@@ -64,10 +63,7 @@ export function AuditConversations({
       header: t('admin.mailAudit.conversation'),
       key: 'subject',
       cell: (c) => (
-        <div className="max-w-md min-w-0">
-          <p className="truncate font-medium">{c.subject || t('admin.noSubject')}</p>
-          <p className="text-fg-muted truncate text-xs">{c.snippet}</p>
-        </div>
+        <p className="max-w-md truncate font-medium">{c.subject || t('admin.noSubject')}</p>
       ),
     },
     {

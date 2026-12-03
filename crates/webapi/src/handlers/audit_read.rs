@@ -118,7 +118,8 @@ fn summary_json(c: mailrs_core_api::types::ConversationSummaryWire) -> serde_jso
         "participants": c.participants,
         "message_count": c.message_count,
         "last_date": c.last_date,
-        "snippet": c.snippet,
+        // Older audit clients expect the field. Body previews require content access.
+        "snippet": "",
     })
 }
 
