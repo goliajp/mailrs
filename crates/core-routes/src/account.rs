@@ -133,7 +133,7 @@ pub async fn add_account<S: AccountStore>(
     Query(by): Query<adm::ActorQuery>,
     Json(req): Json<adm::AddAccountRequest>,
 ) -> Response {
-    create_account(&state, by, req, adm::AccountIdentity::generate()).await
+    create_account(&state, by, req, adm::AccountIdentity::generate(), true).await
 }
 
 pub async fn import_account<S: AccountStore>(
@@ -156,7 +156,7 @@ pub async fn import_account<S: AccountStore>(
     }
     match state.account(&req.address).await {
         Ok(Some(_)) => match state
-            .import_password(&req.address, req.identity, &req.password_hash)
+            .import_password(&req.address, req.identity, req.active, &req.password_hash)
             .await
         {
             Ok(true) => StatusCode::NO_CONTENT.into_response(),
@@ -192,6 +192,7 @@ pub async fn import_account<S: AccountStore>(
                     password_hash: Some(req.password_hash),
                 },
                 req.identity,
+                req.active,
             )
             .await
         }
@@ -203,6 +204,7 @@ async fn create_account<S: AccountStore>(
     by: adm::ActorQuery,
     req: adm::AddAccountRequest,
     identity: adm::AccountIdentity,
+    active: bool,
 ) -> Response {
     let Ok((_, domain)) = maildir::address_parts(&req.address) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -239,6 +241,7 @@ async fn create_account<S: AccountStore>(
     }
     let at = now();
     let new = NewAccount {
+        active,
         identity,
         address: &req.address,
         domain,

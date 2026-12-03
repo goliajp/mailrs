@@ -293,6 +293,7 @@ async fn an_existing_address_with_another_identity_keeps_its_password_and_mail()
         ));
     }
     let direct = mailrs_core_api::method::admin::ImportAccount {
+        active: true,
         address: address.into(),
         identity: source.public.identity.unwrap(),
         display_name: source.public.display_name,
@@ -312,4 +313,30 @@ async fn an_existing_address_with_another_identity_keeps_its_password_and_mail()
             .items
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn copying_a_disabled_account_preserves_its_sign_in_status_on_every_run() {
+    use mailrs_core_api::method::admin::{AccountIdentity, ImportAccount};
+    let (src, dst) = (client(&spawn_core().await), client(&spawn_core().await));
+    let mut req = ImportAccount {
+        active: false,
+        identity: AccountIdentity::generate(),
+        address: "inactive@example.test".into(),
+        display_name: "Disabled".into(),
+        password_hash: String::new(),
+    };
+    src.import_account(&req).await.unwrap();
+    for _ in 0..2 {
+        sync(&src, &dst, &SyncOpts::default()).await.unwrap();
+        let actual = dst.login_principal(&req.address).await.unwrap();
+        assert!(!actual.active);
+        assert_eq!(actual.identity, Some(req.identity));
+    }
+    req.active = true;
+    assert!(matches!(
+        dst.import_account(&req).await,
+        Err(mailrs_core_api::error::CoreApiError::Conflict(_))
+    ));
+    assert!(!dst.login_principal(&req.address).await.unwrap().active);
 }

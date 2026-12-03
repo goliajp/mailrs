@@ -109,7 +109,7 @@ impl AccountStore for FastcoreState {
             "address": new.address,
             "domain": new.domain,
             "display_name": new.display_name,
-            "active": true,
+            "active": new.active,
             "created_at": new.created_at,
             "quota_bytes": new.quota_bytes,
             "recovery_email": null,
@@ -237,6 +237,7 @@ impl AccountStore for FastcoreState {
         &self,
         address: &str,
         identity: mailrs_core_api::method::admin::AccountIdentity,
+        active: bool,
         hash: &str,
     ) -> StoreResult<bool> {
         let key = mailrs_mailbox_kevy::keys::account(address);
@@ -250,7 +251,7 @@ impl AccountStore for FastcoreState {
                     serde_json::from_slice(&raw).map_err(std::io::Error::from)?;
                 if fields.get("identity")
                     != Some(&serde_json::to_value(identity).map_err(std::io::Error::from)?)
-                    || fields.get("active") != Some(&Value::Bool(true))
+                    || fields.get("active") != Some(&Value::Bool(active))
                 {
                     return Ok(false);
                 }
@@ -312,6 +313,7 @@ mod tests {
         let state = crate::tests::fresh_state();
         let address = "migration@example.test";
         let row = NewAccount {
+            active: true,
             identity: mailrs_core_api::method::admin::AccountIdentity::generate(),
             address,
             domain: "example.test",

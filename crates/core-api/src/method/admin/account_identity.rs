@@ -90,6 +90,7 @@ pub const PATH_IMPORT_ACCOUNT: &str = "/v1/admin/accounts:import";
 
 #[derive(Serialize, Deserialize)]
 pub struct ImportAccount {
+    pub active: bool,
     pub address: String,
     pub display_name: String,
     pub password_hash: String,

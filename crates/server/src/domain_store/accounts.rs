@@ -69,6 +69,7 @@ impl DomainStore {
             display_name,
             password_hash,
             AccountIdentity::generate(),
+            true,
         )
         .await
     }
@@ -80,11 +81,12 @@ impl DomainStore {
         display_name: &str,
         password_hash: &str,
         identity: AccountIdentity,
+        active: bool,
     ) -> Result<bool> {
         let pool = self.pg()?;
         let inserted: Option<(bool, i64, i64, String)> = sqlx::query_as(
-            "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes, principal_id, mailbox_resource_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+            "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes, principal_id, mailbox_resource_id, active) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
              ON CONFLICT DO NOTHING \
              RETURNING active, EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, recovery_email",
         )
@@ -95,6 +97,7 @@ impl DomainStore {
         .bind(mailrs_core_api::method::admin::DEFAULT_QUOTA_BYTES)
         .bind(identity.principal_id.0.to_string())
         .bind(identity.mailbox_id.0.to_string())
+        .bind(active)
         .fetch_optional(pool)
         .await?;
 
@@ -294,6 +297,7 @@ impl DomainStore {
         &self,
         address: &str,
         identity: AccountIdentity,
+        active: bool,
         hash: &str,
     ) -> Result<bool> {
         let result = sqlx::query(
@@ -301,12 +305,13 @@ impl DomainStore {
             password_cleared_at = CASE WHEN password_hash=$1 THEN password_cleared_at ELSE NULL END,
             password_cleared_by = CASE WHEN password_hash=$1 THEN password_cleared_by ELSE NULL END,
             password_hash=$1 WHERE address=$2 AND principal_id=$3 AND mailbox_resource_id=$4
-            AND active AND deleted_at IS NULL",
+            AND active=$5 AND deleted_at IS NULL",
         )
         .bind(hash)
         .bind(address)
         .bind(identity.principal_id.0.to_string())
         .bind(identity.mailbox_id.0.to_string())
+        .bind(active)
         .execute(self.pg()?)
         .await?;
         self.account_cache.remove(address);

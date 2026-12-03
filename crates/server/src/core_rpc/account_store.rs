@@ -75,6 +75,7 @@ impl AccountStore for CoreRpcState {
                 new.display_name,
                 new.password_hash,
                 new.identity,
+                new.active,
             )
             .await
             .map_err(failed)
@@ -138,10 +139,11 @@ impl AccountStore for CoreRpcState {
         &self,
         address: &str,
         identity: mailrs_core_api::method::admin::AccountIdentity,
+        active: bool,
         hash: &str,
     ) -> StoreResult<bool> {
         self.domain
-            .import_password(address, identity, hash)
+            .import_password(address, identity, active, hash)
             .await
             .map_err(failed)
     }

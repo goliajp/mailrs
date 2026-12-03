@@ -157,7 +157,7 @@ async fn sync_account(
     let identity = source
         .public
         .identity
-        .filter(|id| Some(*id) == account.identity && source.public.active)
+        .filter(|id| Some(*id) == account.identity && source.public.active == account.active)
         .ok_or_else(|| {
             CoreApiError::Conflict(format!("source identity changed for {}", account.address))
         })?;
@@ -169,6 +169,7 @@ async fn sync_account(
         .filter(|hash| hash.starts_with("$argon2"))
         .unwrap_or_default();
     dst.import_account(&mailrs_core_api::method::admin::ImportAccount {
+        active: account.active,
         address: account.address.clone(),
         display_name: source.public.display_name,
         password_hash,

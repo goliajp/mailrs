@@ -53,14 +53,6 @@ pub(crate) fn check_transfer(
     let mut addresses = HashMap::new();
     let mut users = HashMap::new();
     let mut resources = HashMap::new();
-    for row in source {
-        if !row.active {
-            return Err(CoreApiError::Conflict(format!(
-                "inactive source account {} requires reconciliation",
-                row.address
-            )));
-        }
-    }
     for rows in [destination, source] {
         let mut listed = HashSet::new();
         for row in rows {
@@ -73,7 +65,9 @@ pub(crate) fn check_transfer(
             let id = row.identity.ok_or_else(|| CoreApiError::Conflict(format!(
                 "account {address} requires an identity; reconcile the directory and run --backfill-identities"
             )))?;
-            if addresses.insert(address, id).is_some_and(|old| old != id)
+            if addresses
+                .insert(address, (id, row.active))
+                .is_some_and(|old| old != (id, row.active))
                 || users
                     .insert(id.principal_id, address)
                     .is_some_and(|old| old != address)
