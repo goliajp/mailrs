@@ -61,7 +61,7 @@ struct SettingsView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: Self.versionString)
-                    LabeledContent("API", value: AppConfig.apiBaseURL.absoluteString)
+                    LabeledContent("API", value: app.server.origin.absoluteString)
                 }
             }
             .task(id: app.authStore.authInfo?.token) {

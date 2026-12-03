@@ -10,18 +10,21 @@ final class AuthStore {
     private let keychain: KeychainTokenStore
     private let userDefaults: UserDefaults
 
-    private static let metaKey = "mailrs_auth_meta"
-    private static let rememberedEmailKey = "mailrs_last_address"
+    private let metaKey: String
+    private let rememberedEmailKey: String
 
     var isAuthenticated: Bool { authInfo != nil }
 
     var rememberedEmail: String? {
-        get { userDefaults.string(forKey: Self.rememberedEmailKey) }
-        set { userDefaults.set(newValue, forKey: Self.rememberedEmailKey) }
+        get { userDefaults.string(forKey: rememberedEmailKey) }
+        set { userDefaults.set(newValue, forKey: rememberedEmailKey) }
     }
 
-    init(keychain: KeychainTokenStore = KeychainTokenStore(), userDefaults: UserDefaults = .standard) {
-        self.keychain = keychain
+    init(keychain: KeychainTokenStore? = nil, userDefaults: UserDefaults = .standard, server: MailServer = .hosted) {
+        let suffix = server.credentialSuffix
+        self.keychain = keychain ?? KeychainTokenStore(account: "session" + suffix)
+        metaKey = "mailrs_auth_meta" + suffix
+        rememberedEmailKey = "mailrs_last_address" + suffix
         self.userDefaults = userDefaults
     }
 
@@ -29,7 +32,7 @@ final class AuthStore {
         defer { isRestoring = false }
 
         guard let token = keychain.load(),
-              let data = userDefaults.data(forKey: Self.metaKey),
+              let data = userDefaults.data(forKey: metaKey),
               let meta = try? JSONCoders.decoder.decode(AuthInfoMeta.self, from: data) else {
             authInfo = nil
             return
@@ -55,14 +58,14 @@ final class AuthStore {
             send_as: info.send_as
         )
         let data = try JSONCoders.encoder.encode(meta)
-        userDefaults.set(data, forKey: Self.metaKey)
+        userDefaults.set(data, forKey: metaKey)
         authInfo = info
         rememberedEmail = info.address
     }
 
     func signOut() {
         keychain.clear()
-        userDefaults.removeObject(forKey: Self.metaKey)
+        userDefaults.removeObject(forKey: metaKey)
         authInfo = nil
     }
 }

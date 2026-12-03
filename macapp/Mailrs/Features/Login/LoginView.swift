@@ -2,6 +2,10 @@ import SwiftUI
 
 struct LoginView: View {
     @State var model: LoginModel
+    let server: MailServer
+    let selectServer: (MailServer) -> Void
+    @State private var editingServer = false
+    @State private var serverAddress = ""
     @FocusState private var focusedField: Field?
 
     private enum Field { case email, password, totp }
@@ -19,6 +23,14 @@ struct LoginView: View {
                     switch model.stage {
                     case .credentials:
                         credentialsForm
+                        #if os(macOS)
+                        Button(server.origin.absoluteString) {
+                            serverAddress = server.origin.absoluteString
+                            editingServer = true
+                        }
+                        .help("更改邮箱服务器")
+                        .disabled(model.isSubmitting)
+                        #endif
                     case .totp, .administrator:
                         totpForm
                     }
@@ -45,6 +57,27 @@ struct LoginView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
             }
+        }
+        .sheet(isPresented: $editingServer) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("邮箱服务器").font(.headline)
+                TextField("https://mail.example.org", text: $serverAddress)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("取消") { editingServer = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("使用此服务器") {
+                        guard let chosen = MailServer(serverAddress) else { return }
+                        editingServer = false
+                        selectServer(chosen)
+                    }
+                    .disabled(MailServer(serverAddress) == nil)
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(minWidth: 320)
         }
         .onAppear {
             focusedField = model.email.isEmpty ? .email : .password

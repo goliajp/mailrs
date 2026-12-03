@@ -26,7 +26,7 @@ actor EventsClient {
     private static let pingInterval: TimeInterval = 30
     private static let reconnectMax: TimeInterval = 30
 
-    init(wsBaseURL: URL = AppConfig.webSocketBaseURL, session: URLSession = .shared) {
+    init(wsBaseURL: URL, session: URLSession = .shared) {
         self.wsBaseURL = wsBaseURL
         self.session = session
         let (es, ec) = AsyncStream.makeStream(of: MailEvent.self, bufferingPolicy: .bufferingNewest(100))

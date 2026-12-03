@@ -1,5 +1,7 @@
 # Mailrs SwiftUI project in `macapp/`
 
+On macOS, the sign-in screen shows the selected mail server. Click its address to use your installation’s HTTPS origin, including the port when needed. Sign out before switching a signed-in mailbox. The app remembers the selection and stores credentials separately for each origin. Existing accounts on `mail.golia.ai` keep their saved sign-in.
+
 The iPhone, iPad and Mac release targets are defined in
 [`ios/project.yml`](../ios/project.yml). For those clients, use the
 [native client build and test commands](../README.md#test-the-native-clients).

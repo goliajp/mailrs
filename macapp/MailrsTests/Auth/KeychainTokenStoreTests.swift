@@ -64,6 +64,34 @@ struct KeychainTokenStoreTests {
         #expect(keychain.load() == nil)
     }
 
+    @MainActor
+    @Test("each server restores only its own mailbox and remembered address")
+    func serverIsolation() async throws {
+        let tag = UUID().uuidString.lowercased()
+        let first = try #require(MailServer("https://\(tag).example.test"))
+        let other = try #require(MailServer("https://\(tag).example.test:444"))
+        let suite = "jp.golia.mailrs.tests." + tag
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let a = AuthStore(userDefaults: defaults, server: first)
+        let b = AuthStore(userDefaults: defaults, server: other)
+        defer {
+            a.signOut()
+            b.signOut()
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let info = AuthInfo(token: "first", address: "a@example.test", display_name: nil,
+                            permissions: [], accessible_domains: [], send_as: nil)
+        try a.persist(info)
+        await b.restore()
+        #expect(b.authInfo == nil)
+        #expect(b.rememberedEmail == nil)
+        b.signOut()
+        let reopened = AuthStore(userDefaults: defaults, server: first)
+        await reopened.restore()
+        #expect(reopened.authInfo == info)
+        #expect(reopened.rememberedEmail == info.address)
+    }
+
     @Test("clear removes the token")
     func clearRemoves() throws {
         let store = Self.makeStore()

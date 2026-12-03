@@ -18,7 +18,12 @@ struct MailrsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(selectServer: { server in
+                guard !app.authStore.isAuthenticated, app.server != server else { return }
+                UserDefaults.standard.set(server.origin.absoluteString, forKey: AppConfig.serverPreference)
+                app = AppModel(server: server)
+            })
+                .id(app.server.origin)
                 .environment(app)
                 .preferredColorScheme(colorScheme)
                 .task {

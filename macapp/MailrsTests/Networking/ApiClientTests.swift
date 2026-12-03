@@ -4,6 +4,20 @@ import Foundation
 
 @Suite("ApiClient")
 struct ApiClientTests {
+    @Test("server selection keeps HTTPS, WSS and existing hosted credentials on the same origin")
+    func serverOrigin() throws {
+        let hosted = try #require(MailServer("HTTPS://MAIL.GOLIA.AI:443/"))
+        #expect(hosted == .hosted)
+        #expect(hosted.credentialSuffix == "")
+        let other = try #require(MailServer(" https://example.test:8443/ "))
+        #expect(other.origin.absoluteString == "https://example.test:8443")
+        #expect(other.webSocketOrigin.absoluteString == "wss://example.test:8443")
+        for invalid in ["http://example.test", "https://user@example.test", "https://example.test/path",
+                        "https://example.test?query", "https://example.test/#fragment"] {
+            #expect(MailServer(invalid) == nil)
+        }
+    }
+
     @Test("injects bearer token on every request")
     func bearerInjection() async throws {
         let recorder = RequestRecorder()

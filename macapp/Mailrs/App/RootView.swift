@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
+    let selectServer: (MailServer) -> Void
     @Environment(AppModel.self) private var app
     @State private var hasBootstrapped = false
 
@@ -18,7 +19,7 @@ struct RootView: View {
                 LoginView(model: LoginModel(
                     authService: app.authService,
                     authStore: app.authStore
-                ))
+                ), server: app.server, selectServer: selectServer)
             }
         }
         .onChange(of: app.authStore.isAuthenticated) { _, authenticated in

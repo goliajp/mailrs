@@ -4,6 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
+    let server: MailServer
     let authStore: AuthStore
     let apiClient: ApiClient
     let authService: AuthService
@@ -19,9 +20,11 @@ final class AppModel {
     let eventsClient: EventsClient
     var activeComposeModel: ComposeModel?
 
-    init() {
-        let store = AuthStore()
-        let api = ApiClient(baseURL: AppConfig.apiBaseURL, tokenProvider: store)
+    init(server: MailServer = .selected()) {
+        self.server = server
+        let store = AuthStore(server: server)
+        let session = URLSession(configuration: .ephemeral)
+        let api = ApiClient(baseURL: server.origin, session: session, tokenProvider: store)
         let convService = ConversationService(api: api)
         let thrService = ThreadService(api: api)
         let actService = MessageActionService(api: api)
@@ -35,11 +38,11 @@ final class AppModel {
         self.actionService = actService
         self.mailSendService = sendSvc
         self.draftService = draftSvc
-        self.attachmentService = AttachmentService(baseURL: AppConfig.apiBaseURL, tokenProvider: store)
+        self.attachmentService = AttachmentService(baseURL: server.origin, tokenProvider: store, session: session)
         self.inviteService = InviteService(api: api)
         self.mailModel = MailModel(service: convService)
         self.threadModel = ThreadModel(threadService: thrService, actionService: actService)
-        self.eventsClient = EventsClient()
+        self.eventsClient = EventsClient(wsBaseURL: server.webSocketOrigin, session: session)
     }
 
     // MARK: compose entry points
