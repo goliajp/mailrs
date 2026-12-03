@@ -563,14 +563,14 @@ RFC 7489 aggregate reports. mailrs parses any that arrive at the
 collector mailbox (`MAILRS_DMARC_REPORT_MAILBOX`, default local-part
 `dmarc`) and stores them. These endpoints read that store.
 
-Both require the `admin.domains` permission.
+Both require an instance administrator session on the management origin.
 
 ```
-curl -H "Authorization: Bearer <API_KEY>" \
-     "https://mail.example.org/api/admin/dmarc/reports?limit=50"
+curl -b management-cookies.txt \
+     "https://admin.example.org/api/admin/dmarc/reports?limit=50"
 
-curl -H "Authorization: Bearer <API_KEY>" \
-     "https://mail.example.org/api/admin/dmarc/sources?domain=example.org&days=30"
+curl -b management-cookies.txt \
+     "https://admin.example.org/api/admin/dmarc/sources?domain=example.org&days=30"
 ```
 
 `GET /api/admin/dmarc/reports` — newest reporting window first:

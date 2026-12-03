@@ -6564,6 +6564,8 @@
       "get": {
         "operationId": "listDmarcReports",
         "summary": "List inbound DMARC aggregate reports, newest window first",
+        "security": [{ "adminSession": [] }],
+        "description": "Requires an instance administrator session on the management origin.",
         "tags": [
           "Admin DMARC"
         ],
@@ -6580,6 +6582,8 @@
           }
         ],
         "responses": {
+          "401": { "description": "Management session required" },
+          "403": { "description": "Instance administrator required" },
           "200": {
             "description": "Reports",
             "content": {
@@ -6605,6 +6609,8 @@
       "get": {
         "operationId": "listDmarcSources",
         "summary": "Per-source-IP rollup with alignment rate",
+        "security": [{ "adminSession": [] }],
+        "description": "Requires an instance administrator session on the management origin.",
         "tags": [
           "Admin DMARC"
         ],
@@ -6629,6 +6635,8 @@
           }
         ],
         "responses": {
+          "401": { "description": "Management session required" },
+          "403": { "description": "Instance administrator required" },
           "200": {
             "description": "Source rollup",
             "content": {

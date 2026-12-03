@@ -11,6 +11,7 @@ export const managementPages = [
   '/admin/protocol-sign-ins',
   '/admin/overview',
   '/admin/monitor',
+  '/admin/dmarc',
   '/admin/queues',
   '/protocol',
 ] as const
@@ -43,7 +44,7 @@ export function usesManagementSession(url: string): boolean {
     /^\/api\/admin\/outbound\/paused(?:\/[^/]+\/resume)?$/.test(path) ||
     /^\/api\/management\/administrators(?:\/[^/]+\/domains)?$/.test(path) ||
     /^\/api\/admin\/accounts\/[^/]+\/protocol-password$/.test(path) ||
-    /^\/api\/admin\/(?:domains|aliases|audit-log|auth-events|protocol-logins|ops|flow|push-stats|queues)(?:\/|$)/.test(
+    /^\/api\/admin\/(?:domains|aliases|audit-log|auth-events|protocol-logins|ops|dmarc|flow|push-stats|queues)(?:\/|$)/.test(
       path
     )
   )

@@ -502,6 +502,8 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
     for path in [
         "/api/admin/flow",
         "/api/admin/push-stats?days=1",
+        "/api/admin/dmarc/reports",
+        "/api/admin/dmarc/sources?domain=east.test",
         "/api/queue",
     ] {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);

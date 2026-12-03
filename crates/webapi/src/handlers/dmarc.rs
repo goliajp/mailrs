@@ -12,23 +12,13 @@
 //! summarises.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use axum::{
-    Json,
-    extract::{Extension, Query, State},
-    http::StatusCode,
-};
+use axum::{Json, extract::Query, http::StatusCode};
 use serde::{Deserialize, Serialize};
 
-use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
-use crate::handlers::kevy_util::{require_permission, with_kevy};
+use crate::handlers::kevy_util::with_kevy;
 
 use mailrs_core_sidestate::keys::dmarc::{INDEX_KEY, REPORT_PREFIX, ROWS_PREFIX};
-
-/// Permission gating every route here. DMARC posture is domain config.
-const PERMISSION: &str = "admin.domains";
 
 /// Largest page a caller can request.
 const MAX_LIMIT: usize = 200;
@@ -134,11 +124,8 @@ pub struct SourceListResponse {
 
 /// GET /api/admin/dmarc/reports — newest reports first.
 pub async fn list_reports(
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(user)): Extension<AuthedUser>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<ReportListResponse>, StatusCode> {
-    require_permission(&state, &user, PERMISSION).await?;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
 
     let raw = with_kevy(move |c| {
@@ -166,11 +153,8 @@ pub async fn list_reports(
 
 /// GET /api/admin/dmarc/sources — per-source-IP rollup over a window.
 pub async fn list_sources(
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(user)): Extension<AuthedUser>,
     Query(q): Query<SourcesQuery>,
 ) -> Result<Json<SourceListResponse>, StatusCode> {
-    require_permission(&state, &user, PERMISSION).await?;
     let days = q.days.unwrap_or(DEFAULT_DAYS).clamp(1, 365);
     let cutoff = now_secs() - days * 86_400;
 

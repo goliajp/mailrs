@@ -13,7 +13,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/administrators': 'management-session',
   '/admin/aliases': 'admin.aliases',
   '/admin/audit-log': 'super',
-  '/admin/dmarc': 'admin.domains',
+  '/admin/dmarc': 'management-session',
   '/admin/domains': 'admin.domains',
   '/admin/email-groups': 'admin.accounts',
   '/admin/greylist': 'admin.greylist',

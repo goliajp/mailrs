@@ -148,14 +148,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::admin::list_webhooks),
         )
         .route(
-            "/api/admin/dmarc/reports",
-            get(handlers::dmarc::list_reports),
-        )
-        .route(
-            "/api/admin/dmarc/sources",
-            get(handlers::dmarc::list_sources),
-        )
-        .route(
             "/api/admin/password-clear/preview",
             post(handlers::admin_password_clear::preview),
         )
@@ -353,6 +345,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/dmarc/reports",
+            get(handlers::dmarc::list_reports),
+        )
+        .route(
+            "/api/admin/dmarc/sources",
+            get(handlers::dmarc::list_sources),
+        )
         .merge(ops::ops_routes())
         .route("/api/queue", get(handlers::complete::get_queue_stats))
         .route("/api/admin/flow", get(crate::handlers::admin_flow::flow))

@@ -177,6 +177,7 @@ async fn each_admin_route_lets_in_only_whom_it_names() {
                 // These REST endpoints now require an independent management
                 // session, including for holders of a mailbox super-admin grant.
                 let management_only = template.starts_with("/api/admin/ops/")
+                    || template.starts_with("/api/admin/dmarc/")
                     || matches!(
                         *template,
                         "/api/admin/domains"

@@ -3886,7 +3886,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List inbound DMARC aggregate reports, newest window first */
+        /**
+         * List inbound DMARC aggregate reports, newest window first
+         * @description Requires an instance administrator session on the management origin.
+         */
         get: operations["listDmarcReports"];
         put?: never;
         post?: never;
@@ -3903,7 +3906,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Per-source-IP rollup with alignment rate */
+        /**
+         * Per-source-IP rollup with alignment rate
+         * @description Requires an instance administrator session on the management origin.
+         */
         get: operations["listDmarcSources"];
         put?: never;
         post?: never;
@@ -13346,6 +13352,20 @@ export interface operations {
                     };
                 };
             };
+            /** @description Management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listDmarcSources: {
@@ -13375,6 +13395,20 @@ export interface operations {
                         reports?: number;
                     };
                 };
+            };
+            /** @description Management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

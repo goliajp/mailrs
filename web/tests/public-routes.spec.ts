@@ -488,10 +488,13 @@ test('delegating hosted domains reveals one enrollment code and updates the admi
 test('delegated administrators see their domains without instance hosting controls', async ({ page }) => {
   await page.route('**/api/management/session', route => route.fulfill({json:{username:'regional',csrf_token:'proof',scope:{kind:'domains',domains:['east.test']}}}))
   await page.route('**/api/admin/domains', route => route.fulfill({json:{can_manage_hosting:false,items:[{name:'east.test',created_at:1}]}}))
-  await page.goto('/admin/administrators')
+  await page.goto('/admin/dmarc')
   await expect(page).toHaveURL(/\/admin\/domains$/)
   await expect(page.getByRole('row',{name:/east\.test/})).toBeVisible()
   await expect(page.getByRole('link',{name:'Instance administrators'})).toHaveCount(0)
+  await expect(page.getByRole('link',{name:'DMARC',exact:true})).toHaveCount(0)
+  await page.goto('/admin/administrators')
+  await expect(page).toHaveURL(/\/admin\/domains$/)
   await expect(page.getByRole('button',{name:'Add domain',exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Delete',exact:true})).toHaveCount(0)
   await page.route('**/api/admin/aliases', route => route.fulfill({json:{items:[{
