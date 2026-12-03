@@ -23,12 +23,7 @@ import {
   wireLogin,
 } from '@/wire/endpoints/auth'
 import { WireErrorException } from '@/wire/errors'
-
-type OidcClientConfig = {
-  enabled: boolean
-  login_url?: string
-  provider_name?: string
-}
+import type { WireOidcConfig } from '@/wire/schemas/auth'
 
 /** Display names for the provider keys the backend reports. */
 const PROVIDER_LABELS: Record<string, string> = {
@@ -66,7 +61,7 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [oidcConfig, setOidcConfig] = useState<null | OidcClientConfig>(null)
+  const [oidcConfig, setOidcConfig] = useState<null | WireOidcConfig>(null)
   const [externalProviders, setExternalProviders] = useState<string[]>([])
   const [rememberMe, setRememberMe] = useState(Boolean(address))
   const [totpRequired, setTotpRequired] = useState(false)
@@ -99,9 +94,19 @@ export function Login() {
   // fetch OIDC config
   useEffect(() => {
     wireGetOidcConfig()
-      .then((cfg) => setOidcConfig(cfg as unknown as OidcClientConfig))
+      .then(setOidcConfig)
       .catch(() => {})
   }, [])
+
+  const oidcProviders = oidcConfig?.enabled
+    ? (oidcConfig.providers ?? [
+        {
+          id: 'primary',
+          name: oidcConfig.provider_name ?? 'SSO',
+          login_url: oidcConfig.login_url ?? '/api/auth/oidc/login',
+        },
+      ])
+    : []
 
   // Which third-party sign-ins this deployment actually has credentials for.
   // An unconfigured provider is absent rather than a button leading nowhere.
@@ -316,7 +321,7 @@ export function Login() {
           {t('login.backToLogin')}
         </ActionButton>
       ) : (
-        <div className="flex justify-center gap-4">
+        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           <ActionButton
             className="text-sm"
             onClick={() => openRecovery('forgot-password')}
@@ -333,6 +338,11 @@ export function Login() {
           >
             {t('login.haveResetCode')}
           </ActionButton>
+          {oidcConfig?.management_console_url && (
+            <ActionLink href={oidcConfig.management_console_url} variant="inline">
+              {t('adminLogin.title')}
+            </ActionLink>
+          )}
         </div>
       )}
 
@@ -345,19 +355,24 @@ export function Login() {
         </Alert>
       )}
 
-      {!totpRequired && (oidcConfig?.enabled || externalProviders.length > 0) && (
+      {!totpRequired && (oidcProviders.length > 0 || externalProviders.length > 0) && (
         <>
           <div className="flex items-center gap-3">
             <div className="bg-border h-px flex-1" />
             <span className="text-fg-muted text-xs">{t('login.or')}</span>
             <div className="bg-border h-px flex-1" />
           </div>
-          {oidcConfig?.enabled && (
-            <ActionLink className="w-full" href={oidcConfig.login_url} variant="outline">
+          {oidcProviders.map((provider) => (
+            <ActionLink
+              className="w-full"
+              href={provider.login_url}
+              key={provider.id}
+              variant="outline"
+            >
               <ExternalLink className="h-4 w-4" />
-              {t('login.signInWith', { provider: oidcConfig.provider_name ?? 'SSO' })}
+              {t('login.signInWith', { provider: provider.name })}
             </ActionLink>
-          )}
+          ))}
           {externalProviders.map((key) => (
             <ActionLink
               className="w-full"

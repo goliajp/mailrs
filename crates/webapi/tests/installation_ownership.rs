@@ -27,6 +27,22 @@ async fn the_recipient_accepts_with_its_own_passkey_and_encrypted_kit_proof() {
         std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
     }
     let live = live::start(&url).await;
+    let discovery: Value = live
+        .http
+        .get(format!("{}/api/auth/oidc/config", live.base))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        discovery["management_console_url"],
+        format!("{}/admin/login", operator::ORIGIN)
+    );
+
     let mut db = kevy_client::Connection::connect(&url).unwrap();
     let owner = operator::operator(&live, &url).await;
     live.add_account("mail@example.test", "mailbox-password")

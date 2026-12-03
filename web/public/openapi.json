@@ -7034,15 +7034,51 @@
     },
     "/api/auth/oidc/config": {
       "get": {
-        "summary": "Get auth oidc config",
-        "description": "Stub — full schema TBD.",
+        "summary": "Discover sign-in options",
+        "description": "Returns mailbox single sign-on providers and the independently configured administrator sign-in URL.",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "required": [
+                    "enabled",
+                    "providers"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "login_url"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "login_url": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "management_console_url": {
+                      "type": "string",
+                      "format": "uri",
+                      "nullable": true
+                    }
+                  }
                 }
               }
             }

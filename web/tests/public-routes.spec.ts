@@ -16,6 +16,19 @@ test('a new mailbox user can find the provisioning instructions before signing i
   await expect(page).toHaveURL(/\/login$/)
 })
 
+test('a signed-out operator can reach the independent console alongside mailbox SSO', async ({ page }) => {
+  const consoleUrl = 'https://admin.example.test/admin/login'
+  await page.route('**/api/auth/oidc/config', route => route.fulfill({ json: {
+    enabled: true, management_console_url: consoleUrl,
+    providers: [{ id: 'primary', name: 'Company', login_url: '/api/auth/oidc/login' }],
+  } }))
+  await page.route(consoleUrl, route => route.fulfill({ body: 'Management origin' }))
+  await page.goto('/login')
+  await expect(page.getByRole('link', { name: 'Sign in with Company' })).toHaveAttribute('href', '/api/auth/oidc/login')
+  await page.getByRole('link', { name: 'Administrator sign-in' }).click()
+  await expect(page).toHaveURL(consoleUrl)
+})
+
 test.describe('touch sign-in', () => {
   test.use({ hasTouch: true, viewport: { height: 700, width: 320 } })
 

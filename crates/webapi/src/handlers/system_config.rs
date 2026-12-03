@@ -44,6 +44,7 @@ pub async fn oidc_config() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "enabled": enabled,
         "providers": providers,
+        "management_console_url": super::management_enrollment::console_url(),
     }))
 }
 

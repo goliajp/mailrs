@@ -3246,8 +3246,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get auth oidc config
-         * @description Stub — full schema TBD.
+         * Discover sign-in options
+         * @description Returns mailbox single sign-on providers and the independently configured administrator sign-in URL.
          */
         get: {
             parameters: {
@@ -3264,7 +3264,16 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": {
+                            enabled: boolean;
+                            providers: {
+                                id: string;
+                                name: string;
+                                login_url: string;
+                            }[];
+                            /** Format: uri */
+                            management_console_url?: string | null;
+                        };
                     };
                 };
             };

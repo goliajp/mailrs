@@ -22,7 +22,21 @@ export const oidcConfigSchema = z.object({
   enabled: z.boolean().default(false),
   login_url: z.string().optional(),
   provider_name: z.string().optional(),
-  providers: z.array(z.unknown()).optional(),
+  management_console_url: z
+    .string()
+    .refine((value) => {
+      try {
+        const url = new URL(value)
+        return url.protocol === 'https:' && !url.username && !url.password
+      } catch {
+        return false
+      }
+    })
+    .optional()
+    .catch(undefined),
+  providers: z
+    .array(z.object({ id: z.string(), login_url: z.string(), name: z.string() }))
+    .optional(),
 })
 
 export type WireOidcConfig = z.infer<typeof oidcConfigSchema>
