@@ -4,6 +4,8 @@ mod delivery_reports;
 #[path = "management_enrollment/forwards.rs"]
 mod forwards;
 mod live;
+#[path = "management_enrollment/maintenance.rs"]
+mod maintenance;
 #[path = "live/management.rs"]
 mod management;
 #[path = "management_enrollment/oauth_clients.rs"]
@@ -35,9 +37,17 @@ use webauthn_authenticator_rs::{prelude::*, softpasskey::SoftPasskey};
 async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     const ORIGIN: &str = "https://admin.example.test";
     let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let maildir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(maildir.path().join("maintenance.test/operator/new")).unwrap();
+    std::fs::write(
+        maildir.path().join("maintenance.test/operator/new/sample"),
+        b"sample",
+    )
+    .unwrap();
     // This integration binary contains only this test.
     unsafe {
         std::env::set_var("MAILRS_ADMIN_ORIGIN", ORIGIN);
+        std::env::set_var("MAILRS_MAILDIR", maildir.path());
         std::env::set_var("MAILRS_KEVY_URL", &url);
     }
     let live = live::start(&url).await;
@@ -910,6 +920,16 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         owner["id"].as_str().unwrap(),
         &cookie,
         csrf,
+    )
+    .await;
+    maintenance::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        &cookie,
+        csrf,
+        &owner["id"],
     )
     .await;
     forwards::check(

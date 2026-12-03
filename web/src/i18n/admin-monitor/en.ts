@@ -1,5 +1,9 @@
 /** Interface text of the admin monitoring page (the ops daemon); spread into the main dictionaries. */
 export const adminMonitorEn = {
+  'admin.monitor.countMaildir': 'Count Maildir files',
+  'admin.monitor.countingMaildir': 'Counting files…',
+  'admin.monitor.maildirCount':
+    'Maildir contains {users} mailboxes and {messages} message files in cur and new.',
   'admin.monitor.accepted250': 'Accepted by the receiving server (250)',
   'admin.monitor.actionFailed': 'Not done: {message}',
   'admin.monitor.alerts': 'Current alerts',

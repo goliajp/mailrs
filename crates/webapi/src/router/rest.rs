@@ -97,14 +97,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     axum::Router::new()
         .merge(directory::directory_routes())
         .route(
-            "/api/admin/reconcile-maildir",
-            post(handlers::admin::reconcile_maildir),
-        )
-        .route(
-            "/api/admin/cache/flush-conversations",
-            post(handlers::admin::flush_conversations_cache),
-        )
-        .route(
             "/api/admin/password-clear/preview",
             post(handlers::admin_password_clear::preview),
         )
@@ -468,6 +460,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/accounts/{address}/forwards",
             get(handlers::admin::get_account_forwards).put(handlers::admin::set_account_forwards),
+        )
+        .route(
+            "/api/admin/reconcile-maildir",
+            post(handlers::admin::reconcile_maildir),
+        )
+        .route(
+            "/api/admin/cache/flush-conversations",
+            post(handlers::admin::flush_conversations_cache),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

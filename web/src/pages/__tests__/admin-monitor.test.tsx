@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +27,8 @@ function stub(state: unknown) {
       const path = String(input)
       calls.push(path)
       let body: unknown = {}
+      if (path === '/api/management/session') body = { csrf_token: 'proof' }
+      if (path === '/api/admin/reconcile-maildir') body = { users_scanned: 2, messages_seen: 7 }
       if (path.startsWith(STATE)) body = state
       if (path.startsWith(HISTORY)) body = history
       return new Response(JSON.stringify(body), {
@@ -53,6 +55,17 @@ function renderPage() {
 }
 
 describe('admin monitoring page', () => {
+  it('scans the maildir only when the administrator requests it', async () => {
+    const calls = stub(reached())
+    renderPage()
+    expect(calls).not.toContain('/api/admin/reconcile-maildir')
+    fireEvent.click(screen.getByRole('button', { name: 'Count Maildir files' }))
+    expect(
+      await screen.findByText('Maildir contains 2 mailboxes and 7 message files in cur and new.')
+    ).toBeTruthy()
+    expect(calls.filter((path) => path === '/api/admin/reconcile-maildir')).toHaveLength(1)
+  })
+
   it('lists the alerts that are not ok, with the first step', async () => {
     stub(reached())
     renderPage()

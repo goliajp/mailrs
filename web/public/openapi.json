@@ -7119,83 +7119,98 @@
     },
     "/api/admin/reconcile-maildir": {
       "post": {
-        "summary": "Reconcile maildir files into the message index (split-brain repair)",
-        "description": "Walks the maildir tree and indexes files that have no messages row, through the same uid-allocation/threading path as live delivery. dry_run reports the gap without writing. Requires internal.rpc.",
+        "summary": "Count Maildir mailboxes and message files",
+        "description": "Read-only count of active mailbox directories and regular files in their cur and new directories.",
         "tags": [
           "admin"
         ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "dry_run": {
-                    "type": "boolean",
-                    "default": false
-                  }
-                }
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
-            "description": "Reconciliation report",
+            "description": "File counts",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "users_scanned",
+                    "messages_seen"
+                  ],
                   "properties": {
-                    "dry_run": {
-                      "type": "boolean"
+                    "users_scanned": {
+                      "type": "integer",
+                      "minimum": 0
                     },
-                    "report": {
-                      "type": "object",
-                      "properties": {
-                        "scanned": {
-                          "type": "integer"
-                        },
-                        "missing": {
-                          "type": "integer"
-                        },
-                        "repaired": {
-                          "type": "integer"
-                        },
-                        "missing_by_user": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "integer"
-                          }
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        }
-                      }
+                    "messages_seen": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
+          },
+          "503": {
+            "description": "Maildir or audit storage unavailable"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/cache/flush-conversations": {
       "post": {
-        "summary": "Flush the conversation-list cache",
+        "summary": "Acknowledge a legacy conversation cache flush",
         "tags": [
           "admin"
         ],
         "responses": {
           "204": {
-            "description": "Cache flushed; empty body"
+            "description": "Request audited; the server has no separate conversation cache"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
+          },
+          "503": {
+            "description": "Audit storage unavailable"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/dane/tlsa": {

@@ -1,6 +1,10 @@
 import type { AdminMonitorKey } from './en'
 
 export const adminMonitorZh: Record<AdminMonitorKey, string> = {
+  'admin.monitor.countMaildir': '统计 Maildir 文件',
+  'admin.monitor.countingMaildir': '正在统计文件…',
+  'admin.monitor.maildirCount':
+    'Maildir 共有 {users} 个邮箱，cur 和 new 目录内有 {messages} 个邮件文件。',
   'admin.monitor.accepted250': '被收信服务器接受（250）',
   'admin.monitor.actionFailed': '没有完成：{message}',
   'admin.monitor.alerts': '当前告警',

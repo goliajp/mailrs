@@ -1,3 +1,5 @@
+import { z } from '@/lib/zod'
+
 import { wireFetch } from '../client'
 import {
   opsDoneSchema,
@@ -58,3 +60,11 @@ function maintenanceBody(action: MaintenanceAction, reason: string, forSecs: nul
   if (action === 'end' || forSecs === null) return { action, reason }
   return { action, for_secs: forSecs, reason }
 }
+
+const maildirCount = z.object({
+  messages_seen: z.number().int().nonnegative(),
+  users_scanned: z.number().int().nonnegative(),
+})
+
+export const wireCountMaildir = () =>
+  wireFetch(maildirCount, { method: 'POST', path: '/admin/reconcile-maildir' })

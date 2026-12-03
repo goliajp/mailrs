@@ -1115,42 +1115,54 @@ curl -X POST https://mail.example.org/api/mail/ai/reply-suggest \
   -d '{"thread_id": "..."}'
 ```
 
-### Account Management (requires admin.accounts)
+### Account management
+
+Use the management origin and a signed-in administrator session. Obtain
+ADMIN_CSRF from GET /api/management/session. Directory reads are scoped
+to the administrator’s domains. Managing forwards, sender grants, deletion
+and restoration requires instance scope. The account creation example reads
+address, display_name and password from a private JSON file.
 
 ```
 # list accounts
-curl https://mail.example.org/api/admin/accounts \
-  -H "Authorization: Bearer mlrs_..."
+curl "$MANAGEMENT_ORIGIN/api/admin/accounts" \
+  -b management-cookies.txt
 
 # create account
-curl -X POST https://mail.example.org/api/admin/accounts \
-  -H "Authorization: Bearer mlrs_..." \
+curl -X POST "$MANAGEMENT_ORIGIN/api/admin/accounts" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF" \
   -H "Content-Type: application/json" \
-  -d '{"address": "new@example.org", "domain": "example.org", "display_name": "New User", "password": "secret"}'
+  --data-binary @new-account.json
 
 # copy everything delivered to an account into another account's mailbox
-curl -X PUT https://mail.example.org/api/admin/accounts/alerts@example.org/forwards \
-  -H "Authorization: Bearer $TOKEN" \
+curl -X PUT "$MANAGEMENT_ORIGIN/api/admin/accounts/alerts@example.org/forwards" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF" \
   -H "Content-Type: application/json" \
   -d '{"forward_to": ["admin@example.org"]}'
 
 # grant an account one more From address
-curl -X PUT https://mail.example.org/api/admin/accounts/support@example.org/send-as \
-  -H "Authorization: Bearer $TOKEN" \
+curl -X PUT "$MANAGEMENT_ORIGIN/api/admin/accounts/support@example.org/send-as" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF" \
   -H "Content-Type: application/json" \
   -d '{"send_as": ["noreply@example.org"]}'
 
-# count mailboxes and message files
-curl -X POST https://mail.example.org/api/admin/reconcile-maildir \
-  -H "Authorization: Bearer $TOKEN"
+# count mailboxes and message files with the instance administrator session
+curl -X POST "$MANAGEMENT_ORIGIN/api/admin/reconcile-maildir" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF"
 
 # remove account
-curl -X DELETE https://mail.example.org/api/admin/accounts/old@example.org \
-  -H "Authorization: Bearer mlrs_..."
+curl -X DELETE "$MANAGEMENT_ORIGIN/api/admin/accounts/old@example.org" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF"
 
-# restore it before its purge (super administrator, recent confirmation)
-curl -X POST https://mail.example.org/api/admin/accounts/old@example.org/restore \
-  -H "Authorization: Bearer mlrs_..."
+# restore it before its purge (instance administrator, recent passkey sign-in)
+curl -X POST "$MANAGEMENT_ORIGIN/api/admin/accounts/old@example.org/restore" \
+  -b management-cookies.txt -H "Origin: $MANAGEMENT_ORIGIN" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF"
 ```
 
 ### Installation administrator session

@@ -4305,44 +4305,52 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reconcile maildir files into the message index (split-brain repair)
-         * @description Walks the maildir tree and indexes files that have no messages row, through the same uid-allocation/threading path as live delivery. dry_run reports the gap without writing. Requires internal.rpc.
+         * Count Maildir mailboxes and message files
+         * @description Read-only count of active mailbox directories and regular files in their cur and new directories.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    "X-Mailrs-Admin-CSRF": string;
+                };
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
-                content: {
-                    "application/json": {
-                        /** @default false */
-                        dry_run?: boolean;
-                    };
-                };
-            };
+            requestBody?: never;
             responses: {
-                /** @description Reconciliation report */
+                /** @description File counts */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            dry_run?: boolean;
-                            report?: {
-                                scanned?: number;
-                                missing?: number;
-                                repaired?: number;
-                                missing_by_user?: {
-                                    [key: string]: number;
-                                };
-                                errors?: string[];
-                            };
+                            users_scanned: number;
+                            messages_seen: number;
                         };
                     };
+                };
+                /** @description Independent management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Scope, recent authentication, origin or CSRF proof refused */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Maildir or audit storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -4361,18 +4369,41 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Flush the conversation-list cache */
+        /** Acknowledge a legacy conversation cache flush */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    "X-Mailrs-Admin-CSRF": string;
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Cache flushed; empty body */
+                /** @description Request audited; the server has no separate conversation cache */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Independent management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Scope, recent authentication, origin or CSRF proof refused */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Audit storage unavailable */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };

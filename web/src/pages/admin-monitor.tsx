@@ -1,6 +1,7 @@
 import type { WireOpsHistory, WireOpsState } from '@/wire/schemas/ops'
 
-import { useQuery } from '@tanstack/react-query'
+import { Alert, Button } from '@goliapkg/gds'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { AlertsTable } from '@/components/admin-monitor/alerts-table'
 import { CspPanel } from '@/components/admin-monitor/csp-panel'
@@ -12,7 +13,7 @@ import { AdminErrorState, AdminPageShell, AdminTableSkeleton } from '@/component
 import { useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
-import { wireOpsHistory, wireOpsState } from '@/wire/endpoints/ops'
+import { wireCountMaildir, wireOpsHistory, wireOpsState } from '@/wire/endpoints/ops'
 
 type Query<T> = { data?: null | T; error: Error | null; isPending: boolean; refetch: () => unknown }
 
@@ -25,6 +26,7 @@ type Query<T> = { data?: null | T; error: Error | null; isPending: boolean; refe
  */
 export function AdminMonitor() {
   const t = useT()
+  const count = useMutation({ mutationFn: wireCountMaildir })
   const state = useQuery({
     queryKey: adminKeys.opsState(),
     refetchInterval: 30_000,
@@ -38,7 +40,31 @@ export function AdminMonitor() {
     queryFn: ({ signal }) => wireOpsHistory(signal),
   })
   return (
-    <AdminPageShell subtitle={t('admin.monitor.subtitle')} title={t('admin.monitor.title')}>
+    <AdminPageShell
+      actions={
+        <Button
+          disabled={count.isPending}
+          onClick={() => count.mutate()}
+          size="sm"
+          variant="secondary"
+        >
+          {t(count.isPending ? 'admin.monitor.countingMaildir' : 'admin.monitor.countMaildir')}
+        </Button>
+      }
+      subtitle={t('admin.monitor.subtitle')}
+      title={t('admin.monitor.title')}
+    >
+      {count.isError && (
+        <AdminErrorState error={count.error} what={t('admin.monitor.countMaildir')} />
+      )}
+      {count.data && (
+        <Alert role="status" variant="info">
+          {t('admin.monitor.maildirCount', {
+            users: count.data.users_scanned,
+            messages: count.data.messages_seen,
+          })}
+        </Alert>
+      )}
       <Body history={history} state={state} />
     </AdminPageShell>
   )

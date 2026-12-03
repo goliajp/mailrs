@@ -12,7 +12,6 @@ use mailrs_core_api::method::admin as wire;
 
 use crate::WebState;
 use crate::handlers::admin::*;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 use crate::handlers::management_login::ManagementAdministrator;
 
@@ -208,11 +207,13 @@ pub async fn delete_account_sieve(
 /// files under `MAILRS_MAILDIR`. Read-only, and it does not compare them
 /// with fastcore's index: indexing missed files is fastcore's self-heal.
 pub async fn reconcile_maildir(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    super::audit::record_required(&operator.id, "maildir.count", "", "")?;
     let root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
-    let (users_scanned, messages_seen) = count_maildir(std::path::Path::new(&root));
+    let (users_scanned, messages_seen) = scan_maildir(root)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(serde_json::json!({
         "users_scanned": users_scanned,
         "messages_seen": messages_seen,
@@ -223,30 +224,41 @@ pub async fn reconcile_maildir(
 /// `<domain>/<local>/{cur,new}`. Dot-directories at the top are not
 /// domains: `.deleted/` holds the mailboxes of deleted accounts, `.spool/`
 /// the inbound queue. Shared by the REST route and the MCP tool.
-pub(crate) fn count_maildir(root: &std::path::Path) -> (u64, u64) {
-    let is_dir = |e: &std::fs::DirEntry| e.file_type().map(|t| t.is_dir()).unwrap_or(false);
-    let mut users = 0u64;
-    let mut messages = 0u64;
-    let Ok(domains) = std::fs::read_dir(root) else {
-        return (0, 0);
-    };
-    for domain in domains.flatten() {
-        if !is_dir(&domain) || domain.file_name().to_string_lossy().starts_with('.') {
+pub(crate) async fn scan_maildir(root: String) -> std::io::Result<(u64, u64)> {
+    tokio::task::spawn_blocking(move || count_maildir(std::path::Path::new(&root))).await?
+}
+
+fn count_maildir(root: &std::path::Path) -> std::io::Result<(u64, u64)> {
+    let mut users = 0;
+    let mut messages = 0;
+    for domain in std::fs::read_dir(root)? {
+        let domain = domain?;
+        if !domain.file_type()?.is_dir() || domain.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
-        let Ok(user_dirs) = std::fs::read_dir(domain.path()) else {
-            continue;
-        };
-        for u in user_dirs.flatten().filter(is_dir) {
+        for user in std::fs::read_dir(domain.path())? {
+            let user = user?;
+            if !user.file_type()?.is_dir() {
+                continue;
+            }
             users += 1;
             for sub in ["cur", "new"] {
-                if let Ok(items) = std::fs::read_dir(u.path().join(sub)) {
-                    messages += items.count() as u64;
+                let path = user.path().join(sub);
+                match std::fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.is_dir() => (),
+                    Ok(_) => continue,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(e),
+                }
+                for file in std::fs::read_dir(path)? {
+                    if file?.file_type()?.is_file() {
+                        messages += 1;
+                    }
                 }
             }
         }
     }
-    (users, messages)
+    Ok((users, messages))
 }
 
 /// GET /api/admin/suppressions — every address outbound mail is held
@@ -320,10 +332,14 @@ pub async fn clear_suppressions(
 /// architecture (kevy is the source of truth, no separate cache).
 /// Returns 204 so admin panels showing this button don't hang.
 pub async fn flush_conversations_cache(
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
 ) -> Result<StatusCode, StatusCode> {
-    super::audit::record(&actor, "cache.flush_conversations", "", "no-op in fastcore");
+    super::audit::record_required(
+        &operator.id,
+        "cache.flush_conversations",
+        "",
+        "no-op in fastcore",
+    )?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -410,6 +426,8 @@ mod tests {
         mk("example.test/bob/cur", 0);
         mk(".deleted/example.test/carol.1760000000/cur", 5);
         mk(".spool/incoming/new", 3);
-        assert_eq!(count_maildir(root.path()), (2, 3));
+        std::fs::create_dir(root.path().join("example.test/alice/cur/subdir")).unwrap();
+        assert_eq!(count_maildir(root.path()).unwrap(), (2, 3));
+        assert!(count_maildir(&root.path().join("missing")).is_err());
     }
 }

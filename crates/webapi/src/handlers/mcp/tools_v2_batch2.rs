@@ -22,8 +22,9 @@ impl MailrsMcpService {
         self.require_route(&user, "/api/admin/reconcile-maildir")
             .await?;
         let root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
-        let (users_scanned, messages_seen) =
-            crate::handlers::admin_ops::count_maildir(std::path::Path::new(&root));
+        let (users_scanned, messages_seen) = crate::handlers::admin_ops::scan_maildir(root.clone())
+            .await
+            .map_err(|_| McpError::internal_error("maildir scan unavailable", None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({
                 "users_scanned": users_scanned,

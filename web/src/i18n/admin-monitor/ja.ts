@@ -1,6 +1,10 @@
 import type { AdminMonitorKey } from './en'
 
 export const adminMonitorJa: Record<AdminMonitorKey, string> = {
+  'admin.monitor.countMaildir': 'Maildir のファイルを集計',
+  'admin.monitor.countingMaildir': '集計中…',
+  'admin.monitor.maildirCount':
+    'Maildir にメールボックスが {users} 件あり、cur と new にメールファイルが {messages} 件あります。',
   'admin.monitor.accepted250': '受信サーバーが受け付けました（250）',
   'admin.monitor.actionFailed': '実行できませんでした：{message}',
   'admin.monitor.alerts': '現在のアラート',

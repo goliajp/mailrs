@@ -115,7 +115,7 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - PUT /api/auth/service-grants/{id} — confirmed mailbox owner consents to a registered service; with send_mail, optional send_as lists the exact additional From addresses. An existing grant ID is immutable. Both consent and the current explicit mailbox grant are required on every alias send.
 - GET/PUT /api/admin/accounts/{address}/send-as — the addresses an account was granted to send as, besides its own and its email groups (instance administrator session, recent authentication and management CSRF for writes)
 - GET /api/admin/auth-events — sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first; filter with account, source, result, channel, since, until, limit (instance administrator session)
-- POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; read-only (admin)
+- POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; instance management session, recent authentication, management Origin and X-Mailrs-Admin-CSRF required
 
 ### Mock mail (disposable test mailboxes)
 Addresses `{namespace}.{any-tag}@mock.example.org` receive mail that never reaches a real mailbox; nothing is ever sent outward from them. Kept 3 days, 500 messages per namespace. An agent key with scope `mock` (or `mock:{namespace}`) reaches only this.
