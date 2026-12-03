@@ -22,8 +22,7 @@ extension MailrsClient {
 
 
     /// `DELETE /api/admin/suppressions` — clears the whole set. The
-    /// endpoint takes no address: it is all or nothing, which is why
-    /// the screen asks before calling it.
+    /// screen asks before issuing the unfiltered request.
     func clearSuppressions() async throws {
         try await verb("DELETE", "/api/admin/suppressions")
     }

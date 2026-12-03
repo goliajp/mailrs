@@ -46,9 +46,31 @@ extension Wire {
     }
 
 
-    /// Addresses the sender refuses to try again, as bare strings.
     struct SuppressionList: Decodable, Sendable {
         let items: [String]
+
+        private struct Entry: Decodable {
+            let email: String
+
+            init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if let legacyAddress = try? value.decode(String.self) {
+                    email = legacyAddress
+                } else {
+                    let row = try decoder.container(keyedBy: CodingKeys.self)
+                    email = try row.decode(String.self, forKey: .email)
+                }
+            }
+
+            private enum CodingKeys: String, CodingKey { case email }
+        }
+
+        private enum CodingKeys: String, CodingKey { case items }
+
+        init(from decoder: Decoder) throws {
+            let list = try decoder.container(keyedBy: CodingKeys.self)
+            items = try list.decode([Entry].self, forKey: .items).map(\.email)
+        }
     }
 
 

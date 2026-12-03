@@ -816,7 +816,10 @@ class H(BaseHTTPRequestHandler):
                 self._send({"items": WEBHOOKS.get(who, [])})
             return
         if self.path.split("?")[0] == "/api/admin/suppressions":
-            self._send({"items": SUPPRESSED})
+            self._send({"items": [
+                {"email": address, "source": "hard_bounce", "reason": "user unknown", "added_at": 42}
+                for address in SUPPRESSED
+            ]})
             return
         if self.path.split("?")[0] == "/api/admin/aliases":
             self._send({"items": ALIASES})

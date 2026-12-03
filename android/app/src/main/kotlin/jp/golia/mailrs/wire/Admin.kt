@@ -2,6 +2,10 @@ package jp.golia.mailrs.wire
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 /**
  * The operator's half of the API.
@@ -150,7 +154,13 @@ object Admin {
 
     /** Addresses the sender refuses to try again. */
     @Serializable
-    data class SuppressionList(val items: List<String> = emptyList())
+    data class SuppressionList(val items: List<@Serializable(with = SuppressedAddress::class) String>)
+
+    /** Current servers include a reason and source. Older ones listed bare addresses. */
+    object SuppressedAddress : JsonTransformingSerializer<String>(String.serializer()) {
+        override fun transformDeserialize(element: JsonElement): JsonElement =
+            if (element is JsonObject) element["email"] ?: element else element
+    }
 
     /**
      * A per-user allow or block list.
