@@ -218,20 +218,28 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
         .call(Method::POST, compose, key, Some(ada.clone()))
         .await;
     assert_eq!(code, 200, "{receipt}");
-    assert!(live.audit_facts("mail.send.service").iter().any(|fact| {
-        fact["actor"] == service
-            && fact["target"] == receipt["message_id"]
-            && fact["detail"].as_str().is_some_and(|detail| {
-                detail.contains("Ada <ada@example.test>")
-                    && detail.contains(issued["credential_id"].as_str().unwrap())
-            })
-    }));
+    let facts = live.audit_facts("mail.send.service");
+    let mut matching = facts
+        .iter()
+        .filter(|f| f["target"] == receipt["message_id"]);
+    let fact = matching
+        .next()
+        .expect("service send audit for this message");
+    assert!(matching.next().is_none(), "duplicate service send audit");
+    assert_eq!(fact["actor"], service);
+    let detail: serde_json::Value = serde_json::from_str(fact["detail"].as_str().unwrap()).unwrap();
+    assert_eq!(detail["from"], "Ada <ada@example.test>");
+    assert_eq!(detail["credential_id"], issued["credential_id"]);
+    assert_eq!(detail["grant_id"], granted["id"]);
+    assert_eq!(detail["mailbox_id"], granted["owner"]["mailbox_id"]);
     live.core
         .set_send_as(address, &Default::default())
         .await
         .unwrap();
     assert_eq!(
-        live.call(Method::POST, compose, key, Some(ada)).await.0,
+        live.call(Method::POST, compose, key, Some(ada.clone()))
+            .await
+            .0,
         403
     );
     assert_eq!(
@@ -239,6 +247,12 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
             .await
             .0,
         204
+    );
+    // Reinstating the mailbox's sender permission cannot revive the revoked service credential.
+    live.core.set_send_as(address, &grants).await.unwrap();
+    assert_eq!(
+        live.call(Method::POST, compose, key, Some(ada)).await.0,
+        401
     );
     let mut changed = spec.clone();
     changed["actions"] = json!(["send_mail"]);
