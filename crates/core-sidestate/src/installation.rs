@@ -91,18 +91,17 @@ pub fn initialize(db: &mut Connection, name: &str) -> io::Result<Installation> {
 /// of the wrong type rejects the edit before any directory change.
 pub(super) fn change_audited_field(
     db: &mut Connection,
-    key: &str,
+    key: &[u8],
     name: &str,
     previous: Option<&[u8]>,
     replacement: Option<&[u8]>,
     fact: &[u8],
 ) -> io::Result<bool> {
     use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
-    // Valid directory records are never empty. Redis returns false for an
-    // absent hash field, distinct from a stored empty string.
+    // Preserve the distinction between a missing field and a corrupt empty value.
     const CHANGE: &[u8] = br#"
 local current = redis.call('HGET', KEYS[1], ARGV[1])
-if ARGV[2] == '' then
+if ARGV[7] == 'absent' then
     if current then return 0 end
 elseif current ~= ARGV[2] then return 0 end
 local length = redis.call('LPUSH', KEYS[2], ARGV[4])
@@ -119,7 +118,7 @@ return 1
             b"EVAL",
             CHANGE,
             b"2",
-            key.as_bytes(),
+            key,
             AUDIT_LOG,
             name.as_bytes(),
             previous.unwrap_or_default(),
@@ -127,6 +126,11 @@ return 1
             fact,
             (CAP + CAP / 10).to_string().as_bytes(),
             (CAP - 1).to_string().as_bytes(),
+            if previous.is_none() {
+                b"absent"
+            } else {
+                b"present"
+            },
         ]);
     })?;
     match replies.as_slice() {
@@ -136,6 +140,33 @@ return 1
             "could not commit audited management change",
         )),
     }
+}
+
+/// Publish an account policy and its management audit fact on one shard.
+pub fn set_protocol_policy(
+    db: &mut Connection,
+    admin: &administrators::Administrator,
+    address: &str,
+    policy: mailrs_auth_guard::app_passwords::Policy,
+) -> io::Result<bool> {
+    use mailrs_auth_guard::app_passwords::POLICIES;
+    let before = db.hget(POLICIES, address.as_bytes())?;
+    let fact = crate::families::audit::prepare(
+        db,
+        &admin.id,
+        "app_password.policy",
+        address,
+        policy.as_str(),
+        chrono::Utc::now().timestamp(),
+    )?;
+    change_audited_field(
+        db,
+        POLICIES,
+        address,
+        before.as_deref(),
+        Some(policy.as_str().as_bytes()),
+        &fact,
+    )
 }
 
 fn store() -> io::Result<Connection> {

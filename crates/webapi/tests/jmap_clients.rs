@@ -3,6 +3,10 @@
 //! signing in to sending, and what the server must refuse.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use std::time::Duration;
 
@@ -82,6 +86,7 @@ async fn scenario() {
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_HOSTNAME", "mail.example.test");
         std::env::set_var("MAILRS_MAILDIR", maildir.path());
         std::env::set_var("MAILRS_JMAP_UPLOAD_DIR", uploads.path());
@@ -352,7 +357,7 @@ async fn scenario() {
     );
 
     limits_are_enforced(&live, &alice).await;
-    basic_logins(&live).await;
+    basic_logins(&live, &kevy).await;
 }
 
 async fn limits_are_enforced(live: &live::Live, alice: &str) {
@@ -397,7 +402,7 @@ async fn basic(live: &live::Live, user: &str, password: &str, https: bool) -> u1
 
 /// A mail client signs in with an app password over HTTP Basic, only over
 /// HTTPS, and only with an app password once the account requires one.
-async fn basic_logins(live: &live::Live) {
+async fn basic_logins(live: &live::Live, kevy: &str) {
     assert_eq!(
         basic(live, BOB, "pw", false).await,
         403,
@@ -417,16 +422,17 @@ async fn basic_logins(live: &live::Live) {
         .await;
     assert_eq!(status, 201, "{made}");
     let app = made["password"].as_str().expect("password").to_string();
-    let admin = live.login(ADMIN, "pw").await;
-    let (status, _) = live
-        .call(
-            Method::PUT,
+    let operator = operator::operator(live, kevy).await;
+    let changed = operator
+        .set_policy(
+            live,
             "/api/admin/accounts/bob%40example.test/protocol-password",
-            &admin,
-            Some(json!({ "policy": "app-only" })),
+            "app-only",
         )
-        .await;
-    assert_eq!(status, 204);
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), 204);
     assert_eq!(
         basic(live, BOB, "pw", true).await,
         401,

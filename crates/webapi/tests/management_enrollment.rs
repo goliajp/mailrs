@@ -1,5 +1,8 @@
 //! First-factor registration against the real HTTP router and network store.
 mod live;
+#[path = "live/management.rs"]
+mod management;
+use management::{cookie, enroll_named, pending_assertion, sign_in};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use mailrs_core_sidestate::installation::{enrollment::issue, initialize};
@@ -452,6 +455,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/audit-log",
         "/api/admin/audit-log/export",
         "/api/admin/auth-events",
+        "/api/admin/protocol-logins",
     ] {
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
@@ -543,100 +547,6 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         401
     );
     assert_eq!(get(directory, owner_cookie).await.unwrap().status(), 200);
-}
-
-async fn enroll_named(
-    live: &live::Live,
-    origin: &str,
-    username: &str,
-    id: &str,
-    grant: &str,
-) -> SoftPasskey {
-    let registration = live
-        .http
-        .post(format!("{}/api/management/enrollment/start", live.base))
-        .header("origin", origin)
-        .json(&json!({"username":username,"grant":grant}))
-        .send()
-        .await
-        .unwrap();
-    let challenge: CreationChallengeResponse = registration
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(
-        challenge.public_key.user.id.as_slice(),
-        URL_SAFE_NO_PAD.decode(id).unwrap()
-    );
-    let mut second_key = SoftPasskey::new(true);
-    let credential = second_key
-        .do_registration(Url::parse(origin).unwrap(), challenge)
-        .unwrap();
-    let registered = live
-        .http
-        .post(format!("{}/api/management/enrollment/finish", live.base))
-        .header("origin", origin)
-        .json(&json!({"username":username,"credential":credential}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(registered.status(), 204);
-    second_key
-}
-
-fn cookie(response: &reqwest::Response, name: &str) -> String {
-    let prefix = format!("{name}=");
-    let value = response
-        .headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .find(|value| value.starts_with(&prefix))
-        .expect("expected cookie");
-    assert!(
-        value.contains("HttpOnly") && value.contains("Secure") && value.contains("SameSite=Strict")
-    );
-    value.split(';').next().unwrap().to_owned()
-}
-
-async fn pending_assertion(
-    live: &live::Live,
-    authenticator: &mut SoftPasskey,
-    origin: &str,
-    username: &str,
-) -> reqwest::RequestBuilder {
-    let response = live
-        .http
-        .post(format!("{}/api/management/login/start", live.base))
-        .header("origin", origin)
-        .json(&json!({"username":username}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
-    let flow = cookie(&response, "__Host-mailrs_admin_flow");
-    let assertion = authenticator
-        .do_authentication(Url::parse(origin).unwrap(), response.json().await.unwrap())
-        .unwrap();
-    live.http
-        .post(format!("{}/api/management/login/finish", live.base))
-        .header("origin", origin)
-        .header("cookie", &flow)
-        .json(&assertion)
-}
-
-async fn sign_in(
-    live: &live::Live,
-    authenticator: &mut SoftPasskey,
-    origin: &str,
-    username: &str,
-) -> reqwest::Response {
-    let finish = pending_assertion(live, authenticator, origin, username).await;
-    let result = finish.try_clone().unwrap().send().await.unwrap();
-    assert_eq!(finish.send().await.unwrap().status(), 401);
-    result
 }
 
 async fn management_session(

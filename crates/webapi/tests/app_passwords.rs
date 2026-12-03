@@ -5,11 +5,14 @@
 //! apart; a revoked one stops working.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 
-const KEVY: &str = "mem://webapi-app-passwords";
 const ADMIN: &str = "admin@example.test";
 const BOB: &str = "bob@example.test";
 
@@ -28,16 +31,18 @@ async fn propfind(live: &live::Live, user: &str, pass: &str) -> reqwest::Respons
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
+    let (_server, store) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", &store);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_HOSTNAME", "mail.example.test");
         std::env::set_var(
             "MAILRS_PUBLIC_BASE_URL",
             "https://web.example.test:8443/team/",
         );
     }
-    let live = live::start(KEVY).await;
+    let live = live::start(&store).await;
     for who in [ADMIN, BOB] {
         live.add_account(who, "pw").await;
     }
@@ -88,10 +93,23 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
     );
 
     // the administrator sees which was used
-    let (status, usage) = live
+    let (status, _) = live
         .call(Method::GET, "/api/admin/protocol-logins", &admin, None)
         .await;
-    assert_eq!(status, 200, "{usage}");
+    assert_eq!(status, 401);
+    let operator = operator::operator(&live, &store).await;
+    let usage: serde_json::Value = live
+        .http
+        .get(format!("{}/api/admin/protocol-logins", live.base))
+        .header("cookie", &operator.cookie)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     let row = usage["items"]
         .as_array()
         .expect("items")
@@ -115,11 +133,59 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
             Some(json!({ "policy": "app-only" })),
         )
         .await;
-    assert_eq!(status, 204);
-    let (status, _) = live
-        .call(Method::PUT, path, &admin, Some(json!({ "policy": "off" })))
-        .await;
-    assert_eq!(status, 400);
+    assert_eq!(status, 401);
+    assert_eq!(
+        operator
+            .set_policy(&live, path, "off")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    assert_eq!(
+        operator
+            .set_policy(&live, path, "app-only")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        204
+    );
+    let mut db = kevy_client::Connection::connect(&store).unwrap();
+    let audit = mailrs_core_sidestate::keys::admin::AUDIT_LOG;
+    let rows = db.lrange(audit, 0, -1).unwrap();
+    let owner = mailrs_core_sidestate::installation::load(&mut db).unwrap();
+    let facts: Vec<mailrs_core_sidestate::families::audit::AuditFact> = rows
+        .iter()
+        .map(|row| serde_json::from_slice(row).unwrap())
+        .filter(|f: &mailrs_core_sidestate::families::audit::AuditFact| {
+            f.action == "app_password.policy"
+        })
+        .collect();
+    assert_eq!(facts.len(), 1);
+    assert_eq!(facts[0].actor, owner.founding_admin_id);
+    assert_eq!(facts[0].target, BOB);
+    assert_eq!(facts[0].detail, "app-only");
+    // A damaged audit log must not allow the password restriction to be lifted.
+    db.set(audit, b"unavailable").unwrap();
+    assert!(
+        operator
+            .set_policy(&live, path, "allow")
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_server_error()
+    );
+    assert_eq!(
+        mailrs_auth_guard::app_passwords::policy(&mut db, BOB).unwrap(),
+        mailrs_auth_guard::app_passwords::Policy::AppOnly
+    );
+    db.del(&[audit]).unwrap();
+    for row in rows.iter().rev() {
+        db.lpush(audit, &[row.as_slice()]).unwrap();
+    }
     let refused = propfind(&live, BOB, "pw").await;
     assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
     assert!(

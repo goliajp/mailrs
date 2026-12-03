@@ -529,3 +529,43 @@ test('instance sign-in history requires the installation session', async ({ page
   await page.goto('/admin/sign-ins')
   await expect(page).toHaveURL(/\/admin\/login\?reauth&sign-ins$/)
 })
+
+test('protocol password changes use the instance session and its CSRF token', async ({ page }) => {
+  const account = 'reader@example.test'
+  let scope = 'instance'
+  let policy = 'inherit'
+  await page.route('**/api/management/session', route => route.fulfill({
+    json: { username: 'operator', scope: { kind: scope }, csrf_token: 'instance-csrf' },
+  }))
+  await page.route('**/api/admin/protocol-logins?*', route => route.fulfill({
+    json: { days: 30, default: 'allow', policies: { [account]: policy }, items: [{
+      account, channel: 'imap', password_last: null, password_logins: 0,
+      app_password_last: null, app_password_logins: 0,
+    }] },
+  }))
+  await page.route('**/api/admin/accounts/*/protocol-password', route => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('instance-csrf')
+    policy = route.request().postDataJSON().policy
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/admin/protocol-sign-ins')
+  await page.getByRole('combobox', { name: /reader@example\.test/ }).selectOption('app-only')
+  await expect.poll(() => policy).toBe('app-only')
+  scope = 'domains'
+  await page.reload()
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+})
+
+test('protocol password changes with an expired management session preserve the mailbox', async ({ page }) => {
+  const profile = { address: 'reader@example.test', is_admin: false, permissions: [] }
+  await page.route('**/api/**', route => route.fulfill({json:{items:[]}}))
+  await page.route('**/api/auth/me', route => route.fulfill({json:profile}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator'}}))
+  await page.route('**/api/admin/protocol-logins?*', route => route.fulfill({status:401}))
+  await page.goto('/login')
+  await page.evaluate(who => localStorage.setItem('mailrs_auth', JSON.stringify(who)), profile)
+  await page.goto('/admin/protocol-sign-ins')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&protocol-sign-ins$/)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mailrs_auth') ?? 'null')?.address)).toBe(profile.address)
+})

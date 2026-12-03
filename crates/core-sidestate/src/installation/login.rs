@@ -132,7 +132,7 @@ pub fn after_restore(db: &mut Connection) -> io::Result<()> {
     )?;
     if super::change_audited_field(
         db,
-        &authority_key(&id),
+        authority_key(&id).as_bytes(),
         "session-epoch",
         previous.as_ref().map(|s| s.as_bytes()),
         Some(next.as_bytes()),

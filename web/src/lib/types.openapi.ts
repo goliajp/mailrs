@@ -6063,7 +6063,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Successful mail-protocol sign-ins per account and protocol, with the account password and with app passwords, and each account's setting (super administrators) */
+        /** Successful mail-protocol sign-ins per account and protocol, with the account password and with app passwords, and each account's setting (instance administrators) */
         get: operations["protocolLogins"];
         put?: never;
         post?: never;
@@ -6081,7 +6081,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Whether the account's own password still signs in to mail apps: inherit, allow or app-only (super administrators) */
+        /** Whether the account's own password still signs in to mail apps: inherit, allow or app-only (instance administrators) */
         put: operations["setProtocolPassword"];
         post?: never;
         delete?: never;
@@ -18411,12 +18411,28 @@ export interface operations {
                     };
                 };
             };
+            /** @description An installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator access required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setProtocolPassword: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -18440,6 +18456,34 @@ export interface operations {
             };
             /** @description Not a policy */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An installation administrator session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator access, same origin, management CSRF token and recent authentication required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Policy changed concurrently. Read the current setting and retry. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

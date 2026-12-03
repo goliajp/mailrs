@@ -23,18 +23,18 @@
  */
 
 import { askToConfirm } from './confirm-asker'
-import { managementLoginFor } from './management-pages'
+import { managementLoginFor, usesManagementSession } from './management-pages'
 
 const CSRF_COOKIE = 'mailrs_csrf'
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const MAX_WAIT_MS = 30_000
 
 export async function http(input: string, init?: RequestInit): Promise<Response> {
-  const directory = /^\/api\/management\/administrators(?:\/[^/?]+\/domains)?$/.test(input)
-  // A host enrollment grant is independent of the signed-in mailbox.
-  if (init?.credentials === 'omit' || (input.startsWith('/api/management/') && !directory))
+  const management = usesManagementSession(input)
+  // Enrollment and login flows handle their own challenges and cookies.
+  if (init?.credentials === 'omit' || (input.startsWith('/api/management/') && !management))
     return fetch(input, init)
-  if (directory || /^\/api\/admin\/(?:domains|audit-log|auth-events)(?:[/?]|$)/.test(input)) {
+  if (management) {
     const method = (init?.method ?? 'GET').toUpperCase()
     let request = init
     if (!SAFE_METHODS.has(method)) {

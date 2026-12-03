@@ -233,7 +233,7 @@ fn create_scoped(
         &serde_json::to_string(&scope)?,
         chrono::Utc::now().timestamp(),
     )?;
-    if super::change_audited_field(db, &key, &name, None, Some(&raw), &fact)? {
+    if super::change_audited_field(db, key.as_bytes(), &name, None, Some(&raw), &fact)? {
         Ok(admin)
     } else {
         existing(lookup(db, &name)?)
@@ -284,7 +284,7 @@ pub fn set_domains(
         &detail.to_string(),
         chrono::Utc::now().timestamp(),
     )?;
-    if super::change_audited_field(db, &key, &name, Some(&raw), Some(&updated), &fact)? {
+    if super::change_audited_field(db, key.as_bytes(), &name, Some(&raw), Some(&updated), &fact)? {
         Ok(binding.administrator(installation.installation_id, name))
     } else {
         Err(conflict())
@@ -323,7 +323,7 @@ pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
         &name,
         chrono::Utc::now().timestamp(),
     )?;
-    if super::change_audited_field(db, &key, &name, Some(&raw), None, &fact)? {
+    if super::change_audited_field(db, key.as_bytes(), &name, Some(&raw), None, &fact)? {
         Ok(())
     } else {
         Err(missing())

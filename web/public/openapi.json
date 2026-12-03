@@ -13923,7 +13923,7 @@
     "/api/admin/protocol-logins": {
       "get": {
         "operationId": "protocolLogins",
-        "summary": "Successful mail-protocol sign-ins per account and protocol, with the account password and with app passwords, and each account's setting (super administrators)",
+        "summary": "Successful mail-protocol sign-ins per account and protocol, with the account password and with app passwords, and each account's setting (instance administrators)",
         "tags": [
           "Admin"
         ],
@@ -14010,14 +14010,25 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "An installation administrator session is required."
+          },
+          "403": {
+            "description": "Instance administrator access required."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/protocol-password": {
       "put": {
         "operationId": "setProtocolPassword",
-        "summary": "Whether the account's own password still signs in to mail apps: inherit, allow or app-only (super administrators)",
+        "summary": "Whether the account's own password still signs in to mail apps: inherit, allow or app-only (instance administrators)",
         "tags": [
           "Admin"
         ],
@@ -14025,6 +14036,14 @@
           {
             "name": "address",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -14060,8 +14079,25 @@
           },
           "400": {
             "description": "Not a policy"
+          },
+          "401": {
+            "description": "An installation administrator session is required."
+          },
+          "403": {
+            "description": "Instance administrator access, same origin, management CSRF token and recent authentication required."
+          },
+          "404": {
+            "description": "Account not found."
+          },
+          "409": {
+            "description": "Policy changed concurrently. Read the current setting and retry."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/screening/observations": {

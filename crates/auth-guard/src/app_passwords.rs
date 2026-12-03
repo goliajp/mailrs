@@ -4,7 +4,8 @@
 //! ```text
 //! app_pw:<account>         hash  id → Stored (JSON)
 //! app_pw:used:<account>    hash  id → unix seconds of its last sign-in
-//! app_pw:policy:<account>  string  inherit | allow | app-only
+//! app_pw:policy:<account>  legacy per-account override
+//! {admin:audit_log}:protocol-passwords  hash of current per-account overrides
 //! ```
 //!
 //! A password is 16 lowercase letters, shown once and kept only as an
@@ -32,6 +33,9 @@ fn key(account: &str) -> String {
 fn used_key(account: &str) -> String {
     format!("app_pw:used:{}", account.to_ascii_lowercase())
 }
+
+/// Shared slot for policy edits and their installation audit facts.
+pub const POLICIES: &[u8] = b"{admin:audit_log}:protocol-passwords";
 
 fn policy_key(account: &str) -> String {
     format!("app_pw:policy:{}", account.to_ascii_lowercase())
@@ -295,8 +299,12 @@ pub fn verify(
 /// # Errors
 /// The store could not be read.
 pub fn policy(c: &mut Connection, account: &str) -> io::Result<Policy> {
-    let Some(value) = c.get(policy_key(account).as_bytes())? else {
-        return Ok(Policy::Inherit);
+    let value = match c.hget(POLICIES, account.to_ascii_lowercase().as_bytes())? {
+        Some(current) => current,
+        None => match c.get(policy_key(account).as_bytes())? {
+            Some(legacy) => legacy,
+            None => return Ok(Policy::Inherit),
+        },
     };
     std::str::from_utf8(&value)
         .ok()
@@ -314,7 +322,13 @@ pub fn policy(c: &mut Connection, account: &str) -> io::Result<Policy> {
 /// # Errors
 /// The store could not be written.
 pub fn set_policy(c: &mut Connection, account: &str, p: Policy) -> io::Result<()> {
-    c.set(policy_key(account).as_bytes(), p.as_str().as_bytes())?;
+    c.hset(
+        POLICIES,
+        &[(
+            account.to_ascii_lowercase().as_bytes(),
+            p.as_str().as_bytes(),
+        )],
+    )?;
     Ok(())
 }
 
@@ -459,6 +473,8 @@ mod tests {
             check(&mut c, "a@b.jp", "pw", Policy::AppOnly, 1).unwrap(),
             Check::AppOnly
         );
+        c.set(policy_key("a@b.jp").as_bytes(), b"app-only").unwrap();
+        assert_eq!(policy(&mut c, "A@B.JP").unwrap(), Policy::AppOnly);
         set_policy(&mut c, "a@b.jp", Policy::Allow).unwrap();
         assert_eq!(
             check(&mut c, "a@b.jp", "pw", Policy::AppOnly, 1).unwrap(),

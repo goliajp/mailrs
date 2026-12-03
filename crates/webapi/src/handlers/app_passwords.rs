@@ -1,5 +1,5 @@
 //! App passwords: per-device passwords for mail apps, made and revoked by
-//! the account's owner; and, for a super administrator, who still signs in
+//! the account's owner; and, for an installation administrator, who still signs in
 //! to the mail protocols with the account password, and each account's
 //! setting for whether that password still works there.
 
@@ -13,6 +13,7 @@ use mailrs_auth_guard::app_passwords::{self, Policy, Refused};
 use crate::WebState;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 
 fn now() -> i64 {
     chrono::Utc::now().timestamp()
@@ -124,11 +125,9 @@ fn thirty() -> u64 {
 /// sign-ins per account and protocol, with the account password and with
 /// app passwords, and each account's setting.
 pub async fn usage(
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(_operator): Extension<ManagementAdministrator>,
     Query(q): Query<UsageQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    crate::handlers::kevy_util::require_super(&state, &actor).await?;
     let rows = crate::login_guard::GUARD
         .protocol_usage(q.days)
         .await
@@ -169,15 +168,22 @@ pub struct PolicyRequest {
 /// `inherit`, `allow` or `app-only`.
 pub async fn set_policy(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<PolicyRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    crate::handlers::kevy_util::require_super(&state, &actor).await?;
     let policy = Policy::parse(&req.policy).ok_or(StatusCode::BAD_REQUEST)?;
     let address = address.trim().to_ascii_lowercase();
-    let a = address.clone();
-    with_kevy(move |c| app_passwords::set_policy(c, &a, policy))?;
-    crate::handlers::audit::record(&actor, "app_password.policy", &address, policy.as_str());
-    Ok(StatusCode::NO_CONTENT)
+    state
+        .core
+        .login_active(&address)
+        .await
+        .map_err(crate::handlers::admin::map_err)?;
+    if with_kevy(move |c| {
+        mailrs_core_sidestate::installation::set_protocol_policy(c, &operator, &address, policy)
+    })? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::CONFLICT)
+    }
 }
