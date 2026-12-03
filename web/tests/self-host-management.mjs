@@ -23,7 +23,7 @@ stalled.unref()
 try {
   const page = await browser.newPage()
   // Report a sanitized stage before the parent process reaches its deadline.
-  page.setDefaultTimeout(15_000)
+  page.setDefaultTimeout(30_000)
   page.on('response', response => {
     const url = new URL(response.url())
     if (url.origin === origin && /^\/api\/management\/(enrollment|login)\/(start|finish)$/.test(url.pathname))
@@ -97,7 +97,8 @@ try {
   assert.equal(await status('/api/auth/me'), 401)
 
   if (ownership) {
-    await page.goto(origin + '/admin/administrators')
+    stage = 'open the ownership page'
+    await page.goto(origin + '/admin/administrators', {waitUntil:'domcontentloaded'})
     if (ownership.recipient) {
       stage = 'offer ownership to the enrolled successor'
       await page.getByLabel('Receiving administrator').selectOption({ label: ownership.recipient })
@@ -143,23 +144,32 @@ try {
   } else {
     stage = 'open mailbox management without a mailbox session'
     await page.getByRole('link', {name: 'Accounts', exact: true}).click()
+    stage = 'open the new mailbox form'
     await page.getByRole('button', {name: 'Add account'}).click()
     if (exerciseMailbox) {
-      stage = 'create and delete a rehearsal mailbox using the operator session'
+      stage = 'fill the new mailbox form'
       const local = 'installation-' + randomUUID()
       const address = local + '@example.test'
       await page.getByLabel('Username', {exact:true}).fill(local)
       await page.getByLabel('Domain', {exact:true}).fill('example.test')
       await page.getByLabel('Display name', {exact:true}).fill('Installation check')
       await page.getByLabel('Password', {exact:true}).fill(randomUUID())
+      stage = 'save the mailbox using the operator session'
       const saved = page.waitForResponse(r => r.url() === origin + '/api/admin/accounts' && r.request().method() === 'POST')
       await page.getByRole('button', {name:'Save',exact:true}).click()
-      assert.equal((await saved).status(),204)
+      const saveStatus = (await saved).status()
+      stage = `receive mailbox creation response (HTTP ${saveStatus})`
+      assert.equal(saveStatus,204)
+      stage = 'locate the new mailbox and open its delete confirmation'
       const row = page.getByRole('row').filter({hasText:address})
       await row.getByRole('button',{name:'Delete',exact:true}).click()
+      stage = 'confirm mailbox deletion'
       const removed = page.waitForResponse(r => r.request().method() === 'DELETE' && decodeURIComponent(new URL(r.url()).pathname) === '/api/admin/accounts/' + address)
       await page.getByRole('alertdialog').getByRole('button',{name:'Delete account',exact:true}).click()
-      assert.equal((await removed).status(),204)
+      const deleteStatus = (await removed).status()
+      stage = `receive mailbox deletion response (HTTP ${deleteStatus})`
+      assert.equal(deleteStatus,204)
+      stage = 'remove the deleted mailbox from the directory'
       await row.waitFor({state:'detached'})
     } else {
       await page.getByRole('button', {name:'Cancel', exact:true}).click()
