@@ -8,7 +8,8 @@
 
 import type { WireRecallBatch } from '@/wire/schemas/rejudge'
 
-export type RecallBatchState = 'discarded' | 'held' | 'pending' | 'released'
+export type RecallBatchState =
+  'confirming' | 'discarded' | 'discarding' | 'held' | 'pending' | 'released'
 
 /** A waiting or discarded round held nothing: count what it would have held. */
 export function recallBatchCount(b: WireRecallBatch): number {
@@ -17,7 +18,11 @@ export function recallBatchCount(b: WireRecallBatch): number {
 }
 
 export function recallBatchState(b: WireRecallBatch): RecallBatchState {
-  if (b.pending) return 'pending'
+  if (b.pending) {
+    if (b.pending_decision === 'confirm') return 'confirming'
+    if (b.pending_decision === 'discard') return 'discarding'
+    return 'pending'
+  }
   if (b.discarded_at > 0) return 'discarded'
   if (b.released_at > 0) return 'released'
   return 'held'

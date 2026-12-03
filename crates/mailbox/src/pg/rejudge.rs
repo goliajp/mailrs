@@ -65,6 +65,18 @@ impl PgMailboxStore {
         Ok(())
     }
 
+    /// Insert one decision or other rejudge field without replacing a prior value.
+    pub async fn rejudge_put_if_absent(
+        &self,
+        key: &str,
+        field: &str,
+        value: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let result = sqlx::query("INSERT INTO rejudge_kv (key, field, value) VALUES ($1,$2,$3) ON CONFLICT (key,field) DO NOTHING")
+            .bind(key).bind(field).bind(value).execute(&self.pool).await?;
+        Ok(result.rows_affected() == 1)
+    }
+
     /// Field `field` of re-judge record `key` (`""` for a plain value).
     pub async fn rejudge_get(&self, key: &str, field: &str) -> Result<Option<String>, sqlx::Error> {
         let row: Option<(String,)> =

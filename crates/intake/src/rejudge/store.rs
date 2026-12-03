@@ -79,6 +79,11 @@ pub trait RejudgeStore: NetKevy {
     fn state_get(&self, key: &str) -> io::Result<Option<Vec<u8>>>;
     fn state_set(&self, key: &str, value: &[u8]) -> io::Result<()>;
     fn state_del(&self, key: &str) -> io::Result<()>;
+    type BatchGuard;
+    /// Exclude concurrent operators until the guard drops, including on unwind.
+    fn try_batch_guard(&self, observation: &str) -> io::Result<Option<Self::BatchGuard>>;
+    /// Insert a hash field only when absent. Returns true for the writer.
+    fn state_hset_if_absent(&self, key: &str, field: &str, value: &str) -> io::Result<bool>;
     fn state_hget(&self, key: &str, field: &str) -> io::Result<Option<Vec<u8>>>;
     fn state_hset(&self, key: &str, field: &str, value: &[u8]) -> io::Result<()>;
     /// Every field of hash `key`, in no order.

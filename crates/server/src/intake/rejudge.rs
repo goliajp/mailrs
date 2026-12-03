@@ -239,6 +239,46 @@ impl RejudgeStore for PgCore {
             .map_err(io)
     }
 
+    #[cfg(feature = "spg")]
+    type BatchGuard = mailrs_intake::rejudge::EmbeddedBatchGuard;
+    #[cfg(not(feature = "spg"))]
+    type BatchGuard = sqlx::PgConnection;
+
+    #[cfg(feature = "spg")]
+    fn try_batch_guard(&self, observation: &str) -> io::Result<Option<Self::BatchGuard>> {
+        Ok(Self::BatchGuard::try_lock(
+            self.mailbox.pool().connect_options().as_ref(),
+            observation,
+        ))
+    }
+
+    #[cfg(not(feature = "spg"))]
+    fn try_batch_guard(&self, observation: &str) -> io::Result<Option<Self::BatchGuard>> {
+        use sqlx::Connection;
+        self.dir
+            .rt
+            .block_on(async {
+                // A dedicated connection owns the advisory lock. Returning it to the
+                // regular pool would keep the lock alive after the decision ends.
+                let options = self.mailbox.pool().connect_options();
+                let mut conn = sqlx::PgConnection::connect_with(&options).await?;
+                let held: bool =
+                    sqlx::query_scalar("SELECT pg_try_advisory_lock(176824817, hashtext($1))")
+                        .bind(observation)
+                        .fetch_one(&mut conn)
+                        .await?;
+                Ok::<_, sqlx::Error>(held.then_some(conn))
+            })
+            .map_err(io)
+    }
+
+    fn state_hset_if_absent(&self, key: &str, field: &str, value: &str) -> io::Result<bool> {
+        self.dir
+            .rt
+            .block_on(self.mailbox.rejudge_put_if_absent(key, field, value))
+            .map_err(io)
+    }
+
     fn state_hget(&self, key: &str, field: &str) -> io::Result<Option<Vec<u8>>> {
         let v = self
             .dir

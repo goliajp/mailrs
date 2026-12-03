@@ -116,14 +116,19 @@ pub fn settle<S: RejudgeStore>(store: &S, observation: &str) -> Result<(), Strin
         }
         return Ok(());
     }
-    hold_all(store, observation, &takeable);
+    hold_all(store, observation, &takeable)?;
     forget(store, observation);
     Ok(())
 }
 
 /// Hold each of `cs` that may still be taken, then tell each reader once.
 /// Returns how many were held.
-pub(super) fn hold_all<S: RejudgeStore>(store: &S, observation: &str, cs: &[Candidate]) -> u64 {
+pub(super) fn hold_all<S: RejudgeStore>(
+    store: &S,
+    observation: &str,
+    cs: &[Candidate],
+) -> Result<u64, String> {
+    let mut failure = None;
     let mut conn = store.net_conn();
     let at = now();
     let mut by_reader: BTreeMap<&str, Vec<&Candidate>> = BTreeMap::new();
@@ -140,19 +145,21 @@ pub(super) fn hold_all<S: RejudgeStore>(store: &S, observation: &str, cs: &[Cand
             }
             Ok(false) => {}
             Err(e) => {
-                tracing::warn!(error = %e, user = %c.user, tid = %c.tid, "rejudge: acting failed")
+                tracing::warn!(error = %e, user = %c.user, tid = %c.tid, "rejudge: acting failed");
+                failure.get_or_insert(e);
             }
         }
     }
     let held = by_reader.values().map(|v| v.len() as u64).sum();
-    let Some(conn) = conn.as_mut() else {
-        if held > 0 {
-            tracing::warn!(%observation, "rejudge: no shared store; the readers were not told");
+    if let Some(conn) = conn.as_mut() {
+        for (user, taken) in by_reader {
+            tell::reader(conn, user, observation, &taken, at);
         }
-        return held;
-    };
-    for (user, taken) in by_reader {
-        tell::reader(conn, user, observation, &taken, at);
+    } else if held > 0 {
+        tracing::warn!(%observation, "rejudge: no shared store; the readers were not told");
     }
-    held
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(held),
+    }
 }

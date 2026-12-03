@@ -35,6 +35,7 @@ const batch = {
 }
 
 const ITEMS = [
+  { ...batch, observation: 'r41', pending: true, pending_decision: 'discard', would_hold: 18 },
   { ...batch, observation: 'r40', pending: true, rules: ['brand-lookalike'], would_hold: 80 },
   {
     ...batch,
@@ -175,6 +176,9 @@ describe('recall batches', () => {
     serve({})
     show()
     await screen.findByText('r40')
+    expect(within(row('r41')).getByText('已请求放弃')).toBeDefined()
+    expect(within(row('r41')).queryByRole('button', { name: '确认撤回' })).toBeNull()
+    expect(within(row('r41')).getByRole('button', { name: '放弃' })).toBeDefined()
     expect(within(row('r40')).getByRole('button', { name: '确认撤回' })).toBeDefined()
     expect(within(row('r40')).getByRole('button', { name: '放弃' })).toBeDefined()
     expect(within(row('r39')).getByRole('button', { name: '整批放回' })).toBeDefined()

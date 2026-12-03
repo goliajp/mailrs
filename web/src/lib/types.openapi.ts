@@ -16917,6 +16917,11 @@ export interface operations {
                             released_at?: number;
                             /** @description The round would hold more conversations than one observation may on its own (50 unless the operator sets another cap), so it held nothing and waits to be confirmed or discarded */
                             pending?: boolean;
+                            /**
+                             * @description Choice already recorded for a pending batch. Only this choice may be resumed.
+                             * @enum {string}
+                             */
+                            pending_decision?: "confirm" | "discard";
                             /** @description Conversations the round found to hold when it was judged */
                             would_hold?: number;
                             /** @description The fraud rules it holds them for, by id */

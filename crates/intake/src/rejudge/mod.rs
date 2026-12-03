@@ -28,6 +28,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+mod batch_guard;
+pub use batch_guard::EmbeddedBatchGuard;
 pub mod facts;
 mod forget;
 pub mod holding;

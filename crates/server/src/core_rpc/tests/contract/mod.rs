@@ -14,6 +14,7 @@ mod account_audit;
 mod account_purge;
 mod accounts;
 mod device_ownership;
+mod recall_decisions;
 mod attachment_text;
 mod callback_numbers;
 mod coverage;

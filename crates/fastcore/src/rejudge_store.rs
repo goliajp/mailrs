@@ -164,6 +164,22 @@ impl RejudgeStore for FastcoreState {
         Ok(())
     }
 
+    type BatchGuard = mailrs_intake::rejudge::EmbeddedBatchGuard;
+
+    fn try_batch_guard(&self, observation: &str) -> io::Result<Option<Self::BatchGuard>> {
+        Ok(Self::BatchGuard::try_lock(
+            self.mailbox.store_ref(),
+            observation,
+        ))
+    }
+
+    fn state_hset_if_absent(&self, key: &str, field: &str, value: &str) -> io::Result<bool> {
+        Ok(self
+            .mailbox
+            .store_ref()
+            .hsetnx(key.as_bytes(), field.as_bytes(), value.as_bytes())?)
+    }
+
     fn state_hget(&self, key: &str, field: &str) -> io::Result<Option<Vec<u8>>> {
         Ok(self
             .mailbox

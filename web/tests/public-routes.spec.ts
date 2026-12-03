@@ -818,3 +818,28 @@ test('an instance administrator releases a recall batch with the management sess
   await expect(row.getByRole('button')).toHaveCount(0)
   expect(released).toBe(1200)
 })
+
+test('a pending recall offers only the decision already recorded', async ({page}) => {
+  let discarded = false
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'operator-id', username: 'operator', scope: {kind: 'instance'}, csrf_token: 'resume-proof',
+  }}))
+  await page.route('**/api/admin/rejudge/batches', route => route.fulfill({json: {items: [{
+    observation: 'review-18', at: 1000, confirmed_at: 0, conversations: 0,
+    discarded_at: discarded ? 1200 : 0, pending: !discarded,
+    pending_decision: discarded ? undefined : 'discard', released_at: 0, rules: [], would_hold: 3,
+  }]}}))
+  await page.route('**/api/admin/rejudge/batches/review-18/discard', route => {
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('resume-proof')
+    discarded = true
+    return route.fulfill({json: {would_hold: 3}})
+  })
+  await page.goto('/admin/recall-batches')
+  const row = page.getByRole('row').filter({hasText: 'review-18'})
+  await expect(row).toContainText('Discard requested')
+  await expect(row.getByRole('button')).toHaveCount(1)
+  await row.getByRole('button', {name: 'Discard'}).click()
+  await page.getByRole('alertdialog').getByRole('button', {name: 'Discard'}).click()
+  await expect(row).toContainText('Discarded')
+  await expect(row.getByRole('button')).toHaveCount(0)
+})

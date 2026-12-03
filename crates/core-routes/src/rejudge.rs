@@ -40,6 +40,7 @@ pub async fn batches<H: RejudgeHost>(State(host): State<Arc<H>>) -> Response {
                     conversations: b.conversations,
                     released_at: b.released_at,
                     pending: b.pending,
+                    pending_decision: b.pending_decision,
                     would_hold: b.would_hold,
                     rules: b.rules,
                     discarded_at: b.discarded_at,

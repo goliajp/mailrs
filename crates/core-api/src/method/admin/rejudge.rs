@@ -19,6 +19,13 @@ pub const PATH_CONFIRM_REJUDGE_BATCH: &str = "/v1/admin/rejudge-batches/{observa
 /// batch, 409 when it is not pending.
 pub const PATH_DISCARD_REJUDGE_BATCH: &str = "/v1/admin/rejudge-batches/{observation}/discard";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PendingBatchDecision {
+    Confirm,
+    Discard,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RejudgeBatchWire {
     /// The observation whose round took them, `r<n>`.
@@ -33,6 +40,9 @@ pub struct RejudgeBatchWire {
     /// it held nothing and waits for a super administrator to confirm or
     /// discard it.
     pub pending: bool,
+    /// The choice to resume when a pending batch already has a decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_decision: Option<PendingBatchDecision>,
     /// Conversations the round found to hold when it was judged.
     pub would_hold: u64,
     /// The rules it holds them for, by id.

@@ -36,7 +36,9 @@ type Decision = 'confirm' | 'discard' | 'release'
 type Weighed = Exclude<Decision, 'release'>
 
 const STATE_LABEL: Record<RecallBatchState, Key> = {
+  confirming: 'admin.recall.state.confirming',
   discarded: 'admin.recall.state.discarded',
+  discarding: 'admin.recall.state.discarding',
   held: 'admin.recall.state.held',
   pending: 'admin.recall.state.pending',
   released: 'admin.recall.state.released',
@@ -202,9 +204,13 @@ function decidedAt(b: WireRecallBatch): string {
 
 function decisionsFor(state: RecallBatchState): Decision[] {
   switch (state) {
+    case 'confirming':
+      return ['confirm']
     case 'discarded':
     case 'released':
       return []
+    case 'discarding':
+      return ['discard']
     case 'held':
       return ['release']
     case 'pending':

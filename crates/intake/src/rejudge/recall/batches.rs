@@ -2,6 +2,8 @@
 //! put back whole, and the pending ones a super administrator confirms or
 //! discards.
 
+use mailrs_core_api::method::admin::PendingBatchDecision;
+
 use super::settle::{candidates, forget, hold_all};
 use super::*;
 
@@ -67,6 +69,7 @@ pub struct Batch {
     pub conversations: u64,
     pub released_at: i64,
     pub pending: bool,
+    pub pending_decision: Option<PendingBatchDecision>,
     pub would_hold: u64,
     pub rules: Vec<String>,
     pub discarded_at: i64,
@@ -92,12 +95,18 @@ pub fn batches<S: RejudgeStore>(store: &S) -> std::io::Result<Vec<Batch>> {
     for (observation, raw) in store.state_hgetall(BATCHES)? {
         let e: Entry = serde_json::from_slice(&raw)?;
         let conversations = store.state_smembers(&batch_key(&observation))?.len() as u64;
+        let pending_decision = if e.pending {
+            super::decision::read(store, &observation)?.map(|record| record.decision)
+        } else {
+            None
+        };
         out.push(Batch {
             observation,
             at: e.at,
             conversations,
             released_at: e.released_at,
             pending: e.pending,
+            pending_decision,
             would_hold: e.would_hold,
             rules: e.rules,
             discarded_at: e.discarded_at,
@@ -138,6 +147,13 @@ fn pending_entry<S: RejudgeStore>(store: &S, observation: &str) -> Result<Entry,
     Ok(e)
 }
 
+fn decision_guard<S: RejudgeStore>(store: &S, observation: &str) -> Result<S::BatchGuard, Refused> {
+    store
+        .try_batch_guard(observation)
+        .map_err(|e| Refused::Storage(e.to_string()))?
+        .ok_or(Refused::Conflict)
+}
+
 /// Hold what a pending batch recorded, weighed against the conversations as
 /// they are now: one held since, released by a person since its message
 /// came, or no longer held by the rules stays out. Returns how many were
@@ -147,6 +163,7 @@ pub fn confirm_batch<S: RejudgeStore>(
     observation: &str,
     actor: &str,
 ) -> Result<u64, Refused> {
+    let _guard = decision_guard(store, observation)?;
     let mut e = pending_entry(store, observation)?;
     let mut recorded = Vec::new();
     for candidate in candidates(store, observation).map_err(Refused::Storage)? {
@@ -157,7 +174,8 @@ pub fn confirm_batch<S: RejudgeStore>(
             recorded.push(candidate);
         }
     }
-    let held = hold_all(store, observation, &recorded);
+    super::decision::claim(store, observation, PendingBatchDecision::Confirm, actor)?;
+    let held = hold_all(store, observation, &recorded).map_err(Refused::Storage)?;
     e.pending = false;
     e.confirmed_at = now();
     put_entry(store, observation, &e).map_err(Refused::Storage)?;
@@ -177,13 +195,13 @@ pub fn discard_batch<S: RejudgeStore>(
     observation: &str,
     actor: &str,
 ) -> Result<u64, Refused> {
+    let _guard = decision_guard(store, observation)?;
     let mut e = pending_entry(store, observation)?;
     // their verdicts read "hold": the mark lets a later observation offer them
-    for c in candidates(store, observation).map_err(Refused::Storage)? {
-        if let Err(error) = leave_unheld(store, &c.user, &c.mid, observation) {
-            tracing::warn!(%error, user = %c.user, tid = %c.tid,
-                "rejudge: a discarded conversation was not marked; no later observation offers it");
-        }
+    let recorded = candidates(store, observation).map_err(Refused::Storage)?;
+    super::decision::claim(store, observation, PendingBatchDecision::Discard, actor)?;
+    for c in recorded {
+        leave_unheld(store, &c.user, &c.mid, observation).map_err(Refused::Storage)?;
     }
     e.pending = false;
     e.discarded_at = now();
@@ -206,6 +224,7 @@ pub fn release_batch<S: RejudgeStore>(
     observation: &str,
     actor: &str,
 ) -> Result<u64, Refused> {
+    let _guard = decision_guard(store, observation)?;
     let mut e = entry(store, observation)
         .map_err(Refused::Storage)?
         .ok_or(Refused::Missing)?;
@@ -229,15 +248,17 @@ pub fn release_batch<S: RejudgeStore>(
         // or taken again by a later round, is not this batch's to move
         let still = store
             .state_hget(&recalled_key(user, tid), "observation")
-            .ok()
-            .flatten()
+            .map_err(|e| Refused::Storage(e.to_string()))?
             .is_some_and(|o| o == observation.as_bytes());
         if !still {
             continue;
         }
         // read before `note_released` clears the recall mark
-        let rules = rules_of(store.state_hget(&recalled_key(user, tid), "rules"));
-        if store.release(user, tid).unwrap_or(false) {
+        let rules = stored_rules(store, &recalled_key(user, tid)).map_err(Refused::Storage)?;
+        if store
+            .release(user, tid)
+            .map_err(|e| Refused::Storage(e.to_string()))?
+        {
             note_released(store, user, tid);
             if let Err(error) =
                 facts::record_release(store, user, tid, facts::BATCH, actor, "", &scope)

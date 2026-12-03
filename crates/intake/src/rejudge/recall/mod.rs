@@ -24,6 +24,7 @@ use super::facts;
 use super::store::RejudgeStore;
 
 mod batches;
+mod decision;
 mod settle;
 mod tell;
 mod unheld;
@@ -79,7 +80,7 @@ pub struct Candidate {
 /// Whether `c` may be taken now: not held already, not put back before
 /// for the same rules, not released by a person after its message came.
 fn may_take<S: RejudgeStore>(store: &S, c: &Candidate) -> Result<bool, String> {
-    let released = rules_of(store.state_hget(&released_key(&c.user, &c.tid), "rules"));
+    let released = stored_rules(store, &released_key(&c.user, &c.tid))?;
     if !released.is_empty() && c.rules.iter().all(|rule| released.contains(rule)) {
         tracing::info!(user = %c.user, tid = %c.tid, rules = ?c.rules,
             "rejudge: put back before for these rules; left where it is");
@@ -246,6 +247,13 @@ pub fn note_released<S: RejudgeStore>(store: &S, user: &str, tid: &str) {
     let json = serde_json::to_string(&rules).unwrap_or_default();
     if let Err(e) = store.state_hset(&released_key(user, tid), "rules", json.as_bytes()) {
         tracing::warn!(error = %e, %user, %tid, "rejudge: the release was not remembered");
+    }
+}
+
+fn stored_rules<S: RejudgeStore>(store: &S, key: &str) -> Result<Vec<String>, String> {
+    match store.state_hget(key, "rules").map_err(|e| e.to_string())? {
+        Some(raw) => serde_json::from_slice(&raw).map_err(|e| e.to_string()),
+        None => Ok(Vec::new()),
     }
 }
 

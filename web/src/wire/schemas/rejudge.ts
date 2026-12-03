@@ -22,6 +22,7 @@ export const wireRecallBatchSchema = z.object({
   observation: z.string(),
   /** The round would hold more than one observation may on its own and waits for a decision. */
   pending: z.boolean(),
+  pending_decision: z.enum(['confirm', 'discard']).optional(),
   /** When the batch was put back; 0 while it has not been. */
   released_at: z.number(),
   /** The fraud rules it holds them for, by id. */

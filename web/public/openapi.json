@@ -11224,6 +11224,11 @@
                             "type": "boolean",
                             "description": "The round would hold more conversations than one observation may on its own (50 unless the operator sets another cap), so it held nothing and waits to be confirmed or discarded"
                           },
+                          "pending_decision": {
+                            "type": "string",
+                            "enum": ["confirm", "discard"],
+                            "description": "Choice already recorded for a pending batch. Only this choice may be resumed."
+                          },
                           "would_hold": {
                             "type": "integer",
                             "description": "Conversations the round found to hold when it was judged"
