@@ -72,6 +72,7 @@ mod tools_v2_batch6;
 mod tools_v2_batch7;
 mod tools_v2_batch8;
 mod tools_v2_batch9;
+mod transport_session;
 
 tokio::task_local! {
     /// Set by `mcp_auth_middleware`, read by the session factory
@@ -222,7 +223,7 @@ pub fn mcp_router(state: Arc<WebState>) -> axum::Router<Arc<WebState>> {
 /// an empty user string and the tools return "not authenticated".
 pub async fn mcp_auth_middleware(
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,
-    req: axum::http::Request<axum::body::Body>,
+    mut req: axum::http::Request<axum::body::Body>,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let auth = crate::session::resolve_auth_from_headers(req.headers()).await;
@@ -238,6 +239,14 @@ pub async fn mcp_auth_middleware(
     {
         return axum::response::IntoResponse::into_response(axum::http::StatusCode::FORBIDDEN);
     }
+    use axum::response::IntoResponse;
+    let binding = match transport_session::Binding::current(auth.as_ref(), req.headers()) {
+        Ok(binding) => binding,
+        Err(status) => return status.into_response(),
+    };
+    if let Err(status) = binding.open(req.headers_mut()) {
+        return status.into_response();
+    }
     let identity = auth
         .map(|a| McpIdentity {
             session: a.session,
@@ -245,5 +254,9 @@ pub async fn mcp_auth_middleware(
             user: a.user,
         })
         .unwrap_or_default();
-    MCP_AUTH_USER.scope(identity, next.run(req)).await
+    let mut response = MCP_AUTH_USER.scope(identity, next.run(req)).await;
+    if let Err(status) = binding.seal(response.headers_mut()) {
+        return status.into_response();
+    }
+    response
 }
