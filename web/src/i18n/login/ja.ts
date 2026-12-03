@@ -27,6 +27,15 @@ export const loginJa = {
   'adminEnroll.title': '初代管理者のパスキー登録',
   'adminEnroll.unavailable': '現在、登録サービスを利用できません。',
   'adminEnroll.username': '管理者ユーザー名',
+  'adminFactor.title': '管理者の認証アプリ',
+  'adminFactor.optional': '認証コードまたはバックアップコード（登録済みの場合）',
+  'adminFactor.code': '認証コードまたはバックアップコード',
+  'adminFactor.enable': '認証アプリを設定',
+  'adminFactor.confirm': '登録を確認',
+  'adminFactor.disable': '認証アプリを無効化',
+  'adminFactor.enter': '認証アプリにこの設定キーを入力し、表示されたコードを入力してください。',
+  'adminFactor.save':
+    '再ログインの前に、これらの使い切りのバックアップコードを安全な場所に保存してください。',
   'adminLogin.active': 'ログイン中の管理者',
   'adminLogin.confirmAll': 'もう一度ログインし、すべての端末からのログアウトを確定してください。',
   'adminLogin.failed':

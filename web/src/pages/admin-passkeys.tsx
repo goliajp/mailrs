@@ -15,6 +15,8 @@ import { adminKeys } from '@/lib/query-keys'
 import { z } from '@/lib/zod'
 import { wireFetch } from '@/wire/client'
 
+import { AdminAuthenticator } from './admin-authenticator'
+
 const base = '/management/passkeys'
 const entry = z.object({
   current: z.boolean(),
@@ -23,7 +25,7 @@ const entry = z.object({
   label: z.string(),
 })
 type Entry = z.infer<typeof entry>
-const listSchema = z.object({ items: z.array(entry) })
+const listSchema = z.object({ items: z.array(entry), totp_enabled: z.boolean().optional() })
 // The browser validates and decodes the WebAuthn JSON structure before the ceremony.
 const startSchema = z.object({
   flow: z.string(),
@@ -141,6 +143,9 @@ export function AdminPasskeys() {
               {t('admin.passkeys.add')}
             </ActionButton>
           </form>
+          {list.data.totp_enabled !== undefined && (
+            <AdminAuthenticator enabled={list.data.totp_enabled} />
+          )}
         </>
       )}
       {add.isError && <AdminErrorState error={add.error} />}

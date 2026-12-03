@@ -1,9 +1,10 @@
 //! Passkey authentication and the dedicated host-only administrator cookie.
 pub(crate) mod audit_access;
+pub(crate) mod authenticator;
 pub(crate) mod devices;
 pub(crate) mod mcp;
-pub(crate) mod ownership;
 mod mcp_ops_params;
+pub(crate) mod ownership;
 mod passkeys;
 pub(crate) mod services;
 use passkeys::KeySet;
@@ -194,9 +195,16 @@ pub(crate) async fn start(
         .into_response())
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Assertion {
+    #[serde(flatten)]
+    credential: PublicKeyCredential,
+    verification_code: Option<String>,
+}
+
 pub(crate) async fn finish(
     headers: HeaderMap,
-    Json(credential): Json<PublicKeyCredential>,
+    Json(assertion): Json<Assertion>,
 ) -> Result<Response, StatusCode> {
     let rp = relying_party(&headers)?;
     let flow = read_cookie(&headers, FLOW)?;
@@ -214,7 +222,7 @@ pub(crate) async fn finish(
         }
         let mut factors = KeySet::read(&raw)?;
         let result = rp
-            .finish_passkey_authentication(&credential, &pending.assertion)
+            .finish_passkey_authentication(&assertion.credential, &pending.assertion)
             .map_err(|_| denied())?;
         let selected = factors
             .keys
@@ -225,6 +233,10 @@ pub(crate) async fn finish(
             return Err(denied());
         }
         let enrolled_at = selected.enrolled_at;
+        authenticator::verify(
+            &mut factors.document,
+            assertion.verification_code.as_deref(),
+        )?;
         login::update_factor(db, &admin, &pending.snapshot, &factors.encode()?)?;
         let record = Session {
             username: admin.username,

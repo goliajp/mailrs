@@ -19,6 +19,7 @@ export function AdminLogin() {
   const reauthenticate = new URLSearchParams(window.location.search).has('reauth')
   const search = new URLSearchParams(window.location.search)
   const [revoked, setRevoked] = useState(false)
+  const [code, setCode] = useState('')
   const [username, setUsername] = useState('')
   const [session, setSession] = useState<null | Session>(null)
   const [busy, setBusy] = useState(true)
@@ -99,10 +100,14 @@ export function AdminLogin() {
       const assertion = await navigator.credentials.get({ publicKey })
       if (!(assertion instanceof PublicKeyCredential)) throw new Error()
       const result = await http('/api/management/login/finish', {
-        body: JSON.stringify(assertion.toJSON()),
+        body: JSON.stringify({
+          ...assertion.toJSON(),
+          ...(code && { verification_code: code.trim() }),
+        }),
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
       })
+      setCode('')
       if (!result.ok) throw new Error()
       const current = await readSession()
       if (!current) throw new Error()
@@ -138,14 +143,22 @@ export function AdminLogin() {
           {t('adminLogin.active')} {session.username}
         </Alert>
       ) : (
-        <AuthField
-          autoComplete="username"
-          id="management-login-name"
-          label={t('adminEnroll.username')}
-          onChange={setUsername}
-          required
-          value={username}
-        />
+        <>
+          <AuthField
+            autoComplete="username"
+            id="management-login-name"
+            label={t('adminEnroll.username')}
+            onChange={setUsername}
+            required
+            value={username}
+          />
+          <AuthField
+            autoComplete="one-time-code"
+            label={t('adminFactor.optional')}
+            onChange={setCode}
+            value={code}
+          />
+        </>
       )}
       <Button disabled={busy} fullWidth loading={busy} type="submit" variant="primary">
         {t(session ? 'adminLogin.logout' : 'adminLogin.signIn')}

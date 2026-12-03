@@ -19517,6 +19517,10 @@
                       "authenticatorData",
                       "signature"
                     ]
+                  },
+                  "verification_code": {
+                    "type": "string",
+                    "description": "Required when the administrator enrolled an authenticator. Accepts a current TOTP or one unused backup code."
                   }
                 },
                 "required": [
@@ -20488,6 +20492,164 @@
         }
       }
     },
+    "/api/management/authenticator/start": {
+      "post": {
+        "summary": "Prepare an optional administrator authenticator",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Factor or ceremony rejected"
+          },
+          "403": {
+            "description": "Origin, CSRF or recent authentication required"
+          },
+          "409": {
+            "description": "Factor changed"
+          },
+          "503": {
+            "description": "Management store unavailable"
+          },
+          "200": {
+            "description": "Returned once; do not cache",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "flow": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "flow",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/management/authenticator/finish": {
+      "post": {
+        "summary": "Activate the authenticator and issue single-use backup codes",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Factor or ceremony rejected"
+          },
+          "403": {
+            "description": "Origin, CSRF or recent authentication required"
+          },
+          "409": {
+            "description": "Factor changed"
+          },
+          "503": {
+            "description": "Management store unavailable"
+          },
+          "200": {
+            "description": "Returned once; do not cache",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "backup_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "backup_codes"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "flow": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "flow",
+                  "code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/management/authenticator/remove": {
+      "post": {
+        "summary": "Remove the authenticator and invalidate existing sessions",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Factor or ceremony rejected"
+          },
+          "403": {
+            "description": "Origin, CSRF or recent authentication required"
+          },
+          "409": {
+            "description": "Factor changed"
+          },
+          "503": {
+            "description": "Management store unavailable"
+          },
+          "204": {
+            "description": "Authenticator removed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/management/passkeys": {
       "get": {
         "summary": "List the signed-in administrator’s passkeys",
@@ -20529,6 +20691,9 @@
                           "current"
                         ]
                       }
+                    },
+                    "totp_enabled": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

@@ -7,7 +7,7 @@ fn fingerprint(key: &Passkey) -> String {
     hex::encode(Sha256::digest(key.cred_id().as_slice()))
 }
 
-fn load(
+pub(super) fn load(
     db: &mut Connection,
     session: &Session,
 ) -> io::Result<(ManagementAdministrator, KeySet, Vec<u8>)> {
@@ -31,7 +31,7 @@ pub(crate) async fn list(
 ) -> Result<Json<Value>, StatusCode> {
     store(move |db| {
         let (_, factors, _) = load(db, &session)?;
-        Ok(Json(json!({"items": factors.keys.iter().map(|k| json!({
+        Ok(Json(json!({"totp_enabled": factors.document.get("totp").is_some(), "items": factors.keys.iter().map(|k| json!({
             "id":fingerprint(&k.credential), "label":k.label, "enrolled_at":k.enrolled_at,
             "current":k.credential.cred_id().as_slice() == session.credential_id
         })).collect::<Vec<_>>() })))

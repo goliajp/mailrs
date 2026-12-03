@@ -69,6 +69,23 @@ pub fn change_passkeys(
     added: bool,
     fingerprint: &str,
 ) -> io::Result<()> {
+    let action = if added {
+        "management.passkey.add"
+    } else {
+        "management.passkey.remove"
+    };
+    change_authenticator(db, admin, snapshot, updated, epoch, action, fingerprint)
+}
+
+pub fn change_authenticator(
+    db: &mut Connection,
+    admin: &Administrator,
+    snapshot: &[u8],
+    updated: &[u8],
+    epoch: Option<&str>,
+    action: &str,
+    detail: &str,
+) -> io::Result<()> {
     let key = factor_key(admin);
     let prefix = registered_prefix(db, &admin.installation_id)?;
     let (revision, value) = factor::read(db, &key)?;
@@ -82,17 +99,12 @@ pub fn change_passkeys(
             "factor changed",
         ));
     }
-    let action = if added {
-        "management.passkey.add"
-    } else {
-        "management.passkey.remove"
-    };
     let fact = crate::families::audit::prepare(
         db,
         &admin.id,
         action,
         &admin.id,
-        fingerprint,
+        detail,
         chrono::Utc::now().timestamp(),
     )?;
     let mut registered = prefix;

@@ -575,6 +575,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
+        .route(
+            "/api/management/authenticator/start",
+            post(management::authenticator::start),
+        )
+        .route(
+            "/api/management/authenticator/finish",
+            post(management::authenticator::finish),
+        )
+        .route(
+            "/api/management/authenticator/remove",
+            post(management::authenticator::remove),
+        )
         .route("/api/management/passkeys", get(management::devices::list))
         .route(
             "/api/management/passkeys/start",

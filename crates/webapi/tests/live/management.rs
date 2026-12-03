@@ -66,6 +66,16 @@ pub(crate) async fn pending_assertion(
     origin: &str,
     username: &str,
 ) -> reqwest::RequestBuilder {
+    assertion_with_code(live, authenticator, origin, username, None).await
+}
+
+pub(crate) async fn assertion_with_code(
+    live: &live::Live,
+    authenticator: &mut SoftPasskey,
+    origin: &str,
+    username: &str,
+    code: Option<&str>,
+) -> reqwest::RequestBuilder {
     let response = live
         .http
         .post(format!("{}/api/management/login/start", live.base))
@@ -79,6 +89,10 @@ pub(crate) async fn pending_assertion(
     let assertion = authenticator
         .do_authentication(Url::parse(origin).unwrap(), response.json().await.unwrap())
         .unwrap();
+    let mut assertion = serde_json::to_value(assertion).unwrap();
+    if let Some(code) = code {
+        assertion["verification_code"] = code.into();
+    }
     live.http
         .post(format!("{}/api/management/login/finish", live.base))
         .header("origin", origin)
