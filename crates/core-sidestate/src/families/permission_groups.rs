@@ -213,16 +213,51 @@ pub fn create(
 /// Delete a group with its permissions and members. `false` for a builtin
 /// group, which stays.
 pub fn delete(conn: &mut Connection, id: i64) -> KevyResult<bool> {
-    let row = conn.hget(GROUPS_KEY.as_bytes(), id.to_string().as_bytes())?;
-    if row
-        .as_deref()
-        .and_then(parse_group)
-        .is_some_and(|g| g.is_builtin)
-    {
-        return Ok(false);
+    let groups = GROUPS_KEY.as_bytes();
+    let field = id.to_string();
+    let permissions = permissions_key(id);
+    let members = members_key(id);
+    let children = [permissions.as_bytes(), members.as_bytes()];
+    let removable = |value: Option<Vec<u8>>| -> KevyResult<bool> {
+        let Some(bytes) = value else {
+            return Ok(true);
+        };
+        let invalid = || {
+            kevy_client::KevyError::Protocol(format!("invalid permission group row for ID {id}"))
+        };
+        let row: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if row["id"].as_i64() != Some(id) {
+            return Err(invalid());
+        }
+        match row.get("is_builtin") {
+            None => Ok(true),
+            Some(value) => value.as_bool().map(|builtin| !builtin).ok_or_else(invalid),
+        }
+    };
+    if let Connection::Embedded(store) = conn {
+        return store.atomic_all_shards(|ctx| {
+            if !removable(ctx.hget(groups, field.as_bytes())?)? {
+                return Ok(false);
+            }
+            ctx.hdel(groups, &[field.as_bytes()])?;
+            ctx.del(&children);
+            Ok(true)
+        });
     }
-    conn.hdel(GROUPS_KEY.as_bytes(), &[id.to_string().as_bytes()])?;
-    conn.del(&[permissions_key(id).as_bytes(), members_key(id).as_bytes()])?;
+    conn.watch(&[groups])?;
+    let allowed = conn.hget(groups, field.as_bytes()).and_then(removable);
+    if !matches!(allowed, Ok(true)) {
+        conn.unwatch()?;
+        return allowed;
+    }
+    let mut tx = conn.multi()?;
+    tx.queue(&[b"HDEL", groups, field.as_bytes()])?;
+    tx.queue(&[b"DEL", children[0], children[1]])?;
+    let mut replies = tx.exec_watched_typed()?.ok_or_else(|| {
+        kevy_client::KevyError::Protocol("permission groups changed during deletion; retry".into())
+    })?;
+    replies.next_int()?;
+    replies.next_int()?;
     Ok(true)
 }
 

@@ -86,8 +86,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             format!("/api/admin/accounts/{OTHER}/overrides"),
             empty.clone(),
         ),
-        (Method::POST, "/api/admin/groups".into(), empty.clone()),
-        (Method::DELETE, "/api/admin/groups/999".into(), None),
         (
             Method::PUT,
             "/api/admin/groups/999/permissions".into(),
@@ -169,6 +167,8 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     // 1. without a confirmation every listed operation is refused, saying why
     let admin = live.login(ADMIN, PW).await;
     let group_writes: Vec<(Method, String, Option<Value>)> = vec![
+        (Method::POST, "/api/admin/groups".into(), Some(json!({}))),
+        (Method::DELETE, "/api/admin/groups/999".into(), None),
         (
             Method::POST,
             "/api/admin/email-groups".into(),

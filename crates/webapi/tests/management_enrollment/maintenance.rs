@@ -85,6 +85,8 @@ pub(super) async fn check(
     let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
     db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
     for (method, path) in [
+        (reqwest::Method::POST, "/api/admin/groups"),
+        (reqwest::Method::DELETE, "/api/admin/groups/999999"),
         (reqwest::Method::POST, "/api/admin/email-groups"),
         (reqwest::Method::DELETE, "/api/admin/email-groups/999999"),
         (

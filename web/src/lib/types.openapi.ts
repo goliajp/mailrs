@@ -13045,14 +13045,42 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Result (message contains the new group ID) */
+            /** @description Created permission group */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResult"];
+                    "application/json": components["schemas"]["GroupInfo"];
                 };
+            };
+            /** @description Group name is empty */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13074,8 +13102,29 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The group is builtin and cannot be deleted */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

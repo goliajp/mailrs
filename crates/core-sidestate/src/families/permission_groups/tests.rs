@@ -172,3 +172,39 @@ fn merging_groups_preserves_an_accounts_own_super() {
     let p = Membership::default().grant_to(own(&[], true));
     assert!(p.is_super);
 }
+
+#[test]
+fn deletion_preserves_corrupt_parents_and_their_children() {
+    let mut db = Connection::connect("mem://permission-group-corrupt-delete").unwrap();
+    db.sadd(members_key(7).as_bytes(), &[b"member"]).unwrap();
+    db.sadd(permissions_key(7).as_bytes(), &[b"mail.read"])
+        .unwrap();
+    for row in [
+        b"broken".as_slice(),
+        br#"{"id":8}"#,
+        br#"{"id":7,"is_builtin":"true"}"#,
+    ] {
+        db.hset(GROUPS_KEY.as_bytes(), &[(b"7", row)]).unwrap();
+        assert!(delete(&mut db, 7).is_err());
+        assert_eq!(
+            db.hget(GROUPS_KEY.as_bytes(), b"7").unwrap().as_deref(),
+            Some(row)
+        );
+        assert_eq!(
+            db.exists(&[members_key(7).as_bytes(), permissions_key(7).as_bytes()])
+                .unwrap(),
+            2
+        );
+    }
+    db.hset(
+        GROUPS_KEY.as_bytes(),
+        &[(b"7", br#"{"id":7,"name":"legacy"}"#)],
+    )
+    .unwrap();
+    assert!(delete(&mut db, 7).unwrap());
+    assert_eq!(
+        db.exists(&[members_key(7).as_bytes(), permissions_key(7).as_bytes()])
+            .unwrap(),
+        0
+    );
+}

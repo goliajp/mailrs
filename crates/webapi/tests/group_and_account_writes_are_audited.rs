@@ -151,7 +151,7 @@ async fn group_and_account_writes_leave_one_row_each() {
     one_on(ADMIN, "email_group.soft_deleted", &mid);
 
     // permission groups over REST
-    let (status, pg) = call(
+    let (status, pg) = op(
         Method::POST,
         "/api/admin/groups".into(),
         Some(json!({ "name": "ops" })),
@@ -188,9 +188,9 @@ async fn group_and_account_writes_leave_one_row_each() {
     mcp.tool("remove_account_from_group", member)
         .await
         .expect("remove from group");
-    let (status, _) = call(Method::DELETE, format!("/api/admin/groups/{pid}"), None).await;
+    let (status, _) = op(Method::DELETE, format!("/api/admin/groups/{pid}"), None).await;
     assert_eq!(status, 204);
-    one_by(ADMIN, "group.create", &pid, "ops");
+    one_by(&operator.id, "group.create", &pid, "ops");
     one_by(
         ADMIN,
         "group.permissions_set",
@@ -201,7 +201,7 @@ async fn group_and_account_writes_leave_one_row_each() {
     one_by(ADMIN, "group.member_remove", &pid, "c@example.test");
     one_by(ADMIN, "group.member_add", &pid, "d@example.test");
     one_by(ADMIN, "group.member_remove", &pid, "d@example.test");
-    one_by(ADMIN, "group.delete", &pid, "");
+    one_by(&operator.id, "group.delete", &pid, "");
 
     // accounts over REST, then over MCP
     let created = operator.request(&live, Method::POST, "/api/admin/accounts").json(&json!({

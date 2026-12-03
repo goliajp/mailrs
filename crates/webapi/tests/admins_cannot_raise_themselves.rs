@@ -106,11 +106,11 @@ async fn admins_cannot_reach_past_what_they_hold() {
     );
 
     // admin.groups and what a group grants
-    let (status, group) = live
+    let (status, group) = operator
         .call(
+            &live,
             Method::POST,
             "/api/admin/groups",
-            &token[SUPER],
             Some(json!({ "name": "ops" })),
         )
         .await;

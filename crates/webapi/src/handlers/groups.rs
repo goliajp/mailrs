@@ -30,25 +30,28 @@ pub struct CreateGroupRequest {
 }
 
 pub async fn create_group(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Json(req): Json<CreateGroupRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let name = req.name.clone();
-    let row = with_kevy(move |c| Ok(groups::create(c, &req.name, &req.description, now_secs())?))?;
-    record(&actor, "group.create", &row["id"].to_string(), &name);
+    let name = req.name.trim().to_string();
+    if name.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    super::audit::record_required(&operator.id, "group.create.requested", &name, "")?;
+    let row = with_kevy(|c| Ok(groups::create(c, &name, &req.description, now_secs())?))?;
+    record(&operator.id, "group.create", &row["id"].to_string(), &name);
     Ok(Json(row))
 }
 
 /// DELETE /api/admin/groups/{id} — 409 for a builtin group.
 pub async fn delete_group(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
+    super::audit::record_required(&operator.id, "group.delete.requested", &id.to_string(), "")?;
     match with_kevy(move |c| Ok(groups::delete(c, id)?))? {
         true => {
-            record(&actor, "group.delete", &id.to_string(), "");
+            record(&operator.id, "group.delete", &id.to_string(), "");
             Ok(StatusCode::NO_CONTENT)
         }
         false => Err(StatusCode::CONFLICT),

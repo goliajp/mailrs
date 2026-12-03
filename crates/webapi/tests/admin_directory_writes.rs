@@ -131,7 +131,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
 
     // a permission group reports itself not builtin and claims no domain:
     // nothing limits its permissions to one
-    let (status, created) = call(
+    let (status, created) = op(
         Method::POST,
         "/api/admin/groups".into(),
         Some(serde_json::json!({ "name": "ops" })),
@@ -182,7 +182,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     )
     .unwrap();
     assert_eq!(
-        call(Method::DELETE, "/api/admin/groups/900".into(), None)
+        op(Method::DELETE, "/api/admin/groups/900".into(), None)
             .await
             .0,
         409
@@ -192,7 +192,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
 
     let ordinary = created["id"].as_i64().unwrap();
     assert_eq!(
-        call(
+        op(
             Method::DELETE,
             format!("/api/admin/groups/{ordinary}"),
             None

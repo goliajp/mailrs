@@ -3739,16 +3739,33 @@
         },
         "responses": {
           "200": {
-            "description": "Result (message contains the new group ID)",
+            "description": "Created permission group",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResult"
+                  "$ref": "#/components/schemas/GroupInfo"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
+          },
+          "400": {
+            "description": "Group name is empty"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/groups/{id}": {
@@ -3775,8 +3792,22 @@
           },
           "409": {
             "description": "The group is builtin and cannot be deleted"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/groups/{id}/permissions": {
