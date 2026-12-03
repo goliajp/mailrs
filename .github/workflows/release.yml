@@ -400,6 +400,7 @@ jobs:
               | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
               | (.tag_name | ltrimstr("v")) as $v
               | select(($v | parts) < ($target | parts))
+              | select($target != "3.0.0" or ($v | startswith("2.")))
               | select(uploaded("mailrs-self-host-" + $v + ".tar.gz")
                        and uploaded("mailrs-self-host-" + $v + ".tar.gz.sha256")
                        and uploaded("mailrs-images-" + $v + ".txt"))
@@ -407,6 +408,9 @@ jobs:
           echo "version=$previous" >> "$GITHUB_OUTPUT"
           if [[ -n "$previous" ]]; then
             echo "Upgrade baseline: v$previous" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "${version%%-*}" == 3.0.0 ]]; then
+            echo "::error::Mailrs 3.0.0 requires a stable 2.x installation kit with published image digests for upgrade and rollback."
+            exit 1
           else
             echo "No earlier stable installation kit with pinned images was found. The kit-to-kit upgrade matrix will be skipped." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -537,7 +541,7 @@ jobs:
       # The hosted 2.264.0 digest is a single ARM64 application image. It
       # predates the downloadable kits and cannot be discovered by the release catalog.
       - name: upgrade the hosted 2.264.0 Kevy image and roll back its mailbox
-        if: ${{ matrix.arch == 'arm64' && matrix.backend == 'kevy' && (github.ref_name == 'v2.265.0' || startsWith(github.ref_name, 'v2.265.0-rc.')) }}
+        if: ${{ matrix.arch == 'arm64' && matrix.backend == 'kevy' && (github.ref_name == 'v2.265.0' || startsWith(github.ref_name, 'v2.265.0-rc.') || github.ref_name == 'v3.0.0' || startsWith(github.ref_name, 'v3.0.0-rc.')) }}
         env:
           TARGET_IMAGE: ${{ needs.verify-kit.outputs.app-image }}
         run: |
