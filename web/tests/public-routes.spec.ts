@@ -745,3 +745,29 @@ test('screening records a hash with the instance session and refreshes its audit
   await reasonField.press('Enter')
   await expect(page.getByRole('row').filter({hasText: hash})).toContainText(reason)
 })
+
+test('outbound suppression removal names the address and keeps the second recipient', async ({ page }) => {
+  const first = 'first+test@example.test'
+  const second = 'second@example.test'
+  let items = [first, second]
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'operator-id', username: 'operator', scope: {kind: 'instance'}, csrf_token: 'removal-proof',
+  }}))
+  await page.route('**/api/admin/suppressions*', route => {
+    if (route.request().method() === 'DELETE') {
+      expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('removal-proof')
+      expect(new URL(route.request().url()).searchParams.get('address')).toBe(first)
+      items = [second]
+      return route.fulfill({status: 204})
+    }
+    return route.fulfill({json: {items: items.map(email => ({
+      email, source: 'complaint', reason: 'recipient complaint', added_at: 42,
+    }))}})
+  })
+  await page.goto('/admin/suppressions')
+  const row = page.getByRole('row').filter({hasText: first})
+  await row.getByRole('button', {name: 'Resume delivery'}).click()
+  await page.getByRole('alertdialog').getByRole('button', {name: 'Resume delivery'}).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByRole('row').filter({hasText: second})).toBeVisible()
+})

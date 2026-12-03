@@ -1,6 +1,14 @@
 import type { AdminKey } from './en'
 
 export const adminJa: Record<AdminKey, string> = {
+  'admin.suppression.updated': '配信停止リストを更新しました',
+  'admin.suppression.complaint': '苦情',
+  'admin.suppression.bounce': '恒久的な配信エラー',
+  'admin.suppression.resume': '配信を再開',
+  'admin.suppression.clear': 'すべて解除',
+  'admin.suppression.empty': '配信停止中のアドレスはありません',
+  'admin.suppression.confirmAll': 'すべての宛先への配信を再開しますか？',
+  'admin.suppression.confirmOne': '{address} への配信を再開しますか？',
   'admin.accounts.add': 'アカウントを追加',
   'admin.accounts.added': 'アカウント「{address}」を追加しました',
   'admin.accounts.addressReserved':

@@ -1,6 +1,14 @@
 import type { AdminKey } from './en'
 
 export const adminZh: Record<AdminKey, string> = {
+  'admin.suppression.updated': '已更新抑制名单',
+  'admin.suppression.complaint': '收件人投诉',
+  'admin.suppression.bounce': '永久投递失败',
+  'admin.suppression.resume': '恢复投递',
+  'admin.suppression.clear': '全部解除',
+  'admin.suppression.empty': '没有暂停投递的地址',
+  'admin.suppression.confirmAll': '恢复向名单中的所有地址投递吗？',
+  'admin.suppression.confirmOne': '恢复向 {address} 投递吗？',
   'admin.accounts.add': '添加账号',
   'admin.accounts.added': '已添加账号“{address}”',
   'admin.accounts.addressReserved': '{address} 已被使用或正在等待删除。请换一个地址。',

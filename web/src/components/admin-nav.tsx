@@ -13,6 +13,7 @@ import {
   ListOrdered,
   LockKeyhole,
   Mail,
+  MailMinus,
   ScrollText,
   Settings,
   Shield,
@@ -31,6 +32,11 @@ export const navGroups: { items: NavItem[]; label: Key }[] = [
         icon: <LayoutGrid className="h-4 w-4" />,
         label: 'admin.nav.overview',
         to: '/admin/overview',
+      },
+      {
+        icon: <MailMinus className="h-4 w-4" />,
+        label: 'admin.audit.group.suppressions',
+        to: '/admin/suppressions',
       },
       { icon: <ListOrdered className="h-4 w-4" />, label: 'admin.nav.queues', to: '/admin/queues' },
       {

@@ -70,6 +70,9 @@ const AdminOverview = lazy(() =>
 const AdminQueues = lazy(() =>
   import('@/pages/admin-queues').then((m) => ({ default: m.AdminQueues }))
 )
+const AdminSuppressions = lazy(() =>
+  import('@/pages/admin-suppressions').then((m) => ({ default: m.AdminSuppressions }))
+)
 const AdminSystemConfig = lazy(() =>
   import('@/pages/admin-system-config').then((m) => ({ default: m.AdminSystemConfig }))
 )
@@ -97,6 +100,7 @@ const pages = new Map<string, ComponentType>([
   ['/admin/reports', AdminReports],
   ['/admin/screening', AdminScreening],
   ['/admin/sign-ins', AdminSignIns],
+  ['/admin/suppressions', AdminSuppressions],
   ['/admin/system-config', AdminSystemConfig],
   ['/protocol', Protocol],
 ])

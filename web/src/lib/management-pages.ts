@@ -45,6 +45,7 @@ export const managementPages = [
   '/admin/screening',
   '/admin/dmarc',
   '/admin/queues',
+  '/admin/suppressions',
   '/protocol',
 ] as const
 
