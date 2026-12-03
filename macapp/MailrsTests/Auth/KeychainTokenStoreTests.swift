@@ -3,23 +3,20 @@ import Foundation
 import Security
 @testable import Mailrs
 
-/// Keychain tests. On macOS they require a signed bundle with keychain-access-groups.
-/// When running unsigned (xcodebuild without a developer team), the data-protection
-/// keychain returns errSecMissingEntitlement (-34018). We detect and skip in that
-/// case — the real Keychain path is exercised manually via the login flow.
-@Suite("KeychainTokenStore")
+private func testHostCanUseKeychain() throws -> Bool {
+    let probe = KeychainTokenStore(service: "jp.golia.mailrs.tests", account: "probe-\(UUID().uuidString)")
+    do {
+        try probe.save("probe")
+        probe.clear()
+        return true
+    } catch KeychainError.status(let status) where status == errSecMissingEntitlement {
+        return false
+    }
+}
+
+@Suite("KeychainTokenStore", .enabled(if: try testHostCanUseKeychain(), "The test host lacks the Keychain entitlement"))
 struct KeychainTokenStoreTests {
-    private static func makeStore() throws -> KeychainTokenStore? {
-        let probe = KeychainTokenStore(
-            service: "jp.golia.mailrs.tests",
-            account: "probe-\(UUID().uuidString)"
-        )
-        do {
-            try probe.save("probe")
-            probe.clear()
-        } catch KeychainError.status(let status) where status == errSecMissingEntitlement {
-            return nil
-        }
+    private static func makeStore() -> KeychainTokenStore {
         return KeychainTokenStore(
             service: "jp.golia.mailrs.tests",
             account: "session-\(UUID().uuidString)"
@@ -28,10 +25,7 @@ struct KeychainTokenStoreTests {
 
     @Test("save then load returns the stored token")
     func saveAndLoad() throws {
-        guard let store = try Self.makeStore() else {
-            print("[skip] Keychain entitlement unavailable in this test host")
-            return
-        }
+        let store = Self.makeStore()
         defer { store.clear() }
 
         try store.save("alpha-token")
@@ -40,10 +34,7 @@ struct KeychainTokenStoreTests {
 
     @Test("save twice overwrites the previous value")
     func overwrite() throws {
-        guard let store = try Self.makeStore() else {
-            print("[skip] Keychain entitlement unavailable in this test host")
-            return
-        }
+        let store = Self.makeStore()
         defer { store.clear() }
 
         try store.save("first")
@@ -54,10 +45,7 @@ struct KeychainTokenStoreTests {
     @Test("a late rejection cannot clear the replacement mailbox credential")
     @MainActor
     func lateRejection() async throws {
-        guard let keychain = try Self.makeStore() else {
-            print("[skip] Keychain entitlement unavailable in this test host")
-            return
-        }
+        let keychain = Self.makeStore()
         let suite = "jp.golia.mailrs.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer {
@@ -78,10 +66,7 @@ struct KeychainTokenStoreTests {
 
     @Test("clear removes the token")
     func clearRemoves() throws {
-        guard let store = try Self.makeStore() else {
-            print("[skip] Keychain entitlement unavailable in this test host")
-            return
-        }
+        let store = Self.makeStore()
 
         try store.save("to-be-cleared")
         store.clear()
