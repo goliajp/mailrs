@@ -44,7 +44,11 @@ struct ListSurfaces: ViewModifier {
     /// coming back to the list does not open it again.
     private func openNotified() async {
         guard let threadId = NotificationRoute.shared.threadId else { return }
+        let conversation = await session.conversationForNotification(threadId)
+        // Changing the task ID cancels this lookup. Consume the tap only
+        // after it resolves, and leave any newer tap for its own task.
+        guard !Task.isCancelled, NotificationRoute.shared.threadId == threadId else { return }
+        notified = conversation
         NotificationRoute.shared.threadId = nil
-        notified = await session.conversationForNotification(threadId)
     }
 }
