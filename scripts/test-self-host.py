@@ -1592,6 +1592,14 @@ def check_owner_kit(stack, identity):
             raise RuntimeError("Owner kit failed to recover the founding identity")
         transferred = custodian("successor", "--handoff", offer["offer"])
         proof = directory / "acceptance"
+        occupied = directory / "existing"
+        occupied.write_text("original")
+        invoke("stage-handoff", *transferred, "--proof-file", occupied, success=False)
+        pending = stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint",
+                                "mailrs-bootstrap-admin", "core", "kit-handoff-status",
+                                capture_output=True, text=True)
+        if json.loads(pending.stdout)["generation"] is not None or occupied.read_text() != "original":
+            raise RuntimeError("An occupied proof path changed the handoff or its file")
         invoke("stage-handoff", *transferred, "--proof-file", proof)
         if proof.stat().st_mode & 0o077 or json.loads(invoke("status"))["owner_id"] != offer["from"]:
             raise RuntimeError("Staging should retain the existing owner and protect the acceptance proof")

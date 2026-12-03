@@ -127,8 +127,8 @@ def main():
             kit["owner_id"] = kit.pop("founder")
         if args.action == "stage-handoff":
             handoff = kit.pop("handoff")
-            host(args, "kit-handoff-stage", {"id": handoff, "kit": {**kit, "proofs": [digest(code) for code in codes]}})
             private_file(args.proof_file, (codes[0] + "\n").encode())
+            host(args, "kit-handoff-stage", {"id": handoff, "kit": {**kit, "proofs": [digest(code) for code in codes]}})
             print("Kit staged. Accept the handoff in the administrator console using the private proof file.")
         elif args.action == "activate":
             host(args, "kit-activate", {**kit, "proofs": [digest(code) for code in codes]})
