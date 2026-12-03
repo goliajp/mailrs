@@ -376,6 +376,14 @@ docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core re
 
 The next management request requires a new passkey sign-in. An assertion started before revocation also expires. Mailbox sessions stay usable. This command requires the shared store and works while Web and SMTP are stopped.
 
+If the founding administrator loses the passkey, prepare a replacement on the installation host while the shared store is available. The web, SMTP and mailbox core processes may be stopped. Run this from the installation directory, using a new private filename:
+
+```sh
+python3 setup-admin.py --recover operator --enrollment-file ~/mailrs-recovery-enrollment
+```
+
+This retires the administrator's old passkey and sessions immediately. When web service resumes, use the new grant at `/admin/enroll` on the original management origin and register the replacement passkey. The grant expires after ten minutes. If it expires, use `--username operator --enrollment-file` with a new filename to issue another grant. If host execution was interrupted, try the saved grant first. Recovery preserves the administrator ID, ordinary mailboxes and their sign-ins.
+
 Create aliases only for a source domain in the hosted directory or in `MAILRS_LOCAL_DOMAINS`. This also applies to catch-all aliases. Removing a domain from the directory keeps its accounts, mail, aliases and groups. A domain named in `MAILRS_LOCAL_DOMAINS` continues to receive mail. Add the domain again to resume directory-based hosting with its existing data.
 
 The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. Rehearse a rollback to schema 75 in an isolated installation using the pre-upgrade backup. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.

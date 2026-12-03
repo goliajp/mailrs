@@ -52,13 +52,37 @@ fn digest(token: &str) -> io::Result<[u8; 32]> {
 pub fn issue(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     let record = principal(db, name)?;
     let key = factor_key(&record);
-    let mut stored = vec![GRANT];
-    stored.extend_from_slice(&digest(token)?);
     let (rev, previous) = factor::read(db, &key)?;
     if previous.is_some_and(|v| !matches!(v.first().copied(), Some(GRANT | CEREMONY))) {
         return Err(invalid());
     }
-    factor::replace(db, &key, rev, &stored, Some(Duration::from_secs(600)))
+    store_grant(db, &key, rev, token)
+}
+
+/// The host can replace an enrolled factor with a one-use enrollment grant.
+/// Changing the revision also invalidates pending assertions and live sessions.
+pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
+    let record = principal(db, name)?;
+    let key = factor_key(&record);
+    let (rev, previous) = factor::read(db, &key)?;
+    if !previous.is_some_and(|v| v.first() == Some(&REGISTERED)) {
+        return Err(invalid());
+    }
+    store_grant(db, &key, rev, token)?;
+    crate::families::audit::append(
+        db,
+        "installation-owner",
+        "management.factor.recover",
+        &record.founding_admin_id,
+        "host recovery grant issued",
+        chrono::Utc::now().timestamp(),
+    )
+}
+
+fn store_grant(db: &mut Connection, key: &str, rev: u64, token: &str) -> io::Result<()> {
+    let mut stored = vec![GRANT];
+    stored.extend_from_slice(&digest(token)?);
+    factor::replace(db, key, rev, &stored, Some(Duration::from_secs(600)))
 }
 
 /// Replace the host proof with a server-only ceremony. Reissuing the host

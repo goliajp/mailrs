@@ -35,6 +35,7 @@ from urllib.request import Request, urlopen
 
 import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
+from self_host_browser import browser_check
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
@@ -1176,7 +1177,6 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
                            f"{refused.stderr.strip()}")
     admin_token = stack.login(password, ADMIN_ADDRESS)
     if check_browser:
-        from self_host_browser import browser_check
         browser_check(stack, "self-host-smtp-monitor.mjs",
                       dict(address=ADMIN_ADDRESS, password=password, smtp=stack.port("receiver", 25)))
     member_password, original, revoked_member_token = create_member(stack, admin_token, password, tls, check_browser)
@@ -1368,13 +1368,25 @@ def check_empty_installation_management(stack):
 
     assert_empty()
     username = "installation.operator"
-    setup = [sys.executable, stack.install / "setup-admin.py", "--username", username]
+    setup = [sys.executable, stack.install / "setup-admin.py"]
     with tempfile.TemporaryDirectory(dir=stack.install) as private:
-        grant = Path(private) / "first-grant"
-        run([*setup, "--enrollment-file", grant], env=stack.env)
-        if grant.stat().st_mode & 0o077:
-            raise RuntimeError("Enrollment grant accessible outside its owner")
-        browser_check(stack, "self-host-management.mjs", dict(username=username, grant=grant.read_text().strip()))
+        def enroll(action):
+            grant = Path(private) / action
+            run([*setup, action, username, "--enrollment-file", grant], env=stack.env)
+            if grant.stat().st_mode & 0o077:
+                raise RuntimeError("Enrollment grant accessible outside its owner")
+            return grant.read_text().strip()
+
+        def verify(grant):
+            browser_check(stack, "self-host-management.mjs", dict(username=username, grant=grant))
+
+        verify(enroll("--username"))
+        stack.compose("stop", "web", "receiver", "core")
+        try:
+            replacement = enroll("--recover")
+        finally:
+            stack.start()
+        verify(replacement)
     assert_empty()
 
 

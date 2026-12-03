@@ -20,9 +20,14 @@ fn main() -> std::process::ExitCode {
     {
         return mailrs_core_sidestate::installation::host_enroll(username);
     }
+    if let [command, username] = args.as_slice()
+        && command == "recover"
+    {
+        return mailrs_core_sidestate::installation::host_recover(username);
+    }
     let [address] = args.as_slice() else {
         eprintln!(
-            "Usage: mailrs-bootstrap-admin inventory-agent-keys | revoke-sessions USERNAME | init USERNAME | enroll USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
+            "Usage: mailrs-bootstrap-admin inventory-agent-keys | revoke-sessions USERNAME | init USERNAME | enroll USERNAME | recover USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
         );
         return std::process::ExitCode::from(2);
     };

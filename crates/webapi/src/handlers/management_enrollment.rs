@@ -8,6 +8,7 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mailrs_core_sidestate::installation::enrollment;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use webauthn_rs::prelude::*;
 
 pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
@@ -94,6 +95,7 @@ pub(crate) async fn finish(
                     "kind": "passkey",
                     "enrolled_via": "host_grant",
                     "enrolled_at": chrono::Utc::now().timestamp(),
+                    "session_generation": hex::encode(Sha256::digest(data)),
                     "credential": key
                 }))?)
             })

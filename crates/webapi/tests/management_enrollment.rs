@@ -20,7 +20,7 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     let admin = initialize(&mut db, "Test.Owner").unwrap();
     let grant = URL_SAFE_NO_PAD.encode([7; 32]);
     issue(&mut db, "test.owner", &grant).unwrap();
-    let start = |origin: &str| {
+    let start = |origin: &str, grant: &str| {
         live.http
             .post(format!("{}/api/management/enrollment/start", live.base))
             .header("origin", origin)
@@ -28,17 +28,20 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
             .send()
     };
     assert_eq!(
-        start("https://mail.example.test").await.unwrap().status(),
+        start("https://mail.example.test", &grant)
+            .await
+            .unwrap()
+            .status(),
         403
     );
-    let response = start(ORIGIN).await.unwrap();
+    let response = start(ORIGIN, &grant).await.unwrap();
     assert_eq!(response.status(), 200);
     let challenge: CreationChallengeResponse = response.json().await.unwrap();
     assert_eq!(
         challenge.public_key.user.id.as_slice(),
-        URL_SAFE_NO_PAD.decode(admin.founding_admin_id).unwrap()
+        URL_SAFE_NO_PAD.decode(&admin.founding_admin_id).unwrap()
     );
-    assert_eq!(start(ORIGIN).await.unwrap().status(), 403);
+    assert_eq!(start(ORIGIN, &grant).await.unwrap().status(), 403);
     let mut authenticator = SoftPasskey::new(true);
     let credential = authenticator
         .do_registration(Url::parse(ORIGIN).unwrap(), challenge)
@@ -60,6 +63,99 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     assert_eq!(finish(ORIGIN).await.unwrap().status(), 403);
     assert!(issue(&mut db, "test.owner", &grant).is_err());
     management_session(&live, &mut authenticator, ORIGIN, &mut db).await;
+    let active = sign_in(&live, &mut authenticator, ORIGIN, "test.owner").await;
+    let old_session = cookie(&active, "__Host-mailrs_admin");
+    let pending = pending_assertion(&live, &mut authenticator, ORIGIN, "test.owner").await;
+    let recovery_grant = URL_SAFE_NO_PAD.encode([8; 32]);
+    use mailrs_core_sidestate::installation::enrollment::recover;
+    assert!(recover(&mut db, "wrong.owner", &recovery_grant).is_err());
+    assert!(recover(&mut db, "test.owner", "malformed").is_err());
+    assert_eq!(
+        live.http
+            .get(format!("{}/api/management/session", live.base))
+            .header("cookie", &old_session)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    recover(&mut db, "test.owner", &recovery_grant).unwrap();
+    let events = db
+        .lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, 0)
+        .unwrap();
+    let [raw] = events.as_slice() else {
+        panic!("expected the host recovery audit event")
+    };
+    let fact: mailrs_core_sidestate::families::audit::AuditFact =
+        serde_json::from_slice(raw).unwrap();
+    assert_eq!(fact.action, "management.factor.recover");
+    assert_eq!(fact.actor, "installation-owner");
+    assert_eq!(fact.target, admin.founding_admin_id);
+    assert!(!String::from_utf8_lossy(raw).contains(&recovery_grant));
+    assert_eq!(
+        live.http
+            .get(format!("{}/api/admin/domains", live.base))
+            .header("cookie", &old_session)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(pending.send().await.unwrap().status(), 401);
+    assert_eq!(start(ORIGIN, &grant).await.unwrap().status(), 403);
+    let response = start(ORIGIN, &recovery_grant).await.unwrap();
+    assert_eq!(response.status(), 200);
+    let challenge: CreationChallengeResponse = response.json().await.unwrap();
+    assert_eq!(
+        challenge.public_key.user.id.as_slice(),
+        URL_SAFE_NO_PAD.decode(&admin.founding_admin_id).unwrap()
+    );
+    let mut replacement = SoftPasskey::new(true);
+    let credential = replacement
+        .do_registration(Url::parse(ORIGIN).unwrap(), challenge)
+        .unwrap();
+    let response = live
+        .http
+        .post(format!("{}/api/management/enrollment/finish", live.base))
+        .header("origin", ORIGIN)
+        .json(&json!({"username":"test.owner","credential":credential}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 204);
+    assert_eq!(start(ORIGIN, &recovery_grant).await.unwrap().status(), 403);
+    assert_eq!(
+        live.http
+            .get(format!("{}/api/management/session", live.base))
+            .header("cookie", &old_session)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let challenge = live
+        .http
+        .post(format!("{}/api/management/login/start", live.base))
+        .header("origin", ORIGIN)
+        .json(&json!({"username":"test.owner"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(challenge.status(), 200);
+    assert!(
+        authenticator
+            .do_authentication(Url::parse(ORIGIN).unwrap(), challenge.json().await.unwrap())
+            .is_err()
+    );
+    assert_eq!(
+        sign_in(&live, &mut replacement, ORIGIN, "test.owner")
+            .await
+            .status(),
+        204
+    );
 }
 
 fn cookie(response: &reqwest::Response, name: &str) -> String {

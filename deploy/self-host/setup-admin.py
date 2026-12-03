@@ -19,18 +19,22 @@ def main():
     identity = parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
     identity.add_argument("--username", help="initialize the independent V3 administrator")
+    identity.add_argument("--recover", metavar="USERNAME", help="replace this administrator's enrolled factor from the installation host")
     parser.add_argument("--enrollment-file", type=Path, metavar="PATH",
                         help="save a ten-minute first-factor grant in a new private file")
     args = parser.parse_args()
+    if args.recover is not None and args.enrollment_file is None:
+        parser.error("--recover requires --enrollment-file for the replacement grant")
     if args.enrollment_file is not None:
-        if not args.username:
-            parser.error("--enrollment-file requires --username")
+        if args.username is None and args.recover is None:
+            parser.error("--enrollment-file requires --username or --recover")
         args.enrollment_file = args.enrollment_file.absolute()
     os.chdir(Path(__file__).resolve().parent)
-    if args.username is not None:
+    if args.username is not None or args.recover is not None:
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                    "--entrypoint", "mailrs-bootstrap-admin", "core"]
-        subprocess.run([*command, "init", args.username], check=True)
+        if args.username is not None:
+            subprocess.run([*command, "init", args.username], check=True)
         if args.enrollment_file is not None:
             token = secrets.token_urlsafe(32).encode("ascii") + b"\n"
             fd = os.open(args.enrollment_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -38,7 +42,14 @@ def main():
                 stream.write(token)
                 stream.flush()
                 os.fsync(stream.fileno())
-            subprocess.run([*command, "enroll", args.username], input=token, check=True)
+            # Persist the directory entry as well as the file before retiring the old factor.
+            directory = os.open(args.enrollment_file.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+            action = ["recover", args.recover] if args.recover is not None else ["enroll", args.username]
+            subprocess.run([*command, *action], input=token, check=True)
             print(f"Enrollment grant saved to {args.enrollment_file}. It expires in ten minutes.")
         return
     # Hold the installation directory through restart. A second operator cannot

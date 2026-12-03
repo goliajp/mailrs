@@ -92,10 +92,21 @@ fn store() -> io::Result<Connection> {
 }
 
 pub fn host_enroll(name: &str) -> std::process::ExitCode {
+    host_grant(name, enrollment::issue)
+}
+
+pub fn host_recover(name: &str) -> std::process::ExitCode {
+    host_grant(name, enrollment::recover)
+}
+
+fn host_grant(
+    name: &str,
+    issue: fn(&mut Connection, &str, &str) -> io::Result<()>,
+) -> std::process::ExitCode {
     let result = (|| {
         let mut input = String::new();
         io::stdin().take(45).read_to_string(&mut input)?;
-        enrollment::issue(
+        issue(
             &mut store()?,
             name,
             input.strip_suffix('\n').unwrap_or(&input),

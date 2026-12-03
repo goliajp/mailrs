@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import shutil
 import stat
@@ -14,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,36 @@ class ConfigureTests(unittest.TestCase):
                 with self.subTest(script=script.name):
                     member = f"mailrs-self-host-{version}/web/tests/{script.name}"
                     self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
+
+    def test_management_recovery_exercises_both_browser_sessions(self):
+        exercise = runpy.run_path(str(ROOT / "scripts/test-self-host.py"))["check_empty_installation_management"]
+        stack = Mock(install=self.install, env={})
+        events = []
+
+        def compose(*args, **options):
+            events.append(args[:1])
+            return subprocess.CompletedProcess(args, 0, stdout='{"items":[]}')
+
+        def setup(args, **options):
+            action = args[2]
+            events.append((action,))
+            Path(args[-1]).touch(mode=0o600)
+            Path(args[-1]).write_text(action + "-grant")
+
+        def browser(project, script, data):
+            self.assertIs(project, stack)
+            self.assertEqual(script, "self-host-management.mjs")
+            events.append(("browser", data["grant"]))
+
+        stack.compose.side_effect = compose
+        stack.start.side_effect = lambda: events.append(("start",))
+        # Resolve the same entry point and helper that ship in the release kit.
+        self.assertTrue(callable(exercise.__globals__["browser_check"]))
+        with patch.dict(exercise.__globals__, run=setup, browser_check=browser):
+            exercise(stack)
+        self.assertEqual(events, [("exec",), ("--username",), ("browser", "--username-grant"),
+                                  ("stop",), ("--recover",), ("start",),
+                                  ("browser", "--recover-grant"), ("exec",)])
 
     def test_release_kit_can_inventory_a_legacy_account_listing(self):
         version = "3.0.0-rc.1"
@@ -110,6 +142,30 @@ class ConfigureTests(unittest.TestCase):
         self.assertNotEqual(package().returncode, 0)
         self.assertEqual(archive.read_bytes(), archived + b"other content")
         self.assertEqual(checksum.read_bytes(), digest)
+
+    def test_host_recovery_protects_the_grant_before_calling_the_core(self):
+        script = self.install / "setup-admin.py"
+        shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
+        docker = self.install / "docker"
+        docker.write_text("#!/bin/sh\n" + """set -eu
+test "$*" = 'compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core recover operator'
+cmp - "$GRANT"
+echo called >> calls
+""")
+        docker.chmod(0o755)
+        grant = self.install / "recovery-grant"
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"], GRANT=str(grant))
+        command = [sys.executable, script, "--recover", "operator"]
+        missing = subprocess.run(command, env=env, capture_output=True)
+        self.assertNotEqual(missing.returncode, 0)
+        args = [*command, "--enrollment-file", str(grant)]
+        done = subprocess.run(args, env=env, check=True, capture_output=True)
+        secret = grant.read_bytes().strip()
+        self.assertEqual(len(secret), 43)
+        self.assertEqual(stat.S_IMODE(grant.stat().st_mode), 0o600)
+        self.assertNotIn(secret, done.stdout + done.stderr)
+        self.assertNotEqual(subprocess.run(args, env=env, capture_output=True).returncode, 0)
+        self.assertEqual((self.install / "calls").read_text(), "called\n")
 
     def test_admin_setup_restores_service_and_preserves_failures(self):
         script = self.install / "setup-admin.py"
