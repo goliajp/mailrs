@@ -127,7 +127,23 @@ try {
       ])
       stage = 'validate the submitted offer (HTTP ' + response.status() + ')'
       assert.equal(response.status(), 200)
-      const offer = await response.json()
+      stage = 'display the pending ownership handoff'
+      await page.getByRole('button', { name: 'Cancel handoff' }).waitFor()
+      stage = 'reload the pending ownership handoff'
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.getByRole('button', { name: 'Cancel handoff' }).waitFor()
+      stage = 'read back the persisted handoff from the authenticated browser'
+      const state = await page.evaluate(async () => {
+        const res = await fetch('/api/management/ownership', {
+          cache: 'no-store', signal: AbortSignal.timeout(10000),
+        })
+        if (!res.ok) throw new Error('Ownership state unavailable')
+        return res.json()
+      })
+      const offer = state.offer
+      assert.ok(offer?.id)
+      assert.equal(offer.from_id, state.viewer_id)
+      assert.equal(offer.from_id, state.owner.id)
       assert.equal(offer.to_username, ownership.recipient)
       process.stdout.write(JSON.stringify({offer: offer.id, from: offer.from_id, to: offer.to_id}))
     } else {
