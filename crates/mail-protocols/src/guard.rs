@@ -208,6 +208,15 @@ impl<D: Directory> Directory for Guarded<D> {
         self.dir.open(user, protocol)
     }
 
+    fn open_for_device(
+        &self,
+        user: &str,
+        protocol: Protocol,
+        owner: Option<[String; 2]>,
+    ) -> impl Future<Output = Result<Option<Self::Account>>> + Send {
+        self.dir.open_for_device(user, protocol, owner)
+    }
+
     fn signins(&self) -> Option<&mailrs_auth_guard::signins::Signins> {
         Some(&self.signins)
     }
