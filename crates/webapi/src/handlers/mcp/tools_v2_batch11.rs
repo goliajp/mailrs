@@ -18,7 +18,7 @@ use super::params::{AccountGroupParams, AddressParams, SetAccountPasswordParams}
 use super::{MailrsMcpService, ok_result};
 use crate::handlers::kevy_util::with_kevy;
 
-use mailrs_core_sidestate::families::permission_groups::members_key as group_members_key;
+use mailrs_core_sidestate::families::permission_groups;
 
 #[tool_router(router = tool_router_v2_batch11, vis = "pub")]
 impl MailrsMcpService {
@@ -135,11 +135,12 @@ impl MailrsMcpService {
             .map_err(|_| {
                 McpError::invalid_request("that group grants what you may not grant", None)
             })?;
-        let key = group_members_key(params.group_id);
-        let addr = params.address.clone();
-        with_kevy(move |c| {
-            c.sadd(key.as_bytes(), &[addr.as_bytes()])?;
-            Ok(())
+        with_kevy(|c| {
+            Ok(permission_groups::add_member(
+                c,
+                params.group_id,
+                &params.address,
+            )?)
         })
         .map_err(|_| McpError::internal_error("group member add failed", None))?;
         crate::handlers::audit::record(
@@ -160,11 +161,12 @@ impl MailrsMcpService {
         self.require_confirmed()?;
         self.require_route(&user, "/api/admin/groups/{id}/members")
             .await?;
-        let key = group_members_key(params.group_id);
-        let addr = params.address.clone();
-        with_kevy(move |c| {
-            c.srem(key.as_bytes(), &[addr.as_bytes()])?;
-            Ok(())
+        with_kevy(|c| {
+            Ok(permission_groups::remove_member(
+                c,
+                params.group_id,
+                &params.address,
+            )?)
         })
         .map_err(|_| McpError::internal_error("group member remove failed", None))?;
         crate::handlers::audit::record(

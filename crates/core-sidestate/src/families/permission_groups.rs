@@ -201,21 +201,31 @@ pub fn delete(conn: &mut Connection, id: i64) -> KevyResult<bool> {
 /// Replace a group's permissions.
 pub fn set_permissions(conn: &mut Connection, id: i64, permissions: &[String]) -> KevyResult<()> {
     let key = permissions_key(id);
-    conn.del(&[key.as_bytes()])?;
-    let refs: Vec<&[u8]> = permissions.iter().map(|s| s.as_bytes()).collect();
-    if !refs.is_empty() {
-        conn.sadd(key.as_bytes(), &refs)?;
-    }
-    Ok(())
+    let members: Vec<&[u8]> = permissions.iter().map(|s| s.as_bytes()).collect();
+    super::replace_set(conn, key.as_bytes(), &members)
 }
 
 pub fn add_member(conn: &mut Connection, id: i64, address: &str) -> KevyResult<()> {
-    conn.sadd(members_key(id).as_bytes(), &[address.as_bytes()])?;
+    conn.sadd(
+        members_key(id).as_bytes(),
+        &[address.trim().to_ascii_lowercase().as_bytes()],
+    )?;
     Ok(())
 }
 
 pub fn remove_member(conn: &mut Connection, id: i64, address: &str) -> KevyResult<()> {
-    conn.srem(members_key(id).as_bytes(), &[address.as_bytes()])?;
+    let key = members_key(id);
+    let canonical = address.trim().to_ascii_lowercase();
+    let stored = conn.smembers(key.as_bytes())?;
+    // Older writers preserved case. Remove all spellings that currently grant access.
+    let mut variants = vec![canonical.as_bytes()];
+    variants.extend(
+        stored
+            .iter()
+            .map(Vec::as_slice)
+            .filter(|v| *v != canonical.as_bytes() && v.eq_ignore_ascii_case(canonical.as_bytes())),
+    );
+    conn.srem(key.as_bytes(), &variants)?;
     Ok(())
 }
 
@@ -277,6 +287,40 @@ mod tests {
                 .groups
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn replacing_permissions_on_a_sharded_store_updates_the_serving_shard() {
+        let store =
+            kevy_embedded::Store::open(kevy_embedded::Config::default().with_shards(4)).unwrap();
+        let mut conn = Connection::Embedded(Box::new(store));
+        for id in 0..16 {
+            set_permissions(&mut conn, id, &["mail.send".into()]).unwrap();
+            set_permissions(&mut conn, id, &["mail.read".into()]).unwrap();
+            assert_eq!(group_permissions(&mut conn, id).unwrap(), ["mail.read"]);
+            set_permissions(&mut conn, id, &[]).unwrap();
+            assert!(group_permissions(&mut conn, id).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn revocation_removes_current_and_legacy_spellings() {
+        let mut conn = Connection::connect("mem://sidestate-permission-group-revocation").unwrap();
+        group(
+            &mut conn,
+            1,
+            &["mail.read"],
+            &["Ops@X.test", "other@x.test"],
+        );
+        add_member(&mut conn, 1, " OPS@X.TEST ").unwrap();
+        remove_member(&mut conn, 1, "ops@x.test").unwrap();
+        assert!(
+            membership(&mut conn, "ops@x.test")
+                .unwrap()
+                .groups
+                .is_empty()
+        );
+        assert_eq!(group_members(&mut conn, 1).unwrap(), ["other@x.test"]);
     }
 
     fn wire(id: i64) -> GroupWire {

@@ -69,3 +69,31 @@ pub mod vacation;
 pub mod webhook_events;
 pub mod webhook_outbox;
 pub mod webhooks;
+
+/// Readers must see either the previous set or its complete replacement.
+fn replace_set(
+    conn: &mut kevy_client::Connection,
+    key: &[u8],
+    members: &[&[u8]],
+) -> kevy_client::KevyResult<()> {
+    if members.is_empty() {
+        conn.del(&[key])?;
+        return Ok(());
+    }
+    if let kevy_client::Connection::Embedded(store) = conn {
+        return store.atomic_all_shards(|ctx| {
+            ctx.del(&[key]);
+            ctx.sadd(key, members)?;
+            Ok(())
+        });
+    }
+    let mut insert = vec![b"SADD".as_slice(), key];
+    insert.extend_from_slice(members);
+    let mut tx = conn.multi()?;
+    tx.queue(&[b"DEL", key])?;
+    tx.queue(&insert)?;
+    let mut replies = tx.exec_typed()?;
+    replies.next_int()?;
+    replies.next_int()?;
+    Ok(())
+}
