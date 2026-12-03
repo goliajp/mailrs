@@ -233,8 +233,8 @@ pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
         // WS upgrade: auth is inside the handler, read from the session
         // cookie the browser sends on a same-origin upgrade.
         .route("/api/events", get(handlers::events::ws_events))
-        // The SMTP live monitor's own stream. Same auth as `/api/events`,
-        // different vocabulary: protocol trace, not inbox changes.
+        // The SMTP monitor checks its installation administrator cookie at upgrade
+        // and while forwarding trace events.
         .route(
             "/api/events/smtp",
             get(handlers::smtp_monitor::ws_smtp_trace),

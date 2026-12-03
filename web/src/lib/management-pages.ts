@@ -8,6 +8,7 @@ export const managementPages = [
   '/admin/audit-log',
   '/admin/sign-ins',
   '/admin/protocol-sign-ins',
+  '/protocol',
 ] as const
 
 export function isManagementPage(path: string) {
@@ -17,15 +18,13 @@ export function isManagementPage(path: string) {
 export function managementLoginFor(path: string) {
   const target = managementPages.find((page) => page === path)
   return target && target !== '/admin/domains'
-    ? `/admin/login?reauth&${target.slice('/admin/'.length)}`
+    ? `/admin/login?reauth&${target.split('/').pop()}`
     : '/admin/login?reauth'
 }
 
 export function managementPageAfterLogin(search: URLSearchParams) {
   if (search.has('sessions')) return '/admin/login'
-  return (
-    managementPages.find((page) => search.has(page.slice('/admin/'.length))) ?? '/admin/domains'
-  )
+  return managementPages.find((page) => search.has(page.split('/').pop()!)) ?? '/admin/domains'
 }
 
 export function usesManagementSession(url: string): boolean {

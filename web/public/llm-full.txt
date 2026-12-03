@@ -1477,6 +1477,10 @@ everything when it reconnects. Used by the web UI for live updates.
 wss://mail.golia.ai/api/events/smtp
 ```
 
+Connect using the installation administrator's session cookie and the configured
+management Origin. The server checks instance scope throughout the connection.
+Close code 1008 requires a fresh management sign-in.
+
 One SMTP session's protocol trace — `ConnectionOpened`,
 `CommandReceived`, `ResponseSent`, `TlsUpgraded`, `Authenticated`,
 `MessageDelivered`, `SpamRejected`, `MessageQueued`, `ConnectionClosed`

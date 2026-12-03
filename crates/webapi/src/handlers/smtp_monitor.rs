@@ -25,7 +25,7 @@ use axum::extract::WebSocketUpgrade;
 use axum::extract::ws::{Message, WebSocket};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use mailrs_core_sidestate::smtp_monitor::{ReceiverStats, STATS_CHANNEL, TRACE_CHANNEL};
 use tokio::sync::broadcast;
 
@@ -65,42 +65,68 @@ impl StatsCache {
 }
 
 /// `GET /api/events/smtp` — upgrade to WS and stream the receiver's
-/// protocol trace. Auth is done here rather than in the middleware, from
-/// the same sources as `/api/events`. Administrators only: the trace is
-/// every SMTP session on the server — peer addresses, envelope senders and
-/// recipients of everybody's mail.
+/// server-wide protocol trace. Require the installation's management origin
+/// and an instance administrator session for the entire subscription.
 pub async fn ws_smtp_trace(
     ws: WebSocketUpgrade,
     headers: axum::http::HeaderMap,
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let (user, source) = crate::session::resolve_session_user(&headers)
-        .await
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-    crate::session::active_principal(&state, &user).await?;
-    if !crate::session::websocket_origin_ok(&headers, source) {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    crate::handlers::kevy_util::require_super(&state, &user).await?;
+    let session = super::management_login::TraceSession::authorize(&headers).await?;
     let bus = get_or_init_trace_bus(state);
-    Ok(ws.on_upgrade(move |socket| handle_ws(socket, bus)))
+    Ok(ws.on_upgrade(move |socket| handle_ws(socket, bus, session)))
 }
 
-async fn handle_ws(socket: WebSocket, bus: TraceBus) {
-    let (mut sender, mut receiver) = socket.split();
-    let mut rx = bus.subscribe();
-    let send_task = tokio::spawn(async move {
-        while let Ok(text) = rx.recv().await {
-            if sender.send(Message::Text(text.into())).await.is_err() {
-                break;
+async fn handle_ws(
+    mut socket: WebSocket,
+    bus: TraceBus,
+    session: super::management_login::TraceSession,
+) {
+    use std::time::Duration;
+    let mut frames = bus.subscribe();
+    let mut check = tokio::time::interval(Duration::from_secs(5));
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    check.reset();
+    let status = loop {
+        tokio::select! {
+            incoming = socket.next() => match incoming {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                _ => {}
+            },
+            _ = check.tick() => {
+                if let Err(status) = session.check().await { break status; }
+            }
+            frame = frames.recv() => {
+                let Ok(first) = frame else { return };
+                let mut batch = vec![first];
+                while batch.len() < 32 {
+                    match frames.try_recv() {
+                        Ok(frame) => batch.push(frame),
+                        Err(broadcast::error::TryRecvError::Empty) => break,
+                        Err(_) => return,
+                    }
+                }
+                if let Err(status) = session.check().await { break status; }
+                let flush = async {
+                    for text in batch { socket.send(Message::Text(text.into())).await?; }
+                    Ok::<_, axum::Error>(())
+                };
+                if !matches!(tokio::time::timeout(Duration::from_secs(5), flush).await, Ok(Ok(()))) {
+                    return;
+                }
             }
         }
-    });
-    let recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
-    tokio::select! {
-        _ = send_task => {},
-        _ = recv_task => {},
-    }
+    };
+    let code = if status.is_server_error() { 1013 } else { 1008 };
+    let close = axum::extract::ws::CloseFrame {
+        code,
+        reason: "management session unavailable".into(),
+    };
+    let _ = tokio::time::timeout(
+        Duration::from_secs(1),
+        socket.send(Message::Close(Some(close))),
+    )
+    .await;
 }
 
 /// Start the subscriber at boot.

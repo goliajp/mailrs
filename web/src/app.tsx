@@ -5,7 +5,6 @@ import { getDefaultStore } from 'jotai'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import {
   createBrowserRouter,
-  Navigate,
   Outlet,
   redirect,
   RouterProvider,
@@ -50,7 +49,6 @@ const Calendar = lazy(() => import('@/pages/calendar').then((m) => ({ default: m
 const Chat = lazy(() => import('@/pages/chat').then((m) => ({ default: m.Chat })))
 const MockMail = lazy(() => import('@/pages/mock').then((m) => ({ default: m.MockMail })))
 const Dashboard = lazy(() => import('@/pages/dashboard').then((m) => ({ default: m.Dashboard })))
-const Protocol = lazy(() => import('@/pages/protocol').then((m) => ({ default: m.Protocol })))
 const Settings = lazy(() => import('@/pages/settings').then((m) => ({ default: m.Settings })))
 
 // The preset's muted text and accent fall short of 4.5:1 (WCAG AA): muted
@@ -138,7 +136,6 @@ const router = createBrowserRouter([
         : []),
       {
         children: [
-          { element: <PageProtocol />, errorElement: <RouteErrorFallback />, path: '/protocol' },
           { element: <PageAdmin />, errorElement: <RouteErrorFallback />, path: '/admin/*' },
           { element: <PageSettings />, errorElement: <RouteErrorFallback />, path: '/settings' },
           { element: <PageCalendar />, errorElement: <RouteErrorFallback />, path: '/calendar' },
@@ -313,18 +310,6 @@ function PageMock() {
     <PagePane>
       <Suspense fallback={<LoadingFallback />}>
         <MockMail />
-      </Suspense>
-    </PagePane>
-  )
-}
-
-function PageProtocol() {
-  const auth = useAtomValue(authAtom)
-  if (!auth?.is_super) return <Navigate replace to="/mail" />
-  return (
-    <PagePane>
-      <Suspense fallback={<LoadingFallback />}>
-        <Protocol />
       </Suspense>
     </PagePane>
   )

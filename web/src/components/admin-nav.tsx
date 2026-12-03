@@ -1,6 +1,7 @@
 import type { Key } from '@/i18n'
 
 import {
+  Activity,
   ArrowLeftRight,
   Eye,
   Filter,
@@ -37,6 +38,7 @@ export const navGroups: { items: NavItem[]; label: Key }[] = [
         label: 'admin.nav.monitor',
         to: '/admin/monitor',
       },
+      { icon: <Activity className="h-4 w-4" />, label: 'monitor.title', to: '/protocol' },
       { icon: <ShieldCheck className="h-4 w-4" />, label: 'admin.nav.dmarc', to: '/admin/dmarc' },
       {
         icon: <Filter className="h-4 w-4" />,

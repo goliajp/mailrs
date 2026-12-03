@@ -30,6 +30,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/screening': 'super',
   '/admin/sign-ins': 'super',
   '/admin/system-config': 'admin.system_config',
+  '/protocol': 'management-session',
 }
 
 type Who = Pick<AuthInfo, 'is_admin' | 'is_super' | 'permissions'>

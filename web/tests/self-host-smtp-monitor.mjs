@@ -5,7 +5,7 @@ import { createConnection } from 'node:net'
 import { createInterface } from 'node:readline'
 import { chromium } from 'playwright'
 
-const { host, port, pin, smtp, address, password } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, smtp, address, password, adminSession } = JSON.parse(readFileSync(0, 'utf8'))
 const browser = await chromium.launch({
   args: [
     `--host-resolver-rules=MAP ${host} 127.0.0.1:${port}`,
@@ -28,6 +28,7 @@ try {
   await page.locator('#login-password').fill(password)
   await page.locator('button[type="submit"]').click()
   await page.waitForURL(url => url.pathname !== '/login')
+  if (adminSession) await page.context().addCookies([adminSession])
   await page.goto(`https://${host}/protocol`)
   await page.locator('main').getByText('connected', { exact: true }).waitFor()
 

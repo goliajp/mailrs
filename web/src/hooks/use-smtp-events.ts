@@ -3,6 +3,7 @@ import type { ConnectionInfo, ConversationLine, ServerStatus, SmtpEvent } from '
 import { useCallback, useEffect, useState } from 'react'
 
 import { http } from '@/lib/http'
+import { managementLoginFor } from '@/lib/management-pages'
 
 function getWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -121,11 +122,16 @@ export function useSmtpEvents() {
         setConnected(true)
         retryDelay = 1000
       }
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         if (ws !== socket) return
         setConnected(false)
         // A session can close while the event stream is unavailable.
         setConnections(new Map())
+        if (event?.code === 1008) {
+          setEvents([])
+          window.location.assign(managementLoginFor('/protocol'))
+          return
+        }
         retryTimeout = setTimeout(connect, retryDelay)
         retryDelay = Math.min(retryDelay * 2, RETRY_MAX)
       }

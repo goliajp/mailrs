@@ -177,8 +177,8 @@ for (const width of [390, 2160]) {
       const menu = page.locator('nav.section-menu')
       const items = area === 'settings'
         ? menu.getByRole('tab')
-        : menu.locator('a[href^="/admin/"]:not([href="/admin/login"])')
-      const count = area === 'settings' ? 15 : 21
+        : menu.locator('a[href]:not([href="/admin/login"])')
+      const count = area === 'settings' ? 15 : 22
       await expect(items).toHaveCount(count)
       const paths = await items.evaluateAll((menuItems) =>
         menuItems.map((item) =>

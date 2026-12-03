@@ -1248,8 +1248,11 @@ def check_admin_setup(stack, reader_token, tls, check_browser):
                            f"{refused.stderr.strip()}")
     admin_token = stack.login(password, ADMIN_ADDRESS)
     if check_browser:
+        if running_major(stack) == 3:
+            read_installation_audit(stack, admin_token, limit=1)
         browser_check(stack, "self-host-smtp-monitor.mjs",
-                      dict(address=ADMIN_ADDRESS, password=password, smtp=stack.port("receiver", 25)))
+                      dict(address=ADMIN_ADDRESS, password=password, adminSession=stack.audit_session,
+                           smtp=stack.port("receiver", 25)))
     member_password, original, revoked_member_token = create_member(stack, admin_token, password, tls, check_browser)
     check_paused_mail(stack, admin_token, reader_token, member_password, tls, password if check_browser else None)
     return admin_token, member_password, original, revoked_member_token, password

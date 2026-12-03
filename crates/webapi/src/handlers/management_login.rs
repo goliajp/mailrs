@@ -304,6 +304,27 @@ async fn current(token: &str) -> Result<(Session, ManagementAdministrator), Stat
     .await
 }
 
+/// The live SMTP trace spans all domains. Retain the opaque cookie so that
+/// an open connection can recheck the same session after the handshake.
+pub(super) struct TraceSession(String);
+
+impl TraceSession {
+    pub(super) async fn authorize(headers: &HeaderMap) -> Result<Self, StatusCode> {
+        let session = Self(read_cookie(headers, SESSION)?);
+        relying_party(headers)?;
+        session.check().await?;
+        Ok(session)
+    }
+
+    pub(super) async fn check(&self) -> Result<(), StatusCode> {
+        let (_, admin) = current(&self.0).await?;
+        if admin.scope != ManagementScope::Instance {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        Ok(())
+    }
+}
+
 /// Proof of recent passkey authentication for sensitive read operations.
 #[derive(Clone, Copy)]
 pub(crate) struct RecentManagement;

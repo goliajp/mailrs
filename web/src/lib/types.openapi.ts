@@ -3220,7 +3220,7 @@ export interface paths {
         };
         /**
          * SMTP live monitor stream
-         * @description WebSocket upgrade. Streams one bare `SmtpEvent` JSON object per frame — the protocol trace published by `mailrs-receiver`. Distinct from `/api/events`, which carries inbox changes. Auth: the session cookie, which a browser sends on a same-origin upgrade, or `Authorization: Bearer` from other clients. A `?token=` query is not accepted.
+         * @description WebSocket upgrade with the instance administrator cookie and configured management Origin. Each text frame contains one SMTP trace event. Expiration or revocation closes the connection (1008).
          */
         get: {
             parameters: {
@@ -3238,8 +3238,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Missing or unknown session token */
+                /** @description Missing or expired management session */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Requires instance scope and the configured management origin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };

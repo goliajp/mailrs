@@ -74,6 +74,8 @@ const AdminSystemConfig = lazy(() =>
   import('@/pages/admin-system-config').then((m) => ({ default: m.AdminSystemConfig }))
 )
 
+const Protocol = lazy(() => import('@/pages/protocol').then((m) => ({ default: m.Protocol })))
+
 const pages = new Map<string, ComponentType>([
   ['/admin/accounts', AdminAccounts],
   ['/admin/administrators', AdminAdministrators],
@@ -96,6 +98,7 @@ const pages = new Map<string, ComponentType>([
   ['/admin/screening', AdminScreening],
   ['/admin/sign-ins', AdminSignIns],
   ['/admin/system-config', AdminSystemConfig],
+  ['/protocol', Protocol],
 ])
 
 export function Admin() {

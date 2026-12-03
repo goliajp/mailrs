@@ -569,3 +569,23 @@ test('protocol password changes with an expired management session preserve the 
   await expect(page).toHaveURL(/\/admin\/login\?reauth&protocol-sign-ins$/)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mailrs_auth') ?? 'null')?.address)).toBe(profile.address)
 })
+
+test('SMTP monitor requires an instance administrator before opening its live stream', async ({ page }) => {
+  let scope = 'domains'
+  let attempts = 0
+  await page.route('**/api/management/session', route => route.fulfill({
+    json: { username: 'operator', scope: { kind: scope } },
+  }))
+  await page.route('**/api/status', route => route.fulfill({json:{}}))
+  await page.routeWebSocket('**/api/events/smtp', socket => {
+    attempts++
+    socket.close({code:1008, reason:'signed out'})
+  })
+  await page.goto('/protocol')
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+  expect(attempts).toBe(0)
+  scope = 'instance'
+  await page.goto('/protocol')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&protocol$/)
+  expect(attempts).toBe(1)
+})
