@@ -83,6 +83,29 @@ impl Operator {
         )
     }
 
+    #[allow(dead_code)]
+    pub(crate) async fn mcp_tool(
+        &self,
+        live: &live::Live,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        let reply: serde_json::Value = self.request(live, reqwest::Method::POST, "/api/management/mcp")
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2025-03-26")
+            .json(&serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}))
+            .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+        if let Some(error) = reply.get("error") {
+            return Err(error.clone());
+        }
+        Ok(serde_json::from_str(
+            reply["result"]["content"][0]["text"]
+                .as_str()
+                .expect("JSON tool response"),
+        )
+        .unwrap())
+    }
+
     pub(crate) fn request(
         &self,
         live: &live::Live,

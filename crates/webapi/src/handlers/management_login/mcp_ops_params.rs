@@ -1,9 +1,10 @@
-//! Params for the ops daemon tools (batch 19).
+//! Parameters accepted by the management MCP operations for the ops daemon.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OpsHistoryParams {
     /// Unix seconds; events from then on. The last day when absent.
     #[serde(default)]
@@ -14,6 +15,7 @@ pub struct OpsHistoryParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OpsSilenceParams {
     /// The rule's name, as `get_ops_state` lists it under `rules`.
     pub rule: String,
@@ -27,6 +29,7 @@ pub struct OpsSilenceParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OpsEndSilenceParams {
     /// The silence's id, from `get_ops_state` or `set_ops_silence`.
     pub id: String,
@@ -35,6 +38,7 @@ pub struct OpsEndSilenceParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OpsMaintenanceParams {
     /// `start`, `extend` or `end`.
     pub action: String,

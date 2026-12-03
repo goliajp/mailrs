@@ -28,7 +28,7 @@ Config for Claude Code or any MCP client:
 }
 ```
 
-133 tools auto-discovered via MCP, grouped by category (the table below is a selection; `tools/list` is the authority):
+Use POST /api/management/mcp for mail audit and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant. Use tools/list on each transport to discover its current tools.
 
 ### Email Operations
 
@@ -150,8 +150,8 @@ Config for Claude Code or any MCP client:
 |------|-----------|-------------|
 | get_audit_log | super administrator | Retrieve recent audit log entries with optional limit |
 | list_auth_events | super administrator | Sign-in attempts on every way in, newest first, filtered by account, source, result (ok, bad-password, locked, mfa-required, mfa-failed, …), channel (web, verify, imap, pop3, smtp, managesieve, dav, api-key) and time; kept 90 days |
-| audit_list_conversations | super administrator | List conversations for any account (admin read across user mailboxes) |
-| audit_read_thread | super administrator | Read messages of a specific thread for any account (admin override) |
+| audit_list_conversations | recent instance administrator | List conversations for any account (admin read across user mailboxes) |
+| audit_read_thread | recent instance administrator with a thread grant | Read the authorized thread in the specified mailbox |
 
 ### System
 
@@ -168,11 +168,11 @@ The ops daemon (`mailrs-ops`) watches the other processes and keeps the alert st
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| get_ops_state | super administrator | The daemon's alerts, silences, maintenance, rules and warnings; `reach` says whether webapi reached it and `stale` whether its last completed check is older than MAILRS_OPS_SILENT_SECS |
-| get_ops_history | super administrator | The last day (or since `since`) of alert transitions, notifications and silence / maintenance events |
-| set_ops_silence | super administrator, recent confirmation | Silence a rule, or one object of it, for `for_secs` (required) with a `reason` |
-| end_ops_silence | super administrator, recent confirmation | End a silence by `id`, with a `reason` |
-| set_ops_maintenance | super administrator, recent confirmation | `action` `start` / `extend` (both need `for_secs`) or `end`, with a `reason`; notifications are held while it is on and summed up when it ends |
+| get_ops_state | recent instance administrator | The daemon's alerts, silences, maintenance, rules and warnings; `reach` says whether webapi reached it and `stale` whether its last completed check is older than MAILRS_OPS_SILENT_SECS |
+| get_ops_history | recent instance administrator | The last day (or since `since`) of alert transitions, notifications and silence / maintenance events |
+| set_ops_silence | recent instance administrator | Silence a rule, or one object of it, for `for_secs` (required) with a `reason` |
+| end_ops_silence | recent instance administrator | End a silence by `id`, with a `reason` |
+| set_ops_maintenance | recent instance administrator | `action` `start` / `extend` (both need `for_secs`) or `end`, with a `reason`; notifications are held while it is on and summed up when it ends |
 
 ### Scheduled Send
 

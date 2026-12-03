@@ -307,24 +307,72 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     }
     answers.push(history);
 
-    // The legacy MCP tools still authenticate a confirmed mailbox administrator.
+    // Both reads and writes now use the independent management MCP transport.
     let mut mcp = live.mcp(&admin).await;
-    let state = mcp.tool("get_ops_state", json!({})).await.expect("state");
+    let silence_args =
+        json!({ "rule": "spool_quarantined", "for_secs": 600, "reason": "through mcp" });
+    assert!(mcp.tool("get_ops_state", json!({})).await.is_err());
+    assert!(
+        mcp.tool("set_ops_silence", silence_args.clone())
+            .await
+            .is_err()
+    );
+    let state = operator
+        .mcp_tool(&live, "get_ops_state", json!({}))
+        .await
+        .unwrap();
     assert_eq!(state["reach"], "ok", "{state}");
     let zero = json!({ "rule": "spool_quarantined", "for_secs": 0, "reason": "x" });
-    assert!(mcp.tool("set_ops_silence", zero).await.is_err());
-    let set = mcp
-        .tool(
-            "set_ops_silence",
-            json!({ "rule": "spool_quarantined", "for_secs": 600, "reason": "through mcp" }),
+    assert!(
+        operator
+            .mcp_tool(&live, "set_ops_silence", zero)
+            .await
+            .is_err()
+    );
+    let mut forged = silence_args.clone();
+    forged["by"] = json!("another-operator");
+    assert!(
+        operator
+            .mcp_tool(&live, "set_ops_silence", forged)
+            .await
+            .is_err()
+    );
+    let set = operator
+        .mcp_tool(&live, "set_ops_silence", silence_args)
+        .await
+        .unwrap();
+    assert_eq!(set["by"], format!("webapi:{operator_id}"));
+    operator
+        .mcp_tool(
+            &live,
+            "end_ops_silence",
+            json!({ "id": set["id"], "reason": "done" }),
         )
         .await
-        .expect("silence");
-    assert_eq!(set["by"], format!("webapi:{ADMIN}"));
-    let id = set["id"].as_str().unwrap();
-    mcp.tool("end_ops_silence", json!({ "id": id, "reason": "done" }))
+        .unwrap();
+    for action in ["start", "extend", "end"] {
+        operator
+            .mcp_tool(
+                &live,
+                "set_ops_maintenance",
+                json!({"action":action,"for_secs":60,"reason":"through mcp"}),
+            )
+            .await
+            .unwrap();
+    }
+    let history = operator
+        .mcp_tool(&live, "get_ops_history", json!({}))
         .await
-        .expect("end silence");
+        .unwrap();
+    assert!(
+        history["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["by"] == format!("webapi:{operator_id}")
+                && entry["reason"] == "through mcp"),
+        "{history}"
+    );
     let mut not_super = live.mcp(&alice).await;
     assert!(not_super.tool("get_ops_state", json!({})).await.is_err());
     answers.push(state);

@@ -2,6 +2,7 @@
 pub(crate) mod audit_access;
 pub(crate) mod devices;
 pub(crate) mod mcp;
+mod mcp_ops_params;
 mod passkeys;
 pub(crate) mod services;
 use passkeys::KeySet;

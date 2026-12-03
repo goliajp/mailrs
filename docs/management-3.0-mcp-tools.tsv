@@ -25,7 +25,6 @@ delete_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
 delete_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 delete_thread_forever	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 delete_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
-end_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
 get_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_account_permissions	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
 get_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
@@ -36,8 +35,6 @@ get_fraud_verdict	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
 get_inbox_metrics	Read	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_my_permissions	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
 get_notify_settings	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
-get_ops_history	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
-get_ops_state	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
 get_public_key_of	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
 get_queue	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 get_server_info	Read	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
@@ -116,8 +113,6 @@ set_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mc
 set_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
 set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_notify_settings	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
-set_ops_maintenance	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
-set_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
 set_sender_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
@@ -134,3 +129,8 @@ unstar_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 update_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
 audit_list_conversations	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 audit_read_thread	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+get_ops_state	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+get_ops_history	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+set_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+end_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+set_ops_maintenance	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
