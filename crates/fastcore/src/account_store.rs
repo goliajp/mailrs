@@ -274,7 +274,15 @@ impl AccountStore for FastcoreState {
             return Ok(None);
         };
         let record: Record = serde_json::from_str(raw).map_err(|e| StoreError(e.to_string()))?;
-        Ok(parsed(address, &record.account)?.public.identity)
+        // Parked pre-v3 blobs can omit fields now required by the directory API.
+        // Decode only the owner needed to revoke service grants before restoration.
+        #[derive(serde::Deserialize)]
+        struct ParkedOwner {
+            identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
+        }
+        serde_json::from_str::<ParkedOwner>(&record.account)
+            .map(|owner| owner.identity)
+            .map_err(|e| StoreError(format!("parked account {address}: {e}")))
     }
 
     async fn bring_back(&self, address: &str, kept: Option<String>) -> StoreResult<bool> {

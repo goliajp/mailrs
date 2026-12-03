@@ -69,6 +69,19 @@ async fn a_restored_account_is_what_it_was() {
     let ours = parked.iter().find(|p| *p != "1000").unwrap().clone();
 
     let pick = serde_json::json!({ "by": "admin@x.com", "parked": ours });
+    let original = pending::record(&mut net, BOB).unwrap().unwrap();
+    let mut parked_record: serde_json::Value = serde_json::from_str(&original).unwrap();
+    let mut account: serde_json::Value =
+        serde_json::from_str(parked_record["account"].as_str().unwrap()).unwrap();
+    account["identity"] = serde_json::json!({ "principal_id": "invalid" });
+    parked_record["account"] = account.to_string().into();
+    pending::keep_record(&mut net, BOB, &parked_record.to_string()).unwrap();
+    let (status, _) = call(&f.state, "POST", &restore, Some(pick.clone())).await;
+    assert_eq!(status, axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(f.state.mailbox.get_account_blob(BOB).unwrap().is_none());
+    assert!(pending::deleted_at(&mut net, BOB).unwrap().is_some());
+
+    pending::keep_record(&mut net, BOB, &original).unwrap();
     let (status, body) = call(&f.state, "POST", &restore, Some(pick)).await;
     assert!(status.is_success(), "{status} {body}");
 

@@ -5,6 +5,10 @@
 //! token in the URL never signs anything in.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use std::time::Duration;
 
@@ -16,9 +20,7 @@ use tokio_tungstenite::tungstenite::{
     Error as WsError, Message, client::IntoClientRequest, http::HeaderValue,
 };
 
-const KEVY: &str = "mem://webapi-long-connections-follow-their-credential";
 const ORIGIN: &str = "https://mail.example.test";
-const ADMIN: &str = "admin@example.test";
 const A: &str = "a@example.test";
 const B: &str = "b@example.test";
 const C: &str = "c@example.test";
@@ -100,19 +102,19 @@ fn a_long_connection_ends_with_its_credential() {
 }
 
 async fn run() {
+    let (_store, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads the env
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", &url);
         std::env::set_var("MAILRS_WEB_ORIGINS", ORIGIN);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_HOSTNAME", "mail.example.test");
     }
-    let live = live::start(KEVY).await;
-    for who in [ADMIN, A, B, C, D, E, KEEP] {
+    let live = live::start(&url).await;
+    for who in [A, B, C, D, E, KEEP] {
         live.add_account(who, "pw").await;
     }
-    live.grant(ADMIN, "admin.accounts").await;
-    let admin = live.login(ADMIN, "pw").await;
-    live.confirm(&admin, "pw").await;
+    let operator = operator::operator(&live, &url).await;
 
     // a token in the URL signs nothing in, over HTTP or the socket
     let a = live.login(A, "pw").await;
@@ -232,11 +234,11 @@ async fn run() {
     let key_path = format!("/api/agent/keys/{key_id}");
     let (status, _) = live.call(Method::DELETE, &key_path, &d, None).await;
     assert!(status < 300, "{status}");
-    let (status, _) = live
+    let (status, _) = operator
         .call(
+            &live,
             Method::DELETE,
             "/api/admin/accounts/e%40example.test",
-            &admin,
             None,
         )
         .await;
