@@ -389,12 +389,8 @@ impl MailrsMcpService {
     ) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
         self.require_super(&user).await?;
-        let limit = params.limit as i64;
-        let rows = crate::handlers::kevy_util::with_kevy(move |c| {
-            c.lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, limit - 1)
-                .map_err(std::io::Error::from)
-        })
-        .map_err(|_| McpError::internal_error("audit read failed", None))?;
+        let rows = crate::handlers::admin_audit::newest_rows(params.limit)
+            .map_err(|_| McpError::internal_error("audit read failed", None))?;
         let items: Vec<serde_json::Value> = rows
             .into_iter()
             .filter_map(|v| serde_json::from_slice(&v).ok())

@@ -35,6 +35,18 @@ pub(crate) fn default_audit_limit() -> u32 {
     100
 }
 
+/// Read at most this many newest entries. LRANGE uses an inclusive end,
+/// and -1 means the entire list, including when a caller requests zero.
+pub(crate) fn newest_rows(count: u32) -> Result<Vec<Vec<u8>>, StatusCode> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    with_kevy(move |c| {
+        c.lrange(AUDIT_KEY, 0, i64::from(count) - 1)
+            .map_err(std::io::Error::from)
+    })
+}
+
 /// GET /api/admin/audit-log
 pub async fn list_audit_log(
     State(_state): State<Arc<WebState>>,
@@ -44,15 +56,12 @@ pub async fn list_audit_log(
     let limit = q.limit as usize;
     // read a wider window when filtering so the caller still gets up to
     // `limit` matching rows, not `limit` pre-filter rows
-    let scan = if q.actor.is_some() || q.action.is_some() {
+    let scan = if limit > 0 && (q.actor.is_some() || q.action.is_some()) {
         10_000
     } else {
-        limit as i64
+        q.limit
     };
-    let entries = with_kevy(move |c| {
-        c.lrange(AUDIT_KEY, 0, scan - 1)
-            .map_err(std::io::Error::from)
-    })?;
+    let entries = newest_rows(scan)?;
     let items: Vec<wire::AuditRowWire> = entries
         .into_iter()
         .filter_map(|v| serde_json::from_slice::<wire::AuditRowWire>(&v).ok())

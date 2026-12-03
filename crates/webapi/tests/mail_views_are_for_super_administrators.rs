@@ -96,6 +96,29 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
         );
     }
     let mut as_root = live.mcp(&root).await;
+    let mut db = kevy_client::Connection::connect(KEVY).unwrap();
+    mailrs_core_sidestate::families::audit::append(&mut db, SUPER, "test.audit", SUPER, "", 1)
+        .unwrap();
+    let latest = as_root
+        .tool("get_audit_log", serde_json::json!({"limit":1}))
+        .await
+        .unwrap();
+    assert_eq!(latest["entries"].as_array().unwrap().len(), 1);
+    let empty = as_root
+        .tool("get_audit_log", serde_json::json!({"limit":0}))
+        .await
+        .unwrap();
+    assert_eq!(empty["entries"], serde_json::json!([]));
+    let (status, filtered) = live
+        .call(
+            Method::GET,
+            "/api/admin/audit-log?limit=0&action=test.audit",
+            &root,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(filtered["items"], serde_json::json!([]));
     for tool in [
         "get_audit_log",
         "list_admin_queue",
