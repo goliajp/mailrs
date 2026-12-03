@@ -138,6 +138,14 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   await expect(reader.locator('code .hljs-keyword').first()).toBeVisible()
   for (const i of [0, 1])
     await expect(reader.frameLocator('iframe').nth(i).locator('#diagram svg')).toBeVisible()
+  const themeButton = page.getByRole('button', { name: /^切换主题/ })
+  for (const mode of ['light', 'dark']) {
+    for (let clicks = 0; clicks < 3 && !(await themeButton.getAttribute('aria-label'))?.endsWith(mode); clicks++)
+      await themeButton.click()
+    const drawing = reader.frameLocator('iframe').first()
+    await expect(drawing.locator('html')).toHaveCSS('color-scheme', mode)
+    await expect(drawing.locator('#diagram svg')).toBeVisible()
+  }
   await reader.getByRole('button', { name: '左原文右渲染' }).click()
   const raw = reader.locator('pre').filter({ hasText: '**需要您定的一件事**' })
   await expect(raw).toHaveText(source)

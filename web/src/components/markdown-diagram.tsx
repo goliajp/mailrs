@@ -1,3 +1,4 @@
+import { useResolvedMode } from '@goliapkg/gds'
 import mermaidScript from 'mermaid/dist/mermaid.min.js?url'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -5,6 +6,11 @@ import { useT } from '@/i18n'
 import frameScript from '@/lib/markdown-diagram-frame.js?url&no-inline'
 
 export function MarkdownDiagram({ source }: { source: string }) {
+  const mode = useResolvedMode()
+  return <DiagramFrame key={mode} mode={mode} source={source} />
+}
+
+function DiagramFrame({ mode, source }: { mode: 'dark' | 'light'; source: string }) {
   const t = useT()
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(96)
@@ -17,8 +23,8 @@ export function MarkdownDiagram({ source }: { source: string }) {
       value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
     const script = (path: string) =>
       `<script nonce="${nonce}" src="${escape(new URL(path, location.href).href)}"></script>`
-    return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"><style>body{margin:0;background:white;color:#222;font:14px system-ui}#diagram{padding:8px;text-align:center}svg{max-width:100%;height:auto}</style><div id="diagram"></div><pre hidden id="source">${escape(source)}</pre>${script(mermaidScript)}${script(frameScript)}`
-  }, [source])
+    return `<!doctype html><html data-mode="${mode}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"><style>:root{color-scheme:${mode}}body{margin:0;background:Canvas;color:CanvasText;font:14px system-ui}#diagram{padding:8px;text-align:center}svg{max-width:100%;height:auto}</style><div id="diagram"></div><pre hidden id="source">${escape(source)}</pre>${script(mermaidScript)}${script(frameScript)}`
+  }, [mode, source])
   useEffect(() => {
     const timer = window.setTimeout(() => setFailed(true), 30000)
     const handle = (event: MessageEvent) => {

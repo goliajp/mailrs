@@ -12,7 +12,7 @@ async function draw() {
       securityLevel: 'strict',
       startOnLoad: false,
       suppressErrorRendering: true,
-      theme: 'neutral',
+      theme: document.documentElement.dataset.mode === 'dark' ? 'dark' : 'neutral',
     })
     const { svg } = await engine.render('drawing', source)
     diagram.innerHTML = svg
