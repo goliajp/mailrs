@@ -1,13 +1,5 @@
 /** Interface text of the admin pages; spread into the main dictionaries. */
 export const adminEn = {
-  'admin.suppression.updated': 'Suppression list updated',
-  'admin.suppression.complaint': 'Complaint',
-  'admin.suppression.bounce': 'Permanent delivery failure',
-  'admin.suppression.resume': 'Resume delivery',
-  'admin.suppression.clear': 'Clear all',
-  'admin.suppression.empty': 'No suppressed addresses',
-  'admin.suppression.confirmAll': 'Resume delivery to every suppressed address?',
-  'admin.suppression.confirmOne': 'Resume delivery to {address}?',
   'admin.accounts.add': 'Add account',
   'admin.accounts.added': 'Account "{address}" added',
   'admin.accounts.addressReserved':
@@ -337,6 +329,14 @@ export const adminEn = {
   'admin.signIns.subtitle': 'The newest {n} that match, newest first',
   'admin.signIns.title': 'Sign-ins',
   'admin.signIns.wayIn': 'Way in',
+  'admin.suppression.bounce': 'Permanent delivery failure',
+  'admin.suppression.clear': 'Clear all',
+  'admin.suppression.complaint': 'Complaint',
+  'admin.suppression.confirmAll': 'Resume delivery to every suppressed address?',
+  'admin.suppression.confirmOne': 'Resume delivery to {address}?',
+  'admin.suppression.empty': 'No suppressed addresses',
+  'admin.suppression.resume': 'Resume delivery',
+  'admin.suppression.updated': 'Suppression list updated',
   'admin.time': 'Time',
   'admin.unlimited': 'Unlimited',
   'admin.unnamed': 'unnamed',

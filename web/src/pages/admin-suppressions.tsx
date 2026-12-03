@@ -17,28 +17,28 @@ import { formatFullDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminListGet } from '@/wire/endpoints/admin'
 
-type Row = { email: string; source: string; reason: string; added_at: number | null }
-type Selection = { email: string } | 'all'
+type Row = { added_at: null | number; email: string; reason: string; source: string }
+type Selection = 'all' | { email: string }
 const path = '/admin/suppressions'
 const key = [...adminKeys.all(), 'suppressions']
 
 export function AdminSuppressions() {
   const t = useT()
-  const [target, setTarget] = useState<Selection | null>(null)
+  const [target, setTarget] = useState<null | Selection>(null)
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => adminListGet<Row>(path, signal) })
   const remove = useAdminMutation({
     invalidateKey: key,
+    successMsg: t('admin.suppression.updated'),
     mutationFn: (entry: Selection) =>
       adminDelete(entry === 'all' ? path : path + '?address=' + encodeURIComponent(entry.email)),
-    successMsg: t('admin.suppression.updated'),
   })
   const rows = list.data ?? []
   const title = t('admin.audit.group.suppressions')
   const columns: Column<Row>[] = [
-    { key: 'address', header: t('admin.col.address'), cell: (row) => row.email },
+    { header: t('admin.col.address'), key: 'address', cell: (row) => row.email },
     {
-      key: 'source',
       header: t('admin.aliases.source'),
+      key: 'source',
       cell: (row) =>
         row.source === 'complaint'
           ? t('admin.suppression.complaint')
@@ -46,19 +46,19 @@ export function AdminSuppressions() {
             ? t('admin.suppression.bounce')
             : row.source,
     },
-    { key: 'reason', header: t('admin.screening.reason'), cell: (row) => row.reason },
+    { header: t('admin.screening.reason'), key: 'reason', cell: (row) => row.reason },
     {
-      key: 'date',
       header: t('admin.screening.when'),
+      key: 'date',
       cell: (row) => (row.added_at === null ? '—' : formatFullDate(row.added_at)),
     },
     {
-      key: 'action',
+      align: 'end',
       header: t('admin.col.actions'),
       hideHeader: true,
-      align: 'end',
+      key: 'action',
       cell: (row) => (
-        <ActionButton type="button" variant="link" onClick={() => setTarget({ email: row.email })}>
+        <ActionButton onClick={() => setTarget({ email: row.email })} type="button" variant="link">
           {t('admin.suppression.resume')}
         </ActionButton>
       ),
@@ -66,37 +66,37 @@ export function AdminSuppressions() {
   ]
   return (
     <AdminPageShell
-      title={title}
       actions={
         rows.length > 0 && (
-          <ActionButton type="button" variant="secondary" onClick={() => setTarget('all')}>
+          <ActionButton onClick={() => setTarget('all')} type="button" variant="secondary">
             {t('admin.suppression.clear')}
           </ActionButton>
         )
       }
+      title={title}
     >
       {list.isPending ? (
         <AdminTableSkeleton cols={columns.length} headers={columns.map((c) => c.header)} rows={4} />
       ) : list.isError ? (
-        <AdminErrorState what={title} error={list.error} onRetry={() => list.refetch()} />
+        <AdminErrorState error={list.error} onRetry={() => list.refetch()} what={title} />
       ) : rows.length ? (
-        <AdminTable columns={columns} rows={rows} rowKey={(r) => r.email} label={title} />
+        <AdminTable columns={columns} label={title} rowKey={(r) => r.email} rows={rows} />
       ) : (
         <AdminEmptyState title={t('admin.suppression.empty')} />
       )}
       {target && (
         <ConfirmAction
+          confirmLabel={
+            target === 'all' ? t('admin.suppression.clear') : t('admin.suppression.resume')
+          }
+          onCancel={() => setTarget(null)}
+          onConfirm={() => remove.mutate(target, { onSuccess: () => setTarget(null) })}
+          pending={remove.isPending}
           title={
             target === 'all'
               ? t('admin.suppression.confirmAll')
               : t('admin.suppression.confirmOne', { address: target.email })
           }
-          confirmLabel={
-            target === 'all' ? t('admin.suppression.clear') : t('admin.suppression.resume')
-          }
-          pending={remove.isPending}
-          onCancel={() => setTarget(null)}
-          onConfirm={() => remove.mutate(target, { onSuccess: () => setTarget(null) })}
         />
       )}
     </AdminPageShell>
