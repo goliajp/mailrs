@@ -20,5 +20,4 @@ pub(super) fn masked_routes() -> axum::Router<Arc<WebState>> {
         // Bitwarden's forwarders send to a server the user names
         .route("/api/alias/random/new", post(f::simplelogin_new))
         .route("/api/v1/aliases", post(f::addy_create))
-        .route("/api/admin/masked-submissions", get(m::list_submissions))
 }

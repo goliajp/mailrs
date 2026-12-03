@@ -43,7 +43,7 @@
 /api/admin/groups	read only
 /api/admin/groups/{id}/members	read only
 /api/admin/groups/{id}/permissions	read only
-/api/admin/masked-submissions	read only
+/api/admin/masked-submissions	writes one audit row before disclosing masked submission metadata; requires recent instance authentication
 /api/admin/mock	read only
 /api/admin/oauth-clients	read only
 /api/admin/ops/history	read only (asks the ops daemon)

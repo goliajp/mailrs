@@ -16296,7 +16296,7 @@
       "get": {
         "operationId": "listMaskedSubmissions",
         "summary": "Mail submitted over SMTP from masked addresses",
-        "description": "Newest first: the account signed in, the mask's first eight characters, and the client IP, which the message headers leave out. Super administrators only. Its own log, capped apart from the audit log.",
+        "description": "Newest first: the account signed in, the mask's first eight characters, and the client IP, which the message headers leave out. Requires an instance management session and recent passkey verification. Each disclosure is audited. Its own log, capped apart from the audit log.",
         "tags": [
           "Audit"
         ],
@@ -16349,12 +16349,20 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance administrator required; a current passkey confirmation is required to export"
           },
           "503": {
             "description": "The store could not be reached"
+          },
+          "401": {
+            "description": "Current management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/push/clicked": {

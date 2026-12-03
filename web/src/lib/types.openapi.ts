@@ -6875,7 +6875,7 @@ export interface paths {
         };
         /**
          * Mail submitted over SMTP from masked addresses
-         * @description Newest first: the account signed in, the mask's first eight characters, and the client IP, which the message headers leave out. Super administrators only. Its own log, capped apart from the audit log.
+         * @description Newest first: the account signed in, the mask's first eight characters, and the client IP, which the message headers leave out. Requires an instance management session and recent passkey verification. Each disclosure is audited. Its own log, capped apart from the audit log.
          */
         get: operations["listMaskedSubmissions"];
         put?: never;
@@ -21023,7 +21023,14 @@ export interface operations {
                     }[];
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Current management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator required; a current passkey confirmation is required to export */
             403: {
                 headers: {
                     [name: string]: unknown;

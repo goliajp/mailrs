@@ -44,4 +44,42 @@ pub(super) async fn check(
                 .any(|row| row["actor"] == *actor)
         );
     }
+    use mailrs_core_sidestate::families::masked_email::submit_log;
+    use mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let mut db =
+        kevy_client::Connection::connect(&std::env::var("MAILRS_KEVY_URL").unwrap()).unwrap();
+    let row = submit_log::Submission {
+        at: 1_700_000_000,
+        account: "reader@east.test".into(),
+        mask: "amber.ot".into(),
+        ip: "203.0.113.9".into(),
+    };
+    submit_log::append(&mut db, &row).unwrap();
+    let read = || {
+        live.http
+            .get(format!(
+                "{}/api/admin/masked-submissions?limit=1",
+                live.base
+            ))
+            .header("cookie", owner)
+            .send()
+    };
+    let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
+    db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
+    assert_eq!(read().await.unwrap().status(), 503);
+    db.set(AUDIT_LOG_COUNTER, &counter).unwrap();
+    let rows: Value = read()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rows, serde_json::json!([row]));
+    assert!(
+        live.audit_facts("mask.submissions_read")
+            .iter()
+            .any(|fact| fact["actor"] == *actor && fact["detail"] == "rows=1")
+    );
 }

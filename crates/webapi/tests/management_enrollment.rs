@@ -883,6 +883,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/spam-feedback-stats",
         "/api/admin/ownerless-threads",
         "/api/admin/mock",
+        "/api/admin/masked-submissions",
         "/api/admin/reports/pending",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
@@ -1384,6 +1385,7 @@ async fn management_session(
     for path in [
         "/api/admin/accounts/quota%40east.test/agent-keys",
         "/api/admin/audit-log/export",
+        "/api/admin/masked-submissions",
         "/api/admin/fraud/rules/burner-domain-outreach/triggers",
     ] {
         let response = get(path, &both).await.unwrap();

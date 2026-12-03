@@ -171,6 +171,10 @@ pub async fn fixture() -> Fixture {
         .unwrap();
 
     let mut net = Connection::connect(&kevy_url).unwrap();
+    let group = mailrs_core_sidestate::families::permission_groups::create(&mut net, "team", "", 0)
+        .unwrap();
+    let group_id = group["id"].as_i64().unwrap();
+    assert_eq!(group_id, 1);
     for who in [BOB, ALICE] {
         net.set(mailrs_core_sidestate::sieve_key(who).as_bytes(), b"keep;")
             .unwrap();
@@ -184,7 +188,8 @@ pub async fn fixture() -> Fixture {
             &[(b"1".as_slice(), b"{}".as_slice())],
         )
         .unwrap();
-        mailrs_core_sidestate::families::permission_groups::add_member(&mut net, 1, who).unwrap();
+        mailrs_core_sidestate::families::permission_groups::add_member(&mut net, group_id, who)
+            .unwrap();
     }
     Fixture {
         _tmp: tmp,

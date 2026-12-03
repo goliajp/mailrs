@@ -369,13 +369,20 @@ fn default_limit() -> i64 {
 
 /// GET /api/admin/masked-submissions?limit= — the newest mail submitted
 /// over SMTP from masks, with the account and client IP its headers leave
-/// out; super administrators only (`route_permissions`), for abuse
-/// handling.
-pub async fn list_submissions(
+/// out. Disclosing these abuse records requires recent instance authentication.
+pub(crate) async fn list_submissions(
+    _: super::management_login::RecentManagement,
+    Extension(operator): Extension<super::management_login::ManagementAdministrator>,
     axum::extract::Query(q): axum::extract::Query<SubmissionsQuery>,
 ) -> Result<Json<Vec<store::submit_log::Submission>>, StatusCode> {
     let limit = q.limit.clamp(1, store::submit_log::CAP);
-    with_kevy(move |c| store::submit_log::recent(c, limit))
-        .map(Json)
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+    let rows = with_kevy(move |c| store::submit_log::recent(c, limit))
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    super::audit::record_required(
+        &operator.id,
+        "mask.submissions_read",
+        "masked-submissions",
+        &format!("rows={}", rows.len()),
+    )?;
+    Ok(Json(rows))
 }

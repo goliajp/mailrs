@@ -477,6 +477,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/mock/settings",
             axum::routing::put(crate::handlers::mock::admin::save_settings),
         )
+        .route(
+            "/api/admin/masked-submissions",
+            get(handlers::masked_email::list_submissions),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

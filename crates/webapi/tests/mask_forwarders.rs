@@ -16,12 +16,11 @@
 //!
 //! Also: only a key scoped to masked addresses is taken, an addy.io domain
 //! the account may not use is a validation error, every mask made is in
-//! the audit log, and an administrator reads the masks' submission log.
+//! the audit log, and mailbox credentials cannot read the masks' submission log.
 
 mod live;
 
 use mailrs_core_sidestate::families::audit::AuditFact;
-use mailrs_core_sidestate::families::masked_email::submit_log;
 use mailrs_core_sidestate::keys::admin::AUDIT_LOG;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -161,28 +160,15 @@ async fn password_manager_forwarders_make_masks() {
     let (status, _) = addy(&live, &reader, "example.test").await;
     assert_eq!(status, 403);
 
-    // the masks' submission log, for a super administrator only
-    {
-        let mut c = kevy_client::Connection::connect(&kevy).expect("kevy");
-        let row = submit_log::Submission {
-            at: 1_700_000_000,
-            account: OWNER.into(),
-            mask: "amber.ot".into(),
-            ip: "203.0.113.9".into(),
-        };
-        submit_log::append(&mut c, &row).expect("append");
-    }
     let (status, _) = live
         .call(Method::GET, "/api/admin/masked-submissions", &session, None)
         .await;
-    assert_eq!(status, 403, "an ordinary account");
+    assert_eq!(status, 401, "an ordinary mailbox");
     live.add_account(ADMIN, "pw").await;
     live.make_super(ADMIN);
     let admin = live.login(ADMIN, "pw").await;
-    let (status, rows) = live
+    let (status, _) = live
         .call(Method::GET, "/api/admin/masked-submissions", &admin, None)
         .await;
-    assert_eq!(status, 200, "{rows}");
-    assert_eq!(rows[0]["ip"], "203.0.113.9", "{rows}");
-    assert_eq!(rows[0]["account"], OWNER);
+    assert_eq!(status, 401, "a super mailbox");
 }

@@ -30,6 +30,7 @@
   "GET /api/admin/flow",
   "GET /api/admin/fraud/rules/{rule}/triggers",
   "GET /api/admin/greylist/local-lists",
+  "GET /api/admin/masked-submissions",
   "GET /api/admin/mock",
   "GET /api/admin/oauth-clients",
   "GET /api/admin/ops/history",
