@@ -645,6 +645,8 @@ Each request uses the selected IP and verifies the certificate for the URL hostn
 
 ### Connect Apple Mail
 
+Issue a separate app password for each mail client and give it a recognizable device name. If a device is lost, revoke its app password in the mailbox security settings. Mailrs closes IMAP, POP3, ManageSieve and SMTP submission connections using that credential. Other registered devices on the same mailbox can keep working. If two clients share the same app password, revoking it signs out both clients.
+
 For Apple Mail, an administrator can download a mailbox-specific configuration profile from the webmail host. Use the mailbox address as the only query parameter. The generated profile contains the incoming and outgoing settings. The user enters their app password on the device.
 
 ```sh
