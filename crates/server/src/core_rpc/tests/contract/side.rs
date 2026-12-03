@@ -126,6 +126,27 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         pg.list_webhooks(ALICE).await,
         MINTED,
     );
+    for (base, store) in [
+        (&c.fastcore_http, super::harness::FASTCORE_KEVY),
+        (&c.pg_core_http, super::harness::PG_CORE_KEVY),
+    ] {
+        let url = format!("{base}/v1/admin/accounts/{ALICE}/webhook-subscriptions");
+        let response = reqwest::get(&url).await.expect("list webhook inventory");
+        assert_eq!(response.status(), 200);
+        let body: serde_json::Value = response.json().await.expect("inventory document");
+        let rows = body["items"].as_array().expect("subscriptions");
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|r| r.get("signing_secret").is_none()));
+        let mut db = kevy_client::Connection::connect(store).expect("side store");
+        let key = format!("admin:webhooks:{ALICE}");
+        db.hset(
+            key.as_bytes(),
+            &[(b"invalid".as_slice(), b"broken".as_slice())],
+        )
+        .unwrap();
+        assert_eq!(reqwest::get(&url).await.unwrap().status(), 500);
+        db.hdel(key.as_bytes(), &[b"invalid"]).unwrap();
+    }
     if let Some((a, b)) = made {
         d.both(
             "delete_webhook",

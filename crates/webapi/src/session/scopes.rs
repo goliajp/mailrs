@@ -105,6 +105,7 @@ const SEND_ONLY: [(Method, &str); 3] = [
 pub(super) fn requires_personal_session(path: &str) -> bool {
     (under(path, "/api/auth") && path != "/api/auth/me")
         || under(path, AGENT_KEYS)
+        || under(path, "/api/agent/webhooks")
         || under(path, "/api/reset-codes")
 }
 

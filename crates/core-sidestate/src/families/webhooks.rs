@@ -94,15 +94,33 @@ pub fn create(conn: &mut Connection, new: NewWebhook) -> std::io::Result<Webhook
 /// Every subscription belonging to one account.
 pub fn list(conn: &mut Connection, address: &str) -> std::io::Result<Vec<WebhookSubWire>> {
     let flat = conn.hgetall(account_key(address).as_bytes())?;
-    Ok(flat
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, v)| match i % 2 {
-            1 => Some(v),
-            _ => None,
-        })
-        .filter_map(|v| serde_json::from_slice::<WebhookSubWire>(&v).ok())
-        .collect())
+    let rows = flat.chunks_exact(2);
+    if !rows.remainder().is_empty() {
+        return Err(std::io::Error::other("incomplete webhook inventory"));
+    }
+    rows.map(|pair| {
+        let row: WebhookSubWire = serde_json::from_slice(&pair[1])?;
+        if row.id.to_string().as_bytes() != pair[0]
+            || !row.account_address.eq_ignore_ascii_case(address)
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "webhook owner or ID mismatch",
+            ));
+        }
+        Ok(row)
+    })
+    .collect()
+}
+
+/// Public inventory excludes the signing key used by the delivery worker.
+pub fn inventory(
+    conn: &mut Connection,
+    address: &str,
+) -> std::io::Result<mailrs_core_api::method::admin::WebhookListResponse> {
+    Ok(mailrs_core_api::method::admin::WebhookListResponse {
+        items: list(conn, address)?.into_iter().map(Into::into).collect(),
+    })
 }
 
 /// Remove a subscription. Returns whether one was there to remove.

@@ -234,9 +234,8 @@ fn revoke_key_record(
 /// namespace once made the two lists disjoint and their ids collide.
 pub async fn list_agent_webhooks(
     Extension(AuthedUser(user)): Extension<AuthedUser>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let items = with_kevy(move |c| mailrs_core_sidestate::families::webhooks::list(c, &user))?;
-    Ok(Json(serde_json::json!({ "items": items })))
+) -> Result<Json<mailrs_core_api::method::admin::WebhookListResponse>, StatusCode> {
+    with_kevy(|db| mailrs_core_sidestate::families::webhooks::inventory(db, &user)).map(Json)
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -261,7 +260,7 @@ pub async fn create_agent_webhook(
     _: crate::session::confirm::Confirmed,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     Json(req): Json<CreateAgentWebhookRequest>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
+) -> Result<impl axum::response::IntoResponse, StatusCode> {
     // a subscription to a name nothing raises would never fire
     if !mailrs_core_api::webhook_events::is_known(&req.event_type) {
         return Err(StatusCode::BAD_REQUEST);
@@ -281,7 +280,7 @@ pub async fn create_agent_webhook(
     })?;
     // the id only: a webhook URL can carry the receiver's token
     crate::handlers::audit::record(&user, "webhook.create", &user, &format!("id={}", w.id));
-    Ok(Json(serde_json::to_value(w).unwrap_or_default()))
+    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(w)))
 }
 
 pub async fn delete_agent_webhook(

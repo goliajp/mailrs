@@ -1,7 +1,16 @@
+import type { WireWebhook } from '@/wire/schemas/settings'
+
 import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminTable,
+  AdminTableSkeleton,
+  type Column,
+} from '@/components/admin-page'
 import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
 import { type Key, useT } from '@/i18n'
@@ -32,7 +41,7 @@ const EVENTS = [
 
 export function WebhooksSection() {
   const t = useT()
-  const { data: webhooks = [] } = useQuery({
+  const query = useQuery({
     queryKey: settingsKeys.webhooks(),
     queryFn: () => wireListWebhooks().then((items) => [...items]),
   })
@@ -92,6 +101,32 @@ export function WebhooksSection() {
     navigator.clipboard.writeText(text).then(() => toast.success(t('settings.copiedToClipboard')))
   }
 
+  const columns: Column<WireWebhook>[] = [
+    { header: t('settings.webhooks.url'), key: 'url', cell: (w) => w.url },
+    { header: t('settings.webhooks.eventType'), key: 'event', cell: (w) => w.event_type },
+    {
+      header: t('settings.webhooks.filterSender'),
+      key: 'sender',
+      cell: (w) => w.filter_sender ?? '—',
+    },
+    {
+      header: t('settings.webhooks.filterThread'),
+      key: 'thread',
+      cell: (w) => w.filter_thread_id ?? '—',
+    },
+    { header: t('admin.col.status'), key: 'status', cell: (w) => t(activeLabel(w.active)) },
+    {
+      align: 'end',
+      header: t('admin.col.actions'),
+      hideHeader: true,
+      key: 'actions',
+      cell: (w) => (
+        <ActionButton onClick={() => setDeleteTarget(w.id)} variant="destructiveLink">
+          {t('settings.rules.delete')}
+        </ActionButton>
+      ),
+    },
+  ]
   return (
     <SectionPage
       actions={
@@ -177,51 +212,24 @@ export function WebhooksSection() {
         </Panel>
       )}
 
-      {webhooks.length === 0 && !adding && (
-        <p className="text-fg-muted text-sm">{t('settings.webhooks.empty')}</p>
+      {query.isPending ? (
+        <AdminTableSkeleton cols={columns.length} headers={columns.map((c) => c.header)} />
+      ) : query.isError ? (
+        <AdminErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          what={t('settings.cat.webhooks')}
+        />
+      ) : query.data.length ? (
+        <AdminTable
+          columns={columns}
+          label={t('settings.cat.webhooks')}
+          rowKey={(w) => w.id}
+          rows={query.data}
+        />
+      ) : (
+        !adding && <AdminEmptyState title={t('settings.webhooks.empty')} />
       )}
-
-      {webhooks.map((wh) => (
-        <Panel key={wh.id}>
-          <div className="flex items-start justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium" title={wh.url}>
-                {wh.url}
-              </p>
-              <div className="mt-1 flex flex-wrap gap-2">
-                <span className="bg-accent/10 text-accent rounded-full px-2 py-0.5 text-xs">
-                  {wh.event_type}
-                </span>
-                {wh.filter_sender && (
-                  <span className="bg-surface text-fg-muted rounded-full px-2 py-0.5 text-xs">
-                    {t('settings.webhooks.senderChip', { value: wh.filter_sender })}
-                  </span>
-                )}
-                {wh.filter_thread_id && (
-                  <span className="bg-surface text-fg-muted rounded-full px-2 py-0.5 text-xs">
-                    {t('settings.webhooks.threadChip', { value: wh.filter_thread_id })}
-                  </span>
-                )}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                    wh.active ? 'bg-success/10 text-success' : 'bg-surface text-fg-muted'
-                  }`}
-                >
-                  {t(activeLabel(wh.active))}
-                </span>
-              </div>
-            </div>
-            <ActionButton
-              className="ml-3"
-              density="compact"
-              onClick={() => setDeleteTarget(wh.id)}
-              variant="destructiveLink"
-            >
-              {t('settings.rules.delete')}
-            </ActionButton>
-          </div>
-        </Panel>
-      ))}
 
       {deleteTarget !== null && (
         <ConfirmDialog

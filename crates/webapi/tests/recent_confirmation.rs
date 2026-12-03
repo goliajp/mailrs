@@ -118,11 +118,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
         ),
         (
             Method::POST,
-            "/api/admin/webhook-subscriptions".into(),
-            empty.clone(),
-        ),
-        (
-            Method::POST,
             "/api/admin/email-groups".into(),
             empty.clone(),
         ),

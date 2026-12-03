@@ -44,12 +44,11 @@ pub async fn create_webhook<S: NetKevy>(
 pub async fn list_webhooks<S: NetKevy>(
     State(state): State<Arc<S>>,
     Path(address): Path<String>,
-) -> Json<WebhookListResponse> {
-    let Some(mut conn) = state.net_conn() else {
-        return Json(WebhookListResponse { items: Vec::new() });
-    };
-    let items = crate::families::webhooks::list(&mut conn, &address).unwrap_or_default();
-    Json(WebhookListResponse { items })
+) -> Result<Json<WebhookListResponse>, StatusCode> {
+    let mut conn = state.net_conn().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    crate::families::webhooks::inventory(&mut conn, &address)
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 pub async fn delete_webhook<S: NetKevy>(

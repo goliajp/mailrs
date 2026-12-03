@@ -267,31 +267,22 @@ impl MailrsMcpService {
         Ok(ok_result())
     }
 
-    #[tool(
-        description = "List webhook subscriptions for an account (requires admin OR the caller owning the account)."
-    )]
+    #[tool(description = "List webhook subscriptions for the signed-in mailbox.")]
     async fn list_webhooks(
         &self,
         Parameters(params): Parameters<AddressParams>,
     ) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
-        // one's own account is read from the per-account store, where the
-        // key is the owner; only an administrator reaches anyone else's
-        let resp = if user == params.address {
-            let items = crate::handlers::kevy_util::with_kevy(move |c| {
-                mailrs_core_sidestate::families::webhooks::list(c, &user)
-            })
-            .map_err(|_| McpError::internal_error("list_webhooks", None))?;
-            mailrs_core_api::method::admin::WebhookListResponse { items }
-        } else {
-            self.require_route(&user, "/api/admin/accounts/{address}/webhook-subscriptions")
-                .await?;
-            self.state
-                .core
-                .list_webhooks(&params.address)
-                .await
-                .map_err(|e| McpError::internal_error(format!("list_webhooks: {e}"), None))?
-        };
+        if self.identity.session.is_none() || user != params.address {
+            return Err(McpError::invalid_request(
+                "mailbox owner session required",
+                None,
+            ));
+        }
+        let resp = crate::handlers::kevy_util::with_kevy(|db| {
+            mailrs_core_sidestate::families::webhooks::inventory(db, &user)
+        })
+        .map_err(|_| McpError::internal_error("list_webhooks", None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::to_string(&resp).unwrap_or_default(),
         )]))
@@ -316,7 +307,13 @@ impl MailrsMcpService {
                 None,
             ));
         }
-        let resp = if user == params.account_address {
+        if user != params.account_address {
+            return Err(McpError::invalid_request(
+                "mailbox owner session required",
+                None,
+            ));
+        }
+        let resp = {
             let new = mailrs_core_sidestate::families::webhooks::NewWebhook {
                 account_address: user.clone(),
                 url: params.url.clone(),
@@ -332,47 +329,32 @@ impl MailrsMcpService {
                 id: w.id,
                 signing_secret: w.signing_secret,
             }
-        } else {
-            self.require_route(&user, "/api/admin/webhook-subscriptions")
-                .await?;
-            let req = mailrs_core_api::method::admin::CreateWebhookRequest {
-                account_address: params.account_address.clone(),
-                url: params.url.clone(),
-                event_type: params.event_type.clone(),
-                filter_sender: params.filter_sender,
-                filter_thread_id: params.filter_thread_id,
-            };
-            self.state
-                .core
-                .create_webhook(&req)
-                .await
-                .map_err(|e| McpError::internal_error(format!("create_webhook: {e}"), None))?
         };
         crate::handlers::audit::record(
             &user,
             "webhook.create",
             &params.account_address,
-            &format!("url={} event={}", params.url, params.event_type),
+            &format!("id={} event={}", resp.id, params.event_type),
         );
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::to_string(&resp).unwrap_or_default(),
         )]))
     }
 
-    #[tool(description = "Delete a webhook subscription by id (requires an admin permission).")]
+    #[tool(description = "Delete a webhook subscription belonging to the signed-in mailbox.")]
     async fn delete_webhook(
         &self,
         Parameters(params): Parameters<WebhookIdParams>,
     ) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
         self.require_confirmed()?;
-        self.require_route(&user, "/api/admin/webhook-subscriptions/{id}")
-            .await?;
-        self.state
-            .core
-            .delete_webhook(params.id)
-            .await
-            .map_err(|e| McpError::internal_error(format!("delete_webhook: {e}"), None))?;
+        let removed = crate::handlers::kevy_util::with_kevy(|db| {
+            mailrs_core_sidestate::families::webhooks::delete_owned(db, params.id, &user)
+        })
+        .map_err(|_| McpError::internal_error("delete_webhook", None))?;
+        if !removed {
+            return Err(McpError::invalid_params("subscription not found", None));
+        }
         crate::handlers::audit::record(
             &user,
             "webhook.delete",

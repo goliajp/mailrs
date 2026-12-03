@@ -1164,10 +1164,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all active webhook subscriptions */
+        /**
+         * List all active webhook subscriptions
+         * @description Personal mailbox session required. Includes the saved URL and configured filters; omits the signing secret.
+         */
         get: operations["listWebhooks"];
         put?: never;
-        /** Create a new webhook subscription */
+        /**
+         * Create a new webhook subscription
+         * @description Requires a recently confirmed personal mailbox session. The signing secret is returned once.
+         */
         post: operations["createWebhook"];
         delete?: never;
         options?: never;
@@ -5579,7 +5585,7 @@ export interface paths {
         put?: never;
         /**
          * Create a webhook subscription for any account
-         * @description Admin counterpart of POST /api/agent/webhooks with a different shape: the owning account is named in the body, event_type is required, and the URL is stored as given and the event type must be a known one. Records a `webhook.create` audit row.
+         * @description Requires a recent instance administrator session, management CSRF proof and matching Origin.
          */
         post: operations["adminCreateWebhook"];
         delete?: never;
@@ -5600,7 +5606,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a webhook subscription by id
-         * @description Records a `webhook.delete` audit row even when the id did not exist.
+         * @description Requires a recent instance administrator session, management CSRF proof and matching Origin.
          */
         delete: operations["adminDeleteWebhook"];
         options?: never;
@@ -5615,7 +5621,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List an account's webhook subscriptions */
+        /**
+         * List an account's webhook subscriptions
+         * @description Installation operator inventory. Signing secrets are returned only at creation.
+         */
         get: operations["adminListAccountWebhooks"];
         put?: never;
         post?: never;
@@ -9898,7 +9907,7 @@ export interface components {
             /** @description HMAC signing secret (save immediately, cannot be retrieved again) */
             signing_secret: string;
             active: boolean;
-            warning: string;
+            warning?: string;
         };
         WebhookListItem: {
             /** Format: int64 */
@@ -9908,8 +9917,8 @@ export interface components {
             filter_sender?: string;
             filter_thread_id?: string;
             active: boolean;
-            /** Format: date-time */
-            created_at: string;
+            /** Format: int64 */
+            created_at: number;
         };
         SignatureInfo: {
             /** Format: int64 */
@@ -11821,7 +11830,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookListItem"][];
+                    "application/json": {
+                        items: components["schemas"]["WebhookListItem"][];
+                    };
                 };
             };
         };
@@ -11840,7 +11851,7 @@ export interface operations {
         };
         responses: {
             /** @description Webhook created (includes signing secret — save it, cannot be retrieved again) */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16615,14 +16626,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description No valid session; empty body */
+            /** @description Independent management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Insufficient authority or invalid management request proof */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16670,14 +16681,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No valid session; empty body */
+            /** @description Independent management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Insufficient authority or invalid management request proof */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16722,14 +16733,13 @@ export interface operations {
                             /** Format: int64 */
                             id: number;
                             account_address: string;
+                            /** @description Destination origin only, excluding credentials, path, query and fragment. */
                             url: string;
                             event_type: string;
                             /** @description Omitted when not set */
                             filter_sender?: string;
                             /** @description Omitted when not set */
                             filter_thread_id?: string;
-                            /** @description HMAC signing secret; this admin listing returns it in full */
-                            signing_secret: string;
                             active: boolean;
                             /**
                              * Format: int64
@@ -16740,14 +16750,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description No valid session; empty body */
+            /** @description Independent management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Insufficient authority or invalid management request proof */
             403: {
                 headers: {
                     [name: string]: unknown;

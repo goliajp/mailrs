@@ -16,6 +16,8 @@ mod screening;
 mod services;
 #[path = "management_enrollment/suppressions.rs"]
 mod suppressions;
+#[path = "management_enrollment/webhooks.rs"]
+mod webhooks;
 use management::{cookie, enroll_named, pending_assertion, sign_in};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -589,6 +591,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         csrf,
     )
     .await;
+    webhooks::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     oauth_clients::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     suppressions::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     screening::check(

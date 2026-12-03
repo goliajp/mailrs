@@ -70,6 +70,8 @@ const rawWebhookSchema = z
     active: z.boolean().default(true),
     created_at: wireTimestampSchema,
     event_type: z.string().default(''),
+    filter_sender: z.string().nullish(),
+    filter_thread_id: z.string().nullish(),
     id: wireIdSchema,
     signing_secret: z.string().optional(),
     url: z.string().default(''),
@@ -79,8 +81,8 @@ const rawWebhookSchema = z
 export const webhookSchema = rawWebhookSchema.transform((v) => ({
   active: v.active,
   event_type: v.event_type,
-  filter_sender: null as null | string,
-  filter_thread_id: null as null | string,
+  filter_sender: v.filter_sender ?? null,
+  filter_thread_id: v.filter_thread_id ?? null,
   id: v.id,
   url: v.url,
 }))

@@ -92,7 +92,7 @@ pub(super) fn dav_routes() -> axum::Router<Arc<WebState>> {
 /// The admin surface, behind `admin_middleware`.
 pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers;
-    use axum::routing::{delete, get, post};
+    use axum::routing::{get, post};
 
     axum::Router::new()
         .merge(directory::directory_routes())
@@ -109,18 +109,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/cache/flush-conversations",
             post(handlers::admin::flush_conversations_cache),
-        )
-        .route(
-            "/api/admin/webhook-subscriptions",
-            post(handlers::admin::create_webhook),
-        )
-        .route(
-            "/api/admin/webhook-subscriptions/{id}",
-            delete(handlers::admin::delete_webhook),
-        )
-        .route(
-            "/api/admin/accounts/{address}/webhook-subscriptions",
-            get(handlers::admin::list_webhooks),
         )
         .route(
             "/api/admin/password-clear/preview",
@@ -418,6 +406,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/domains/{name}",
             delete(handlers::admin::remove_domain),
+        )
+        .route(
+            "/api/admin/webhook-subscriptions",
+            post(handlers::admin::create_webhook),
+        )
+        .route(
+            "/api/admin/webhook-subscriptions/{id}",
+            delete(handlers::admin::delete_webhook),
+        )
+        .route(
+            "/api/admin/accounts/{address}/webhook-subscriptions",
+            get(handlers::admin::list_webhooks),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

@@ -930,3 +930,18 @@ test('mailbox owner grants, rotates and revokes a service credential', async ({p
   await expect(row).toContainText('Revoked')
   await expect(panel.locator('input[readonly]')).toHaveCount(0)
 })
+
+test('the mailbox webhook table keeps the saved sender and thread filters', async ({ page }) => {
+  const profile = {address:'owner@example.test', display_name:'Owner'}
+  await page.addInitScript(auth=>localStorage.setItem('mailrs_auth',JSON.stringify(auth)),profile)
+  await page.route('**/api/**',route=>route.fulfill({json:{}}))
+  await page.route('**/api/auth/me',route=>route.fulfill({json:profile}))
+  await page.route('**/api/agent/webhooks',route=>route.fulfill({json:{items:[{
+    id:3,url:'https://receiver.test/incoming',active:true,event_type:'mail.received',created_at:1700000000,
+    filter_sender:'filtered@example.test',filter_thread_id:'thread-345',
+  }]}}))
+  await page.goto('/settings?tab=webhooks')
+  const row=page.getByRole('row').filter({hasText:'https://receiver.test/incoming'})
+  await expect(row.getByRole('cell',{name:'filtered@example.test'})).toBeVisible()
+  await expect(row.getByRole('cell',{name:'thread-345'})).toBeVisible()
+})

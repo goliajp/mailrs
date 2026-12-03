@@ -21,21 +21,36 @@ pub(crate) use domain_check::check_domain_dns;
 
 /// POST /api/admin/webhook-subscriptions
 pub async fn create_webhook(
-    _: crate::session::confirm::Confirmed,
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<wire::CreateWebhookRequest>,
-) -> Result<Json<wire::CreateWebhookResponse>, StatusCode> {
+) -> Result<impl axum::response::IntoResponse, StatusCode> {
     // a subscription to a name nothing raises would never fire
     if !mailrs_core_api::webhook_events::is_known(&req.event_type) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let address = req.account_address.clone();
+    let address = req.account_address.to_ascii_lowercase();
+    if !state
+        .core
+        .login_principal(&address)
+        .await
+        .map_err(map_err)?
+        .active
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let target = address.clone();
+    super::audit::record_required(
+        &operator.id,
+        "webhook.create.requested",
+        &address,
+        &req.event_type,
+    )?;
     let w = with_kevy(move |c| {
         mailrs_core_sidestate::families::webhooks::create(
             c,
             mailrs_core_sidestate::families::webhooks::NewWebhook {
-                account_address: req.account_address,
+                account_address: target,
                 url: req.url,
                 event_type: req.event_type,
                 filter_sender: req.filter_sender,
@@ -43,34 +58,58 @@ pub async fn create_webhook(
             },
         )
     })?;
-    super::audit::record(&actor, "webhook.create", &address, &format!("id={}", w.id));
-    Ok(Json(wire::CreateWebhookResponse {
-        id: w.id,
-        signing_secret: w.signing_secret,
-    }))
+    super::audit::record(
+        &operator.id,
+        "webhook.create",
+        &address,
+        &format!("id={}", w.id),
+    );
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(wire::CreateWebhookResponse {
+            id: w.id,
+            signing_secret: w.signing_secret,
+        }),
+    ))
 }
 
 /// GET /api/admin/accounts/{address}/webhook-subscriptions
 pub async fn list_webhooks(
     State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(_operator): Extension<ManagementAdministrator>,
     axum::extract::Path(address): axum::extract::Path<String>,
 ) -> Result<Json<wire::WebhookListResponse>, StatusCode> {
-    let items = with_kevy(move |c| mailrs_core_sidestate::families::webhooks::list(c, &address))?;
-    Ok(Json(wire::WebhookListResponse { items }))
+    let mut rows =
+        with_kevy(|db| mailrs_core_sidestate::families::webhooks::inventory(db, &address))?;
+    for item in &mut rows.items {
+        item.url = reqwest::Url::parse(&item.url)
+            .ok()
+            .filter(|u| matches!(u.scheme(), "https" | "http"))
+            .map(|u| u.origin().ascii_serialization())
+            .unwrap_or_default();
+    }
+    Ok(Json(rows))
 }
 
 /// DELETE /api/admin/webhook-subscriptions/{id}
 pub async fn delete_webhook(
     State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     axum::extract::Path(id): axum::extract::Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
+    super::audit::record_required(
+        &operator.id,
+        "webhook.delete.requested",
+        &id.to_string(),
+        "",
+    )?;
     let removed = with_kevy(move |c| mailrs_core_sidestate::families::webhooks::delete(c, id))?;
     let id_str = id.to_string();
-    super::audit::record(&actor, "webhook.delete", &id_str, "");
     match removed {
-        true => Ok(StatusCode::NO_CONTENT),
+        true => {
+            super::audit::record(&operator.id, "webhook.delete", &id_str, "");
+            Ok(StatusCode::NO_CONTENT)
+        }
         // Previously 204 regardless — and since the account list it searched
         // came from a swept key, always without deleting anything.
         false => Err(StatusCode::NOT_FOUND),

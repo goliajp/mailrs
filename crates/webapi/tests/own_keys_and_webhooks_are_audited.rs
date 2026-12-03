@@ -69,6 +69,18 @@ async fn own_keys_and_webhooks_leave_an_audit_row() {
         )
         .await;
     assert!((200..300).contains(&status), "{hook}");
+    assert_eq!(
+        live.call(Method::GET, "/api/agent/webhooks", secret, None)
+            .await
+            .0,
+        403
+    );
+    let mut own = live.mcp(&alice).await;
+    let listed = own
+        .tool("list_webhooks", json!({"address":ALICE}))
+        .await
+        .unwrap();
+    assert!(!listed.to_string().contains("signing_secret"));
     let hook_id = hook["id"].as_i64().unwrap();
 
     let (status, _) = live

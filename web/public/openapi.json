@@ -2402,7 +2402,10 @@
           }
         },
         "responses": {
-          "201": {
+          "400": {
+            "description": "Invalid URL or event type"
+          },
+          "200": {
             "description": "Webhook created (includes signing secret — save it, cannot be retrieved again)",
             "content": {
               "application/json": {
@@ -2411,12 +2414,9 @@
                 }
               }
             }
-          },
-          "400": {
-            "description": "Invalid URL or event type"
           }
         },
-        "description": ""
+        "description": "Requires a recently confirmed personal mailbox session. The signing secret is returned once."
       },
       "get": {
         "operationId": "listWebhooks",
@@ -2430,15 +2430,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WebhookListItem"
-                  }
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookListItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "description": "Personal mailbox session required. Includes the saved URL and configured filters; omits the signing secret."
       }
     },
     "/api/agent/webhooks/{id}": {
@@ -10360,7 +10369,7 @@
         "tags": [
           "Webhooks"
         ],
-        "description": "Admin counterpart of POST /api/agent/webhooks with a different shape: the owning account is named in the body, event_type is required, and the URL is stored as given and the event type must be a known one. Records a `webhook.create` audit row.",
+        "description": "Requires a recent instance administrator session, management CSRF proof and matching Origin.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10426,12 +10435,17 @@
             "description": "Internal error (kevy unreachable); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Insufficient authority or invalid management request proof"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/webhook-subscriptions/{id}": {
@@ -10441,7 +10455,7 @@
         "tags": [
           "Webhooks"
         ],
-        "description": "Records a `webhook.delete` audit row even when the id did not exist.",
+        "description": "Requires a recent instance administrator session, management CSRF proof and matching Origin.",
         "parameters": [
           {
             "name": "id",
@@ -10467,12 +10481,17 @@
             "description": "Internal error (kevy unreachable); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Insufficient authority or invalid management request proof"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/webhook-subscriptions": {
@@ -10513,7 +10532,8 @@
                             "type": "string"
                           },
                           "url": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Destination origin only, excluding credentials, path, query and fragment."
                           },
                           "event_type": {
                             "type": "string"
@@ -10525,10 +10545,6 @@
                           "filter_thread_id": {
                             "type": "string",
                             "description": "Omitted when not set"
-                          },
-                          "signing_secret": {
-                            "type": "string",
-                            "description": "HMAC signing secret; this admin listing returns it in full"
                           },
                           "active": {
                             "type": "boolean"
@@ -10544,7 +10560,6 @@
                           "account_address",
                           "url",
                           "event_type",
-                          "signing_secret",
                           "active",
                           "created_at"
                         ]
@@ -10562,12 +10577,18 @@
             "description": "Internal error (kevy unreachable); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Insufficient authority or invalid management request proof"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Installation operator inventory. Signing secrets are returned only at creation."
       }
     },
     "/api/admin/audit-log/export": {
@@ -21480,8 +21501,7 @@
           "url",
           "event_type",
           "signing_secret",
-          "active",
-          "warning"
+          "active"
         ]
       },
       "WebhookListItem": {
@@ -21507,8 +21527,8 @@
             "type": "boolean"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [
