@@ -136,7 +136,8 @@ export function AdminAliases() {
         />
       )
     }
-    if (aliases.length === 0 && !adding) {
+    if (aliases.length === 0) {
+      if (adding) return null
       return (
         <AdminEmptyState
           description={t('admin.aliases.emptyHelp')}

@@ -177,7 +177,8 @@ export function AdminDomains() {
         />
       )
     }
-    if (domains.length === 0 && !adding) {
+    if (domains.length === 0) {
+      if (adding) return null
       return (
         <AdminEmptyState
           description={steps}

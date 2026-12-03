@@ -182,7 +182,8 @@ export function AdminGreylist() {
         />
       )
     }
-    if (entries.length === 0 && !adding) {
+    if (entries.length === 0) {
+      if (adding) return null
       return (
         <AdminEmptyState
           description={`${t('admin.greylist.emptyHelp')} ${t('admin.greylist.rules')}`}

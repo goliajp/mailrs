@@ -165,7 +165,8 @@ export function AdminEmailGroups() {
         />
       )
     }
-    if (groups.length === 0 && !adding) {
+    if (groups.length === 0) {
+      if (adding) return null
       return (
         <AdminEmptyState
           description={t('admin.emailGroups.emptyHelp')}

@@ -125,7 +125,8 @@ export function AdminAccounts() {
         />
       )
     }
-    if (accounts.length === 0 && !adding) {
+    if (accounts.length === 0) {
+      if (adding) return null
       return (
         <AdminEmptyState
           description={t('admin.accounts.emptyHelp')}

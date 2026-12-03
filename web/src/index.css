@@ -398,6 +398,27 @@ label,
   @apply border-border bg-bg-secondary placeholder:text-fg-muted focus:border-accent aria-invalid:border-danger aria-invalid:focus:border-danger min-h-9 min-w-0 rounded-md border px-3 py-1.5 text-sm outline-none;
 }
 
+/* WebKit's native menu bezel draws shorter than the adjacent text field. */
+select.pane-field:not([multiple]):not([size]) {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) center,
+    calc(100% - 11px) center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+}
+
+@media (forced-colors: active) {
+  select.pane-field:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 @utility pane-primary {
   @apply bg-fg text-bg focus-visible:ring-accent inline-flex min-h-9 shrink-0 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors hover:opacity-90 focus-visible:ring-2 disabled:opacity-50;
 }

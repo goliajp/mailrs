@@ -717,6 +717,10 @@ for (const width of [390, 2160]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width
     )
+    await expect(page.getByRole('table')).toHaveCount(0)
+    const selectBox = await page.getByRole('combobox').boundingBox()
+    const inputBox = await page.getByLabel('邮箱地址', { exact: true }).boundingBox()
+    expect(selectBox!.height).toBeCloseTo(inputBox!.height, 0)
     await page.screenshot({ path: testInfo.outputPath('email-group-form.png') })
     await page.getByLabel('组名', { exact: true }).press('Enter')
     await expect(page.getByText('support@example.test', { exact: true })).toBeVisible()
