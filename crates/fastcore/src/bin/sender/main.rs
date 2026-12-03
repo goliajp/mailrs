@@ -83,16 +83,13 @@ async fn process_one(cfg: Cfg, id: String) {
     let envelope = match load_envelope(cfg.clone(), id.clone()).await {
         Ok(Some(v)) => v,
         Ok(None) => {
-            tracing::warn!(%id, "blob missing, dropped from pending");
+            tracing::warn!(%id, "claimed job has no envelope; leaving it for recovery");
             return;
         }
         Err(e) => {
-            tracing::error!(%id, err = %e, "load envelope failed, requeue-and-hope");
-            // requeue as-is with a synthetic envelope containing just id
-            let filler = serde_json::json!({"id": id, "attempts": 1, "last_error": e.to_string()});
-            if let Err(e2) = requeue(cfg.clone(), id.clone(), filler).await {
-                tracing::error!(%id, err = %e2, "requeue after load failure also failed");
-            }
+            // Reading failed before SMTP delivery. Preserve the stored bytes
+            // and claim so the normal stale-job sweep can retry or set it aside.
+            tracing::error!(%id, err = %e, "could not read claimed envelope; leaving it for recovery");
             return;
         }
     };

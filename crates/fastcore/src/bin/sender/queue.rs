@@ -161,19 +161,6 @@ pub(super) fn dual_write_terminal(
     Ok(())
 }
 
-/// v2.5.1 §P8-B-A helper: sender-side retry (state=pending).
-pub(super) fn dual_write_pending(c: &mut kevy_client::Connection, id: &str) -> std::io::Result<()> {
-    let job_k = ob::job_key(id);
-    let now = now_secs_str();
-    c.hset(
-        job_k.as_bytes(),
-        &[(b"state", b"pending"), (b"updated_at", now.as_bytes())],
-    )?;
-    c.hdel(job_k.as_bytes(), &[b"claimed_at"])?;
-    c.lpush(PENDING_IDX, &[id.as_bytes()])?;
-    Ok(())
-}
-
 /// Record the job as failed for good — with who sent it to whom, since
 /// the job itself is dropped and the admin queue page has nothing else to
 /// show — and settle its state.
@@ -203,36 +190,47 @@ pub(super) async fn move_to_failed(
     .map_err(|e| std::io::Error::other(format!("join: {e}")))?
 }
 
-/// Persist updated envelope (new attempts / last_error) and RPUSH back
-/// to the pending tail for a retry.
-///
-/// v2.5.1 §P8-B-A dual-write completion: on retry, the v2 job hash
-/// state resets to pending and the pending-idx list gets a matching
-/// LPUSH so Phase 7 read cutover sees the same retry semantics.
-pub(super) async fn requeue(
-    cfg: Cfg,
-    id: String,
-    envelope: serde_json::Value,
-) -> std::io::Result<()> {
-    let id_c = id.clone();
-    spawn_blocking(move || {
-        let mut c = kevy(&cfg.kevy_url)?;
-        // v2.5.3 §P8-B-C: envelope blob now written to the v2 job hash,
-        // not the legacy `mailrs:outbound:{id}` hash. `dual_write_pending`
-        // handles state=pending + HDEL claimed_at + LPUSH pending-idx.
-        let job_k = ob::job_key(&id_c);
-        let payload = envelope.to_string();
-        c.hset(job_k.as_bytes(), &[(b"blob" as &[u8], payload.as_bytes())])?;
-        dual_write_pending(&mut c, &id_c)?;
-        Ok(())
-    })
-    .await
-    .map_err(|e| std::io::Error::other(format!("join: {e}")))?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_unreadable_envelope_survives_until_claim_recovery() {
+        let url = "mem://claimed-envelope-read-error";
+        let cfg = Cfg {
+            kevy_url: url.into(),
+            helo: "mail.example.test".into(),
+            dsn_from_domain: "example.test".into(),
+            max_attempts: 5,
+            poll_ms: 10,
+            retry_min_secs: 60,
+            max_queue_lifetime_secs: 3600,
+            pause_limits: Arc::new(pause::PauseLimits::from_env().unwrap()),
+            dkim: None,
+        };
+        let mut c = kevy(url).unwrap();
+        let key = ob::job_key("17");
+        let bytes: &[u8] = b"{unreadable envelope";
+        c.hset(
+            key.as_bytes(),
+            &[
+                (b"blob" as &[u8], bytes),
+                (b"state", b"inflight"),
+                (b"claimed_at", b"100"),
+            ],
+        )
+        .unwrap();
+        process_one(cfg, "17".into()).await;
+        assert_eq!(
+            c.hget(key.as_bytes(), b"blob").unwrap().as_deref(),
+            Some(bytes)
+        );
+        assert_eq!(
+            c.hget(key.as_bytes(), b"state").unwrap().as_deref(),
+            Some(&b"inflight"[..])
+        );
+        assert_eq!(c.llen(PENDING_IDX).unwrap(), 0);
+    }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn two_senders_claim_the_same_ready_job_only_once() {
