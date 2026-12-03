@@ -144,3 +144,56 @@ async fn a_legacy_account_receives_one_identity_across_repeated_backfills() {
         assert!(again.contains("unmapped_before=0 assigned=0"), "{again}");
     }
 }
+
+#[tokio::test]
+async fn imports_preserve_disabled_state_and_cannot_take_aliases_or_parked_addresses() {
+    use mailrs_core_api::{
+        error::CoreApiError,
+        method::admin::{AccountIdentity, ImportAccount},
+    };
+    let c = harness::start_on(
+        "mem://migration-address-fastcore",
+        "mem://migration-address-sql",
+    )
+    .await;
+    let mut differences = Diffs::default();
+    accounts::seed(&c, &mut differences).await;
+    assert!(differences.0.is_empty());
+    for core in [&c.fastcore, &c.pg_core] {
+        let mut import = ImportAccount {
+            active: false,
+            identity: AccountIdentity::generate(),
+            address: "disabled@example.test".into(),
+            display_name: "Disabled".into(),
+            password_hash: String::new(),
+        };
+        core.import_account(&import).await.unwrap();
+        core.import_account(&import).await.unwrap();
+        let binding = core.login_principal(&import.address).await.unwrap();
+        assert!(!binding.active);
+        assert_eq!(binding.identity, Some(import.identity));
+        import.active = true;
+        assert!(matches!(
+            core.import_account(&import).await,
+            Err(CoreApiError::Conflict(_))
+        ));
+        core.remove_account(&import.address).await.unwrap();
+        import.identity = AccountIdentity::generate();
+        assert!(matches!(
+            core.import_account(&import).await,
+            Err(CoreApiError::Conflict(_))
+        ));
+        import.address = "receive-only@example.test".into();
+        core.upsert_local_alias(&import.address, ALICE)
+            .await
+            .unwrap();
+        assert!(matches!(
+            core.import_account(&import).await,
+            Err(CoreApiError::Conflict(_))
+        ));
+        assert!(matches!(
+            core.login_principal(&import.address).await,
+            Err(CoreApiError::Forbidden)
+        ));
+    }
+}
