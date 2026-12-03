@@ -4,6 +4,8 @@ mod delivery_reports;
 mod live;
 #[path = "live/management.rs"]
 mod management;
+#[path = "management_enrollment/passkeys.rs"]
+mod passkeys;
 #[path = "management_enrollment/screening.rs"]
 mod screening;
 #[path = "management_enrollment/suppressions.rs"]
@@ -180,6 +182,7 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     let owner_login = sign_in(&live, &mut replacement, ORIGIN, "test.owner").await;
     assert_eq!(owner_login.status(), 204);
     let owner_cookie = cookie(&owner_login, "__Host-mailrs_admin");
+    passkeys::check(&live, ORIGIN, &owner_cookie).await;
     let second =
         mailrs_core_sidestate::installation::administrators::create(&mut db, "Operator.Two")
             .unwrap();
