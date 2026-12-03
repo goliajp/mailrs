@@ -553,6 +553,14 @@ def check_receive_only_alias(stack, admin_token, admin_password, member_password
     letter = deliver_from_peer(stack, member_password, tls, message_id, alias, mailbox=MEMBER_ADDRESS)
     if BytesParser(policy=policy.default).parsebytes(letter)["To"].addresses[0].addr_spec != alias:
         raise RuntimeError("Alias delivery lost the original To address")
+    try:
+        stack.login(member_password, alias)
+    except HTTPError as error:
+        if error.code != 401 or error.headers.get_all("Set-Cookie"):
+            raise RuntimeError(f"Unexpected web alias login response (HTTP {error.code})") from None
+    else:
+        raise RuntimeError("Web login accepted a receive-only alias")
+    stack.login(member_password, MEMBER_ADDRESS)
     for address in (alias, MEMBER_ADDRESS):
         with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
             smtp.ehlo()
@@ -589,7 +597,7 @@ def check_receive_only_alias(stack, admin_token, admin_password, member_password
             finally:
                 client.close()
     protocols = "SMTP, IMAP and POP3" if check_pop3 else "SMTP and IMAP"
-    print(f"Verified alias delivery and primary-only {protocols} login.", flush=True)
+    print(f"Verified alias delivery and primary-only web, {protocols} login.", flush=True)
 
 
 def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
