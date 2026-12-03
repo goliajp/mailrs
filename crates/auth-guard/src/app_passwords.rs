@@ -190,7 +190,13 @@ pub fn create_for(
     if name.is_empty() || name.chars().count() > 100 {
         return Ok(Err(Refused::BadName));
     }
-    if c.hlen(key(account).as_bytes())? >= MAX_PER_ACCOUNT {
+    if c.hlen(key(account).as_bytes())? >= MAX_PER_ACCOUNT
+        && stored(c, account)?
+            .iter()
+            .filter(|(_, row)| row.owner == owner)
+            .count()
+            >= MAX_PER_ACCOUNT
+    {
         return Ok(Err(Refused::TooMany));
     }
     let secret = generate();
@@ -534,6 +540,16 @@ mod tests {
             create(&mut c, "a@b.jp", "one more", 1).unwrap(),
             Err(Refused::TooMany)
         );
+        let owner = Some(["new-user".into(), "new-mailbox".into()]);
+        let (id, secret) = create_for(&mut c, "a@b.jp", "replacement", 2, owner.clone())
+            .unwrap()
+            .unwrap();
+        assert_eq!(list_for(&mut c, "a@b.jp", owner.clone()).unwrap().len(), 1);
+        assert_eq!(
+            check(&mut c, "a@b.jp", &secret, Policy::AppOnly, 2).unwrap(),
+            Check::AppPassword(id, owner.clone())
+        );
+        assert_eq!(revoke_all_for(&mut c, "a@b.jp", owner).unwrap(), 1);
         assert_eq!(revoke_all(&mut c, "a@b.jp").unwrap(), MAX_PER_ACCOUNT);
         assert!(list(&mut c, "a@b.jp").unwrap().is_empty());
     }
