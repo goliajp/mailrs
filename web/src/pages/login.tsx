@@ -1,4 +1,5 @@
 import type { AuthInfo } from '@/store/auth'
+import type { WireOidcConfig } from '@/wire/schemas/auth'
 
 import { Alert, Button } from '@goliapkg/gds'
 import { useSetAtom } from 'jotai'
@@ -23,7 +24,6 @@ import {
   wireLogin,
 } from '@/wire/endpoints/auth'
 import { WireErrorException } from '@/wire/errors'
-import type { WireOidcConfig } from '@/wire/schemas/auth'
 
 /** Display names for the provider keys the backend reports. */
 const PROVIDER_LABELS: Record<string, string> = {
@@ -102,8 +102,8 @@ export function Login() {
     ? (oidcConfig.providers ?? [
         {
           id: 'primary',
-          name: oidcConfig.provider_name ?? 'SSO',
           login_url: oidcConfig.login_url ?? '/api/auth/oidc/login',
+          name: oidcConfig.provider_name ?? 'SSO',
         },
       ])
     : []

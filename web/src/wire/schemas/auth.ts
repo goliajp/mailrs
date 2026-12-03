@@ -21,7 +21,6 @@ import { emptyResponseSchema } from './mutations'
 export const oidcConfigSchema = z.object({
   enabled: z.boolean().default(false),
   login_url: z.string().optional(),
-  provider_name: z.string().optional(),
   management_console_url: z
     .string()
     .refine((value) => {
@@ -34,6 +33,7 @@ export const oidcConfigSchema = z.object({
     })
     .optional()
     .catch(undefined),
+  provider_name: z.string().optional(),
   providers: z
     .array(z.object({ id: z.string(), login_url: z.string(), name: z.string() }))
     .optional(),
