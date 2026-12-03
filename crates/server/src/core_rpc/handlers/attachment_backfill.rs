@@ -63,7 +63,7 @@ pub async fn handle(
     let result = if select == Select::Status {
         super::attachment_backlog::status(&state.pool).await
     } else if select == Select::Text && (q.stop || !q.dry_run) {
-        super::attachment_backlog::control(&state.pool, q.stop, q.max_rss_mb).await
+        super::attachment_backlog::control(&state, q.stop, q.max_rss_mb).await
     } else {
         walk(&state, select, &q).await
     };

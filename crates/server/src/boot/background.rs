@@ -122,6 +122,8 @@ pub(super) fn spawn_core_rpc_server(
         pg_pool.as_ref(),
     ) {
         let core_rpc_state = std::sync::Arc::new(core_rpc::CoreRpcState {
+            #[cfg(feature = "spg")]
+            attachment_backlog_lock: Default::default(),
             mailbox: mb.clone(),
             domain: ds.clone(),
             pool: pool.clone(),

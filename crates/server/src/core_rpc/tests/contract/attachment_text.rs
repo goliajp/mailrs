@@ -428,7 +428,11 @@ async fn postgres_text_backlog_persists_stop_and_resumes_without_queueing_twice(
     let (one, two) = tokio::join!(step(&c.pg_core_state), step(&c.pg_core_state));
     one.unwrap();
     two.unwrap();
-    assert!(pg.queued(ALICE, mid).await.unwrap());
+    assert!(
+        pg.queued(ALICE, mid).await.unwrap(),
+        "both workers returned without a queue entry: {}",
+        report!("select=status")
+    );
     let stopped = report!("select=text&stop=true");
     assert_eq!(stopped["state"], "stopped");
     assert_eq!(stopped["queued"], 1);

@@ -50,6 +50,8 @@ pub(super) async fn spawn_pg_core() -> String {
         None,
     ));
     let state = Arc::new(CoreRpcState {
+        #[cfg(feature = "spg")]
+        attachment_backlog_lock: Default::default(),
         mailbox,
         domain,
         pool,

@@ -45,8 +45,14 @@ pub(super) async fn status(pool: &BackendPool) -> Result<Value> {
     }
 }
 
-pub(super) async fn control(pool: &BackendPool, stop: bool, max_mb: Option<u64>) -> Result<Value> {
-    let mut tx = pool.begin().await?;
+pub(super) async fn control(
+    state: &CoreRpcState,
+    stop: bool,
+    max_mb: Option<u64>,
+) -> Result<Value> {
+    #[cfg(feature = "spg")]
+    let _guard = state.attachment_backlog_lock.lock().await;
+    let mut tx = state.pool.begin().await?;
     let now = chrono::Utc::now().timestamp();
     if !stop {
         sqlx::query("INSERT INTO attachment_text_backlog (id,revision,checkpoint) VALUES (1,0,$1) ON CONFLICT (id) DO NOTHING")
@@ -147,6 +153,8 @@ async fn inspect(state: &CoreRpcState, cp: &mut Checkpoint) -> Result<Vec<(Strin
 }
 
 pub(crate) async fn step(state: &CoreRpcState) -> Result<()> {
+    #[cfg(feature = "spg")]
+    let _guard = state.attachment_backlog_lock.lock().await;
     let Some((rev, mut cp)) = load(&state.pool).await? else {
         return Ok(());
     };
@@ -172,20 +180,25 @@ pub(crate) async fn step(state: &CoreRpcState) -> Result<()> {
         }
     };
     let mut tx = state.pool.begin().await?;
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT revision FROM attachment_text_backlog WHERE id=1 FOR UPDATE")
-            .fetch_optional(&mut *tx)
-            .await?;
-    if row != Some((rev,)) {
+    // Claim the observed revision with a write before publishing its queue.
+    // Two workers may finish inspecting the same checkpoint concurrently.
+    let claimed: Option<(i64,)> = sqlx::query_as(
+        "UPDATE attachment_text_backlog SET revision=revision+1 WHERE id=1 AND revision=$1 RETURNING revision",
+    )
+    .bind(rev)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if claimed.is_none() {
+        tx.rollback().await?;
         return Ok(());
     }
     for (user, mid) in queue {
-        let added = sqlx::query("INSERT INTO attachment_text_queue (user_address,message_id) VALUES ($1,$2) ON CONFLICT (user_address,message_id) DO NOTHING")
-            .bind(user).bind(mid).execute(&mut *tx).await?;
-        cp.progress.queued += added.rows_affected();
+        let added: Option<(String,)> = sqlx::query_as("INSERT INTO attachment_text_queue (user_address,message_id) VALUES ($1,$2) ON CONFLICT (user_address,message_id) DO NOTHING RETURNING message_id")
+            .bind(user).bind(mid).fetch_optional(&mut *tx).await?;
+        cp.progress.queued += u64::from(added.is_some());
     }
     cp.progress.updated_at = chrono::Utc::now().timestamp();
-    sqlx::query("UPDATE attachment_text_backlog SET revision=revision+1,checkpoint=$1 WHERE id=1")
+    sqlx::query("UPDATE attachment_text_backlog SET checkpoint=$1 WHERE id=1")
         .bind(serde_json::to_string(&cp)?)
         .execute(&mut *tx)
         .await?;

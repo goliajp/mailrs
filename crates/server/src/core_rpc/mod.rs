@@ -41,6 +41,9 @@ use mailrs_core_api::types::{BackendKind, HealthResponse};
 /// the future `mailrs-core` binary's state struct.
 ///
 pub struct CoreRpcState {
+    /// Serialize attachment backfill steps and operator updates for this embedded catalog.
+    #[cfg(feature = "spg")]
+    pub(crate) attachment_backlog_lock: tokio::sync::Mutex<()>,
     pub mailbox: Arc<mailrs_mailbox::PgMailboxStore>,
     pub domain: Arc<crate::domain_store::DomainStore>,
     /// Direct pool handle — used by `api_key_store` free functions and

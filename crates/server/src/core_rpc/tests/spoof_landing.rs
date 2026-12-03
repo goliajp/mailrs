@@ -31,6 +31,8 @@ async fn spoof_landing_counts_logical_messages_across_folders_and_pages() {
         std::fs::write(root.join(format!("new/copy-{n}")), raw).unwrap();
     }
     let state = Arc::new(CoreRpcState {
+        #[cfg(feature = "spg")]
+        attachment_backlog_lock: Default::default(),
         mailbox: Arc::new(mailrs_mailbox::PgMailboxStore::new(pool.clone())),
         domain: Arc::new(crate::domain_store::DomainStore::new(
             Some(pool.clone()),

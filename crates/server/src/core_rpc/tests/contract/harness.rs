@@ -124,6 +124,8 @@ pub(super) async fn start_on(fastcore_url: &str, pg_core_url: &str) -> Cores {
 
     let (db, pool) = database().await;
     let state = Arc::new(CoreRpcState {
+        #[cfg(feature = "spg")]
+        attachment_backlog_lock: Default::default(),
         mailbox: Arc::new(mailrs_mailbox::PgMailboxStore::new(pool.clone())),
         domain: Arc::new(crate::domain_store::DomainStore::new(
             Some(pool.clone()),
