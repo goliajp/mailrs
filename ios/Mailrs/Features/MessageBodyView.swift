@@ -134,7 +134,7 @@ struct MessageBodyView: BodyViewRepresentable {
         context.coordinator.loadedHTML = html
         context.coordinator.loadedDark = dark
         context.coordinator.loadedBlocked = blockRemote
-        let document = Self.document(for: html, dark: dark)
+        let document = Self.document(for: html, dark: dark, blockRemote: blockRemote)
         guard blockRemote else {
             webView.configuration.userContentController.removeAllContentRuleLists()
             webView.loadHTMLString(document, baseURL: nil)
@@ -144,7 +144,10 @@ struct MessageBodyView: BodyViewRepresentable {
         // once the page is up arrives after the beacon has already
         // fired, which is the whole thing this prevents.
         Task { @MainActor in
-            if let rules = await RemoteBlock.rules() {
+            let rules = await RemoteBlock.rules()
+            let current = context.coordinator
+            guard current.loadedHTML == html, current.loadedDark == dark, current.loadedBlocked else { return }
+            if let rules {
                 webView.configuration.userContentController.removeAllContentRuleLists()
                 webView.configuration.userContentController.add(rules)
             }
@@ -161,7 +164,7 @@ struct MessageBodyView: BodyViewRepresentable {
     /// than a bright rectangle. Mail that declares none follows the
     /// app, because for a paragraph and a link the bright rectangle is
     /// the only thing wrong with the screen.
-    private static func document(for html: String, dark: Bool) -> String {
+    static func document(for html: String, dark: Bool, blockRemote: Bool) -> String {
         let palette = DocumentPalette.of(dark: dark)
         let scheme = palette.scheme
         let background = palette.background
@@ -169,8 +172,13 @@ struct MessageBodyView: BodyViewRepresentable {
         let link = palette.link
         let rule = palette.rule
         let quote = palette.quote, lang = CjkLang.of(html)
+        // WKContentRuleList compilation can fail. The document must still
+        // render local text and CID data images without fetching a beacon.
+        let policy = blockRemote
+            ? #"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline' data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'">"#
+            : ""
         return """
-        <!doctype html><html lang="\(lang?.rawValue ?? "")"><head><meta charset="utf-8">
+        <!doctype html><html lang="\(lang?.rawValue ?? "")"><head><meta charset="utf-8">\(policy)
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <style>
           :root { color-scheme: \(scheme); }
