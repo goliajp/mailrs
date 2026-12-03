@@ -742,6 +742,23 @@ def verify_dashboard_storage(stack, token):
     print(f"Home and account storage both report {used} bytes for the populated mailbox.", flush=True)
 
 
+def connect_restarted_imap(stack, tls):
+    """Wait for the independently bound IMAPS listener after the core restarts."""
+    port = stack.port("core", 993)
+    deadline = time.monotonic() + 45
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("Timed out waiting for the restarted IMAPS listener")
+        try:
+            return imaplib.IMAP4_SSL("localhost", port, ssl_context=tls, timeout=min(10, remaining))
+        except (ConnectionRefusedError, TimeoutError) as error:
+            if time.monotonic() + 1 >= deadline:
+                raise RuntimeError("Restarted core did not accept a verified IMAPS connection within 45s") from error
+            print("Waiting for the restarted core's IMAPS listener.", flush=True)
+            time.sleep(1)
+
+
 def verify_mailbox(stack, password, token, tls, message, delivered):
     verify_image(stack)
     stack.login(password)
@@ -760,7 +777,7 @@ def verify_mailbox(stack, password, token, tls, message, delivered):
         elif hits:
             raise RuntimeError("inbox search returned messages for an absent term")
     print("Verified inbox search using the existing web session.", flush=True)
-    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+    with connect_restarted_imap(stack, tls) as imap:
         imap.login(ADDRESS, password)
         imap.select("INBOX")
         result, data = imap.fetch("1", "(RFC822)")
