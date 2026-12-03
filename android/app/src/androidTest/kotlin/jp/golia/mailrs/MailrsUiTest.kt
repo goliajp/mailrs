@@ -1,5 +1,8 @@
 package jp.golia.mailrs
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -49,6 +52,25 @@ import org.junit.runner.RunWith
  * missing.
  */
 abstract class MailrsUiTest : GrantsNotifications() {
+    protected fun expectBrowserDestination(expected: String, open: () -> Unit) {
+        val uri = java.util.concurrent.atomic.AtomicReference<String>()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW) return null
+                uri.set(intent.dataString)
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            open()
+            org.junit.Assert.assertEquals(expected, uri.get())
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
 
     // Ordered, because one rule has to run before the other. Anything
     // that changes the configuration has to be in place *before* the

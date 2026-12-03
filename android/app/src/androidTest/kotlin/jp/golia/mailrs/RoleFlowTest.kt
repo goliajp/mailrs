@@ -55,9 +55,14 @@ class RoleFlowTest : MailrsUiTest() {
         signedInAs("managed")
         openSettings()
         scrollToTag("management.console", "the independent console was not offered")
+        expectBrowserDestination("https://operator.example.test/admin/login") {
+            compose.onNodeWithTag("management.console").performClick()
+        }
         assertFalse("mailbox offered the operator directory", offered("admin.Accounts"))
         assertFalse("mailbox offered the operator queue", offered("admin.Queue"))
         scrollToTag("admin.Allowed", "the mailbox sender list was not offered")
+        compose.onNodeWithTag("button.closeSettings").performClick()
+        waitForTag("list.conversations", "the mailbox session did not survive opening the console")
     }
 
     @Test
