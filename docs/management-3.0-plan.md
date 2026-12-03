@@ -281,3 +281,20 @@ V3 Web 启动时已移除旧别名写回。两种后端的主机工具都提供�
 管理会话跨标签页撤销、更换主体与缩减域范围的浏览器验证在 Chromium、WebKit 共通过 12 项。邮箱 key 到期设置与请求契约的前端单测通过 68 项，生产包构建通过。
 
 邮箱会话续期改成存储层原子 GETEX，避免并发注销后由旧请求重新写回凭据。已建立的邮箱事件、JMAP 与 MCP 流使用只读凭据复核，覆盖闲置期间和输出前；JMAP WebSocket 的请求帧另核对与 HTTP POST 一致的权限。已完成的真实服务回归覆盖删除账号、撤销会话、发送专用 key、同源 WebSocket 以及 JMAP 权限。自然到期与密码策略切换的长连接回归单独验收。
+
+### 邮件协议逐动作核对
+
+下表按实际命令分组。同一连接上的命令共享认证入口；验收仍须在命令真正读出数据或提交写入的位置核对目标资源。
+
+| 入口与动作 | 资源边界和验收条件 | 核对过的实现位置 |
+|---|---|---|
+| SMTP 入站 RCPT 与投递 | 使用收件路由解析主地址、别名或组。验收同时检查别名邮件到达目标和别名作为登录名被拒。 | receiver/src/smtp_session/events/rcpt_gate.rs、两个 core 的收件目录 |
+| SMTP submission AUTH、信封发件人、DATA 中的 From | 以认证邮箱核对信封与信头代发权。分别撤销代发和登录凭据，检查下一封提交及已打开连接。 | receiver/src/smtp_session/{auth,signed_in}.rs、events/data/sender_gate.rs |
+| IMAP LIST、LSUB、STATUS、SELECT、EXAMINE、SEARCH、FETCH、IDLE | 区分目录、元数据、正文和持续订阅。分别检查普通读取、跨邮箱路径、空闲时撤销以及 FETCH 设置已读标志的情况。 | mail-protocols/src/imap/{commands,fetch,idle,session}.rs |
+| IMAP STORE、COPY、MOVE、APPEND、EXPUNGE、CLOSE、文件夹增删改、订阅和退订，以及相应 UID 命令 | 读取与修改分别检查。COPY、MOVE 同时检查源和目标；CLOSE 及带副作用的读取也纳入只读验收。 | mail-protocols/src/imap/{commands,store,moves,append,folders}.rs |
+| POP3 USER/PASS、STAT/LIST/UIDL、TOP/RETR、DELE/RSET/QUIT | 按登录邮箱选择 maildrop。分别核对元数据与正文、标记删除、回滚、QUIT 提交；撤销发生在标记与提交之间也需覆盖。 | mail-protocols/src/pop3/{mod,maildrop}.rs |
+| ManageSieve AUTHENTICATE、CHECKSCRIPT/HAVESPACE、LISTSCRIPTS/GETSCRIPT、PUTSCRIPT/SETACTIVE/DELETESCRIPT | 区分语法或容量检查、读取当前用户脚本和修改投递规则。验收跨用户隔离与修改前撤权。 | mail-protocols/src/managesieve/{mod,auth,script}.rs |
+| CalDAV/CardDAV 发现、PROPFIND/REPORT/GET、PUT/DELETE | 发现重定向、集合元数据、对象内容和对象修改分别验收，覆盖无凭据和其他用户的集合。 | webapi/src/handlers/{dav,dav_auth}.rs、crates/dav |
+| JMAP POST、WebSocket Request、推送和 EventSource | HTTP 与 WS 对同一方法执行相同授权，推送连接不能延长凭据寿命。分别覆盖邮件与提交权限、账号 ID 和推送撤销。 | webapi/src/handlers/jmap/{auth,ws,push,submission}.rs、webapi/src/session/grant.rs |
+
+IMAP、POP3 和 ManageSieve 的 Guarded 目录以及 SMTP signed_in 在重新订阅登出事件时扫描连接；当前扫描按“账号密码已清除”判定。它不能证明丢失通知期间单把应用密码吊销、密码策略切换、账号删除等情况均已生效。正式版须分别覆盖上述条件和目录暂时不可用，并验证只影响有关主体。上述源码核对与各协议的运行验收分开登记。
