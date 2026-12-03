@@ -389,6 +389,22 @@ Use the generation printed by `prepare` as `GENERATION`. For DevOps SecretStore,
 
 Each kit holds eight numbered, single-use proofs. Redemption creates a new private enrollment file and authorizes it for ten minutes. Open `/admin/enroll` with the current owner's username and file contents. After a failed or interrupted command, check the remaining count and retain the private file until you establish whether that proof was consumed. Restoring a backup invalidates its kit. The installation owner must prepare and activate a fresh generation on the restored host. Host administrators retain the separate local rescue command.
 
+### Hosted production installation
+
+The hosted Compose file uses the service name `fastcore`. On that host, run the v3 setup tool from the release checkout with `--installation /apps/mailrs --core-service fastcore`. For example, read the current installation identity before issuing an enrollment grant:
+
+```sh
+python3 deploy/self-host/setup-admin.py --installation /apps/mailrs --core-service fastcore --status
+```
+
+On the custodian’s device, pass `--ssh "$MAILRS_HOST" --installation /apps/mailrs --core-service fastcore` before each recovery subcommand. For example:
+
+```sh
+python3 deploy/self-host/recovery-kit.py --ssh "$MAILRS_HOST" --installation /apps/mailrs --core-service fastcore status
+```
+
+Use `--secretstore` for hosted kit preparation and activation. The hosted console defaults to `https://mail.golia.ai/admin/login`. If operators use a dedicated HTTPS origin, configure `MAILRS_ADMIN_ORIGIN` on the Web service before enrolling the first passkey.
+
 ### Transfer installation ownership to another administrator
 
 The receiving administrator must first enroll their own passkey for an instance-wide administrator account. In **Server → Instance administrators**, the current owner selects that administrator and starts the transfer. Share the offer ID with the recipient and confirm their age public key. The offer expires after one hour. Either party can cancel it before acceptance.

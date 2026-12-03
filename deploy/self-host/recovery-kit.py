@@ -18,7 +18,7 @@ def run(command, data=None, cwd=None):
 
 def host(args, operation, payload=None):
     command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
-               "--entrypoint", "mailrs-bootstrap-admin", "core", operation]
+               "--entrypoint", "mailrs-bootstrap-admin", args.core_service, operation]
     cwd = args.installation
     if args.ssh:
         if args.ssh.startswith("-") or not args.installation.is_absolute():
@@ -95,6 +95,8 @@ def open_kit(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installation", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--core-service", choices=("core", "fastcore"), default="core",
+                        help="Compose service that provides the installation administrator executable")
     parser.add_argument("--ssh", help="run the host command over SSH; the age identity stays on this device")
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("status")

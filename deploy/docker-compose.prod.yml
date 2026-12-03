@@ -355,6 +355,7 @@ services:
       MAILRS_MAILDIR: /data/maildir
       MAILRS_MOCK_DOMAIN: mock.golia.jp
       MAILRS_HOSTNAME: mail.golia.ai
+      MAILRS_ADMIN_ORIGIN: ${MAILRS_ADMIN_ORIGIN:-https://mail.golia.ai}
       # where JMAP clients are sent by the session document; never taken
       # from a request's Host header
       MAILRS_PUBLIC_BASE_URL: https://mail.golia.ai

@@ -195,6 +195,27 @@ echo '{"installation":null}'
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(grant.exists())
 
+    def test_hosted_setup_and_recovery_use_the_selected_compose_directory(self):
+        project = self.install / "hosted install"
+        project.mkdir()
+        docker = self.install / "docker"
+        docker.write_text("""#!/bin/sh
+set -eu
+test "$PWD" = "$PROJECT"
+shift 7
+test "$1" = fastcore
+case "$2" in installation-status|kit-status) echo "$2";; *) exit 1;; esac
+""")
+        docker.chmod(0o755)
+        env = dict(os.environ, PROJECT=str(project), PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        options = ["--installation", str(project), "--core-service", "fastcore"]
+        for tool, operation, expected in [("setup-admin.py", "--status", "installation-status"),
+                                          ("recovery-kit.py", "status", "kit-status")]:
+            script = ROOT / "deploy/self-host" / tool
+            result = subprocess.run([sys.executable, script, *options, operation], env=env,
+                                    check=True, capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), expected)
+
     def test_host_recovery_protects_the_grant_before_calling_the_core(self):
         script = self.install / "setup-admin.py"
         shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)

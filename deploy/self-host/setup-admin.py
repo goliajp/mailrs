@@ -16,6 +16,10 @@ from configure import mailbox_address
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installation", type=Path, default=Path(__file__).resolve().parent,
+                        help="directory containing the installation Compose file")
+    parser.add_argument("--core-service", choices=("core", "fastcore"), default="core",
+                        help="Compose service for independent administrator operations")
     identity = parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("--status", action="store_true", help="show the installation identity as JSON")
     identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
@@ -31,10 +35,12 @@ def main():
         if args.status or args.address is not None:
             parser.error("--enrollment-file requires an independent administrator username")
         args.enrollment_file = args.enrollment_file.absolute()
-    os.chdir(Path(__file__).resolve().parent)
+    if args.address is not None and args.core_service != "core":
+        parser.error("Legacy mailbox setup requires the self-host core service")
+    os.chdir(args.installation)
     if args.address is None:
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
-                   "--entrypoint", "mailrs-bootstrap-admin", "core"]
+                   "--entrypoint", "mailrs-bootstrap-admin", args.core_service]
         if args.status:
             subprocess.run([*command, "installation-status"], check=True)
             return

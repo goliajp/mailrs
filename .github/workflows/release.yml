@@ -483,12 +483,15 @@ jobs:
             rm -rf -- "$dest"
           done
           export MAILRS_VERSION="${app#"$REGISTRY/$IMAGE_NAME:"}" MAILRS_BACKUP_AGE_RECIPIENT=fixture MAILRS_CORE_API_SECRET=fixture
-          unset MAILRS_APNS_ENDPOINT
+          unset MAILRS_APNS_ENDPOINT MAILRS_ADMIN_ORIGIN
           docker compose -f ../deploy/docker-compose.prod.yml config --format json | jq -e --arg app "$app" '
             .services as $s | ([$s.receiver, $s.fastcore, $s["webapi-fc"], $s["fastcore-sender"], $s.backup, $s.fetch, $s.ops] |
-              all(.image == $app)) and ($s.fastcore.environment.MAILRS_APNS_ENDPOINT == "https://api.sandbox.push.apple.com")'
-          MAILRS_APNS_ENDPOINT=https://api.push.apple.com docker compose -f ../deploy/docker-compose.prod.yml config --format json |
-            jq -e '.services.fastcore.environment.MAILRS_APNS_ENDPOINT == "https://api.push.apple.com"'
+              all(.image == $app)) and ($s.fastcore.environment.MAILRS_APNS_ENDPOINT == "https://api.sandbox.push.apple.com") and
+              ($s["webapi-fc"].environment.MAILRS_ADMIN_ORIGIN == "https://mail.golia.ai")'
+          MAILRS_ADMIN_ORIGIN=https://operator.example.test MAILRS_APNS_ENDPOINT=https://api.push.apple.com \
+            docker compose -f ../deploy/docker-compose.prod.yml config --format json |
+            jq -e '(.services.fastcore.environment.MAILRS_APNS_ENDPOINT == "https://api.push.apple.com") and
+              (.services["webapi-fc"].environment.MAILRS_ADMIN_ORIGIN == "https://operator.example.test")'
           echo "app-image=$app" >> "$GITHUB_OUTPUT"
 
       - name: package the public website from the release commit
