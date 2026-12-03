@@ -144,7 +144,9 @@ pub(super) fn register(
     data: &[u8],
     installation: &str,
     epoch: Option<&str>,
+    audit: Option<&[u8]>,
 ) -> io::Result<()> {
+    use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
     let stream = format!("{{admin:audit_log}}:{key}:revision");
     let next = revision.checked_add(1).ok_or_else(malformed)?;
     let id = format!("{next}-0");
@@ -152,18 +154,28 @@ pub(super) fn register(
     const COMMIT: &[u8] = br#"
 local epoch = redis.call('HGET', KEYS[2], 'session-epoch') or ''
 if epoch ~= ARGV[1] then return 0 end
-return redis.call('XADD', KEYS[1], 'MAXLEN', 1, ARGV[2], 'state', ARGV[3])
+if ARGV[4] ~= '' then redis.call('LLEN', KEYS[3]) end
+local stored = redis.call('XADD', KEYS[1], 'MAXLEN', 1, ARGV[2], 'state', ARGV[3])
+if ARGV[4] ~= '' then
+    local length = redis.call('LPUSH', KEYS[3], ARGV[4])
+    if length > tonumber(ARGV[5]) then redis.call('LTRIM', KEYS[3], 0, ARGV[6]) end
+end
+return stored
 "#;
     let result = db.pipeline(|p| {
         p.cmd(&[
             b"EVAL",
             COMMIT,
-            b"2",
+            b"3",
             stream.as_bytes(),
             authority.as_bytes(),
+            AUDIT_LOG,
             epoch.unwrap_or_default().as_bytes(),
             id.as_bytes(),
             data,
+            audit.unwrap_or_default(),
+            (CAP + CAP / 10).to_string().as_bytes(),
+            (CAP - 1).to_string().as_bytes(),
         ]);
     })?;
     match result.as_slice() {

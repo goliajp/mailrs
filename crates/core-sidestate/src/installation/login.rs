@@ -56,6 +56,55 @@ fn commit_factor(
     factor::replace(db, &key, rev, &value, None, audit)
 }
 
+/// Add or retire an authenticator only against the snapshot and installation
+/// epoch the administrator authorized. Commit its audit fact in the same edit.
+pub fn change_passkeys(
+    db: &mut Connection,
+    admin: &Administrator,
+    snapshot: &[u8],
+    updated: &[u8],
+    epoch: Option<&str>,
+    added: bool,
+    fingerprint: &str,
+) -> io::Result<()> {
+    let key = factor_key(admin);
+    let (revision, value) = factor::read(db, &key)?;
+    if !value
+        .as_deref()
+        .and_then(|v| v.strip_prefix(&[REGISTERED]))
+        .is_some_and(|v| Sha256::digest(v).as_slice() == snapshot)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "factor changed",
+        ));
+    }
+    let action = if added {
+        "management.passkey.add"
+    } else {
+        "management.passkey.remove"
+    };
+    let fact = crate::families::audit::prepare(
+        db,
+        &admin.id,
+        action,
+        &admin.id,
+        fingerprint,
+        chrono::Utc::now().timestamp(),
+    )?;
+    let mut registered = vec![REGISTERED];
+    registered.extend_from_slice(updated);
+    factor::register(
+        db,
+        &key,
+        revision,
+        &registered,
+        &admin.installation_id,
+        epoch,
+        Some(&fact),
+    )
+}
+
 /// Revoke all sessions and unfinished assertions for the named principal.
 /// Updating the factor snapshot preserves the passkey and serializes this
 /// transition with login commits. A new login uses the new generation.

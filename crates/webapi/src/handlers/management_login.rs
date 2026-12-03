@@ -1,4 +1,5 @@
 //! Passkey authentication and the dedicated host-only administrator cookie.
+pub(crate) mod devices;
 mod passkeys;
 use passkeys::KeySet;
 use std::{io, time::Duration};
@@ -85,8 +86,8 @@ struct Pending {
     assertion: PasskeyAuthentication,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Session {
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Session {
     username: String,
     admin_id: String,
     installation_id: String,
@@ -382,6 +383,7 @@ pub(crate) async fn management_gate(
             return Ok(reauthentication_required());
         }
     }
+    req.extensions_mut().insert(session);
     req.extensions_mut().insert(admin);
     let mut response = next.run(req).await;
     response

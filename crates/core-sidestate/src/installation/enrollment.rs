@@ -186,5 +186,6 @@ pub fn finish(
         &registered,
         &record.installation_id,
         epoch.as_deref(),
+        None,
     )
 }
