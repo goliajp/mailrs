@@ -31,6 +31,7 @@ use crate::alerts::{self, Alert, Fact, Kind};
 use crate::events::EventOps;
 
 mod policy;
+pub mod replay;
 pub use policy::{Limits, LoginPolicy, ProtocolCheck};
 
 /// What [`LoginGuard::check`] decided.

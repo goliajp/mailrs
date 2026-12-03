@@ -120,3 +120,26 @@ table.
 ## License
 
 Apache-2.0 OR MIT.
+
+### Replay the default login policy
+
+On a trusted host, supply chronological, pseudonymized `LoginEvent` records as
+JSON Lines. Use stable mailbox aliases (valid email syntax) and stable source
+addresses preserving IPv4 /24 and IPv6 /64 membership. Omit optional user
+agents and credential/session identifiers. Include failures and successful
+sign-ins, with up to 30 days before the measurement start to establish familiar
+sources. Record the source interval, gaps, and deployed policy version with the
+report.
+
+```sh
+cargo run --locked -p mailrs-auth-guard --example replay-login-policy -- "$measurement_start_unix" < events.jsonl
+```
+
+The report counts an exit as shared if at least two distinct mailboxes actually
+signed in there during the measurement period. It counts a mailbox once across
+affected shared exits. Projected refusals and challenges count attempts.
+The replay assumes a historically successful web user completes any newly
+required proof. Logs cannot establish whether that extra step would succeed.
+Already-refused attempts have unknown credentials and are excluded, along
+with unsupported channels and outcomes. Missing or censored events limit the
+estimate. An empty input is insufficient evidence for a release decision.
