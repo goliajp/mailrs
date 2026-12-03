@@ -44,14 +44,14 @@ pub(crate) async fn effective_permissions_of(
     net_url: Option<&str>,
     address: &str,
 ) -> Result<wire::EffectivePermissionsResponse, StatusCode> {
-    let is_account = domain
+    domain
         .get_account_with_hash(address)
         .await
         .map_err(|e| {
             tracing::warn!(error = %e, address = %address, "load account failed");
             StatusCode::INTERNAL_SERVER_ERROR
         })?
-        .is_some();
+        .ok_or(StatusCode::NOT_FOUND)?;
     let member = {
         let (url, addr) = (net_url.map(str::to_string), address.to_string());
         tokio::task::spawn_blocking(move || {
@@ -60,27 +60,24 @@ pub(crate) async fn effective_permissions_of(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     };
-    let own = match is_account {
-        true => {
-            let perms = domain
-                .load_account_permissions(address)
-                .await
-                .map_err(|e| {
-                    tracing::warn!(error = %e, address = %address, "load perms failed");
-                    StatusCode::INTERNAL_SERVER_ERROR
-                })?;
-            Some(wire::EffectivePermissionsResponse {
-                address: address.to_string(),
-                permissions: perms.permission_list(),
-                groups: Vec::new(),
-                is_super: perms.is_super(),
-                send_as: Vec::new(),
-                masks: Vec::new(),
-            })
+    let own = {
+        let perms = domain
+            .load_account_permissions(address)
+            .await
+            .map_err(|e| {
+                tracing::warn!(error = %e, address = %address, "load perms failed");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
+        wire::EffectivePermissionsResponse {
+            address: address.to_string(),
+            permissions: perms.permission_list(),
+            groups: Vec::new(),
+            is_super: perms.is_super(),
+            send_as: Vec::new(),
+            masks: Vec::new(),
         }
-        false => None,
     };
-    let mut perms = member.grant_to(own, address).ok_or(StatusCode::NOT_FOUND)?;
+    let mut perms = member.grant_to(own);
     // degrades as the kevy core does: an unreadable alias or group store
     // costs the derived addresses, not the permission check
     perms.send_as = match domain.send_as(address, net_url).await {

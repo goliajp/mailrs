@@ -91,6 +91,11 @@ async fn a_group_grants_its_permissions_until_the_member_or_group_goes() {
         "not a member yet"
     );
 
+    groups::add_member(&mut kevy(), id, "absent@example.test").unwrap();
+    assert!(matches!(
+        st.core.effective_permissions("absent@example.test").await,
+        Err(mailrs_core_api::error::CoreApiError::NotFound(_))
+    ));
     join(id).await;
     assert_eq!(check().await, Ok(()));
     assert_eq!(require_admin(&st, ALICE).await, Ok(()));

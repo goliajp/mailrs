@@ -125,26 +125,8 @@ pub fn membership_at(url: Option<&str>, address: &str) -> Membership {
 }
 
 impl Membership {
-    /// An account's effective permissions: `own` (`None` when the account
-    /// has none of its own) plus what its groups grant. `is_super` comes
-    /// only from `own`. `None` when there is neither: not an account and in
-    /// no group, which the route answers 404.
-    pub fn grant_to(
-        self,
-        own: Option<EffectivePermissionsResponse>,
-        address: &str,
-    ) -> Option<EffectivePermissionsResponse> {
-        if own.is_none() && self.groups.is_empty() {
-            return None;
-        }
-        let mut perms = own.unwrap_or_else(|| EffectivePermissionsResponse {
-            address: address.to_string(),
-            permissions: Vec::new(),
-            groups: Vec::new(),
-            is_super: false,
-            send_as: Vec::new(),
-            masks: Vec::new(),
-        });
+    /// Merge group grants into permissions for an existing mailbox principal.
+    pub fn grant_to(self, mut perms: EffectivePermissionsResponse) -> EffectivePermissionsResponse {
         perms.permissions.extend(self.permissions);
         perms.permissions.sort();
         perms.permissions.dedup();
@@ -153,7 +135,7 @@ impl Membership {
                 perms.groups.push(g);
             }
         }
-        Some(perms)
+        perms
     }
 }
 

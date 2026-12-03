@@ -16,24 +16,23 @@ use crate::*;
 /// `GET /v1/admin/accounts/{address}/effective-permissions`.
 ///
 /// `is_super` comes only from the account's own blob; groups add
-/// permission strings and group rows. An account with no blob of its own
-/// is still answered when a group holds it.
+/// permission strings and group rows to an existing mailbox.
 pub(crate) async fn effective_permissions(
     State(state): State<Arc<FastcoreState>>,
     Path(address): Path<String>,
 ) -> Result<Json<adm::EffectivePermissionsResponse>, StatusCode> {
+    state
+        .mailbox
+        .get_account_blob(&address)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
     let own = match state.mailbox.get_permissions_blob(&address) {
-        Ok(Some(json)) => Some(
-            serde_json::from_str::<adm::EffectivePermissionsResponse>(&json).map_err(|e| {
+        Ok(Some(json)) => serde_json::from_str::<adm::EffectivePermissionsResponse>(&json)
+            .map_err(|e| {
                 tracing::warn!(error = %e, %address, "permissions blob does not decode");
                 StatusCode::INTERNAL_SERVER_ERROR
             })?,
-        ),
-        Ok(None) => state
-            .mailbox
-            .get_account_blob(&address)
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .map(|_| mailbox_permissions(&address)),
+        Ok(None) => mailbox_permissions(&address),
         Err(e) => {
             tracing::warn!(error = %e, %address, "get_permissions_blob failed");
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
@@ -45,9 +44,7 @@ pub(crate) async fn effective_permissions(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     };
-    let mut perms = member
-        .grant_to(own, &address)
-        .ok_or(StatusCode::NOT_FOUND)?;
+    let mut perms = member.grant_to(own);
     let derived = derived_send_as(&state, &address).await;
     perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;

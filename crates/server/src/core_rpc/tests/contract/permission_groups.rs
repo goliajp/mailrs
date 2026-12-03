@@ -26,13 +26,16 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
             }
         }
     }
-    // not an account, only a group member: still answered, with the grant
-    d.both(
-        "effective_permissions of a group-only address",
-        fc.effective_permissions(&group_only).await,
-        pg.effective_permissions(&group_only).await,
-        &["created_at"],
-    );
+    for (name, core) in [("fastcore", fc), ("pg-core", pg)] {
+        if !matches!(
+            core.effective_permissions(&group_only).await,
+            Err(mailrs_core_api::error::CoreApiError::NotFound(_))
+        ) {
+            d.0.push(format!(
+                "{name}: a group entry for a missing account must return 404"
+            ));
+        }
+    }
     d.both(
         "effective_permissions of an unknown address",
         fc.effective_permissions(&format!("nobody@{DOMAIN}")).await,

@@ -161,30 +161,14 @@ fn groups_add_their_permissions_to_the_accounts_own() {
         groups: vec![wire(1)],
         permissions: vec!["admin.accounts".into(), "mail.read".into()],
     };
-    let p = m
-        .grant_to(Some(own(&["mail.read"], false)), "a@x.test")
-        .expect("an account");
+    let p = m.grant_to(own(&["mail.read"], false));
     assert_eq!(p.permissions, ["admin.accounts", "mail.read"]);
     assert_eq!(p.groups.len(), 1);
     assert!(!p.is_super, "no group makes an account super");
 }
 
 #[test]
-fn a_group_member_without_an_account_is_still_answered() {
-    let m = Membership {
-        groups: vec![wire(1)],
-        permissions: vec!["admin.accounts".into()],
-    };
-    let p = m.grant_to(None, "a@x.test").expect("held by a group");
-    assert_eq!(p.address, "a@x.test");
-    assert_eq!(p.permissions, ["admin.accounts"]);
-}
-
-#[test]
-fn neither_an_account_nor_a_member_is_nobody() {
-    assert!(Membership::default().grant_to(None, "a@x.test").is_none());
-    let p = Membership::default()
-        .grant_to(Some(own(&[], true)), "a@x.test")
-        .expect("an account");
-    assert!(p.is_super, "an account's own super survives");
+fn merging_groups_preserves_an_accounts_own_super() {
+    let p = Membership::default().grant_to(own(&[], true));
+    assert!(p.is_super);
 }
