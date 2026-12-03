@@ -63,7 +63,17 @@ async function stubApi(page: Page, admin = false) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     let json: unknown = {}
-    if (/categories/.test(path)) json = []
+    if (path === '/api/management/session') {
+      if (!admin) return route.fulfill({ status: 401 })
+      json = { id: 'a11y-admin', username: 'operator', scope: { kind: 'instance' }, csrf_token: 'fixture' }
+    } else if (path === '/api/admin/protocol-logins') {
+      json = {
+        days: 30, default: 'allow', policies: {},
+        items: [{ account: 'reader@example.test', channel: 'imap', password_logins: 1,
+          password_last: 1754400000, app_password_logins: 0, app_password_last: null }],
+      }
+    } else if (path === '/api/admin/screening/observations') json = { hashes: [], observations: [] }
+    else if (/categories/.test(path)) json = []
     else if (/conversations\/t1$/.test(path)) json = MESSAGES
     else if (/conversations$/.test(path))
       json = { has_more: false, items: THREADS, next_cursor: null }
@@ -111,7 +121,7 @@ test('no serious accessibility problem: an open conversation', async ({ page }) 
 })
 
 const ADMIN_SCREENS: { name: string; path: string; ready: string }[] = [
-  { name: 'admin: protocol sign-ins', path: '/admin/protocol-sign-ins', ready: 'a@golia.jp' },
+  { name: 'admin: protocol sign-ins', path: '/admin/protocol-sign-ins', ready: 'reader@example.test' },
   { name: 'admin: screening', path: '/admin/screening', ready: 'Addresses and domains' },
 ]
 
