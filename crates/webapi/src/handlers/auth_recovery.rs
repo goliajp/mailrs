@@ -360,8 +360,14 @@ pub async fn totp_setup(
         return Err(StatusCode::CONFLICT);
     }
     let secret = crate::handlers::totp_util::generate_secret();
-    let recovery_codes = crate::handlers::totp_util::generate_recovery_codes();
-    let recovery_str = crate::handlers::totp_util::hash_recovery_codes(&recovery_codes);
+    let (recovery_codes, recovery_str) = tokio::task::spawn_blocking(|| {
+        let codes = crate::handlers::totp_util::generate_recovery_codes();
+        let hashes = crate::handlers::totp_util::hash_recovery_codes(&codes)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        Ok::<_, StatusCode>((codes, hashes))
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
     let otpauth_url = crate::handlers::totp_util::get_otpauth_url(&secret, &address, "mailrs");
 
     if !with_kevy(|c| {

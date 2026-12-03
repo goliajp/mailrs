@@ -77,12 +77,12 @@ fn matches(code: &str, stored: &str) -> bool {
 }
 
 /// The stored form of `codes`.
-pub fn hash_recovery_codes(codes: &[String]) -> String {
+pub fn hash_recovery_codes(codes: &[String]) -> Result<String, password_hash::Error> {
     codes
         .iter()
-        .filter_map(|c| hash(c).ok())
-        .collect::<Vec<_>>()
-        .join("\n")
+        .map(|c| hash(c))
+        .collect::<Result<Vec<_>, _>>()
+        .map(|hashes| hashes.join("\n"))
 }
 
 /// Where an account stands on its second factor for one attempt.
@@ -324,7 +324,7 @@ mod recovery_tests {
     #[test]
     fn new_codes_are_stored_hashed() {
         let codes = generate_recovery_codes();
-        let stored = hash_recovery_codes(&codes);
+        let stored = hash_recovery_codes(&codes).unwrap();
         assert_eq!(stored.lines().count(), 8);
         for code in &codes {
             assert!(!stored.contains(code.as_str()));
