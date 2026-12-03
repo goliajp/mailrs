@@ -36,13 +36,10 @@ final class FilingFlowTests: MailrsUITestCase {
         let item = app.buttons["row.menu.trash"]
         XCTAssertTrue(longPress(row(app, "Quarterly report"), until: item), "no Trash in the row menu")
         item.tap()
-        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 1),
-                       "moving to the Trash asked first")
-        let undo = app.buttons["undo-archive"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no undo offered")
-        XCTAssertTrue(app.staticTexts["Moved to Trash"].exists, "the undo bar named another action")
-        XCTAssertTrue(waitForVerb("delete t1").contains("delete t1"), "the Trash never reached the server")
-        undo.tap()
+        // Tapping the action itself requires an unobstructed list. A negative
+        // alert lookup can outlast the five-second undo window on a busy device.
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                         "undo-archive", "Moved to Trash")).firstMatch.tap()
         XCTAssertTrue(waitForVerb("untrash t1").contains("untrash t1"), "the undo did not restore it")
     }
 

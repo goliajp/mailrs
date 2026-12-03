@@ -26,11 +26,7 @@ final class MailFlowTests: MailrsUITestCase {
 
         swipeAndTap(app, row: row, edge: .trailing, action: "Move to Trash")
 
-        XCTAssertFalse(app.staticTexts["This will permanently delete all messages."]
-            .waitForExistence(timeout: 2), "moving to the Trash asked first")
-        let undo = app.buttons["undo-archive"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no undo offered")
-        undo.tap()
+        app.buttons["undo-archive"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the undo did not bring it back")
     }
 

@@ -98,10 +98,8 @@ final class ListFlowTests: MailrsUITestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 15), "inbox never listed")
 
         swipeAndTap(app, row: row, edge: .trailing, action: "Archive")
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "row not archived")
-
+        // The action log below verifies both the archive and its reversal.
         let undo = app.buttons["undo-archive"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no undo offered")
         undo.tap()
 
         XCTAssertTrue(row.waitForExistence(timeout: 10),

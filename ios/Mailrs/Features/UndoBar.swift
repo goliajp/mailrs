@@ -21,6 +21,7 @@ struct UndoBar: View {
                 }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("undo-archive")
+                .accessibilityValue(Text(label))
             }
             .font(.subheadline)
             .padding(.horizontal, 16)
