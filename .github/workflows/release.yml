@@ -18,6 +18,44 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  upgrade-baseline:
+    name: Check the previous public installation kit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.baseline.outputs.version }}
+    steps:
+      - name: find the preceding stable self-host release with pinned images
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/mailrs-releases.json"
+          previous=$(jq -sr --arg target "${version%%-*}" '
+            def parts: split(".") | map(tonumber);
+            def uploaded($name): any(.assets[]; .name == $name and .state == "uploaded" and .size > 0);
+            [ .[][] | select(.draft == false and .prerelease == false)
+              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+              | (.tag_name | ltrimstr("v")) as $v
+              | select(($v | parts) < ($target | parts))
+              | select($target != "3.0.0" or ($v | startswith("2.")))
+              | select(uploaded("mailrs-self-host-" + $v + ".tar.gz")
+                       and uploaded("mailrs-self-host-" + $v + ".tar.gz.sha256")
+                       and uploaded("mailrs-images-" + $v + ".txt"))
+              | $v ] | max_by(parts) // empty' "$RUNNER_TEMP/mailrs-releases.json")
+          echo "version=$previous" >> "$GITHUB_OUTPUT"
+          if [[ -n "$previous" ]]; then
+            echo "Upgrade baseline: v$previous" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "${version%%-*}" == 3.0.0 ]]; then
+            echo "::error::Mailrs 3.0.0 requires a stable 2.x installation kit with published image digests for upgrade and rollback."
+            exit 1
+          else
+            echo "No earlier stable installation kit with pinned images was found. The kit-to-kit upgrade matrix will be skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+
   android:
     uses: ./.github/workflows/android-check.yml
 
@@ -141,7 +179,7 @@ jobs:
   # Build each digest on its native Linux architecture before assembling the release manifest.
   docker:
     name: docker build (${{ matrix.platform }})
-    needs: [gate, android]
+    needs: [gate, android, upgrade-baseline]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
@@ -379,42 +417,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app-image: ${{ steps.verify.outputs.app-image }}
-      upgrade-baseline: ${{ steps.baseline.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: release-images
           path: release-assets
-      - name: find the preceding stable self-host release with pinned images
-        id: baseline
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/mailrs-releases.json"
-          previous=$(jq -sr --arg target "${version%%-*}" '
-            def parts: split(".") | map(tonumber);
-            def uploaded($name): any(.assets[]; .name == $name and .state == "uploaded" and .size > 0);
-            [ .[][] | select(.draft == false and .prerelease == false)
-              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
-              | (.tag_name | ltrimstr("v")) as $v
-              | select(($v | parts) < ($target | parts))
-              | select($target != "3.0.0" or ($v | startswith("2.")))
-              | select(uploaded("mailrs-self-host-" + $v + ".tar.gz")
-                       and uploaded("mailrs-self-host-" + $v + ".tar.gz.sha256")
-                       and uploaded("mailrs-images-" + $v + ".txt"))
-              | $v ] | max_by(parts) // empty' "$RUNNER_TEMP/mailrs-releases.json")
-          echo "version=$previous" >> "$GITHUB_OUTPUT"
-          if [[ -n "$previous" ]]; then
-            echo "Upgrade baseline: v$previous" >> "$GITHUB_STEP_SUMMARY"
-          elif [[ "${version%%-*}" == 3.0.0 ]]; then
-            echo "::error::Mailrs 3.0.0 requires a stable 2.x installation kit with published image digests for upgrade and rollback."
-            exit 1
-          else
-            echo "No earlier stable installation kit with pinned images was found. The kit-to-kit upgrade matrix will be skipped." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: package the installation kit with its published image references
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -488,7 +496,7 @@ jobs:
 
   install-kit:
     name: Recover the downloadable kit (${{ matrix.arch }}, ${{ matrix.backend }})
-    needs: [gate, verify-kit]
+    needs: [gate, verify-kit, upgrade-baseline]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     strategy:
@@ -557,10 +565,10 @@ jobs:
             --expect-release-version "$version" --expect-release-commit "$GITHUB_SHA"
 
       - name: upgrade from the preceding pinned release and roll back its mailbox
-        if: ${{ needs.verify-kit.outputs.upgrade-baseline != '' }}
+        if: ${{ needs.upgrade-baseline.outputs.version != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS: ${{ needs.verify-kit.outputs.upgrade-baseline }}
+          PREVIOUS: ${{ needs.upgrade-baseline.outputs.version }}
           BACKEND: ${{ matrix.backend }}
         run: |
           version=${GITHUB_REF_NAME#v}
