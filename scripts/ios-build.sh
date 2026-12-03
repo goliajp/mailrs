@@ -252,22 +252,24 @@ echo "$MAIL_STUB_PID" > "$MAIL_STUB_PIDFILE"
 trap 'stop_recorded "$STUB_PIDFILE"; stop_recorded "$MAIL_STUB_PIDFILE"; stop_owned_simulator; mobile_stub_lock release' EXIT
 wait_for_mobile_tls_stub "$MAIL_STUB_PID" /tmp/mailrs-tls-stub.log
 
-# An optional second argument narrows the run:
+# Optional test identifiers narrow the run:
 #   ./scripts/ios-build.sh test MailrsUITests/TriageFlowTests
 # Isolating a failure is how you tell a real one from a flake, and the
 # way to do that is *through this script* — it owns the stub's lifetime
 # and the simulator's. Reaching for `xcodebuild` directly to run one
 # test is what left CoreSimulatorService dead and the simulator
 # unusable on 2026-08-11.
-ONLY=""
+ONLY=()
 if [ -n "${2:-}" ]; then
-    ONLY="-only-testing:$2"
-    echo "    (only $2)"
+    for selection in "${@:2}"; do
+        ONLY+=("-only-testing:$selection")
+    done
+    echo "    (only ${*:2})"
 elif [ "${1:-}" = "ipad" ]; then
     # The iPad lane runs the iPad's own screens. The rest of the suite
     # is the phone's and is run by the default lane; running it here
     # twice would double a twenty-minute suite to say the same thing.
-    ONLY="-only-testing:MailrsUITests/PadFlowTests"
+    ONLY=(-only-testing:MailrsUITests/PadFlowTests)
     echo "    (iPad: PadFlowTests)"
 else
     # **And the phone lane excludes them.** `-only-testing` on the iPad
@@ -276,7 +278,7 @@ else
     # `PadLayout.splits` is false and they cannot pass. Six red tests
     # that were a lane boundary, not a defect — and the kind of red
     # that teaches people to skim the list.
-    ONLY="-skip-testing:MailrsUITests/PadFlowTests"
+    ONLY=(-skip-testing:MailrsUITests/PadFlowTests)
 fi
 # **The status comes from xcodebuild, not from the filter.** This was
 # `xcodebuild … | grep … || true`, and a pipeline's status is its last
@@ -290,13 +292,12 @@ TEST_LOG=/tmp/mailrs-ios-test.log
 TEST_STATUS=0
 # ITERATIONS=20 runs each selected test twenty times in one build, which is
 # how a failure seen once in a full run is shown to be gone or reproduced.
-REPEAT=""
+REPEAT=()
 if [ -n "${ITERATIONS:-}" ]; then
-    REPEAT="-test-iterations $ITERATIONS"
+    REPEAT=(-test-iterations "$ITERATIONS")
     echo "    ($ITERATIONS iterations)"
 fi
-# shellcheck disable=SC2086 # ONLY and REPEAT are flags or nothing, not word lists
-xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" $ONLY $REPEAT test \
+xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" "${ONLY[@]}" ${REPEAT[@]+"${REPEAT[@]}"} test \
   > "$TEST_LOG" 2>&1 || TEST_STATUS=$?
 grep -E '✔|✘|error:|\*\* TEST|Test skipped -|Test Case .* failed \(|Test Suite .* (passed|failed) at |Executed [0-9]+ tests?,' "$TEST_LOG" || true
 if [ "$TEST_STATUS" -ne 0 ]; then
