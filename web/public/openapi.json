@@ -2063,7 +2063,10 @@
           }
         },
         "responses": {
-          "201": {
+          "403": {
+            "description": "API keys cannot create other API keys"
+          },
+          "200": {
             "description": "API key created",
             "content": {
               "application/json": {
@@ -2073,14 +2076,14 @@
               }
             }
           },
-          "403": {
-            "description": "API keys cannot create other API keys"
+          "400": {
+            "description": "Empty or unknown scope, or expiration already reached"
           }
         }
       },
       "get": {
         "operationId": "listApiKeys",
-        "summary": "List all active API keys for the authenticated user",
+        "summary": "List credentials for the authenticated mailbox, including expired credentials",
         "tags": [
           "API Keys"
         ],
@@ -2090,9 +2093,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApiKeyInfo"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKeyInfo"
+                      }
+                    }
                   }
                 }
               }
@@ -20442,18 +20453,23 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
+            "type": "string"
           },
           "expires_at": {
             "type": "string",
             "format": "date-time",
-            "description": "Optional expiration time"
+            "description": "Future RFC 3339 instant. Omission creates a credential without an expiry."
+          },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
-          "name"
+          "scopes"
         ]
       },
       "CreateApiKeyResponse": {
@@ -20463,26 +20479,14 @@
             "type": "integer",
             "format": "int64"
           },
-          "key": {
+          "secret": {
             "type": "string",
-            "description": "Full API key (only shown once)"
-          },
-          "prefix": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
+            "description": "Bearer secret returned once"
           }
         },
         "required": [
           "id",
-          "key",
-          "prefix",
-          "name"
+          "secret"
         ]
       },
       "ApiKeyInfo": {
@@ -20492,10 +20496,6 @@
             "type": "integer",
             "format": "int64"
           },
-          "key": {
-            "type": "string",
-            "description": "Full key if recently created, null otherwise"
-          },
           "prefix": {
             "type": "string"
           },
@@ -20503,16 +20503,25 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "integer",
+            "format": "int64"
           },
           "expires_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
-          "last_used_at": {
+          "credential_id": {
             "type": "string",
-            "format": "date-time"
+            "format": "uuid"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

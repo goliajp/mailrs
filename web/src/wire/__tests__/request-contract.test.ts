@@ -290,7 +290,11 @@ describe('request bodies match the shared contract', () => {
   it('agent key create', async () => {
     const { wireCreateAgentKey } = await import('../endpoints/settings')
     const body = await bodyOf(() =>
-      wireCreateAgentKey({ name: 'ci-bot', scopes: ['mail.read', 'mail.send'] })
+      wireCreateAgentKey({
+        expires_at: '2030-01-01T00:00:00Z',
+        name: 'ci-bot',
+        scopes: ['mail:read', 'mail:send'],
+      })
     )
     expect(body).toEqual(fixture('agent-key-create'))
   })

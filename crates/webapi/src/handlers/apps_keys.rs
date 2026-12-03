@@ -28,6 +28,7 @@ pub struct CreateAgentKeyRequest {
     pub name: String,
     #[serde(default)]
     pub scopes: Vec<String>,
+    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 pub async fn create_agent_key(
@@ -39,8 +40,11 @@ pub async fn create_agent_key(
     Json(req): Json<CreateAgentKeyRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     crate::session::validate_agent_scopes(&req.scopes)?;
+    if req.expires_at.is_some_and(|at| at <= chrono::Utc::now()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let (u, name, scopes) = (user.clone(), req.name.clone(), req.scopes.clone());
-    let (id, secret) = with_kevy(move |c| mint_agent_key(c, &u, &name, &scopes))?;
+    let (id, secret) = with_kevy(move |c| mint_agent_key(c, &u, &name, &scopes, req.expires_at))?;
     let detail = format!(
         "id={id} prefix={} name={} scopes={}",
         &secret[..8],
@@ -61,36 +65,46 @@ pub async fn create_agent_key(
 
 /// Write a new key for `user` and return its id and secret. The record in
 /// `agent:keys:{user}` is what the key list shows and what revoking
-/// removes; the secret index carries `{user, id}` so the auth middleware
-/// can resolve the owner from a bearer key alone (session.rs agent-key
-/// branch). delete_agent_key only removes the hash entry; verification
-/// re-checks the hash so a dangling secret index grants nothing.
+/// removes. Authentication checks the index and the owner's record for
+/// the same credential ID, including after restoring a backup.
 pub(crate) fn mint_agent_key(
     c: &mut kevy_client::Connection,
     user: &str,
     name: &str,
     scopes: &[String],
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> std::io::Result<(i64, String)> {
     let id = next_id(
         c,
         &mailrs_core_sidestate::keys::credentials::agent_keys_counter_key(user),
     )?;
+    let owner_key = mailrs_core_sidestate::keys::credentials::agent_keys_key(user);
+    let field = id.to_string();
+    if id <= 0 || c.hget(owner_key.as_bytes(), field.as_bytes())?.is_some() {
+        return Err(std::io::Error::other(
+            "agent key counter conflicts with a stored credential",
+        ));
+    }
+    let credential_id = uuid::Uuid::new_v4().to_string();
     let secret = format!("mk_{}", random_hex(24));
     let record = serde_json::json!({
         "id": id,
         "name": name,
+        "credential_id": credential_id,
         "scopes": scopes,
         "created_at": now_secs(),
+        "expires_at": expires_at,
         "prefix": &secret[..8],
     });
-    let index = serde_json::json!({ "user": user, "id": id });
-    c.hset(
-        mailrs_core_sidestate::keys::credentials::agent_keys_key(user).as_bytes(),
-        &[(id.to_string().as_bytes(), record.to_string().as_bytes())],
-    )?;
+    let index = serde_json::json!({ "user": user, "id": id, "credential_id": credential_id });
+    // A partial index cannot authenticate until its matching record is committed.
     c.set(
         crate::agent_key_index::index_key(&secret).as_bytes(),
         index.to_string().as_bytes(),
+    )?;
+    c.hset(
+        owner_key.as_bytes(),
+        &[(field.as_bytes(), record.to_string().as_bytes())],
     )?;
     Ok((id, secret))
 }
@@ -130,14 +144,13 @@ pub(crate) fn revoke_agent_key(
     )?;
     // Also drop the secret index so revoked keys don't accumulate
     // forever. The record doesn't store the secret, so scan the
-    // (single-digit-count) index keys for the matching {user,id}.
-    let target = serde_json::json!({ "user": user, "id": id });
+    // index for entries pointing at this owner and row.
     for idx_key in c.keys(crate::agent_key_index::PATTERN)? {
         let Some(raw) = c.get(&idx_key)? else {
             continue;
         };
         let matches = serde_json::from_slice::<serde_json::Value>(&raw)
-            .map(|v| v == target)
+            .map(|v| v["user"].as_str() == Some(user) && v["id"].as_i64() == Some(id))
             .unwrap_or(false);
         if matches {
             c.del(&[idx_key.as_slice()])?;

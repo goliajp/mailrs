@@ -60,10 +60,15 @@ export function ApiKeysSection() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: settingsKeys.agentKeys() })
 
-  const handleCreate = async (values: { name: string; preset: ScopePreset }) => {
+  const handleCreate = async (values: {
+    expiresAt?: string
+    name: string
+    preset: ScopePreset
+  }) => {
     setBusy(true)
     try {
       const created = await wireCreateAgentKey({
+        expires_at: values.expiresAt,
         name: values.name,
         scopes: presetToScopes(values.preset),
       })

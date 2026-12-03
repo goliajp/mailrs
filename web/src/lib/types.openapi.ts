@@ -799,7 +799,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all active API keys for the authenticated user */
+        /** List credentials for the authenticated mailbox, including expired credentials */
         get: operations["listApiKeys"];
         put?: never;
         /** Create a new API key (session auth only) */
@@ -8851,36 +8851,32 @@ export interface components {
             updated_at: number;
         };
         CreateApiKeyRequest: {
-            name: string;
+            name?: string;
             /**
              * Format: date-time
-             * @description Optional expiration time
+             * @description Future RFC 3339 instant. Omission creates a credential without an expiry.
              */
             expires_at?: string;
+            scopes: string[];
         };
         CreateApiKeyResponse: {
             /** Format: int64 */
             id: number;
-            /** @description Full API key (only shown once) */
-            key: string;
-            prefix: string;
-            name: string;
-            /** Format: date-time */
-            expires_at?: string;
+            /** @description Bearer secret returned once */
+            secret: string;
         };
         ApiKeyInfo: {
             /** Format: int64 */
             id: number;
-            /** @description Full key if recently created, null otherwise */
-            key?: string;
             prefix: string;
             name: string;
+            /** Format: int64 */
+            created_at: number;
             /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            expires_at?: string;
-            /** Format: date-time */
-            last_used_at?: string;
+            expires_at?: string | null;
+            /** Format: uuid */
+            credential_id?: string;
+            scopes?: string[];
         };
         CreateWebhookRequest: {
             /** @description Webhook endpoint URL (must be https, or http for localhost) */
@@ -10738,7 +10734,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiKeyInfo"][];
+                    "application/json": {
+                        items: components["schemas"]["ApiKeyInfo"][];
+                    };
                 };
             };
         };
@@ -10757,13 +10755,20 @@ export interface operations {
         };
         responses: {
             /** @description API key created */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CreateApiKeyResponse"];
                 };
+            };
+            /** @description Empty or unknown scope, or expiration already reached */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description API keys cannot create other API keys */
             403: {

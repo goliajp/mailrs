@@ -21,6 +21,7 @@ struct Inventory {
 
 #[derive(Deserialize)]
 struct Record {
+    credential_id: Option<String>,
     id: i64,
     #[serde(default)]
     scopes: Vec<String>,
@@ -28,6 +29,7 @@ struct Record {
 
 #[derive(Deserialize, PartialEq, Eq, Hash)]
 struct Target {
+    credential_id: Option<String>,
     user: String,
     id: i64,
 }
@@ -81,6 +83,7 @@ fn inspect(db: &mut Connection, owners: &HashSet<String>) -> io::Result<Inventor
                 report.records_without_mailbox += 1;
             }
             records.insert(Target {
+                credential_id: row.credential_id,
                 user: user.to_owned(),
                 id: row.id,
             });
@@ -178,11 +181,18 @@ mod tests {
             &[(b"1", br#"{"id":1,"scopes":["mail:read"]}"#)],
         )
         .unwrap();
+        // A restored index can name the right mailbox and row but a different credential.
+        let mismatched = format!("agent:key:secret:h:{}", "b".repeat(64));
+        db.set(
+            mismatched.as_bytes(),
+            br#"{"user":"b@x","id":1,"credential_id":"29fa6d16-6b6b-413f-94c8-2a224581533f"}"#,
+        )
+        .unwrap();
         let expected = serde_json::json!({
             "accounts_in_snapshot": 1, "records_without_mailbox": 2,
             "empty_scopes": 1, "contains_admin": 1, "other_nonempty": 1,
             "invalid_records": 1, "invalid_indexes": 1, "unhashed_indexes": 2,
-            "records_without_index": 2, "indexes_without_record": 1, "duplicate_target_indexes": 1,
+            "records_without_index": 2, "indexes_without_record": 2, "duplicate_target_indexes": 1,
         });
         let accounts = owners(br#"{"items":[{"address":"b@x"}]}"#.as_slice()).unwrap();
         for _ in 0..2 {

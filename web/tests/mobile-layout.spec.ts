@@ -301,7 +301,7 @@ for (const phone of PHONES) {
     test('the SMTP monitor opens a session and its event stream on a phone', async ({ page }) => {
       await stubApi(page, true)
       await page.routeWebSocket('**/api/events', () => {})
-      await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:'instance'}}}))
+      await page.route('**/api/management/session', route => route.fulfill({json:{id:'operator-id',csrf_token:'fixture-proof',username:'operator',scope:{kind:'instance'}}}))
       await page.routeWebSocket('**/api/events/smtp', (ws) => {
         ws.send(
           JSON.stringify({ type: 'ConnectionOpened', id: 9, addr: '192.0.2.16:5442', tls: true })

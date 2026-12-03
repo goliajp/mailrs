@@ -93,6 +93,8 @@ export const settingsZh: Record<SettingsKey, string> = {
   'settings.apiKeys.createKey': '创建 key',
   'settings.apiKeys.empty': '还没有 API 密钥',
   'settings.apiKeys.emptyHelp': '创建一个 key，让 agent、CI 任务或脚本以这个账号的身份认证。',
+  'settings.apiKeys.expiresAt': '到期时间 {time}',
+  'settings.apiKeys.expiry': '到期时间（可选，本地时间）',
   'settings.apiKeys.help':
     '给 agent 和脚本用的 Bearer 凭据。mailrs 只保存单向记录，能找回的只有这里显示的前缀。',
   'settings.apiKeys.loadFailed': '无法加载 API 密钥',

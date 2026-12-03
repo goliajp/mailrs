@@ -1619,7 +1619,9 @@ curl -X POST https://mail.example.org/api/agent/keys \
   -d '{"name": "my-agent", "scopes": ["mail:read", "mail:write"]}'
 ```
 
-Scopes: `mail:read`, `mail:write`, `mail:send`, `admin`, `mock`, `mock:<namespace>`; anything else answers 400.
+The optional `expires_at` is an RFC 3339 timestamp. It must be in the future. The credential stops authenticating at that instant. Omitting expiry keeps the credential valid until revoked.
+
+Accepted scopes are `mail:read`, `mail:write`, `mail:send`, `admin`, `masked_email`, `jmap`, `mock` and `mock:<namespace>`.
 
 `mail:send` reaches `POST /api/mail/send`, `POST /api/mail/send-multipart` and `GET /api/mail/sends`, which lists only the sends that key made; every other route answers 403 and MCP refuses it. Mail sent with it goes out as the key's owner (envelope sender and From), and the copy is filed in the owner's Sent. Each send writes an audit line `mail.send.agent_key` with the key prefix, the `X-Caller` header and the source IP. An operator makes one for any account on the host:
 
@@ -1649,9 +1651,9 @@ Response — the secret is returned only here:
 Use it as `Authorization: Bearer mk_...` on REST and MCP.
 
 ```
-# list keys (no secrets, only each key's first 8 characters as `prefix`)
+# list key metadata, including expiry and the public credential ID for new keys
 curl https://mail.example.org/api/agent/keys \
-  -H "Authorization: Bearer <session_token_or_agent_key>"
+  -H "Authorization: Bearer <session_token>"
 
 # revoke key
 curl -X DELETE https://mail.example.org/api/agent/keys/1 \

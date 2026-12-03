@@ -181,7 +181,14 @@ function KeyRow({
           type="checkbox"
         />
       </td>
-      <td className={`${CELL} text-sm font-medium select-text`}>{row.name}</td>
+      <td className={`${CELL} text-sm font-medium select-text`}>
+        {row.name}
+        {row.expires_at && (
+          <div className="text-fg-muted text-xs">
+            {t('settings.apiKeys.expiresAt', { time: formatAbsolute(new Date(row.expires_at)) })}
+          </div>
+        )}
+      </td>
       <td className={CELL}>
         <span className="flex items-center gap-1">
           <code className="text-fg-secondary text-mid font-mono select-text">{row.prefix}</code>

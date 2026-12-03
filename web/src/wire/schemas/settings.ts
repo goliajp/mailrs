@@ -25,14 +25,10 @@ const wireTimestampSchema = z.union([z.string(), z.number()]).nullish()
 // is an ARRAY — declaring it z.string() failed every parse and blanked the
 // list ("No API keys" while the key existed).
 //
-// There is NO `expires_at`: the record written at complete.rs:1335 has no
-// expiry field and `create_agent_key` ignores any expiry in the request.
-// The transform used to emit a permanently-null `expires_at`, which the UI
-// rendered as if expiry were a supported feature — dropped 2026-07-29.
-
 const rawAgentKeySchema = z
   .object({
     created_at: wireTimestampSchema,
+    expires_at: z.iso.datetime({ offset: true }).nullish(),
     id: wireIdSchema,
     name: z.string().default(''),
     prefix: z.string().default(''),
@@ -42,6 +38,7 @@ const rawAgentKeySchema = z
 
 export const agentKeySchema = rawAgentKeySchema.transform((v) => ({
   created_at: v.created_at != null ? String(v.created_at) : '',
+  expires_at: v.expires_at ?? null,
   id: v.id,
   name: v.name,
   prefix: v.prefix,

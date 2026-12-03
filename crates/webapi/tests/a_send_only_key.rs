@@ -231,6 +231,43 @@ async fn a_send_only_key_sends_as_its_owner_and_reaches_nothing_else() {
         Some(OWNER)
     );
 
+    // A mixed snapshot must not bind a surviving index to a different credential in the same row.
+    let stored = &keys["items"][0];
+    let field = stored["id"].as_i64().unwrap().to_string();
+    let owner_key = mailrs_core_sidestate::keys::credentials::agent_keys_key(OWNER);
+    assert!(uuid::Uuid::parse_str(stored["credential_id"].as_str().unwrap()).is_ok());
+    for other in [Some(uuid::Uuid::new_v4().to_string()), None] {
+        let mut changed = stored.clone();
+        if let Some(other) = other {
+            changed["credential_id"] = serde_json::json!(other);
+        } else {
+            changed.as_object_mut().unwrap().remove("credential_id");
+        }
+        c.hset(
+            owner_key.as_bytes(),
+            &[(field.as_bytes(), changed.to_string().as_bytes())],
+        )
+        .unwrap();
+        let (status, _) = live.call(Method::GET, "/api/mail/sends", &key, None).await;
+        assert_eq!(status, 401);
+    }
+    let mut expired = stored.clone();
+    expired["expires_at"] = serde_json::json!("2020-01-01T00:00:00Z");
+    c.hset(
+        owner_key.as_bytes(),
+        &[(field.as_bytes(), expired.to_string().as_bytes())],
+    )
+    .unwrap();
+    let (status, _) = live.call(Method::GET, "/api/mail/sends", &key, None).await;
+    assert_eq!(status, 401);
+    c.hset(
+        owner_key.as_bytes(),
+        &[(field.as_bytes(), stored.to_string().as_bytes())],
+    )
+    .unwrap();
+    let (status, _) = live.call(Method::GET, "/api/mail/sends", &key, None).await;
+    assert_eq!(status, 200);
+
     // the host command revokes it, and it stops working at once
     let id = keys["items"][0]["id"].as_i64().expect("id");
     assert!(

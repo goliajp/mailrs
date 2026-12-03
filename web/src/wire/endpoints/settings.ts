@@ -29,15 +29,10 @@ import {
 
 // ── agent API keys ──────────────────────────────────────────────
 
-/**
- * Backend: `crates/webapi/src/handlers/complete.rs:1320` —
- * `CreateAgentKeyRequest { name, scopes }`. It reads nothing else; the
- * `expires_in_days` this used to send was dropped on the floor by serde
- * while the UI reported the key as expiring.
- */
 export async function wireCreateAgentKey(payload: {
+  expires_at?: string
   name: string
-  scopes?: string[]
+  scopes: string[]
 }): Promise<WireCreatedAgentKey> {
   return wireFetch(createdAgentKeySchema, {
     body: payload,

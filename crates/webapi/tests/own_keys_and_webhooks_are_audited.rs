@@ -31,16 +31,35 @@ async fn own_keys_and_webhooks_leave_an_audit_row() {
     let alice = live.login(ALICE, "pw").await;
     live.confirm(&alice, "pw").await;
 
+    let create = "/api/agent/keys";
+    let (status, _) = live
+        .call(
+            Method::POST,
+            create,
+            &alice,
+            Some(json!({
+                "name": "expired", "scopes": ["mail:read"], "expires_at": "2020-01-01T00:00:00Z"
+            })),
+        )
+        .await;
+    assert_eq!(status, 400);
+    let expiry = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();
     let (status, key) = live
         .call(
             Method::POST,
             "/api/agent/keys",
             &alice,
-            Some(json!({ "name": "alerts", "scopes": ["mail:read"] })),
+            Some(json!({ "name": "alerts", "scopes": ["mail:read"], "expires_at": expiry })),
         )
         .await;
     assert_eq!(status, 200, "{key}");
     let (id, secret) = (key["id"].as_i64().unwrap(), key["secret"].as_str().unwrap());
+    let (_, list) = live.call(Method::GET, create, &alice, None).await;
+    let actual = list["items"][0]["expires_at"].as_str().unwrap();
+    assert_eq!(
+        chrono::DateTime::parse_from_rfc3339(actual),
+        chrono::DateTime::parse_from_rfc3339(&expiry)
+    );
     let (status, hook) = live
         .call(
             Method::POST,

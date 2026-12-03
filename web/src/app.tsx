@@ -2,7 +2,7 @@ import { AppShell, themeAtom, themePresets, useResolvedMode, useThemeEffect } fr
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { getDefaultStore } from 'jotai'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import {
   createBrowserRouter,
   Outlet,
@@ -12,6 +12,7 @@ import {
   useLocation,
   useMatch,
   useNavigate,
+  useRevalidator,
 } from 'react-router'
 
 import { AccountDraftProvider } from '@/components/admin-accounts/account-draft-provider'
@@ -38,10 +39,12 @@ import { syncDocumentLang, useT } from '@/i18n'
 import { PagePane } from '@/layouts/page-pane'
 import { http } from '@/lib/http'
 import {
+  bindManagementSession,
   isDelegatedManagementPage,
   managementLoginFor,
   managementPages,
   ManagementRoleContext,
+  managementSessionAccess,
 } from '@/lib/management-pages'
 import { dashboardLoader, mailListLoader } from '@/lib/route-loaders'
 import { Login } from '@/pages/login'
@@ -116,11 +119,10 @@ const router = createBrowserRouter([
             })
             if (res.status === 401) return redirect(managementLoginFor(path))
             if (!res.ok) throw res
-            const session = await res.json()
-            const role = session.scope?.kind ?? 'instance'
-            if (role !== 'instance' && !isDelegatedManagementPage(path))
+            const access = managementSessionAccess(await res.json())
+            if (access.role !== 'instance' && !isDelegatedManagementPage(path))
               return redirect('/admin/domains')
-            return role
+            return access
           },
         })),
         Component: ManagementShell,
@@ -255,7 +257,20 @@ function MailboxControls() {
 // declarative.
 
 function ManagementPage() {
-  const role = useLoaderData() as 'domains' | 'instance'
+  const access = useLoaderData() as ReturnType<typeof managementSessionAccess>
+  useLayoutEffect(() => bindManagementSession(access.key), [access.key])
+  const { revalidate } = useRevalidator()
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void revalidate()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [revalidate])
+  return <ManagementSessionPage key={access.key} role={access.role} />
+}
+
+function ManagementSessionPage({ role }: { role: 'domains' | 'instance' }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
   )

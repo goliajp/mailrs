@@ -14,10 +14,7 @@ import { type Key } from '@/i18n'
  *   - `mock`          → only `/api/mock/*` and the `mock_*` MCP tools
  *   - `mock:{ns}`     → only that one mock namespace; cannot create or delete it
  *
- * `create_agent_key` accepts `{name, scopes}` and refuses an empty list. No
- * key can reach `/api/agent/keys`; keys are made from a signed-in session. It has
- * never accepted an expiry — the old "expires in days" input was silently
- * discarded by the server, so it is gone.
+ * Only a signed-in mailbox session can create or revoke keys.
  */
 
 export type ScopePreset = 'full' | 'jmap' | 'mail:read' | 'mail:write' | 'masked' | 'mock'

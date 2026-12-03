@@ -65,6 +65,7 @@ pub(crate) const AGENT_KEY_PREFIX: &str = "mk_";
 
 #[derive(Debug, Deserialize)]
 struct AgentKeyIndex {
+    credential_id: Option<uuid::Uuid>,
     user: String,
     id: i64,
 }
@@ -73,6 +74,8 @@ struct AgentKeyIndex {
 /// requests must also satisfy `scopes::agent_scopes_allow` for the route.
 #[derive(Debug, Deserialize)]
 struct AgentKeyRecord {
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    credential_id: Option<uuid::Uuid>,
     #[serde(default)]
     scopes: Vec<String>,
 }
@@ -134,9 +137,20 @@ async fn resolve_agent_key(token: String) -> Option<AgentAuth> {
                 tracing::debug!(reason = "agent_key_revoked", user = %index.user, "agent key rejected");
                 return Ok(None);
             };
-            let scopes = serde_json::from_slice::<AgentKeyRecord>(&record)
-                .map(|r| r.scopes)
-                .unwrap_or_default();
+            let Ok(record) = serde_json::from_slice::<AgentKeyRecord>(&record) else {
+                tracing::warn!(reason = "agent_key_invalid_record", id = index.id, "agent key rejected");
+                return Ok(None);
+            };
+            if record.credential_id != index.credential_id {
+                tracing::warn!(reason = "agent_key_binding_mismatch", id = index.id, "agent key rejected");
+                return Ok(None);
+            }
+            let now = chrono::Utc::now();
+            if record.expires_at.is_some_and(|expiry| now >= expiry) {
+                tracing::debug!(reason = "agent_key_expired", id = index.id, "agent key rejected");
+                return Ok(None);
+            }
+            let scopes = record.scopes;
             // a key must say what it may do; one with no scope (made before
             // scopes were required) authenticates nobody, here or over MCP,
             // where no scope would otherwise read as a browser session
@@ -144,8 +158,7 @@ async fn resolve_agent_key(token: String) -> Option<AgentAuth> {
                 tracing::warn!(reason = "agent_key_unscoped", user = %index.user, id = index.id, "agent key rejected");
                 return Ok(None);
             }
-            let now = chrono::Utc::now().timestamp();
-            if let Err(e) = crate::agent_key_usage::note_use(client, &index.user, index.id, now) {
+            if let Err(e) = crate::agent_key_usage::note_use(client, &index.user, index.id, now.timestamp()) {
                 tracing::warn!(error = %e, user = %index.user, "agent key use not recorded");
             }
             Ok(Some(AgentAuth {

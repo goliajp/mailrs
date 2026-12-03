@@ -143,7 +143,7 @@ pub async fn create_send_key(owner: &str, name: &str) -> Result<String, String> 
     }
     let (o, n) = (owner.clone(), name.to_string());
     let (id, secret) = crate::handlers::kevy_util::with_kevy(move |c| {
-        crate::handlers::apps_keys::mint_agent_key(c, &o, &n, &[SCOPE.to_string()])
+        crate::handlers::apps_keys::mint_agent_key(c, &o, &n, &[SCOPE.to_string()], None)
     })
     .map_err(|_| "could not write the key".to_string())?;
     let detail = format!("id={id} prefix={} name={name} scope={SCOPE}", &secret[..8]);

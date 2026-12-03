@@ -1,4 +1,5 @@
 {
   "name": "ci-bot",
-  "scopes": ["mail.read", "mail.send"]
+  "scopes": ["mail:read", "mail:send"],
+  "expires_at": "2030-01-01T00:00:00Z"
 }

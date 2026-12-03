@@ -127,7 +127,8 @@ fn credential_bodies_match() {
 fn agent_key_create_body_matches() {
     let v: handlers::apps_keys::CreateAgentKeyRequest = parse("agent-key-create");
     assert_eq!(v.name, "ci-bot");
-    assert_eq!(v.scopes, vec!["mail.read", "mail.send"]);
+    assert_eq!(v.expires_at.unwrap().timestamp(), 1893456000);
+    assert_eq!(v.scopes, vec!["mail:read", "mail:send"]);
 }
 
 #[test]

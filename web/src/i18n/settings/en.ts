@@ -98,6 +98,8 @@ export const settingsEn = {
   'settings.apiKeys.empty': 'No API keys yet',
   'settings.apiKeys.emptyHelp':
     'Create one to let an agent, CI job, or script authenticate as this account.',
+  'settings.apiKeys.expiresAt': 'Expires {time}',
+  'settings.apiKeys.expiry': 'Expiration (optional, local time)',
   'settings.apiKeys.help':
     'Bearer credentials for agents and scripts. mailrs stores a one-way record — only the prefix shown here is recoverable.',
   'settings.apiKeys.loadFailed': 'Could not load API keys',

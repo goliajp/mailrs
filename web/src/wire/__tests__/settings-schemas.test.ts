@@ -37,14 +37,14 @@ describe('agentKeyListSchema', () => {
     })
   })
 
-  it('surfaces scopes and never invents an expiry the backend has no field for', () => {
+  it('surfaces scopes and keeps an older credential without an expiry', () => {
     const parsed = agentKeyListSchema.parse({
       items: [
         { created_at: 1784700000, id: 4, name: 'sms', prefix: 'mk_9bfe8', scopes: ['mail:read'] },
       ],
     })
     expect(parsed.items[0].scopes).toEqual(['mail:read'])
-    expect(parsed.items[0]).not.toHaveProperty('expires_at')
+    expect(parsed.items[0].expires_at).toBeNull()
   })
 
   it('defaults scopes to empty when a legacy record predates the field', () => {

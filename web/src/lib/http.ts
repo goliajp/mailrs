@@ -23,7 +23,12 @@
  */
 
 import { askToConfirm } from './confirm-asker'
-import { managementLoginFor, usesManagementSession } from './management-pages'
+import {
+  displayedManagementSession,
+  managementLoginFor,
+  managementSessionAccess,
+  usesManagementSession,
+} from './management-pages'
 
 const CSRF_COOKIE = 'mailrs_csrf'
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -38,12 +43,21 @@ export async function http(input: string, init?: RequestInit): Promise<Response>
     const method = (init?.method ?? 'GET').toUpperCase()
     let request = init
     if (!SAFE_METHODS.has(method)) {
+      const displayed = displayedManagementSession()
       const session = await fetch('/api/management/session', {
         cache: 'no-store',
         signal: init?.signal,
       })
       if (!session.ok) return session
-      const { csrf_token } = await session.json()
+      const current = await session.json()
+      if (
+        displayed !== undefined &&
+        (displayedManagementSession() !== displayed ||
+          managementSessionAccess(current).key !== displayed)
+      ) {
+        return new Response(null, { status: 401 })
+      }
+      const { csrf_token } = current
       if (typeof csrf_token !== 'string' || !csrf_token) {
         throw new Error('Management session has no CSRF token')
       }

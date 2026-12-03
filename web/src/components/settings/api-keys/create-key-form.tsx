@@ -7,12 +7,6 @@ import { useT } from '@/i18n'
 
 import { SCOPE_PRESETS } from './scopes'
 
-/**
- * Create form. Fields mirror what `create_agent_key` actually reads —
- * `{name, scopes}`. There is no expiry field because the endpoint has no
- * expiry concept; the previous "expires in days" input was discarded
- * server-side and shown as if it had taken effect.
- */
 export function CreateKeyForm({
   busy,
   onCancel,
@@ -20,18 +14,24 @@ export function CreateKeyForm({
 }: {
   busy: boolean
   onCancel: () => void
-  onCreate: (values: { name: string; preset: ScopePreset }) => void
+  onCreate: (values: { expiresAt?: string; name: string; preset: ScopePreset }) => void
 }) {
   const t = useT()
+  const [expiry, setExpiry] = useState('')
   const [name, setName] = useState('')
   const [preset, setPreset] = useState<ScopePreset>('mail:write')
 
-  const canSubmit = name.trim().length > 0 && !busy
+  const validExpiry = !expiry || Date.parse(expiry) > Date.now()
+  const canSubmit = name.trim().length > 0 && validExpiry && !busy
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!canSubmit) return
-    onCreate({ name: name.trim(), preset })
+    onCreate({
+      expiresAt: expiry ? new Date(expiry).toISOString() : undefined,
+      name: name.trim(),
+      preset,
+    })
   }
 
   return (
@@ -40,22 +40,34 @@ export function CreateKeyForm({
       onSubmit={handleSubmit}
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <label className="block">
-          <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
-            {t('settings.rules.name')}
-          </span>
-          <TextField
-            autoFocus
-            className="w-full"
-            onChange={(e) => setName(e.target.value)}
-            placeholder="ci-deploy-bot"
-            value={name}
-          />
-          <span className="text-fg-muted text-mini mt-1.5 block">
-            {t('settings.apiKeys.nameHelp')}
-          </span>
-        </label>
+        <div className="space-y-4">
+          <label className="block">
+            <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
+              {t('settings.rules.name')}
+            </span>
+            <TextField
+              autoFocus
+              className="w-full"
+              onChange={(e) => setName(e.target.value)}
+              placeholder="ci-deploy-bot"
+              value={name}
+            />
+            <span className="text-fg-muted text-mini mt-1.5 block">
+              {t('settings.apiKeys.nameHelp')}
+            </span>
+          </label>
 
+          <label className="block">
+            <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
+              {t('settings.apiKeys.expiry')}
+            </span>
+            <TextField
+              onChange={(e) => setExpiry(e.target.value)}
+              type="datetime-local"
+              value={expiry}
+            />
+          </label>
+        </div>
         <fieldset>
           <legend className="text-fg-secondary mb-1.5 block text-xs font-medium">
             {t('settings.apiKeys.access')}

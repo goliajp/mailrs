@@ -1,5 +1,35 @@
 import { createContext } from 'react'
 
+import { z } from './zod'
+
+const sessionAccess = z.object({
+  csrf_token: z.string().min(1),
+  id: z.string().min(1),
+  scope: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('instance') }),
+    z.object({ domains: z.array(z.string()), kind: z.literal('domains') }),
+  ]),
+})
+
+export function managementSessionAccess(response: unknown) {
+  const { csrf_token, id, scope } = sessionAccess.parse(response)
+  // The proof rotates with the session. The server serializes delegated domains in sorted order.
+  return { key: JSON.stringify([id, csrf_token, scope]), role: scope.kind }
+}
+
+let displayedSession: string | undefined
+
+export function bindManagementSession(key: string) {
+  displayedSession = key
+  return () => {
+    if (displayedSession === key) displayedSession = undefined
+  }
+}
+
+export function displayedManagementSession() {
+  return displayedSession
+}
+
 export const ManagementRoleContext = createContext<'domains' | 'instance' | null>(null)
 
 export const managementPages = [

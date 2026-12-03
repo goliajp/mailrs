@@ -320,7 +320,7 @@ test('first administrator enrollment serializes a browser-created passkey', asyn
 
 
 test('domain management opens without a mailbox and uses administrator CSRF', async ({ page }) => {
-  await page.route('**/api/management/session', route => route.fulfill({json:{ username:'operator',csrf_token:'admin-proof' }}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{ id:'operator-id',scope:{kind:'instance'},username:'operator',csrf_token:'admin-proof' }}))
   let created = false
   await page.route('**/api/admin/domains', route => {
     if (route.request().method() === 'POST') {
@@ -342,7 +342,7 @@ test('domain management opens without a mailbox and uses administrator CSRF', as
 
 test('an administrator signs out all devices from the management console', async ({ page }) => {
   await page.route('**/api/management/session', route =>
-    route.fulfill({ json: { username: 'operator', csrf_token: 'admin-proof' } })
+    route.fulfill({ json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'admin-proof' } })
   )
   let requests = 0
   await page.route('**/api/management/sessions/revoke', async route => {
@@ -361,7 +361,7 @@ test('an administrator signs out all devices from the management console', async
 for (const status of [401, 403]) {
   test(`HTTP ${status} asks for a passkey before signing out all devices`, async ({ page }) => {
     await page.route('**/api/management/session', route =>
-      route.fulfill({ json: { username: 'operator', csrf_token: 'admin-proof' } })
+      route.fulfill({ json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'admin-proof' } })
     )
     await page.route('**/api/management/sessions/revoke', route =>
       route.fulfill({ status, json: { error: 'management_reauthentication_required' } })
@@ -386,7 +386,7 @@ test('an expired domain write returns to passkey reauthentication without submit
   let writes = 0
   await page.route('**/api/management/session', route => route.fulfill(expired
     ? { status: 401 }
-    : { json: { username: 'operator', csrf_token: 'current' } }))
+    : { json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'current' } }))
   await page.route('**/api/admin/domains', route => {
     if (route.request().method() !== 'GET') writes++
     return route.fulfill({ json: { items: [] } })
@@ -402,8 +402,28 @@ test('an expired domain write returns to passkey reauthentication without submit
   expect(writes).toBe(0)
 })
 
+test('switching administrator sessions cancels a domain change opened by the previous administrator', async ({ page }) => {
+  let id = 'first'
+  let writes = 0
+  await page.route('**/api/management/session', route => route.fulfill({ json: {
+    id, username: id, csrf_token: id + '-proof', scope: { kind: 'instance' },
+  } }))
+  await page.route('**/api/admin/domains', route => {
+    if (route.request().method() !== 'GET') writes++
+    return route.fulfill({ json: { items: [], can_manage_hosting: true } })
+  })
+  await page.goto('/admin/domains')
+  const pane = page.getByRole('region', { name: 'Domains', exact: true })
+  await pane.getByRole('button', { name: 'Add domain', exact: true }).click()
+  await pane.getByRole('textbox').fill('pending.example.test')
+  id = 'second'
+  await pane.getByRole('textbox').press('Enter')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth$/)
+  expect(writes).toBe(0)
+})
+
 test('the instance administrator directory uses the server menu without a mailbox', async ({ page }) => {
-  await page.route('**/api/management/session', route => route.fulfill({json: {username: 'first', csrf_token: 'fixture'}}))
+  await page.route('**/api/management/session', route => route.fulfill({json: {id:'first-id',scope:{kind:'instance'},username: 'first', csrf_token: 'fixture'}}))
   await page.route('**/api/management/administrators', route => route.fulfill({json: {recovery_kit:{generation:"test-generation",remaining:7},items: [
     {username: 'first', id: 'first-identity'}, {username: 'second', id: 'second-identity'}
   ]}}))
@@ -421,7 +441,7 @@ test('the instance monitor refreshes after a maintenance change without a mailbo
   const {default: daemon} = await import('../src/components/admin-monitor/__tests__/fixtures/daemon-state.json', { with: { type: 'json' } })
   const {default: history} = await import('../src/components/admin-monitor/__tests__/fixtures/daemon-history.json', { with: { type: 'json' } })
   let active = false
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:'instance'},csrf_token:'ops-proof'}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'operator-id',username:'operator',scope:{kind:'instance'},csrf_token:'ops-proof'}}))
   await page.route('**/api/admin/ops/history', route => route.fulfill({json:history}))
   await page.route('**/api/admin/ops/state', route => route.fulfill({json:{
     reach:'ok',stale:false,silent_after_secs:600,state:{...daemon,maintenance:active ? {by:'webapi:operator-id',reason:'rehearsal',started_at:daemon.now,until:daemon.now+3600} : null}
@@ -442,7 +462,7 @@ test('the instance monitor refreshes after a maintenance change without a mailbo
 test('the instance overview loads mail flow without a mailbox', async ({ page }) => {
   const totals = {sent:3,failed:0,suppressed_policy:0,suppressed_quiet:0}
   await page.route('**/api/health', route => route.fulfill({json:{kevy:true}}))
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:'instance'}}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'operator-id',csrf_token:'fixture-proof',username:'operator',scope:{kind:'instance'}}}))
   await page.route('**/api/admin/flow', route => route.fulfill({json:{receiving:null,spool_backlog:0,outbound:null,mock:null}}))
   await page.route('**/api/admin/push-stats?*', route => route.fulfill({json:{accounts:1,days:[{day:'20261203',apns:totals,web:totals,unifiedpush:totals}]}}))
   await page.route('**/api/admin/audit-log?*', route => route.fulfill({json:{items:[]}}))
@@ -460,7 +480,7 @@ test('the instance overview loads mail flow without a mailbox', async ({ page })
 
 test('delegating hosted domains reveals one enrollment code and updates the administrator directory', async ({ page }) => {
   await page.route('**/api/management/session', route => route.fulfill({json: {
-    username:'founder', csrf_token:'owner-proof', scope:{kind:'instance'}
+    id:'founder-id',username:'founder', csrf_token:'owner-proof', scope:{kind:'instance'}
   }}))
   await page.route('**/api/admin/domains', route => route.fulfill({json:{items:[{name:'east.test'},{name:'west.test'}]}}))
   let delegated = false
@@ -486,7 +506,7 @@ test('delegating hosted domains reveals one enrollment code and updates the admi
 })
 
 test('delegated administrators see their domains without instance hosting controls', async ({ page }) => {
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'regional',csrf_token:'proof',scope:{kind:'domains',domains:['east.test']}}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'regional-id',username:'regional',csrf_token:'proof',scope:{kind:'domains',domains:['east.test']}}}))
   await page.route('**/api/admin/domains', route => route.fulfill({json:{can_manage_hosting:false,items:[{name:'east.test',created_at:1}]}}))
   await page.goto('/admin/dmarc')
   await expect(page).toHaveURL(/\/admin\/domains$/)
@@ -507,10 +527,40 @@ test('delegated administrators see their domains without instance hosting contro
 
 })
 
+test('delegated administrators see only current domains after returning to the tab', async ({ page }) => {
+  let domains = ['east.test', 'west.test']
+  let secondRead = false
+  let releaseRead!: () => void
+  const ready = new Promise<void>(resolve => { releaseRead = resolve })
+  await page.route('**/api/management/session', route => route.fulfill({ json: {
+    id: 'regional-id', username: 'regional', csrf_token: 'same-session', scope: { kind: 'domains', domains },
+  } }))
+  await page.route('**/api/admin/domains', async route => {
+    if (domains.length === 1) {
+      secondRead = true
+      await ready
+    }
+    await route.fulfill({ json: {
+      can_manage_hosting: false, items: domains.map(name => ({ name, created_at: 1 })),
+    } })
+  })
+  await page.goto('/admin/domains')
+  await expect(page.getByRole('row', { name: /west\.test/ })).toBeVisible()
+  domains = ['east.test']
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  try {
+    await expect.poll(() => secondRead).toBe(true)
+    await expect(page.getByRole('row', { name: /west\.test/ })).toHaveCount(0)
+  } finally {
+    releaseRead()
+  }
+  await expect(page.getByRole('row', { name: /east\.test/ })).toBeVisible()
+})
+
 test('delegating hosted domains permits revocation and rejects a stale editor', async ({ page }) => {
   let revision = 1
   let domains = ['east.test']
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'founder',csrf_token:'proof',scope:{kind:'instance'}}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'founder-id',username:'founder',csrf_token:'proof',scope:{kind:'instance'}}}))
   await page.route('**/api/admin/domains', route => route.fulfill({json:{items:[{name:'east.test'},{name:'west.test'}]}}))
   const entry = () => ({ id:'regional-id', username:'regional', scope:{kind:'domains',domains}, revision })
   await page.route('**/api/management/administrators', route => route.fulfill({json:{items:[entry()]}}))
@@ -545,7 +595,7 @@ test('delegating hosted domains permits revocation and rejects a stale editor', 
 test('instance audit log uses the management session and limits access by role', async ({ page }) => {
   let role = 'instance'
   let reads = 0
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:role}}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'operator-id',csrf_token:'fixture-proof',username:'operator',scope:{kind:role,domains:[]}}}))
   await page.route('**/api/admin/audit-log?*', route => {
     reads++
     return route.fulfill({json:{items:[{id:42, actor:'operator-42',action:'management.test',target:'target',detail:'',timestamp:1700000000}]}})
@@ -566,7 +616,7 @@ test('instance audit log uses the management session and limits access by role',
 test('instance sign-in history requires the installation session', async ({ page }) => {
   let role = 'instance'
   let reads = 0
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'reviewer',scope:{kind:role}}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'reviewer-id',csrf_token:'fixture-proof',username:'reviewer',scope:{kind:role,domains:[]}}}))
   await page.route('**/api/admin/auth-events?*', route => {
     reads++
     return route.fulfill({json:{items:[{account:'reader@example.test',channel:'imap',credential:'password',occurred_at:1700000000,product:'mailrs',result:'locked',source_ip:'192.0.2.1'}]}})
@@ -588,7 +638,7 @@ test('protocol password changes use the instance session and its CSRF token', as
   let scope = 'instance'
   let policy = 'inherit'
   await page.route('**/api/management/session', route => route.fulfill({
-    json: { username: 'operator', scope: { kind: scope }, csrf_token: 'instance-csrf' },
+    json: { id:'operator-id',username: 'operator', scope: { kind:scope,domains:[]}, csrf_token: 'instance-csrf' },
   }))
   await page.route('**/api/admin/protocol-logins?*', route => route.fulfill({
     json: { days: 30, default: 'allow', policies: { [account]: policy }, items: [{
@@ -614,7 +664,7 @@ test('protocol password changes with an expired management session preserve the 
   const profile = { address: 'reader@example.test', is_admin: false, permissions: [] }
   await page.route('**/api/**', route => route.fulfill({json:{items:[]}}))
   await page.route('**/api/auth/me', route => route.fulfill({json:profile}))
-  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator'}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{id:'operator-id',csrf_token:'fixture-proof',scope:{kind:'instance'},username:'operator'}}))
   await page.route('**/api/admin/protocol-logins?*', route => route.fulfill({status:401}))
   await page.goto('/login')
   await page.evaluate(who => localStorage.setItem('mailrs_auth', JSON.stringify(who)), profile)
@@ -627,7 +677,7 @@ test('SMTP monitor requires an instance administrator before opening its live st
   let scope = 'domains'
   let attempts = 0
   await page.route('**/api/management/session', route => route.fulfill({
-    json: { username: 'operator', scope: { kind: scope } },
+    json: { id:'operator-id',csrf_token:'fixture-proof',username: 'operator', scope: { kind:scope,domains:[]} },
   }))
   await page.route('**/api/status', route => route.fulfill({json:{}}))
   await page.routeWebSocket('**/api/events/smtp', socket => {
@@ -647,7 +697,7 @@ test('outbound queue retry uses the instance session', async ({ page }) => {
   let scope = 'instance'
   let retries = 0
   await page.route('**/api/management/session', route => route.fulfill({
-    json: { username: 'operator', scope: { kind: scope }, csrf_token: 'queue-csrf' },
+    json: { id:'operator-id',username: 'operator', scope: { kind:scope,domains:[]}, csrf_token: 'queue-csrf' },
   }))
   await page.route('**/api/admin/outbound/paused', route => route.fulfill({ json: { items: [] } }))
   await page.route('**/api/admin/queues', route => route.fulfill({

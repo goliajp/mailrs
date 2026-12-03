@@ -99,6 +99,8 @@ export const settingsJa: Record<SettingsKey, string> = {
   'settings.apiKeys.empty': 'API キーはまだありません',
   'settings.apiKeys.emptyHelp':
     'キーを作成すると、エージェント、CI ジョブ、スクリプトがこのアカウントとして認証できます。',
+  'settings.apiKeys.expiresAt': '有効期限 {time}',
+  'settings.apiKeys.expiry': '有効期限（任意、現地時間）',
   'settings.apiKeys.help':
     'エージェントやスクリプト用の Bearer 認証情報です。mailrs は一方向の記録だけを保存するため、復元できるのはここに表示されるプレフィックスだけです。',
   'settings.apiKeys.loadFailed': 'API キーを読み込めませんでした',
