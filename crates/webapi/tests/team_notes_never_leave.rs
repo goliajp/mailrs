@@ -323,6 +323,22 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
     let counter = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
     let saved = net.get(counter).unwrap().unwrap();
     net.set(counter, b"unavailable").unwrap();
+    let sharing = format!("/api/admin/email-groups/{GID}/shared");
+    let off = Some(json!({"shared":false}));
+    assert_eq!(
+        live.call(Method::PUT, &sharing, &admin, off.clone())
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::PUT, &sharing, off.clone())
+            .await
+            .0,
+        503
+    );
+    assert!(email_groups::is_shared(&mut net, GID).unwrap());
     let (status, withheld) = operator.call(&live, Method::GET, &deleted, None).await;
     assert_eq!(status, 503);
     assert!(!withheld.to_string().contains(CANARY));
@@ -331,6 +347,23 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
         503
     );
     net.set(counter, &saved).unwrap();
+    assert_eq!(
+        operator.call(&live, Method::PUT, &sharing, off).await.0,
+        204
+    );
+    assert!(!email_groups::is_shared(&mut net, GID).unwrap());
+    assert_eq!(
+        operator
+            .call(&live, Method::PUT, &sharing, Some(json!({"shared":true})))
+            .await
+            .0,
+        204
+    );
+    assert!(
+        live.audit_facts("email_group.shared")
+            .iter()
+            .any(|f| f["actor"] == actor)
+    );
     let response = operator
         .request(&live, Method::GET, &export)
         .send()

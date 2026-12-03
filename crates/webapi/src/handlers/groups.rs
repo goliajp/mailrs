@@ -11,9 +11,6 @@ use crate::handlers::conversations::AuthedUser;
 
 use crate::handlers::complete::*;
 use crate::handlers::kevy_util::with_kevy;
-use mailrs_core_sidestate::families::email_groups::{
-    COUNTER_KEY as EG_CTR, GROUPS_KEY as EG_KEY, members_key as email_group_members_key,
-};
 use mailrs_core_sidestate::families::group_purge;
 use mailrs_core_sidestate::families::permission_groups::{
     self as groups, GROUPS_KEY, members_key, permissions_key,
@@ -155,11 +152,7 @@ pub async fn list_permissions() -> Json<serde_json::Value> {
 }
 
 pub async fn list_email_groups() -> Result<Json<serde_json::Value>, StatusCode> {
-    let vals = with_kevy(|c| hgetall_values(c, EG_KEY))?;
-    let items: Vec<serde_json::Value> = vals
-        .into_iter()
-        .filter_map(|v| serde_json::from_slice(&v).ok())
-        .collect();
+    let items = with_kevy(mailrs_core_sidestate::families::email_groups::list)?;
     Ok(Json(serde_json::json!({ "items": items })))
 }
 
@@ -193,30 +186,24 @@ pub async fn create_email_group(
     Json(req): Json<CreateEmailGroupRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     crate::handlers::masked_email::refuse_if_masked(&req.address)?;
-    let id = with_kevy(|c| next_id(c, EG_CTR))?;
-    // members live only in the member set, never in the row
-    let g = serde_json::json!({
-        "id": id,
-        "address": req.address,
-        "domain": req.domain,
-        "name": req.name,
-        "description": req.description,
-        "created_at": now_secs(),
-    });
-    let payload = serde_json::to_vec(&g).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let members = req.members;
-    with_kevy(move |c| {
-        c.hset(
-            EG_KEY.as_bytes(),
-            &[(id.to_string().as_bytes(), payload.as_slice())],
-        )?;
-        let refs: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-        if !refs.is_empty() {
-            c.sadd(email_group_members_key(id).as_bytes(), &refs)?;
-        }
-        Ok(())
+    let g = with_kevy(|c| {
+        mailrs_core_sidestate::families::email_groups::create(
+            c,
+            &req.address,
+            &req.domain,
+            &req.name,
+            &req.description,
+            &req.members,
+            now_secs(),
+        )
+        .map_err(std::io::Error::from)
     })?;
-    record(&actor, "email_group.create", &id.to_string(), &req.address);
+    record(
+        &actor,
+        "email_group.create",
+        &g["id"].to_string(),
+        &req.address,
+    );
     Ok(Json(g))
 }
 

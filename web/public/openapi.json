@@ -18279,8 +18279,22 @@
           },
           "404": {
             "description": "No such group"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/storage": {

@@ -93,6 +93,7 @@
   "PUT /api/admin/accounts/{address}/forwards",
   "PUT /api/admin/accounts/{address}/protocol-password",
   "PUT /api/admin/accounts/{address}/send-as",
+  "PUT /api/admin/email-groups/{id}/shared",
   "PUT /api/admin/mock/settings",
   "PUT /api/admin/system-config/{key}",
   "PUT /api/management/administrators/{id}/domains",

@@ -1,13 +1,14 @@
 import type { EmailGroupInfo } from './email-group-info'
 
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import { MemberEditor } from '@/components/admin-groups/member-editor'
 import { AdminErrorState, AdminTableSkeleton, ConfirmAction } from '@/components/admin-page'
 import { ChoiceField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
+import { ManagementRoleContext } from '@/lib/management-pages'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminPost, adminStringListGet } from '@/wire/endpoints/admin'
 import { wireSetGroupShared } from '@/wire/endpoints/shared'
@@ -96,6 +97,7 @@ function sharedLabel(on: boolean): Key {
 /** Whether the group is a team inbox rather than only a distribution list. */
 function SharedToggle({ group }: { group: EmailGroupInfo }) {
   const t = useT()
+  const instance = useContext(ManagementRoleContext) === 'instance'
   const setShared = useAdminMutation({
     invalidateKey: adminKeys.emailGroups(),
     mutationFn: (on: boolean) => wireSetGroupShared(group.id, on),
@@ -106,7 +108,7 @@ function SharedToggle({ group }: { group: EmailGroupInfo }) {
       <ChoiceField
         checked={group.shared ?? false}
         className="mt-0.5"
-        disabled={setShared.isPending}
+        disabled={!instance || setShared.isPending}
         onChange={(e) => setShared.mutate(e.target.checked)}
         type="checkbox"
       />

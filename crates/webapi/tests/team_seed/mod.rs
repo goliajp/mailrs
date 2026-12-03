@@ -30,7 +30,7 @@ pub async fn people(live: &Live) -> (String, String) {
 }
 
 /// Create the team inbox `TEAM` with alice in it; its id.
-pub async fn create_team(live: &Live, admin: &str) -> i64 {
+pub async fn create_team(live: &Live, admin: &str, operator: &crate::operator::Operator) -> i64 {
     let (status, g) = live
         .call(
             Method::POST,
@@ -44,11 +44,11 @@ pub async fn create_team(live: &Live, admin: &str) -> i64 {
         .await;
     assert_eq!(status, 200, "{g}");
     let gid = g["id"].as_i64().expect("id");
-    let (status, body) = live
+    let (status, body) = operator
         .call(
+            live,
             Method::PUT,
             &format!("/api/admin/email-groups/{gid}/shared"),
-            admin,
             Some(serde_json::json!({ "shared": true })),
         )
         .await;

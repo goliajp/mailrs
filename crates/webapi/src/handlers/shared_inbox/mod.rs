@@ -202,18 +202,23 @@ pub struct SharedFlag {
 
 /// `PUT /api/admin/email-groups/{id}/shared` — make a group a team inbox,
 /// or a plain distribution list again.
-pub async fn set_group_shared(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+pub(crate) async fn set_group_shared(
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Path(id): Path<i64>,
     Json(body): Json<SharedFlag>,
 ) -> Result<StatusCode, StatusCode> {
     let on = body.shared;
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "email_group.shared.requested",
+        &id.to_string(),
+        &on.to_string(),
+    )?;
     if !with_kevy(move |c| email_groups::set_shared(c, id, on))? {
         return Err(StatusCode::NOT_FOUND);
     }
     crate::handlers::audit::record(
-        &actor,
+        &operator.id,
         "email_group.shared",
         &id.to_string(),
         &on.to_string(),

@@ -21647,8 +21647,29 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No such group */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

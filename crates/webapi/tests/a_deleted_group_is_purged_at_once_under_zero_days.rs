@@ -5,24 +5,30 @@
 //! team's state, and alice's claims for it, stay.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 mod team_seed;
 
 use mailrs_core_sidestate::families::shared_inbox;
 use team_seed::*;
 
-const KEVY: &str = "mem://webapi-group-purge-at-once";
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deleting_a_team_under_zero_days_purges_its_working_state() {
+    let (_kevy, kevy_url) = mailrs_test_docker::kevy::kevy_server().await;
+    let kevy = kevy_url.as_str();
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_DELETED_ACCOUNT_DAYS", "0");
     }
-    let live = live::start(KEVY).await;
+    let live = live::start(kevy).await;
     let (admin, _) = people(&live).await;
-    let gid = create_team(&live, &admin).await;
-    let mut net = kevy_client::Connection::connect(KEVY).expect("kevy");
+    let operator = operator::operator(&live, kevy).await;
+    let gid = create_team(&live, &admin, &operator).await;
+    let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;
     // a second team, kept

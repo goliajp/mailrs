@@ -8,6 +8,9 @@
 //! `"shared": true` is a team inbox: its local members share assignment,
 //! notes and presence on the mail it receives (`super::shared_inbox`).
 
+mod create;
+pub use create::create;
+
 use kevy_client::Connection;
 
 pub const GROUPS_KEY: &str = "admin:email-groups";
@@ -26,10 +29,25 @@ pub struct Group {
     pub shared: bool,
 }
 
-fn row(conn: &mut Connection, id: i64) -> std::io::Result<Option<serde_json::Value>> {
-    Ok(conn
-        .hget(GROUPS_KEY.as_bytes(), id.to_string().as_bytes())?
-        .and_then(|v| serde_json::from_slice(&v).ok()))
+fn parse_row(id: i64, bytes: &[u8]) -> Option<serde_json::Value> {
+    let row: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    (row.get("id")?.as_i64()? == id).then_some(row)
+}
+
+fn rows(flat: &[Vec<u8>]) -> impl Iterator<Item = serde_json::Value> + '_ {
+    flat.chunks_exact(2).filter_map(|pair| {
+        let key = std::str::from_utf8(&pair[0]).ok()?;
+        let id: i64 = key.parse().ok()?;
+        if key != id.to_string() {
+            return None;
+        }
+        parse_row(id, &pair[1])
+    })
+}
+
+/// The same live directory rows used to resolve delivery and group senders.
+pub fn list(conn: &mut Connection) -> std::io::Result<Vec<serde_json::Value>> {
+    Ok(rows(&conn.hgetall(GROUPS_KEY.as_bytes())?).collect())
 }
 
 fn shared_in(row: &serde_json::Value) -> bool {
@@ -38,21 +56,53 @@ fn shared_in(row: &serde_json::Value) -> bool {
 
 /// Whether group `id` exists and is a team inbox.
 pub fn is_shared(conn: &mut Connection, id: i64) -> std::io::Result<bool> {
-    Ok(row(conn, id)?.is_some_and(|r| shared_in(&r)))
+    Ok(conn
+        .hget(GROUPS_KEY.as_bytes(), id.to_string().as_bytes())?
+        .and_then(|v| parse_row(id, &v))
+        .is_some_and(|r| shared_in(&r)))
 }
 
 /// Turn group `id`'s team inbox on or off; false when there is no such
 /// group.
 pub fn set_shared(conn: &mut Connection, id: i64, shared: bool) -> std::io::Result<bool> {
-    let Some(mut r) = row(conn, id)? else {
+    let key = GROUPS_KEY.as_bytes();
+    let field = id.to_string();
+    let field = field.as_bytes();
+    let update = |bytes: Option<Vec<u8>>| {
+        let mut row = parse_row(id, &bytes?)?;
+        row["shared"] = serde_json::Value::Bool(shared);
+        Some(row.to_string())
+    };
+    if let Connection::Embedded(store) = conn {
+        return store
+            .atomic_all_shards(|ctx| {
+                let Some(body) = update(ctx.hget(key, field)?) else {
+                    return Ok(false);
+                };
+                ctx.hset(key, &[(field, body.as_bytes())])?;
+                Ok(true)
+            })
+            .map_err(std::io::Error::from);
+    }
+    conn.watch(&[key])?;
+    let current = conn.hget(key, field);
+    let body = match current {
+        Ok(bytes) => update(bytes),
+        Err(err) => {
+            conn.unwatch()?;
+            return Err(err.into());
+        }
+    };
+    let Some(body) = body else {
+        conn.unwatch()?;
         return Ok(false);
     };
-    r["shared"] = serde_json::Value::Bool(shared);
-    let body = serde_json::to_vec(&r).map_err(std::io::Error::other)?;
-    conn.hset(
-        GROUPS_KEY.as_bytes(),
-        &[(id.to_string().as_bytes(), body.as_slice())],
-    )?;
+    let mut tx = conn.multi()?;
+    tx.queue(&[b"HSET", key, field, body.as_bytes()])?;
+    let mut replies = tx.exec_watched_typed()?.ok_or_else(|| {
+        std::io::Error::other("email groups changed while setting shared status; retry")
+    })?;
+    replies.next_int()?;
     Ok(true)
 }
 
@@ -73,16 +123,11 @@ pub fn is_team_member(conn: &mut Connection, id: i64, user: &str) -> std::io::Re
 /// with its members as stored.
 pub fn find_by_address(conn: &mut Connection, addr: &str) -> std::io::Result<Option<Group>> {
     let flat = conn.hgetall(GROUPS_KEY.as_bytes())?;
-    let row = flat
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .filter_map(|v| serde_json::from_slice::<serde_json::Value>(v).ok())
-        .find(|j| {
-            j.get("address")
-                .and_then(|a| a.as_str())
-                .is_some_and(|a| a.trim().eq_ignore_ascii_case(addr))
-        });
+    let row = rows(&flat).find(|j| {
+        j.get("address")
+            .and_then(|a| a.as_str())
+            .is_some_and(|a| a.trim().eq_ignore_ascii_case(addr))
+    });
     let Some(row) = row else {
         return Ok(None);
     };
@@ -108,12 +153,7 @@ pub fn find_by_address(conn: &mut Connection, addr: &str) -> std::io::Result<Opt
 pub fn addresses_with_member(conn: &mut Connection, member: &str) -> std::io::Result<Vec<String>> {
     let flat = conn.hgetall(GROUPS_KEY.as_bytes())?;
     let mut out = Vec::new();
-    for row in flat
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .filter_map(|v| serde_json::from_slice::<serde_json::Value>(v).ok())
-    {
+    for row in rows(&flat) {
         let (Some(id), Some(address)) = (
             row.get("id").and_then(|x| x.as_i64()),
             row.get("address").and_then(|a| a.as_str()),
@@ -202,6 +242,33 @@ mod tests {
             .unwrap();
         assert!(!is_team_member(&mut conn, 1, "a@x.test").unwrap());
         assert!(!set_shared(&mut conn, 9, true).unwrap());
+    }
+
+    #[test]
+    fn a_misfiled_group_cannot_route_to_another_groups_members() {
+        let mut conn = Connection::connect("mem://email-groups-misfiled").unwrap();
+        put(&mut conn, 2, "real@x.test", &["member@x.test"]);
+        let bad = br#"{"id":2,"address":"wrong@x.test","shared":true}"#;
+        conn.hset(GROUPS_KEY.as_bytes(), &[(b"1", bad.as_slice())])
+            .unwrap();
+        assert!(
+            find_by_address(&mut conn, "wrong@x.test")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            addresses_with_member(&mut conn, "member@x.test").unwrap(),
+            ["real@x.test"]
+        );
+        conn.hset(GROUPS_KEY.as_bytes(), &[(b"02", bad.as_slice())])
+            .unwrap();
+        assert_eq!(list(&mut conn).unwrap().len(), 1);
+        assert!(!is_shared(&mut conn, 1).unwrap());
+        assert!(!set_shared(&mut conn, 1, false).unwrap());
+        assert_eq!(
+            conn.hget(GROUPS_KEY.as_bytes(), b"1").unwrap().unwrap(),
+            bad
+        );
     }
 
     #[test]

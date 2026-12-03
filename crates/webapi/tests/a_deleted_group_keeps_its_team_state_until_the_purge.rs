@@ -7,25 +7,31 @@
 //! reads none of the old state.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 mod team_seed;
 
 use mailrs_core_sidestate::families::{email_groups, group_purge, shared_inbox};
 use reqwest::Method;
 use team_seed::*;
 
-const KEVY: &str = "mem://webapi-group-soft-delete";
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
+    let (_kevy, kevy_url) = mailrs_test_docker::kevy::kevy_server().await;
+    let kevy = kevy_url.as_str();
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_DELETED_ACCOUNT_DAYS", "30");
     }
-    let live = live::start(KEVY).await;
+    let live = live::start(kevy).await;
     let (admin, alice) = people(&live).await;
-    let gid = create_team(&live, &admin).await;
-    let mut net = kevy_client::Connection::connect(KEVY).expect("kevy");
+    let operator = operator::operator(&live, kevy).await;
+    let gid = create_team(&live, &admin, &operator).await;
+    let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;
     let page = format!("/api/shared/{gid}/{}", r.conv);
@@ -79,8 +85,30 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
     assert_eq!(team_keys(&mut net, gid), before);
     assert!(audit_rows(&mut net, group_purge::PURGED).is_empty());
 
+    // An old restored counter cannot hand the retained team's ID to a new team.
+    net.set(
+        email_groups::COUNTER_KEY.as_bytes(),
+        (gid - 1).to_string().as_bytes(),
+    )
+    .unwrap();
+    let (status, _) = live
+        .call(
+            Method::POST,
+            "/api/admin/email-groups",
+            &admin,
+            Some(serde_json::json!({"address":TEAM,"name":"replacement","members":[ALICE]})),
+        )
+        .await;
+    assert_eq!(status, 500);
+    assert!(
+        email_groups::find_by_address(&mut net, TEAM)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(team_keys(&mut net, gid), before);
+
     // the same group again: a new id, none of the old state
-    let again = create_team(&live, &admin).await;
+    let again = create_team(&live, &admin, &operator).await;
     assert_ne!(again, gid, "a group id is never handed out twice");
     let (status, overview) = live
         .call(

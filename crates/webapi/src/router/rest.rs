@@ -480,6 +480,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
             get(handlers::shared_inbox::notes::deleted_original),
         )
+        .route(
+            "/api/admin/email-groups/{id}/shared",
+            axum::routing::put(handlers::shared_inbox::set_group_shared),
+        )
         .route("/api/admin/export", get(handlers::admin::admin_export))
         .route(
             "/api/admin/masked-submissions",

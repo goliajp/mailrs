@@ -3,25 +3,31 @@
 //! for the purge, the delete audited with who did it.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 mod team_seed;
 
 use mailrs_core_sidestate::families::{email_groups, group_purge};
 use reqwest::Method;
 use team_seed::*;
 
-const KEVY: &str = "mem://webapi-mcp-group-soft-delete";
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_mcp_delete_soft_deletes_like_rest() {
+    let (_kevy, kevy_url) = mailrs_test_docker::kevy::kevy_server().await;
+    let kevy = kevy_url.as_str();
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_DELETED_ACCOUNT_DAYS", "30");
     }
-    let live = live::start(KEVY).await;
+    let live = live::start(kevy).await;
     let (admin, alice) = people(&live).await;
-    let gid = create_team(&live, &admin).await;
-    let mut net = kevy_client::Connection::connect(KEVY).expect("kevy");
+    let operator = operator::operator(&live, kevy).await;
+    let gid = create_team(&live, &admin, &operator).await;
+    let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;
     let before = team_keys(&mut net, gid);

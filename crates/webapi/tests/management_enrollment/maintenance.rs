@@ -44,6 +44,24 @@ pub(super) async fn check(
                 .any(|row| row["actor"] == *actor)
         );
     }
+    let sharing = |cookie: &str, csrf: &str| {
+        live.http
+            .put(format!(
+                "{}/api/admin/email-groups/999999/shared",
+                live.base
+            ))
+            .header("cookie", cookie)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", csrf)
+            .json(&serde_json::json!({"shared":true}))
+            .send()
+    };
+    assert_eq!(
+        sharing(delegate, delegated_proof).await.unwrap().status(),
+        403
+    );
+    assert_eq!(sharing(owner, "").await.unwrap().status(), 403);
+    assert_eq!(sharing(owner, proof).await.unwrap().status(), 404);
     use mailrs_core_sidestate::families::masked_email::submit_log;
     use mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
     let mut db =
