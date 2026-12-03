@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Security
 @testable import Mailrs
 
 /// Keychain tests. On macOS they require a signed bundle with keychain-access-groups.
@@ -8,7 +9,7 @@ import Foundation
 /// case — the real Keychain path is exercised manually via the login flow.
 @Suite("KeychainTokenStore")
 struct KeychainTokenStoreTests {
-    private static func makeStore() -> KeychainTokenStore? {
+    private static func makeStore() throws -> KeychainTokenStore? {
         let probe = KeychainTokenStore(
             service: "jp.golia.mailrs.tests",
             account: "probe-\(UUID().uuidString)"
@@ -16,7 +17,7 @@ struct KeychainTokenStoreTests {
         do {
             try probe.save("probe")
             probe.clear()
-        } catch {
+        } catch KeychainError.status(let status) where status == errSecMissingEntitlement {
             return nil
         }
         return KeychainTokenStore(
@@ -27,7 +28,7 @@ struct KeychainTokenStoreTests {
 
     @Test("save then load returns the stored token")
     func saveAndLoad() throws {
-        guard let store = Self.makeStore() else {
+        guard let store = try Self.makeStore() else {
             print("[skip] Keychain entitlement unavailable in this test host")
             return
         }
@@ -39,7 +40,7 @@ struct KeychainTokenStoreTests {
 
     @Test("save twice overwrites the previous value")
     func overwrite() throws {
-        guard let store = Self.makeStore() else {
+        guard let store = try Self.makeStore() else {
             print("[skip] Keychain entitlement unavailable in this test host")
             return
         }
@@ -53,7 +54,7 @@ struct KeychainTokenStoreTests {
     @Test("a late rejection cannot clear the replacement mailbox credential")
     @MainActor
     func lateRejection() async throws {
-        guard let keychain = Self.makeStore() else {
+        guard let keychain = try Self.makeStore() else {
             print("[skip] Keychain entitlement unavailable in this test host")
             return
         }
@@ -77,7 +78,7 @@ struct KeychainTokenStoreTests {
 
     @Test("clear removes the token")
     func clearRemoves() throws {
-        guard let store = Self.makeStore() else {
+        guard let store = try Self.makeStore() else {
             print("[skip] Keychain entitlement unavailable in this test host")
             return
         }
