@@ -98,6 +98,9 @@ impl Operator {
         if let Some(error) = reply.get("error") {
             return Err(error.clone());
         }
+        if reply["result"]["isError"] == true {
+            return Err(reply["result"].clone());
+        }
         Ok(serde_json::from_str(
             reply["result"]["content"][0]["text"]
                 .as_str()
