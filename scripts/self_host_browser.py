@@ -1,6 +1,6 @@
 """Run browser installation checks through a local HTTPS reverse proxy."""
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from email import policy
 from email.parser import BytesParser
 import hashlib
@@ -59,7 +59,10 @@ def release_in_browser(stack, admin, password, address, choice):
 
 def browser_check(stack, script_name, data, stdout=None):
     host = stack.env["MAILRS_HOSTNAME"]
-    with https_proxy(stack, host) as port:
+    proxy_network = nullcontext(None)
+    if script_name == "self-host-management.mjs" and os.environ.get("MAILRS_TEST_WEB_NETNS") == "1":
+        proxy_network = web_network(stack)
+    with proxy_network as upstream_port, https_proxy(stack, host, upstream_port) as port:
         public_key = subprocess.check_output(["openssl", "x509", "-in", stack.install / "certs/fullchain.pem",
                                               "-pubkey", "-noout"])
         der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_key,
@@ -72,8 +75,25 @@ def browser_check(stack, script_name, data, stdout=None):
 
 
 @contextmanager
-def https_proxy(stack, host):
-    web_port = stack.port("web", 3100)
+def web_network(stack):
+    """Run the proxy and its browser on the disposable web container's loopback."""
+    web = stack.compose("ps", "-q", "web", capture_output=True, text=True).stdout.strip()
+    pid = int(subprocess.check_output(["docker", "inspect", "--format", "{{.State.Pid}}", web]))
+    if pid <= 0:
+        raise RuntimeError("The rehearsal web container is not running")
+    with open("/proc/thread-self/ns/net", "rb", buffering=0) as original, open(
+            f"/proc/{pid}/ns/net", "rb", buffering=0) as target:
+        os.setns(target.fileno(), os.CLONE_NEWNET)
+        try:
+            yield 3100
+        finally:
+            os.setns(original.fileno(), os.CLONE_NEWNET)
+
+
+@contextmanager
+def https_proxy(stack, host, web_port=None):
+    if web_port is None:
+        web_port = stack.port("web", 3100)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
