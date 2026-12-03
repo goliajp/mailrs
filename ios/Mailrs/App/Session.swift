@@ -258,6 +258,20 @@ final class Session {
         cache.readMessages(threadId: threadId)
     }
 
+    func signInCode(_ totpCode: String) -> String? {
+        guard needsTotp else { return nil }
+        let code = totpCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if administratorChallenge { return code.isEmpty || code.count > 32 ? nil : code }
+        switch code.count {
+        case 6 where code.allSatisfy({ $0.isASCII && $0.isNumber }):
+            return code
+        case 8 where code.allSatisfy({ $0.isASCII && $0.isHexDigit }):
+            return code.lowercased()
+        default:
+            return nil
+        }
+    }
+
     func signIn(address: String, password: String, totpCode: String?, usingSavedPassword: Bool = false) async {
         state = .signingIn
         let server = baseURL

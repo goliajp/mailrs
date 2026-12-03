@@ -41,17 +41,7 @@ struct SignInView: View {
     /// Absent rather than empty: the server reads an empty code as a
     /// wrong one, and "I have no code" is a different claim.
     private var submittedTotp: String? {
-        guard session.needsTotp else { return nil }
-        let code = totpCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        if session.administratorChallenge { return code.isEmpty || code.count > 32 ? nil : code }
-        switch code.count {
-        case 6 where code.allSatisfy({ $0.isASCII && $0.isNumber }):
-            return code
-        case 8 where code.allSatisfy({ $0.isASCII && $0.isHexDigit }):
-            return code.lowercased()
-        default:
-            return nil
-        }
+        session.signInCode(totpCode)
     }
 
     private var trimmedAddress: String {

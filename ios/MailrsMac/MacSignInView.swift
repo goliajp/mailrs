@@ -23,8 +23,7 @@ struct MacSignInView: View {
     /// Absent rather than empty: the server reads an empty code as a
     /// wrong one, and "I have no code" is a different claim.
     private var submittedTotp: String? {
-        if !session.needsTotp || totpCode.isEmpty { return nil }
-        return totpCode
+        session.signInCode(totpCode)
     }
 
     private var canSubmit: Bool {
@@ -60,10 +59,14 @@ struct MacSignInView: View {
                     }
                 }
                 if session.needsTotp {
-                    field("Authenticator or recovery code") {
+                    field(session.administratorChallenge ? "Sign-in verification code" : "Authenticator or recovery code") {
                         TextField("", text: $totpCode,
                                   prompt: Text("Authenticator or recovery code"))
                             .accessibilityIdentifier("mac.signin.totp")
+                    }
+                    if session.administratorChallenge {
+                        Text("Enter your authenticator or recovery code, or ask your administrator for a sign-in code.")
+                            .font(.footnote)
                     }
                 }
                 // Shown, not hidden in Preferences: the address decides

@@ -1,3 +1,4 @@
+import AppKit
 import Synchronization
 import XCTest
 
@@ -50,25 +51,64 @@ final class MacFlowTests: XCTestCase {
     }
 
     func testSigningInOpensTheInbox() {
+        submitLogin("reader@example.test")
+        XCTAssertTrue(conversationRows().firstMatch.waitForExistence(timeout: 20))
+        if app.windows.firstMatch.frame.width >= 1_000 {
+            XCTAssertGreaterThan(conversationRows().firstMatch.frame.width, 240)
+        }
+        attachWindow("Mac inbox")
+    }
+
+    private func submitLogin(_ mailbox: String) {
         app.terminate()
         app.launchArguments = ["-mailrsBaseURL", baseURL, "-mailrsSignedOut",
                                "-mailrsFreshCache", "-mailrs.language", "en"]
         app.launch()
         let address = app.textFields["mac.signin.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 15))
-        attachWindow("Mac sign in")
         address.click()
         address.typeKey("a", modifierFlags: .command)
-        address.typeText("reader@example.test")
+        address.typeText(mailbox)
         let password = app.secureTextFields["mac.signin.password"]
         password.click()
         password.typeText("mailrs-fixture")
         app.buttons["mac.signin.submit"].click()
+    }
+
+    func testAdministratorCodeAndManagementConsoleKeepMailboxOpen() async throws {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: baseURL + "/debug/role/managed")))
+        request.httpMethod = "POST"
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        submitLogin("approval@example.test")
+        let code = app.textFields["mac.signin.totp"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sign-in verification code"].exists)
+        code.click()
+        code.typeText("AB23CD45EF")
+        app.buttons["mac.signin.submit"].click()
         XCTAssertTrue(conversationRows().firstMatch.waitForExistence(timeout: 20))
-        if app.windows.firstMatch.frame.width >= 1_000 {
-            XCTAssertGreaterThan(conversationRows().firstMatch.frame.width, 240)
+
+        app.typeKey(",", modifierFlags: .command)
+        let link = app.descendants(matching: .any)["mac.settings.management-console"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        let console = try XCTUnwrap(URL(string: "https://operator.example.test/admin/login"))
+        let browserURL = try XCTUnwrap(NSWorkspace.shared.urlForApplication(toOpen: console))
+        let browserID = try XCTUnwrap(Bundle(url: browserURL)?.bundleIdentifier)
+        let browser = XCUIApplication(bundleIdentifier: browserID)
+        link.click()
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 15))
+        browser.typeKey("l", modifierFlags: .command)
+        let address = browser.descendants(matching: .any).matching(
+            NSPredicate(format: "value CONTAINS %@", "operator.example.test/admin/login")).firstMatch
+        guard address.waitForExistence(timeout: 10) else {
+            XCTFail("The default browser did not open the management login URL")
+            return
         }
-        attachWindow("Mac inbox")
+        browser.typeKey("w", modifierFlags: .command)
+        app.activate()
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(conversationRows().firstMatch.waitForExistence(timeout: 10))
     }
 
     private func attachWindow(_ name: String) {

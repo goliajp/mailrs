@@ -13,11 +13,17 @@ import SwiftUI
 /// to grow options the other platforms do not have, or the two builds
 /// start disagreeing about what the app can do.
 struct MacSettingsView: View {
+    @Environment(Session.self) private var session
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
         @Bindable var preferences = preferences
         Form {
+            if let console = session.role?.managementConsoleURL {
+                Link("Management console", destination: console)
+                    .accessibilityIdentifier("mac.settings.management-console")
+            }
+
             Picker("Appearance", selection: $preferences.appearance) {
                 ForEach(Preferences.Appearance.allCases) { option in
                     Text(option.label).tag(option)

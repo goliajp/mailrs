@@ -40,6 +40,7 @@ struct MailrsMacApp: App {
         // phone has no second window.
         Settings {
             MacSettingsView()
+                .environment(session)
                 .environment(preferences)
                 .preferredColorScheme(preferences.appearance.colorScheme)
                 .environment(\.locale, preferences.language.locale ?? Locale.autoupdatingCurrent)
