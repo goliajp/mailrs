@@ -366,6 +366,14 @@ python3 setup-admin.py --username operator --enrollment-file ~/mailrs-admin-enro
 
 Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username and the code from the file, then follow the browser’s passkey prompt. Setup creates the file with mode 0600 and refuses to overwrite an existing path. The code expires after ten minutes. Starting registration consumes it and gives the browser five minutes to finish. To restart an interrupted enrollment, issue a new code to a new file. Reissuing cancels the previous code and its pending registration. After successful enrollment, remove the local code file. A registered first passkey cannot be replaced using bootstrap.
 
+### Add a backup passkey or an authenticator
+
+Sign in at `/admin/login` with the administrator username and open `/admin/passkeys`. You can register another passkey there and label it by device. Keep at least one registered passkey available for sign-in.
+
+To require an additional code, choose **Set up authenticator**. Enter the setup key in your authenticator app using time-based codes (SHA-1, six digits, 30 seconds). Enter its current code and choose **Confirm enrollment**. Save all eight backup codes before leaving the page. Enrollment ends your existing management sessions. At the next sign-in, enter a fresh authenticator code or one unused backup code and complete the passkey prompt. A successful sign-in consumes that code.
+
+If you lose the authenticator app, use one backup code to sign in. On the passkeys page, enter a different unused backup code and choose **Disable authenticator**. Sign in again to enroll a replacement. If you have lost every sign-in factor for the installation owner, use the encrypted owner recovery kit below.
+
 ### Installation owner recovery kit
 
 Run the following commands on the custodian's device with `age` installed. Use a separately held age identity. For a remote installation, put `--ssh user@host --installation /absolute/compose/directory` before the subcommand. The private age key stays on the custodian's device. The installation host needs access to the shared store and the core image while its Web and SMTP services can stay stopped.
