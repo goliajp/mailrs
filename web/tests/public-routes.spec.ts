@@ -717,3 +717,31 @@ test('outbound queue retry uses the instance session', async ({ page }) => {
   await page.reload()
   await expect(page).toHaveURL(/\/admin\/domains$/)
 })
+
+test('screening records a hash with the instance session and refreshes its audit row', async ({ page }) => {
+  const hash = 'a'.repeat(64)
+  const reason = 'Attachment review fixture'
+  let recorded = false
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'operator-id', username: 'operator', scope: {kind: 'instance'}, csrf_token: 'screening-proof',
+  }}))
+  await page.route('**/api/admin/screening/observations', route => route.fulfill({json: {
+    observations: [], hashes: recorded ? [{
+      id: 'record-id', sha256: hash, stance: 'deny', reason, actor: 'operator-id', at: 100,
+    }] : [],
+  }}))
+  await page.route('**/api/admin/screening/hashes', route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('screening-proof')
+    expect(route.request().headers().authorization).toBeUndefined()
+    expect(route.request().postDataJSON()).toEqual({sha256: hash, stance: 'deny', reason})
+    recorded = true
+    return route.fulfill({json: {id: 'record-id'}})
+  })
+  await page.goto('/admin/screening')
+  await page.getByRole('textbox', {name: 'SHA-256'}).fill(hash)
+  const reasonField = page.getByRole('textbox', {name: 'Hash reason'})
+  await reasonField.fill(reason)
+  await reasonField.press('Enter')
+  await expect(page.getByRole('row').filter({hasText: hash})).toContainText(reason)
+})
