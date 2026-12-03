@@ -69,6 +69,8 @@ struct UnsubscribeFooter: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .underline()
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("unsubscribe")

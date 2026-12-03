@@ -55,9 +55,9 @@ final class UnsubscribeFlowTests: MailrsUITestCase {
     /// An unsubscribe that fails silently while looking like it worked
     /// is how someone ends up tapping the same button every week for a
     /// year.
-    func testARefusedUnsubscribeSaysSo() {
+    func testARefusedUnsubscribeSaysSo() throws {
         let app = launch(signedIn: true, folder: "Lists")
-        refuseUnsubscribe()
+        try refuseUnsubscribe()
 
         let row = app.buttons.containing(
             NSPredicate(format: "label CONTAINS %@", "systems design")
@@ -73,18 +73,19 @@ final class UnsubscribeFlowTests: MailrsUITestCase {
             app.staticTexts["unsubscribe-failed"].waitForExistence(timeout: 10),
             "a refusal was not reported"
         )
+        XCTAssertEqual(unsubscribeRequests().count, 1, "the unsubscribe should reach the server once")
         XCTAssertTrue(app.buttons["unsubscribe"].exists, "the way to try again vanished")
     }
 
     /// Tell the stub to refuse the next unsubscribe. `POST` because the
     /// stub's other switches are POSTs, and a GET that changes state is
     /// a trap for whoever reads the log.
-    private func refuseUnsubscribe() {
-        guard let url = URL(string: "http://localhost:6039/debug/unsubscribe-refuse") else { return }
+    private func refuseUnsubscribe() throws {
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:6039/debug/unsubscribe-refuse"))
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        let done = expectation(description: "refuse")
-        URLSession.shared.dataTask(with: request) { _, _, _ in done.fulfill() }.resume()
-        wait(for: [done], timeout: 10)
+        let data = try XCTUnwrap(stubData(request))
+        let answer = try JSONDecoder().decode([String: Bool].self, from: data)
+        XCTAssertEqual(answer["ok"], true)
     }
 }
