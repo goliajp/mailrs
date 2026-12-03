@@ -16,25 +16,15 @@ use rmcp::{tool, tool_router};
 use super::MailrsMcpService;
 use crate::handlers::kevy_util::with_kevy;
 
-fn admin_read_hash(key: &[u8]) -> Result<Vec<serde_json::Value>, McpError> {
-    let flat = with_kevy(|c| c.hgetall(key).map_err(std::io::Error::from))
-        .map_err(|_| McpError::internal_error("kevy read", None))?;
-    Ok(flat
-        .chunks(2)
-        .filter_map(|p| p.get(1))
-        .filter_map(|v| serde_json::from_slice(v).ok())
-        .collect())
-}
-
 #[tool_router(router = tool_router_v2_batch1, vis = "pub")]
 impl MailrsMcpService {
     #[tool(description = "List all permission groups (admin-gated).")]
     async fn list_groups(&self) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/groups").await?;
-        let items = admin_read_hash(
-            mailrs_core_sidestate::families::permission_groups::GROUPS_KEY.as_bytes(),
-        )?;
+        let items =
+            with_kevy(|db| Ok(mailrs_core_sidestate::families::permission_groups::directory_rows(db)?))
+                .map_err(|_| McpError::internal_error("kevy read", None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "items": items }).to_string(),
         )]))

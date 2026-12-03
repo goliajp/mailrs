@@ -3692,15 +3692,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupInfo"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GroupInfo"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "createGroup",
@@ -3784,15 +3803,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
+                  "type": "object",
+                  "required": [
+                    "permissions"
+                  ],
+                  "properties": {
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "put": {
         "operationId": "setGroupPermissions",
@@ -3898,15 +3936,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
+                  "type": "object",
+                  "required": [
+                    "members"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "addGroupMember",
@@ -3988,28 +4045,47 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "example": [
-                    "mail.send",
-                    "mail.read",
-                    "mail.read_domain",
-                    "admin.domains",
-                    "admin.accounts",
-                    "admin.aliases",
-                    "admin.groups",
-                    "admin.queue",
-                    "admin.sieve",
-                    "admin.impersonate",
-                    "internal.rpc"
-                  ]
+                  "type": "object",
+                  "required": [
+                    "permissions"
+                  ],
+                  "properties": {
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "mail.send",
+                        "mail.read",
+                        "mail.read_domain",
+                        "admin.domains",
+                        "admin.accounts",
+                        "admin.aliases",
+                        "admin.groups",
+                        "admin.queue",
+                        "admin.sieve",
+                        "admin.impersonate",
+                        "internal.rpc"
+                      ]
+                    }
+                  }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/auth/forgot-password": {

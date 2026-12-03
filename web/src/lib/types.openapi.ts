@@ -13011,8 +13011,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupInfo"][];
+                    "application/json": {
+                        items: components["schemas"]["GroupInfo"][];
+                    };
                 };
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13084,8 +13100,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": {
+                        permissions: string[];
+                    };
                 };
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13182,8 +13214,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": {
+                        members: string[];
+                    };
                 };
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13247,8 +13295,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": {
+                        /**
+                         * @example [
+                         *       "mail.send",
+                         *       "mail.read",
+                         *       "mail.read_domain",
+                         *       "admin.domains",
+                         *       "admin.accounts",
+                         *       "admin.aliases",
+                         *       "admin.groups",
+                         *       "admin.queue",
+                         *       "admin.sieve",
+                         *       "admin.impersonate",
+                         *       "internal.rpc"
+                         *     ]
+                         */
+                        permissions: string[];
+                    };
                 };
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

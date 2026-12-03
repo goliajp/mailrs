@@ -138,7 +138,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     )
     .await;
     assert_eq!(status, 200, "{created}");
-    let (_, list) = call(Method::GET, "/api/admin/groups".into(), None).await;
+    let (_, list) = op(Method::GET, "/api/admin/groups".into(), None).await;
     let row = list["items"]
         .as_array()
         .unwrap()
@@ -148,6 +148,24 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
         .expect("listed");
     assert!(row["domain"].is_null());
     assert_eq!(row["is_builtin"], false);
+
+    for (path, field) in [
+        ("/api/admin/permissions".to_string(), "permissions"),
+        (
+            format!("/api/admin/groups/{}/permissions", created["id"]),
+            "permissions",
+        ),
+        (
+            format!("/api/admin/groups/{}/members", created["id"]),
+            "members",
+        ),
+        ("/api/admin/groups".to_string(), "items"),
+    ] {
+        assert_eq!(call(Method::GET, path.clone(), None).await.0, 401, "{path}");
+        let (status, result) = op(Method::GET, path.clone(), None).await;
+        assert_eq!(status, 200, "{path}");
+        assert!(result[field].is_array(), "{result}");
+    }
 
     // a builtin group refuses deletion and keeps its members; an ordinary
     // one goes
@@ -183,7 +201,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
         .0,
         204
     );
-    let (_, list) = call(Method::GET, "/api/admin/groups".into(), None).await;
+    let (_, list) = op(Method::GET, "/api/admin/groups".into(), None).await;
     assert!(
         list["items"]
             .as_array()

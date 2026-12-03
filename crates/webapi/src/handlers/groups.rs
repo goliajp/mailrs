@@ -13,15 +13,11 @@ use crate::handlers::complete::*;
 use crate::handlers::kevy_util::with_kevy;
 use mailrs_core_sidestate::families::group_purge;
 use mailrs_core_sidestate::families::permission_groups::{
-    self as groups, GROUPS_KEY, members_key, permissions_key,
+    self as groups, members_key, permissions_key,
 };
 
 pub async fn list_groups() -> Result<Json<serde_json::Value>, StatusCode> {
-    let vals = with_kevy(|c| hgetall_values(c, GROUPS_KEY))?;
-    let items: Vec<serde_json::Value> = vals
-        .into_iter()
-        .filter_map(|v| serde_json::from_slice(&v).ok())
-        .collect();
+    let items = with_kevy(|c| Ok(groups::directory_rows(c)?))?;
     Ok(Json(serde_json::json!({ "items": items })))
 }
 

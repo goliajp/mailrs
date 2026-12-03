@@ -29,6 +29,10 @@ pub fn members_key(id: impl Display) -> String {
 /// `is_builtin` existed lack them.
 pub fn parse_group(v: &[u8]) -> Option<GroupWire> {
     let j: serde_json::Value = serde_json::from_slice(v).ok()?;
+    group_from_json(&j)
+}
+
+fn group_from_json(j: &serde_json::Value) -> Option<GroupWire> {
     let text = |k: &str| j.get(k).and_then(|x| x.as_str());
     Some(GroupWire {
         id: j.get("id")?.as_i64()?,
@@ -43,14 +47,22 @@ pub fn parse_group(v: &[u8]) -> Option<GroupWire> {
     })
 }
 
-pub fn all_groups(conn: &mut Connection) -> KevyResult<Vec<GroupWire>> {
+pub fn directory_rows(conn: &mut Connection) -> KevyResult<Vec<serde_json::Value>> {
     let flat = conn.hgetall(GROUPS_KEY.as_bytes())?;
     Ok(flat
         .chunks_exact(2)
         .filter_map(|pair| {
-            let group = parse_group(&pair[1])?;
-            (pair[0] == group.id.to_string().as_bytes()).then_some(group)
+            let row: serde_json::Value = serde_json::from_slice(&pair[1]).ok()?;
+            let id = row["id"].as_i64()?;
+            (pair[0] == id.to_string().as_bytes()).then_some(row)
         })
+        .collect())
+}
+
+pub fn all_groups(conn: &mut Connection) -> KevyResult<Vec<GroupWire>> {
+    Ok(directory_rows(conn)?
+        .iter()
+        .filter_map(group_from_json)
         .collect())
 }
 
