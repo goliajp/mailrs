@@ -3,13 +3,10 @@
 //! in `tools_v2_batch1.rs`.
 
 use rmcp::ErrorData as McpError;
-use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::{tool, tool_router};
 
 use super::MailrsMcpService;
-use super::params_email_groups::EmailGroupIdParams;
-use crate::handlers::kevy_util::with_kevy;
 
 #[tool_router(router = tool_router_v2_batch2, vis = "pub")]
 impl MailrsMcpService {
@@ -31,28 +28,6 @@ impl MailrsMcpService {
                 "maildir_root": root,
             })
             .to_string(),
-        )]))
-    }
-
-    #[tool(
-        description = "List the members of a distribution email group by id. Admin-gated. Companion to list_email_groups."
-    )]
-    async fn get_email_group_members(
-        &self,
-        Parameters(params): Parameters<EmailGroupIdParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/email-groups/{id}/members")
-            .await?;
-        let key = mailrs_core_sidestate::families::email_groups::members_key(params.id);
-        let members = with_kevy(move |c| c.smembers(key.as_bytes()).map_err(std::io::Error::from))
-            .map_err(|_| McpError::internal_error("kevy read", None))?;
-        let items: Vec<String> = members
-            .into_iter()
-            .filter_map(|v| String::from_utf8(v).ok())
-            .collect();
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "group_id": params.id, "items": items }).to_string(),
         )]))
     }
 }

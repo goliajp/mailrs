@@ -63,16 +63,10 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
 }
 
 /// The MCP tools behind the same operations.
-const GUARDED_TOOLS: [(&str, &str); 2] = [
-    (
-        "create_email_group",
-        r#"{"address":"g@example.test","name":"G","members":[]}"#,
-    ),
-    (
-        "set_account_password",
-        r#"{"address":"x@example.test","password":"a long new passphrase"}"#,
-    ),
-];
+const GUARDED_TOOLS: [(&str, &str); 1] = [(
+    "set_account_password",
+    r#"{"address":"x@example.test","password":"a long new passphrase"}"#,
+)];
 
 fn error_of(body: &Value) -> &str {
     body["error"].as_str().unwrap_or("")
@@ -280,7 +274,7 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     let mut by_key = live.mcp(&key).await;
     let refused = by_key
         .tool(
-            "create_email_group",
+            GUARDED_TOOLS[0].0,
             serde_json::from_str(GUARDED_TOOLS[0].1).unwrap(),
         )
         .await;

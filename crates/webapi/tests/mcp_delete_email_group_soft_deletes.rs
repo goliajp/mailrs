@@ -33,8 +33,17 @@ async fn the_mcp_delete_soft_deletes_like_rest() {
     let before = team_keys(&mut net, gid);
 
     let mut mcp = live.mcp(&admin).await;
-    let done = mcp
-        .tool("delete_email_group", serde_json::json!({ "id": gid }))
+    assert!(
+        mcp.tool("delete_email_group", serde_json::json!({"id":gid}))
+            .await
+            .is_err()
+    );
+    let done = operator
+        .mcp_tool(
+            &live,
+            "delete_email_group",
+            serde_json::json!({ "id": gid }),
+        )
         .await
         .expect("delete_email_group");
     assert_eq!(done, serde_json::json!({ "ok": true }));
@@ -65,7 +74,7 @@ async fn the_mcp_delete_soft_deletes_like_rest() {
     assert_eq!(reply_seq(&live, r), 1, "the core's reply claim is kept");
     let soft = audit_rows(&mut net, group_purge::SOFT_DELETED);
     assert_eq!(soft.len(), 1, "{soft:?}");
-    assert_eq!(soft[0]["actor"], ADMIN);
+    assert_eq!(soft[0]["actor"], operator.id);
     assert_eq!(soft[0]["target"], gid.to_string());
     let pass = live.core.group_purge(true, None).await.expect("dry run");
     assert_eq!((pass.pending, pass.due), (1, 0));

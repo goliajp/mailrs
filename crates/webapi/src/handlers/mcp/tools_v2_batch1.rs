@@ -30,15 +30,4 @@ impl MailrsMcpService {
             serde_json::json!({ "items": items }).to_string(),
         )]))
     }
-
-    #[tool(description = "List every email distribution group (admin-gated).")]
-    async fn list_email_groups(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/email-groups").await?;
-        let items = with_kevy(mailrs_core_sidestate::families::email_groups::list)
-            .map_err(|_| McpError::internal_error("kevy read", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "items": items }).to_string(),
-        )]))
-    }
 }

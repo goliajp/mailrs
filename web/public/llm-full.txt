@@ -114,14 +114,16 @@ These tools use `POST /api/management/mcp` with the administrator session, Origi
 
 ### Email Group Management (Distribution Lists)
 
+These tools use `POST /api/management/mcp` with the administrator session, Origin and CSRF header.
+
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| list_email_groups | any authenticated | List all email groups with members. Returns address, domain, name, member list |
-| create_email_group | admin.accounts | Create email group. All members receive incoming mail and can reply as group address |
-| delete_email_group | admin.accounts | Delete an email group by ID |
-| get_email_group_members | any authenticated | List members of an email group |
-| add_email_group_member | admin.accounts | Add a member to an email group |
-| remove_email_group_member | admin.accounts | Remove a member from an email group |
+| list_email_groups | recent instance administrator | List all email groups with members. Returns address, domain, name, member list |
+| create_email_group | recent instance administrator | Create email group. All members receive incoming mail and can reply as group address |
+| delete_email_group | recent instance administrator | Delete an email group by ID |
+| get_email_group_members | recent instance administrator | List members of an email group |
+| add_email_group_member | recent instance administrator | Add a member to an email group |
+| remove_email_group_member | recent instance administrator | Remove a member from an email group |
 
 ### Webhook Management
 
@@ -373,9 +375,8 @@ Returns `{"id": "team@example.org"}`: an alias is identified by its source addre
 ```json
 {
   "address": "team@example.org",
-  "domain": "example.org",
   "name": "Team",
-  "description": "Engineering team distribution list"
+  "members": ["alice@example.org"]
 }
 ```
 

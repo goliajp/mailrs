@@ -43,10 +43,11 @@ pub use scopes::McpIdentity;
 
 mod params;
 pub(super) use params::{
-    AddAliasParams, AuditListConversationsParams, AuditReadThreadParams, DomainNameParams,
-    GreylistLocalAddParams, GreylistLocalRemoveParams, RemoveAliasParams, SetSystemConfigParams,
-    SystemConfigKeyParams,
+    AddAliasParams, AuditListConversationsParams, AuditReadThreadParams, CreateEmailGroupParams,
+    DomainNameParams, EmailGroupIdNumParams, GreylistLocalAddParams, GreylistLocalRemoveParams,
+    RemoveAliasParams, SetSystemConfigParams, SystemConfigKeyParams,
 };
+pub(super) use params_email_groups::{EmailGroupIdParams, EmailGroupMemberParams};
 mod params_email_groups;
 mod params_greylist;
 mod params_labels;
@@ -60,7 +61,6 @@ mod tools_v1_write;
 mod tools_v2_batch1;
 mod tools_v2_batch10;
 mod tools_v2_batch11;
-mod tools_v2_batch12;
 mod tools_v2_batch13;
 mod tools_v2_batch14;
 mod tools_v2_batch15;
@@ -115,7 +115,6 @@ impl MailrsMcpService {
             + Self::tool_router_v2_batch9()
             + Self::tool_router_v2_batch10()
             + Self::tool_router_v2_batch11()
-            + Self::tool_router_v2_batch12()
             + Self::tool_router_v2_batch13()
             + Self::tool_router_v2_batch14()
             + Self::tool_router_v2_batch15()

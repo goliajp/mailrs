@@ -121,8 +121,9 @@ async fn group_and_account_writes_leave_one_row_each() {
 
     // email groups over MCP
     let mut mcp = live.mcp(&token).await;
-    let g = mcp
-        .tool(
+    let g = operator
+        .mcp_tool(
+            &live,
             "create_email_group",
             json!({ "address": "desk@example.test", "name": "Desk" }),
         )
@@ -130,20 +131,38 @@ async fn group_and_account_writes_leave_one_row_each() {
         .expect("create");
     let mid = g["id"].as_i64().unwrap();
     let member = json!({ "group_id": mid.to_string(), "address": "b@example.test" });
-    mcp.tool("add_email_group_member", member.clone())
+    operator
+        .mcp_tool(&live, "add_email_group_member", member.clone())
         .await
         .expect("add member");
-    mcp.tool("remove_email_group_member", member)
+    operator
+        .mcp_tool(&live, "remove_email_group_member", member)
         .await
         .expect("remove member");
-    mcp.tool("delete_email_group", json!({ "id": mid }))
+    operator
+        .mcp_tool(&live, "delete_email_group", json!({ "id": mid }))
         .await
         .expect("delete");
     let mid = mid.to_string();
-    one_by(ADMIN, "email_group.create", &mid, "desk@example.test");
-    one_by(ADMIN, "email_group.member_add", &mid, "b@example.test");
-    one_by(ADMIN, "email_group.member_remove", &mid, "b@example.test");
-    one_on(ADMIN, "email_group.soft_deleted", &mid);
+    one_by(
+        &operator.id,
+        "email_group.create",
+        &mid,
+        "desk@example.test",
+    );
+    one_by(
+        &operator.id,
+        "email_group.member_add",
+        &mid,
+        "b@example.test",
+    );
+    one_by(
+        &operator.id,
+        "email_group.member_remove",
+        &mid,
+        "b@example.test",
+    );
+    one_on(&operator.id, "email_group.soft_deleted", &mid);
 
     // permission groups over REST
     let (status, pg) = op(
