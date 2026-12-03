@@ -13,7 +13,8 @@ import sys
 
 
 def run(command, data=None, cwd=None):
-    return subprocess.run(command, input=data, stdout=subprocess.PIPE, check=True, cwd=cwd).stdout
+    return subprocess.run(command, input=data, stdin=subprocess.DEVNULL if data is None else None,
+                          stdout=subprocess.PIPE, check=True, cwd=cwd).stdout
 
 
 def host(args, operation, payload=None):

@@ -42,12 +42,12 @@ def main():
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                    "--entrypoint", "mailrs-bootstrap-admin", args.core_service]
         if args.status:
-            subprocess.run([*command, "installation-status"], check=True)
+            subprocess.run([*command, "installation-status"], stdin=subprocess.DEVNULL, check=True)
             return
         if args.username is not None:
-            subprocess.run([*command, "init", args.username], check=True)
+            subprocess.run([*command, "init", args.username], stdin=subprocess.DEVNULL, check=True)
         elif args.add_instance_admin is not None:
-            subprocess.run([*command, "add-instance-admin", args.add_instance_admin], check=True)
+            subprocess.run([*command, "add-instance-admin", args.add_instance_admin], stdin=subprocess.DEVNULL, check=True)
         if args.enrollment_file is not None:
             token = secrets.token_urlsafe(32).encode("ascii") + b"\n"
             fd = os.open(args.enrollment_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
