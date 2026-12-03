@@ -941,11 +941,14 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/ServiceRequestId" }
+            },
             "description": "Message accepted for delivery",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResult"
+                  "$ref": "#/components/schemas/SendMessageResponse"
                 }
               }
             }
@@ -1539,6 +1542,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/ServiceRequestId" }
+            },
             "description": "List of conversations",
             "content": {
               "application/json": {
@@ -1879,6 +1885,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/ServiceRequestId" }
+            },
             "description": "List of messages in the thread",
             "content": {
               "application/json": {
@@ -20857,6 +20866,16 @@
     }
   },
   "components": {
+    "headers": {
+      "ServiceRequestId": {
+        "description": "Server-generated request identifier returned for authorized mailbox service credentials. Matches request_id in the service audit record.",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
     "securitySchemes": {
       "adminSession": {
         "type": "apiKey",
@@ -21994,6 +22013,25 @@
           "action",
           "flags"
         ]
+      },
+      "SendMessageResponse": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "success"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "RFC 5322 Message-ID assigned to the accepted message."
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "SendMessageRequest": {
         "type": "object",

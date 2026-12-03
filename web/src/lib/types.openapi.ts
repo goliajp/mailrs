@@ -10106,6 +10106,12 @@ export interface components {
             /** @description Bitmask of flags to modify */
             flags: number;
         };
+        SendMessageResponse: {
+            /** @description RFC 5322 Message-ID assigned to the accepted message. */
+            message_id: string;
+            success: boolean;
+            message?: string;
+        };
         SendMessageRequest: {
             /** @description Sender email address */
             from: string;
@@ -11051,7 +11057,10 @@ export interface components {
     responses: never;
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Server-generated request identifier returned for authorized mailbox service credentials. Matches request_id in the service audit record. */
+        ServiceRequestId: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -11441,10 +11450,11 @@ export interface operations {
             /** @description Message accepted for delivery */
             200: {
                 headers: {
+                    "X-Request-ID": components["headers"]["ServiceRequestId"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResult"];
+                    "application/json": components["schemas"]["SendMessageResponse"];
                 };
             };
             /** @description Invalid request */
@@ -11829,6 +11839,7 @@ export interface operations {
             /** @description List of conversations */
             200: {
                 headers: {
+                    "X-Request-ID": components["headers"]["ServiceRequestId"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -11979,6 +11990,7 @@ export interface operations {
             /** @description List of messages in the thread */
             200: {
                 headers: {
+                    "X-Request-ID": components["headers"]["ServiceRequestId"];
                     [name: string]: unknown;
                 };
                 content: {
