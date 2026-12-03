@@ -7,6 +7,7 @@ pub mod enrollment;
 mod factor;
 pub mod key_inventory;
 pub mod login;
+mod override_inventory;
 pub mod recovery;
 pub mod service_grants;
 pub mod services;
@@ -208,6 +209,7 @@ pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
         }
         [cmd] if cmd == "after-restore" => login::host_after_restore(),
         [cmd] if cmd == "review-legacy-aliases" => alias_review::host(),
+        [cmd] if cmd == "inventory-web-overrides" => override_inventory::host(),
         [cmd] if cmd == "inventory-agent-keys" => key_inventory::host_inventory(),
         [cmd, name] if cmd == "init" => host_init(name),
         [cmd, name] if cmd == "enroll" => host_enroll(name),

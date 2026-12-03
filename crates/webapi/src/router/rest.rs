@@ -97,14 +97,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     axum::Router::new()
         .merge(directory::directory_routes())
         .route(
-            "/api/admin/ownerless-threads",
-            get(handlers::admin_ownerless::list),
-        )
-        .route(
-            "/api/admin/ownerless-threads/{thread_id}",
-            axum::routing::delete(handlers::admin_ownerless::delete),
-        )
-        .route(
             "/api/reset-codes/{address}",
             get(handlers::reset_code::status).post(handlers::reset_code::issue),
         )
@@ -468,6 +460,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/reports/{report_id}/dismiss",
             post(handlers::scam_report::dismiss),
+        )
+        .route(
+            "/api/admin/ownerless-threads",
+            get(handlers::admin_ownerless::list),
+        )
+        .route(
+            "/api/admin/ownerless-threads/{thread_id}",
+            axum::routing::delete(handlers::admin_ownerless::delete),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

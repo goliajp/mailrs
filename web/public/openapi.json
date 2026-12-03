@@ -11784,7 +11784,7 @@
     "/api/admin/ownerless-threads": {
       "get": {
         "operationId": "listOwnerlessThreads",
-        "summary": "Conversations nobody holds: the shared record is there, but no account has the conversation. Super administrators only",
+        "summary": "List conversations with no mailbox owner",
         "tags": [
           "Admin"
         ],
@@ -11832,15 +11832,24 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Requires an instance management session."
       }
     },
     "/api/admin/ownerless-threads/{thread_id}": {
       "delete": {
         "operationId": "deleteOwnerlessThread",
-        "summary": "Delete one conversation nobody holds, for good, and record it in the audit log. Super administrators only, after a recent password confirmation",
+        "summary": "Delete a conversation after rechecking that it has no mailbox owner",
         "tags": [
           "Admin"
         ],
@@ -11848,6 +11857,14 @@
           {
             "name": "thread_id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -11879,7 +11896,7 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "404": {
             "description": "No such conversation"
@@ -11889,8 +11906,17 @@
           },
           "503": {
             "description": "Deleted, but the audit row could not be written"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Requires recent management passkey verification, the configured management Origin and the session CSRF token. Records the request before deleting."
       }
     },
     "/api/admin/rejudge/batches": {

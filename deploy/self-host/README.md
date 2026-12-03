@@ -457,6 +457,16 @@ docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core in
 
 The JSON report counts persisted scope categories, malformed rows or index entries, older unhashed indexes, rows or indexes with a missing counterpart, and extra indexes that point to the same row. It emits counts only. A successful exit means the scan finished. Review every anomaly before migrating grants. The report also counts directory entries and key records whose exact owner address is absent from that directory. A store read error, including an unexpected storage type, fails the scan without a partial report.
 
+### Inventory historical Web API permission overrides
+
+Use the same isolated shared-store snapshot and account directory to inspect the documents written by the 2.x Web API.
+
+```sh
+docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core inventory-web-overrides < accounts.json
+```
+
+The report counts documents containing grants, denials, privileged grants, unrecognized formats, mixed-case addresses and addresses absent from the directory. Categories can overlap. Review these counts separately from effective PostgreSQL overrides, which are stored in SQL, and from permission groups. The Web API accepted arbitrary JSON, so treating its stored documents as approved authorizations during migration could activate previously ineffective privileges.
+
 ### Existing 2.x mailbox administrator
 
 Create the administrator’s mailbox with `create-mailbox.py` and confirm that its owner can sign in. During a maintenance window, run the following command from the installation kit, using the mailbox address you used at creation. Both commands accept an internationalized domain in Unicode or ASCII form:

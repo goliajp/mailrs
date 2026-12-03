@@ -1,14 +1,17 @@
-//! A conversation nobody holds is listed for the super administrator and
-//! deleted one at a time, after a recent password confirmation, leaving an
+//! A conversation nobody holds is listed for the instance administrator and
+//! deleted one at a time, after a recent management verification, leaving an
 //! audit row. One somebody holds is refused with 409; nobody else reaches
 //! either route.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use mailrs_mailbox_kevy::{MessageArrival, UserMessageFacts, keys};
 use reqwest::Method;
 
-const KEVY: &str = "mem://webapi-ownerless-threads";
 const ROOT: &str = "root@example.test";
 const ADMIN: &str = "admin@example.test";
 const ALICE: &str = "alice@example.test";
@@ -41,9 +44,13 @@ fn deliver(live: &live::Live, tid: &str, mid: &str) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn only_the_super_administrator_deletes_what_nobody_holds() {
+    let (_service, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    unsafe {
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+        std::env::set_var("MAILRS_KEVY_URL", &url)
+    };
+    let live = live::start(&url).await;
     for who in [ROOT, ADMIN, ALICE] {
         live.add_account(who, PW).await;
     }
@@ -68,12 +75,13 @@ async fn only_the_super_administrator_deletes_what_nobody_holds() {
     let orphan = "/api/admin/ownerless-threads/t-orphan@x.test";
     let held = "/api/admin/ownerless-threads/t-held@x.test";
 
-    for who in [&admin, &alice] {
-        assert_eq!(live.call(Method::GET, list, who, None).await.0, 403);
-        assert_eq!(live.call(Method::DELETE, orphan, who, None).await.0, 403);
+    let operator = operator::operator(&live, &url).await;
+    for who in [&root, &admin, &alice] {
+        assert_eq!(live.call(Method::GET, list, who, None).await.0, 401);
+        assert_eq!(live.call(Method::DELETE, orphan, who, None).await.0, 401);
     }
 
-    let (status, got) = live.call(Method::GET, list, &root, None).await;
+    let (status, got) = operator.call(&live, Method::GET, list, None).await;
     assert_eq!(status, 200, "{got}");
     assert_eq!(got["count"], 1, "{got}");
     // it looked at both conversations, the held one and the ownerless one
@@ -82,20 +90,45 @@ async fn only_the_super_administrator_deletes_what_nobody_holds() {
     assert_eq!(got["items"][0]["id_prefix"], "t-orphan");
     assert_eq!(got["items"][0]["messages"], 1);
 
-    let (status, body) = live.call(Method::DELETE, orphan, &root, None).await;
+    let denied = live
+        .http
+        .delete(format!("{}{orphan}", live.base))
+        .header("cookie", &operator.cookie)
+        .header("origin", operator::ORIGIN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 403);
+    let mut db = kevy_client::Connection::connect(&url).unwrap();
+    let counter = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let saved = db.get(counter).unwrap();
+    db.set(counter, b"invalid counter").unwrap();
     assert_eq!(
-        (status, body["error"].as_str()),
-        (403, Some("confirm_required")),
-        "{body}"
+        operator.call(&live, Method::DELETE, orphan, None).await.0,
+        503
     );
-    live.confirm(&root, PW).await;
-    assert_eq!(live.call(Method::DELETE, held, &root, None).await.0, 409);
-    let (status, body) = live.call(Method::DELETE, orphan, &root, None).await;
+    if let Some(saved) = saved {
+        db.set(counter, &saved).unwrap();
+    } else {
+        db.del(&[counter]).unwrap();
+    }
+    assert_eq!(
+        operator.call(&live, Method::GET, list, None).await.1["count"],
+        1
+    );
+    assert_eq!(
+        operator.call(&live, Method::DELETE, held, None).await.0,
+        409
+    );
+    let (status, body) = operator.call(&live, Method::DELETE, orphan, None).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["messages"], 1);
-    assert_eq!(live.call(Method::DELETE, orphan, &root, None).await.0, 404);
+    assert_eq!(
+        operator.call(&live, Method::DELETE, orphan, None).await.0,
+        404
+    );
 
-    let (_, got) = live.call(Method::GET, list, &root, None).await;
+    let (_, got) = operator.call(&live, Method::GET, list, None).await;
     assert_eq!(got["count"], 0, "{got}");
     let log = live.audit_facts("ownerless_thread.delete");
     let rows: Vec<_> = log
@@ -103,7 +136,15 @@ async fn only_the_super_administrator_deletes_what_nobody_holds() {
         .filter(|r| r["target"] == "t-orphan@x.test")
         .collect();
     assert_eq!(rows.len(), 1, "{log:?}");
-    assert_eq!(rows[0]["actor"], ROOT);
+    let (_, session) = operator
+        .call(&live, Method::GET, "/api/management/session", None)
+        .await;
+    assert_eq!(rows[0]["actor"], session["id"]);
+    assert!(
+        live.audit_facts("ownerless_thread.delete.requested")
+            .iter()
+            .any(|row| row["actor"] == session["id"] && row["target"] == "t-orphan@x.test")
+    );
     assert_eq!(rows[0]["detail"], "messages=1");
     assert!(
         live.mailbox

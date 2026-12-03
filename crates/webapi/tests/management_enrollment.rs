@@ -879,6 +879,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/rbl-status",
         "/api/admin/reputation",
         "/api/admin/spam-feedback-stats",
+        "/api/admin/ownerless-threads",
         "/api/admin/reports/pending",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
@@ -888,6 +889,16 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
+    let refused = live
+        .http
+        .delete(format!("{}/api/admin/ownerless-threads/sample", live.base))
+        .header("origin", origin)
+        .header("cookie", &cookie)
+        .header("x-mailrs-admin-csrf", csrf)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 403);
     let observations = "/api/admin/screening/observations";
     assert_eq!(get(observations, &cookie).await.unwrap().status(), 403);
     for path in [

@@ -198,6 +198,8 @@ pub fn thread_user(user: &str, tid: &str) -> String {
 
 /// Key-prefix domain the `threaduser` table is declared over.
 pub const THREAD_USER_PREFIX: &[u8] = b"mailrs:threaduser:";
+/// Membership rows by thread, including accounts created during an operator's scan.
+pub const IDX_THREAD_USER_BY_TID: &[u8] = b"mailrs_threaduser_by_tid";
 
 /// Every per-user thread index the legacy zset layer maintains.
 ///

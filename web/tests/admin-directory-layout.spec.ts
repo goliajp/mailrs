@@ -120,7 +120,7 @@ for (const width of [390, 1024, 1530]) {
   })
 }
 
-for (const width of [390, 2160]) {
+for (const width of [390, 1024, 2160]) {
   test(`every management page uses the same content bounds at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000)
     await page.setViewportSize({ width, height: 900 })
@@ -141,6 +141,15 @@ for (const width of [390, 2160]) {
       if (path === '/api/auth/me') return route.fulfill({ json: profile })
       if (path === '/api/management/session')
         return route.fulfill({ json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'test-management' } })
+      if (path === '/api/admin/reports/pending') {
+        const subject = 'long-subject-'.repeat(22)
+        return route.fulfill({ json: { items: [{
+          subject, from: 'sender@example.test', sender_domain: 'example.test',
+          reporter: profile.address, samples: [{ user: profile.address, subject, from: 'sender@example.test' }],
+          outcome: { at: 1780000000, decided_at: 0, grounds: [], inboxes: 1, message_id: 'message',
+            report_id: 'report', state: 'waiting', taken_back: 0, thread_id: 'thread', waits: ['no_ground'] },
+        }] } })
+      }
       if (path === '/api/admin/queues')
         return route.fulfill({
           json: {
@@ -188,7 +197,15 @@ for (const width of [390, 2160]) {
         )
       )
       for (const path of paths) {
-        await page.goto(path)
+        if (area === 'settings') {
+          const tab = new URL(path, page.url()).searchParams.get('tab')
+          const target = items.and(menu.locator(`[id$="-tab-${tab}"]`))
+          await target.click()
+          await expect(target).toHaveAttribute('aria-selected', 'true')
+        } else {
+          await menu.locator(`a[href="${path}"]`).click()
+          await expect.poll(() => new URL(page.url()).pathname).toBe(path)
+        }
         const region = page.locator(
           'main[role=region]:visible:has(> header > h2):not(:has(> div > [role=status][aria-busy=true]))'
         )
@@ -197,6 +214,11 @@ for (const width of [390, 2160]) {
         const body = region.locator(':scope > header + div')
         await expect(header).toBeVisible()
         await expect(body).toBeVisible()
+        if (path === '/admin/reports') {
+          const sample = body.getByText('long-subject-'.repeat(22), { exact: true })
+          await expect(sample).toBeVisible()
+          expect(await sample.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+        }
         const h = (await header.boundingBox())!
         const b = (await body.boundingBox())!
         expect([h.x, h.y, h.width]).toEqual(baseline ?? [h.x, h.y, h.width])

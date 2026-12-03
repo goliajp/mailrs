@@ -192,3 +192,48 @@ fn a_conversation_another_account_still_holds_is_not_ownerless() {
         OwnerlessDelete::Held
     );
 }
+
+#[test]
+fn a_reader_absent_from_the_preflight_scan_keeps_the_conversation() {
+    let s = store();
+    deliver(&s, "first@x.com", "t", "m", 100);
+    orphan(&s, "first@x.com", "t", &["m"]);
+    let users = ["first@x.com".to_string()];
+    for key in [
+        keys::thread_user("new@x.com", "t"),
+        keys::user_message("new@x.com", "m"),
+    ] {
+        s.store()
+            .hset(key.as_bytes(), &[(b"tid".as_slice(), b"t".as_slice())])
+            .unwrap();
+        assert_eq!(
+            s.delete_if_nobodys("t", &users).unwrap(),
+            OwnerlessDelete::Held
+        );
+        assert_eq!(shared_keys_left(&s, "t", "m"), 3);
+        s.store().del(&[key.as_bytes()]).unwrap();
+    }
+}
+
+#[test]
+fn replacing_one_message_with_another_invalidates_the_delete_snapshot() {
+    let s = store();
+    deliver(&s, "reader@x.com", "t", "original", 100);
+    orphan(&s, "reader@x.com", "t", &["original"]);
+    let index = keys::thread_messages("t");
+    s.store().zrem(index.as_bytes(), &[b"original"]).unwrap();
+    s.store()
+        .zadd(index.as_bytes(), &[(101., b"replacement")])
+        .unwrap();
+    assert_eq!(
+        s.delete_snapshot("t", &[], &["original".into()]).unwrap(),
+        OwnerlessDelete::Held
+    );
+    assert_eq!(shared_keys_left(&s, "t", "original"), 3);
+    assert!(
+        s.store()
+            .zscore(index.as_bytes(), b"replacement")
+            .unwrap()
+            .is_some()
+    );
+}

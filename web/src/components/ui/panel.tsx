@@ -8,7 +8,7 @@ type PanelProps =
 
 export function Panel(props: PanelProps) {
   const style = cn(
-    'border-border rounded-lg border',
+    'border-border min-w-0 rounded-lg border wrap-anywhere',
     props.as === 'ul' ? 'divide-border divide-y' : 'p-4',
     props.className
   )

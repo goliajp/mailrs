@@ -46,7 +46,7 @@ struct Account {
     address: String,
 }
 
-fn owners(input: impl io::Read) -> io::Result<HashSet<String>> {
+pub(super) fn owners(input: impl io::Read) -> io::Result<HashSet<String>> {
     let list: Accounts = serde_json::from_reader(input)?;
     let mut owners = HashSet::new();
     for account in list.items {

@@ -1330,22 +1330,19 @@ accepts action and reason; start and extend also require for_secs.
 Writes require the management origin, CSRF header and recent authentication.
 The daemon records the installation administrator ID supplied by Web.
 
-### Conversations Nobody Holds (super administrator only)
+### Conversations Nobody Holds
 
-A conversation whose shared record outlived every account's copy cannot be
-deleted from any mailbox. The super administrator lists them, and deletes
-them one at a time after a recent password confirmation; each delete is
-for good and leaves one audit row (`ownerless_thread.delete`). Not
-available to agent keys or MCP.
+An instance administrator can list shared conversations whose last mailbox copy
+has disappeared. Deleting one requires recent management passkey verification.
+The server records the request before deletion and records a completed deletion
+as `ownerless_thread.delete`. A conversation with an owner returns 409.
 
 ```
-# list: {"count", "items": [{"thread_id", "id_prefix", "messages", "latest_at"}]}
-curl https://mail.example.org/api/admin/ownerless-threads \
-  -H "Authorization: Bearer <session>"
+curl https://mail.example.org/api/admin/ownerless-threads -b "$ADMIN_COOKIE_JAR"
 
-# delete one (409 when somebody holds it, 404 when there is none)
 curl -X DELETE https://mail.example.org/api/admin/ownerless-threads/{thread_id} \
-  -H "Authorization: Bearer <session>"
+  -b "$ADMIN_COOKIE_JAR" -H "Origin: https://mail.example.org" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF"
 ```
 
 ### Reporting a Scam

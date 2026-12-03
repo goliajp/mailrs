@@ -5926,7 +5926,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Conversations nobody holds: the shared record is there, but no account has the conversation. Super administrators only */
+        /**
+         * List conversations with no mailbox owner
+         * @description Requires an instance management session.
+         */
         get: operations["listOwnerlessThreads"];
         put?: never;
         post?: never;
@@ -5946,7 +5949,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete one conversation nobody holds, for good, and record it in the audit log. Super administrators only, after a recent password confirmation */
+        /**
+         * Delete a conversation after rechecking that it has no mailbox owner
+         * @description Requires recent management passkey verification, the configured management Origin and the session CSRF token. Records the request before deleting.
+         */
         delete: operations["deleteOwnerlessThread"];
         options?: never;
         head?: never;
@@ -17802,7 +17808,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17814,7 +17827,9 @@ export interface operations {
     deleteOwnerlessThread: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 thread_id: string;
             };
@@ -17837,7 +17852,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

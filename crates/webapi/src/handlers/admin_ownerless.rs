@@ -1,6 +1,6 @@
-//! Conversations nobody holds, for the super administrator: list them, and
+//! Conversations nobody holds, for the instance administrator: list them, and
 //! delete one at a time. A delete cannot be undone, so it needs a recent
-//! password confirmation and leaves one audit row per conversation.
+//! management verification and records the request before deleting.
 //!
 //! - `GET /api/admin/ownerless-threads`
 //! - `DELETE /api/admin/ownerless-threads/{thread_id}`
@@ -12,7 +12,7 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 
 use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 /// The start of a conversation id, enough to tell rows apart in a report
 /// without writing out a Message-ID.
@@ -49,11 +49,16 @@ pub async fn list(
 /// DELETE /api/admin/ownerless-threads/{thread_id} — 409 when somebody
 /// holds it, 404 when there is no such conversation.
 pub async fn delete(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(thread_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    audit::record_required(
+        &operator.id,
+        "ownerless_thread.delete.requested",
+        &thread_id,
+        "",
+    )?;
     let gone = state
         .core
         .delete_ownerless_thread(&thread_id)
@@ -61,7 +66,7 @@ pub async fn delete(
         .map_err(crate::handlers::admin::map_err)?;
     let detail = format!("messages={}", gone.messages);
     crate::handlers::audit::record_required(
-        &actor,
+        &operator.id,
         "ownerless_thread.delete",
         &thread_id,
         &detail,

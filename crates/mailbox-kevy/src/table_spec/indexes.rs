@@ -76,6 +76,13 @@ impl KevyMailboxStore {
             keys::USER_MESSAGE_GROUP_FIELD,
         );
         let _ = s.idx_create(
+            keys::IDX_THREAD_USER_BY_TID,
+            keys::THREAD_USER_PREFIX,
+            b"tid",
+            IndexValType::Str,
+            IndexKind::Range,
+        );
+        let _ = s.idx_create(
             keys::IDX_USERMSG_BY_TID,
             keys::USER_MESSAGE_PREFIX,
             b"tid",
