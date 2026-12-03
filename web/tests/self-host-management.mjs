@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory, exerciseMailbox, ownership, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, verificationCode, directory, exerciseMailbox, ownership, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -66,6 +66,8 @@ try {
   await page.waitForURL(`${origin}/admin/login?reauth`)
   stage = 'start a login with the registered passkey'
   await page.locator('#management-login-name').fill(username)
+  if (verificationCode)
+    await page.getByLabel('Authenticator or backup code (if enrolled)').fill(verificationCode)
   const signedIn = page.waitForResponse(r => r.url() === `${origin}/api/management/login/finish`)
   await page.locator('button[type=submit]').click()
   stage = 'receive a management login assertion response'

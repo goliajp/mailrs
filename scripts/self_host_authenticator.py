@@ -20,6 +20,26 @@ def code(key):
     return f"{number % 1_000_000:06}"
 
 
+def enroll_management(origin, headers):
+    def post(path, body):
+        req = Request(origin + "/api/management/authenticator/" + path,
+                      json.dumps(body).encode(), headers, method="POST")
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+
+    setup = post("start", {})
+    codes = post("finish", {"flow": setup["flow"], "code": code(setup["secret"])})["backup_codes"]
+    if len(codes) != 8 or len(set(codes)) != 8:
+        raise RuntimeError("Administrator enrollment did not issue eight distinct backup codes")
+    try:
+        with urlopen(Request(origin + "/api/management/session", headers=headers), timeout=10):
+            raise RuntimeError("Previous management session survived authenticator enrollment")
+    except HTTPError as error:
+        if error.code != 401:
+            raise
+    return codes[0]
+
+
 def enroll(stack, api, origin, address, password):
     setup = api("POST", "/api/auth/totp/setup", {})
     uri = urlsplit(setup["otpauth_url"])

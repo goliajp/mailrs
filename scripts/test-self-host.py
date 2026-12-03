@@ -36,6 +36,7 @@ from urllib.request import Request, urlopen
 import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
 from self_host_browser import browser_check
+from self_host_authenticator import enroll_management
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 import self_host_service_consent
 from self_host_dav import check_dav
@@ -523,7 +524,10 @@ def read_installation_audit(stack, mailbox_token, **query):
 
 def installation_headers(stack, mailbox_token, origin):
     read_installation_audit(stack, mailbox_token, limit=1)
-    cookie = stack.audit_session
+    return management_headers(stack, stack.audit_session, origin)
+
+
+def management_headers(stack, cookie, origin):
     headers = {"Cookie": cookie["name"] + "=" + cookie["value"],
                "Content-Type": "application/json", "Origin": "https://" + stack.env["MAILRS_HOSTNAME"]}
     with urlopen(Request(origin + "/api/management/session", headers=headers), timeout=5) as response:
@@ -1579,6 +1583,9 @@ def check_owner_kit(stack, identity):
         run([sys.executable, stack.install / "setup-admin.py", "--add-instance-admin", successor,
              "--enrollment-file", enrollment], env=stack.env)
         enrolled = console(successor, grant=enrollment.read_text().strip(), auditQuery={})
+        origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
+        headers, successor_id = management_headers(stack, enrolled["session"], origin)
+        backup_code = enroll_management(origin, headers)
         offer = console(username, grant=grant.read_text().strip(), ownership={"recipient": successor})
         if offer["from"] != identity["founding_admin_id"]:
             raise RuntimeError("Owner kit failed to recover the founding identity")
@@ -1587,7 +1594,9 @@ def check_owner_kit(stack, identity):
         invoke("stage-handoff", *transferred, "--proof-file", proof)
         if proof.stat().st_mode & 0o077 or json.loads(invoke("status"))["owner_id"] != offer["from"]:
             raise RuntimeError("Staging should retain the existing owner and protect the acceptance proof")
-        console(successor, credential=enrolled["credential"],
+        if successor_id != offer["to"]:
+            raise RuntimeError("Enrolled authenticator belongs to a different successor")
+        console(successor, credential=enrolled["credential"], verificationCode=backup_code,
                 ownership={"offer": offer["offer"], "proof": proof.read_text().strip()})
         status = json.loads(invoke("status"))
         if status["owner_id"] != offer["to"] or status["username"] != successor or status["remaining"] != 7:
@@ -1596,6 +1605,8 @@ def check_owner_kit(stack, identity):
         invoke("redeem", *transferred, "--number", "1", "--enrollment-file", directory / "used", success=False)
         recovered = directory / "successor-recovery"
         invoke("redeem", *transferred, "--number", "2", "--enrollment-file", recovered)
+        # Simulate losing both the passkey and second factor. Only the new
+        # custodian's encrypted recovery kit can authorize this enrollment.
         if console(successor, grant=recovered.read_text().strip(), directory=[username, successor])["id"] != offer["to"]:
             raise RuntimeError("Recovery did not retain the new owner's administrator ID")
         return offer["to"]
