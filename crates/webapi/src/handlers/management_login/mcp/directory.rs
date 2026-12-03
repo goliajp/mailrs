@@ -2,7 +2,10 @@
 use super::{ManagementTools, refused, result};
 use crate::handlers::{
     admin_directory as api,
-    mcp::{AddAliasParams, DomainNameParams, RemoveAliasParams, ok_result},
+    mcp::{
+        AccountGroupParams, AddAliasParams, AddressParams, DomainNameParams, RemoveAliasParams,
+        ok_result,
+    },
 };
 use axum::{
     Extension, Json,
@@ -91,6 +94,65 @@ impl ManagementTools {
             State(self.state.clone()),
             Extension(self.operator.clone()),
             Path(p.source_address),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(ok_result())
+    }
+
+    #[tool(description = "List mailbox permission groups.")]
+    async fn list_groups(&self) -> Result<CallToolResult, ErrorData> {
+        Ok(result(
+            crate::handlers::groups::list_groups()
+                .await
+                .map_err(refused)?
+                .0,
+        ))
+    }
+
+    #[tool(
+        description = "Read an account's effective mailbox permissions, groups and sender addresses."
+    )]
+    async fn get_account_permissions(
+        &self,
+        Parameters(p): Parameters<AddressParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let perms = self
+            .state
+            .core
+            .effective_permissions(&p.address.to_ascii_lowercase())
+            .await
+            .map_err(|e| refused(crate::handlers::admin::map_err(e)))?;
+        Ok(result(
+            serde_json::json!({"address":perms.address,"permissions":perms.permissions,"groups":perms.groups,"is_super":perms.is_super,"send_as":perms.send_as}),
+        ))
+    }
+
+    #[tool(description = "Add an active account to a mailbox permission group.")]
+    async fn add_account_to_group(
+        &self,
+        Parameters(p): Parameters<AccountGroupParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        use crate::handlers::groups::{AddGroupMemberRequest, add_group_member};
+        add_group_member(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+            Path(p.group_id),
+            Json(AddGroupMemberRequest { address: p.address }),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(ok_result())
+    }
+
+    #[tool(description = "Remove an account from a mailbox permission group.")]
+    async fn remove_account_from_group(
+        &self,
+        Parameters(p): Parameters<AccountGroupParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        crate::handlers::groups::remove_group_member(
+            Extension(self.operator.clone()),
+            Path((p.group_id, p.address)),
         )
         .await
         .map_err(refused)?;

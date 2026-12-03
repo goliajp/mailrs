@@ -209,15 +209,22 @@ pub async fn delete_account_sieve(
 pub async fn reconcile_maildir(
     Extension(operator): Extension<ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    super::audit::record_required(&operator.id, "maildir.count", "", "")?;
-    let root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
-    let (users_scanned, messages_seen) = scan_maildir(root)
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let (_, users_scanned, messages_seen) = audited_maildir_counts(&operator).await?;
     Ok(Json(serde_json::json!({
         "users_scanned": users_scanned,
         "messages_seen": messages_seen,
     })))
+}
+
+pub(crate) async fn audited_maildir_counts(
+    operator: &ManagementAdministrator,
+) -> Result<(String, u64, u64), StatusCode> {
+    super::audit::record_required(&operator.id, "maildir.count", "", "")?;
+    let root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
+    let (users_scanned, messages_seen) = scan_maildir(root.clone())
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok((root, users_scanned, messages_seen))
 }
 
 /// `(mailboxes, message files)` under a maildir root laid out as

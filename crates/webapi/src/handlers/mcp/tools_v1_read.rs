@@ -446,19 +446,4 @@ impl MailrsMcpService {
             serde_json::json!({ "signatures": items }).to_string(),
         )]))
     }
-
-    #[tool(description = "List all accounts (requires an admin permission).")]
-    async fn list_accounts(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/accounts").await?;
-        let resp = self
-            .state
-            .core
-            .list_accounts()
-            .await
-            .map_err(|e| McpError::internal_error(format!("list_accounts: {e}"), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::to_string(&resp).unwrap_or_default(),
-        )]))
-    }
 }

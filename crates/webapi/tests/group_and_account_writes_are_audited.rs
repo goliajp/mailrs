@@ -194,14 +194,42 @@ async fn group_and_account_writes_leave_one_row_each() {
     )
     .await;
     assert_eq!(status, 204);
+    live.add_account("d@example.test", "pw").await;
     // membership over MCP
     let member = json!({ "group_id": pid.parse::<i64>().unwrap(), "address": "d@example.test" });
-    mcp.tool("add_account_to_group", member.clone())
+    assert!(
+        mcp.tool("add_account_to_group", member.clone())
+            .await
+            .is_err()
+    );
+    operator
+        .mcp_tool(&live, "add_account_to_group", member.clone())
         .await
         .expect("add to group");
-    mcp.tool("remove_account_from_group", member)
+    operator
+        .mcp_tool(&live, "remove_account_from_group", member)
         .await
         .expect("remove from group");
+    let groups = operator
+        .mcp_tool(&live, "list_groups", json!({}))
+        .await
+        .unwrap();
+    assert!(
+        groups["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["name"] == "ops")
+    );
+    let effective = operator
+        .mcp_tool(
+            &live,
+            "get_account_permissions",
+            json!({"address":"d@example.test"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(effective["address"], "d@example.test");
     let (status, _) = op(Method::DELETE, format!("/api/admin/groups/{pid}"), None).await;
     assert_eq!(status, 204);
     one_by(&operator.id, "group.create", &pid, "ops");
@@ -213,8 +241,8 @@ async fn group_and_account_writes_leave_one_row_each() {
     );
     one_by(&operator.id, "group.member_add", &pid, ADMIN);
     one_by(&operator.id, "group.member_remove", &pid, ADMIN);
-    one_by(ADMIN, "group.member_add", &pid, "d@example.test");
-    one_by(ADMIN, "group.member_remove", &pid, "d@example.test");
+    one_by(&operator.id, "group.member_add", &pid, "d@example.test");
+    one_by(&operator.id, "group.member_remove", &pid, "d@example.test");
     one_by(&operator.id, "group.delete", &pid, "");
 
     // accounts over REST, then over MCP
@@ -249,18 +277,25 @@ async fn group_and_account_writes_leave_one_row_each() {
     assert!(events.iter().any(|e| e["target"] == "dan@example.test"
         && e["action"] == "account.delete"
         && e["actor"] == me["id"]));
-    mcp.tool(
-        "create_account",
-        json!({ "address": "eve@example.test", "display_name": "Eve",
+    operator
+        .mcp_tool(
+            &live,
+            "create_account",
+            json!({ "address": "eve@example.test", "display_name": "Eve",
                 "password": "a long enough passphrase 2" }),
-    )
-    .await
-    .expect("create account");
-    mcp.tool("remove_account", json!({ "address": "eve@example.test" }))
+        )
+        .await
+        .expect("create account");
+    operator
+        .mcp_tool(
+            &live,
+            "remove_account",
+            json!({ "address": "eve@example.test" }),
+        )
         .await
         .expect("remove account");
-    one_by(ADMIN, "account.create", "eve@example.test", "");
-    one_by(ADMIN, "account.delete", "eve@example.test", "");
+    one_by(&operator.id, "account.create", "eve@example.test", "");
+    one_by(&operator.id, "account.delete", "eve@example.test", "");
 
     // the admin's own account was made by the core directly, as `system`
     let totals = [
@@ -273,7 +308,7 @@ async fn group_and_account_writes_leave_one_row_each() {
         ("group.member_add", 2),
         ("group.member_remove", 2),
         ("group.delete", 1),
-        ("account.create", 3),
+        ("account.create", 4),
         ("account.delete", 2),
     ];
     for (action, n) in totals {

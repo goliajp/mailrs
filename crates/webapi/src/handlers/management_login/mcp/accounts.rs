@@ -3,8 +3,9 @@ use super::{ManagementTools, refused, result};
 use crate::handlers::{
     admin_directory,
     mcp::{
-        AccountForwardsParams, AccountSendAsParams, AddressParams, SetAccountForwardsParams,
-        SetAccountPasswordParams, SetAccountSendAsParams, ok_result,
+        AccountForwardsParams, AccountSendAsParams, AddressParams, CreateAccountParams,
+        RestoreAccountParams, SetAccountForwardsParams, SetAccountPasswordParams,
+        SetAccountSendAsParams, ok_result,
     },
 };
 use axum::{
@@ -137,5 +138,68 @@ impl ManagementTools {
         .await
         .map_err(refused)?;
         Ok(ok_result())
+    }
+    #[tool(description = "List mailbox accounts in the installation directory.")]
+    async fn list_accounts(&self) -> Result<CallToolResult, McpError> {
+        let Json(accounts) = admin_directory::list_accounts(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(result(serde_json::json!(accounts)))
+    }
+    #[tool(description = "Create a mailbox account on a hosted domain with an initial password.")]
+    async fn create_account(
+        &self,
+        Parameters(p): Parameters<CreateAccountParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let response = admin_directory::add_account(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+            Json(admin_directory::AddAccountRequest {
+                address: p.address,
+                display_name: p.display_name,
+                password: p.password,
+            }),
+        )
+        .await
+        .map_err(refused)?;
+        if !response.status().is_success() {
+            return Err(McpError::invalid_params(
+                "The initial password does not meet the password rules.",
+                None,
+            ));
+        }
+        Ok(ok_result())
+    }
+    #[tool(description = "Remove a mailbox and revoke its sessions and keys.")]
+    async fn remove_account(
+        &self,
+        Parameters(p): Parameters<AddressParams>,
+    ) -> Result<CallToolResult, McpError> {
+        admin_directory::remove_account(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+            Path(p.address),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(ok_result())
+    }
+    #[tool(
+        description = "Restore a deleted mailbox before purge. When multiple deletions are available, choose a parked directory from the refusal. Returns rescheduled and returned_as_drafts counts."
+    )]
+    async fn restore_account(
+        &self,
+        Parameters(p): Parameters<RestoreAccountParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let back =
+            admin_directory::restore_mailbox(&self.state, &self.operator, &p.address, p.parked)
+                .await
+                .map_err(|e| McpError::invalid_request(format!("restore_account: {e}"), None))?;
+        Ok(result(
+            serde_json::json!({"ok":true,"rescheduled":back.rescheduled,"returned_as_drafts":back.returned_as_drafts}),
+        ))
     }
 }

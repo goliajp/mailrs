@@ -70,10 +70,10 @@ Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery qu
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| list_accounts | admin.accounts | List all email accounts (address, domain, display_name, active) |
-| create_account | admin.accounts | Create account (onboarding). Auto-joins domain's default user group |
-| remove_account | admin.accounts | Remove account (offboarding). It can no longer sign in, its sessions and agent keys stop working, and new mail to the address is refused unless an alias or catch-all takes it. Everything else it owned (mail, settings, aliases to it, group memberships) is kept for the retention period, 30 days unless the server sets another, and then purged |
-| restore_account | super administrator | Undo `remove_account` before the purge: the account comes back with its mail, settings and memberships. `parked` names which deletion to restore when the address was deleted more than once |
+| list_accounts | recent instance administrator at /api/management/mcp | List all email accounts (address, domain, display_name, active) |
+| create_account | recent instance administrator at /api/management/mcp | Create account (onboarding). Auto-joins domain's default user group |
+| remove_account | recent instance administrator at /api/management/mcp | Remove account (offboarding). It can no longer sign in, its sessions and agent keys stop working, and new mail to the address is refused unless an alias or catch-all takes it. Everything else it owned (mail, settings, aliases to it, group memberships) is kept for the retention period, 30 days unless the server sets another, and then purged |
+| restore_account | recent instance administrator at /api/management/mcp | Undo `remove_account` before the purge: the account comes back with its mail, settings and memberships. `parked` names which deletion to restore when the address was deleted more than once |
 | set_account_password | recent instance administrator at /api/management/mcp | Reset an account's password (argon2 hashed) and sign its sessions out; with `compromised_revoke_key_ids` (all of the account's key ids) every agent key is revoked too |
 | list_account_agent_keys | recent instance administrator at /api/management/mcp | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
 | list_outbound_paused | recent instance administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
@@ -87,10 +87,10 @@ Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery qu
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| list_groups | admin.groups | List all permission groups (id, name, domain, builtin flag) |
-| get_account_permissions | admin.groups | Get account's groups and effective permissions |
-| add_account_to_group | admin.groups | Add account to a permission group |
-| remove_account_from_group | admin.groups | Remove account from a permission group |
+| list_groups | recent instance administrator at /api/management/mcp | List all permission groups (id, name, domain, builtin flag) |
+| get_account_permissions | recent instance administrator at /api/management/mcp | Get account's groups and effective permissions |
+| add_account_to_group | recent instance administrator at /api/management/mcp | Add account to a permission group |
+| remove_account_from_group | recent instance administrator at /api/management/mcp | Remove account from a permission group |
 
 ### Domain Management
 
@@ -195,7 +195,7 @@ The ops daemon (`mailrs-ops`) watches the other processes and keeps the alert st
 | list_scheduled_outbound | recent instance administrator | Scheduled IDs and send times |
 | list_failed_outbound | recent instance administrator | Terminally failed delivery IDs |
 | retry_queue_message | recent instance administrator | Release a delivery waiting for its next attempt. A terminal failure retains its audit record and returns ok=false. |
-| reconcile_maildir | admin | Count mailboxes and message files in the maildir tree; read-only, no parameters |
+| reconcile_maildir | recent instance administrator at /api/management/mcp | Count mailboxes and message files in the maildir tree; read-only, no parameters |
 
 ### Greylist Local Lists (Phase 2)
 

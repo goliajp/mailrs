@@ -138,11 +138,46 @@ async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
     );
     // the MCP tool revokes the same way
     let mut mcp = live.mcp(&admin).await;
-    mcp.tool("remove_account", serde_json::json!({ "address": BOB }))
+    assert!(
+        mcp.tool("remove_account", serde_json::json!({"address":BOB}))
+            .await
+            .is_err()
+    );
+    assert!(
+        mcp.tool("list_accounts", serde_json::json!({}))
+            .await
+            .is_err()
+    );
+    operator
+        .mcp_tool(
+            &live,
+            "remove_account",
+            serde_json::json!({ "address": BOB }),
+        )
         .await
         .expect("remove_account");
     for t in [&bob, &bob_key] {
         assert_eq!(me(t.clone()).await, 401, "bob's credentials are gone");
     }
+    let listed = operator
+        .mcp_tool(&live, "list_accounts", serde_json::json!({}))
+        .await
+        .unwrap();
+    assert!(
+        !listed["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["address"] == BOB)
+    );
+    let back = operator
+        .mcp_tool(&live, "restore_account", serde_json::json!({"address":BOB}))
+        .await
+        .unwrap();
+    assert_eq!(
+        back,
+        serde_json::json!({"ok":true,"rescheduled":0,"returned_as_drafts":0})
+    );
+    assert_eq!(me(bob_key.clone()).await, 401);
     assert_eq!(me(admin.clone()).await, 200);
 }

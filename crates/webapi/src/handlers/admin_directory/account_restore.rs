@@ -45,22 +45,39 @@ pub async fn restore_account(
     Path(address): Path<String>,
     body: Option<Json<RestoreAccountBody>>,
 ) -> Result<axum::response::Response, StatusCode> {
+    match restore_mailbox(
+        &state,
+        &operator,
+        &address,
+        body.and_then(|Json(b)| b.parked),
+    )
+    .await
+    {
+        Ok(back) => Ok(Json(back).into_response()),
+        Err(CoreApiError::Conflict(message)) => Ok(refusal(&message)),
+        Err(e) => Err(map_err(e)),
+    }
+}
+
+pub(crate) async fn restore_mailbox(
+    state: &WebState,
+    operator: &ManagementAdministrator,
+    address: &str,
+    parked: Option<String>,
+) -> Result<wire::RestoreAccountResponse, CoreApiError> {
     let address = address.to_ascii_lowercase();
     crate::handlers::audit::record_required(
         &operator.id,
         "account.restore.requested",
         &address,
         "",
-    )?;
+    )
+    .map_err(|_| CoreApiError::Unavailable("account restore audit unavailable".into()))?;
     let req = wire::RestoreAccountRequest {
-        by: operator.id,
-        parked: body.and_then(|Json(b)| b.parked),
+        by: operator.id.clone(),
+        parked,
     };
-    match state.core.restore_account(&address, &req).await {
-        Ok(back) => Ok(Json(back).into_response()),
-        Err(CoreApiError::Conflict(message)) => Ok(refusal(&message)),
-        Err(e) => Err(map_err(e)),
-    }
+    state.core.restore_account(&address, &req).await
 }
 
 #[cfg(test)]

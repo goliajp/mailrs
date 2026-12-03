@@ -5,23 +5,8 @@
 //! flows in through a tokio task-local set by [`mcp_auth_middleware`].
 //! Auth is Bearer-token only (same session cookie the web UI uses).
 //!
-//! Tools live in per-category sub-modules with named routers
-//! combined here via `Self::tool_router() = tool_router_v1() +
-//! tool_router_v2_batch1() + ...`. Params moved to `params.rs`.
-//!
-//! v2.0.0 tool count = 37 (legacy `tool_router_v1`) + 25 (v2 batches
-//! 1-10) = **62 total** — up from 37 in v1.9.x. Hits the plan
-//! target. Batch layout:
-//!   1. admin-read (groups/email-groups/greylist/aliases)
-//!   2. admin-misc (reconcile_maildir / list_scheduled / group members)
-//!   3. per-user outbound control (cancel + reschedule scheduled)
-//!   4. self-introspection (my permissions + own scheduled)
-//!   5. encryption keys (own list + recipient public key)
-//!   6. queue tools moved to the instance management endpoint
-//!   7. server info
-//!   8. thread summary (get_thread_summary)
-//!   9. thread mutations (snooze/unsnooze/pin/unpin/dismiss)
-//!   10. dashboard metrics (get_inbox_metrics)
+//! Personal mail and mock mailbox operations use this router. Installation
+//! operations use the separate management transport and its named operator.
 
 use std::sync::Arc;
 
@@ -43,11 +28,11 @@ pub use scopes::McpIdentity;
 
 mod params;
 pub(super) use params::{
-    AccountForwardsParams, AccountSendAsParams, AddAliasParams, AddressParams,
-    AuditListConversationsParams, AuditReadThreadParams, CreateEmailGroupParams, DomainNameParams,
-    EmailGroupIdNumParams, GreylistLocalAddParams, GreylistLocalRemoveParams, RemoveAliasParams,
-    SetAccountForwardsParams, SetAccountPasswordParams, SetAccountSendAsParams,
-    SetSystemConfigParams, SystemConfigKeyParams,
+    AccountForwardsParams, AccountGroupParams, AccountSendAsParams, AddAliasParams, AddressParams,
+    AuditListConversationsParams, AuditReadThreadParams, CreateAccountParams,
+    CreateEmailGroupParams, DomainNameParams, EmailGroupIdNumParams, GreylistLocalAddParams,
+    GreylistLocalRemoveParams, RemoveAliasParams, RestoreAccountParams, SetAccountForwardsParams,
+    SetAccountPasswordParams, SetAccountSendAsParams, SetSystemConfigParams, SystemConfigKeyParams,
 };
 pub(super) use params_email_groups::{EmailGroupIdParams, EmailGroupMemberParams};
 mod params_email_groups;
@@ -60,16 +45,13 @@ mod tools_mock;
 mod tools_v1_compose;
 mod tools_v1_read;
 mod tools_v1_write;
-mod tools_v2_batch1;
 mod tools_v2_batch10;
-mod tools_v2_batch11;
 mod tools_v2_batch13;
 mod tools_v2_batch14;
 mod tools_v2_batch15;
 mod tools_v2_batch16;
 mod tools_v2_batch17;
 mod tools_v2_batch18;
-mod tools_v2_batch2;
 mod tools_v2_batch3;
 mod tools_v2_batch4;
 mod tools_v2_batch5;
@@ -107,8 +89,6 @@ impl MailrsMcpService {
         Self::tool_router_v1_read()
             + Self::tool_router_v1_write()
             + Self::tool_router_v1_compose()
-            + Self::tool_router_v2_batch1()
-            + Self::tool_router_v2_batch2()
             + Self::tool_router_v2_batch3()
             + Self::tool_router_v2_batch4()
             + Self::tool_router_v2_batch5()
@@ -116,7 +96,6 @@ impl MailrsMcpService {
             + Self::tool_router_v2_batch8()
             + Self::tool_router_v2_batch9()
             + Self::tool_router_v2_batch10()
-            + Self::tool_router_v2_batch11()
             + Self::tool_router_v2_batch13()
             + Self::tool_router_v2_batch14()
             + Self::tool_router_v2_batch15()
@@ -163,20 +142,6 @@ impl ServerHandler for MailrsMcpService {
 }
 
 impl MailrsMcpService {
-    /// What the REST route `template` needs (`route_permissions`): a tool
-    /// that does what a route does asks the same of its caller.
-    pub(super) async fn require_route(&self, user: &str, template: &str) -> Result<(), McpError> {
-        use crate::handlers::route_permissions::{Need, need};
-        let ok = match need(template) {
-            Need::Permission(p) => {
-                crate::handlers::kevy_util::require_permission(&self.state, user, p).await
-            }
-            Need::AnyAdmin => crate::handlers::kevy_util::require_admin(&self.state, user).await,
-            Need::Super => crate::handlers::kevy_util::require_super(&self.state, user).await,
-        };
-        ok.map_err(|_| McpError::invalid_request(format!("not permitted ({template})"), None))
-    }
-
     /// A recent password confirmation by the session behind this call. An
     /// agent key has no password and is refused.
     pub(super) fn require_confirmed(&self) -> Result<crate::session::confirm::Confirmed, McpError> {

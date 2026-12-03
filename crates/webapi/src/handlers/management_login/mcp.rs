@@ -55,6 +55,17 @@ fn ops_error(refusal: link::Refusal) -> ErrorData {
 
 #[tool_router(router = audit_ops_router)]
 impl ManagementTools {
+    #[tool(description = "Count mailbox directories and message files under the maildir root.")]
+    async fn reconcile_maildir(&self) -> Result<CallToolResult, ErrorData> {
+        let (root, users_scanned, messages_seen) =
+            crate::handlers::admin_ops::audited_maildir_counts(&self.operator)
+                .await
+                .map_err(refused)?;
+        Ok(result(
+            serde_json::json!({"maildir_root":root,"users_scanned":users_scanned,"messages_seen":messages_seen}),
+        ))
+    }
+
     #[tool(
         description = "List the target mailbox's conversation metadata. Body previews are omitted."
     )]

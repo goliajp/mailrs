@@ -24,13 +24,11 @@ use ToolCategory::{Admin, Read, Write};
 /// are [`ToolCategory::Mock`] without an entry here.
 const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("accept_senders", Write),
-    ("add_account_to_group", Admin),
     ("apply_rule", Write),
     ("archive_thread", Write),
     ("audit_list_conversations", Admin),
     ("audit_read_thread", Admin),
     ("cancel_scheduled", Write),
-    ("create_account", Admin),
     ("create_label", Write),
     ("create_rule", Write),
     ("create_webhook", Admin),
@@ -44,7 +42,6 @@ const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("delete_thread", Write),
     ("delete_thread_forever", Write),
     ("delete_webhook", Admin),
-    ("get_account_permissions", Admin),
     ("get_categories", Read),
     ("get_fraud_verdict", Read),
     ("get_inbox_metrics", Read),
@@ -54,11 +51,9 @@ const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("get_server_info", Read),
     ("get_thread_summary", Read),
     ("label_thread", Write),
-    ("list_accounts", Admin),
     ("list_callback_numbers", Read),
     ("list_conversations", Read),
     ("list_drafts", Read),
-    ("list_groups", Admin),
     ("list_important_contacts", Read),
     ("list_labels", Read),
     ("list_mailboxes", Read),
@@ -78,13 +73,9 @@ const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("preview_rule", Read),
     ("read_thread", Read),
     ("reclassify_sender", Write),
-    ("reconcile_maildir", Admin),
     ("release_quarantined", Write),
-    ("remove_account", Admin),
-    ("remove_account_from_group", Admin),
     ("reply_email", Write),
     ("reschedule_scheduled", Write),
-    ("restore_account", Admin),
     ("restore_thread", Write),
     ("save_draft", Write),
     ("save_signature", Write),
@@ -283,7 +274,7 @@ mod tests {
         assert!(session.can_manage_namespaces());
         assert!(!id(&[]).can_manage_namespaces());
         assert!(!McpIdentity::default().can_manage_namespaces());
-        for name in ["send_email", "create_account", "mock_create_namespace"] {
+        for name in ["send_email", "create_webhook", "mock_create_namespace"] {
             assert!(session.check_tool(name, None).is_ok());
             assert!(id(&[]).check_tool(name, None).is_err());
             assert!(McpIdentity::default().check_tool(name, None).is_err());
@@ -302,7 +293,7 @@ mod tests {
             (&["mail:write"], "send_email", true),
             (&["mail:write"], "create_account", false),
             (&["mail:write"], "mock_send", true),
-            (&["admin"], "create_account", true),
+            (&["admin"], "create_account", false),
             (&["admin"], "send_email", true),
             (&["admin"], "mock_create_namespace", true),
             (&["mock"], "mock_create_namespace", true),
@@ -361,62 +352,22 @@ mod tests {
         assert!(i.can_manage_namespaces());
     }
 
-    /// An MCP admin tool asks what its REST twin asks, from the same table:
-    /// every route it names is a declared admin route, and none falls back
-    /// to "any admin.* will do".
     #[test]
-    fn admin_tools_take_their_permission_from_the_route_table() {
-        use crate::handlers::route_permissions::ADMIN_ROUTES;
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/handlers/mcp");
-        // These tools still authorize their callers against a legacy route.
-        // The three personal webhook tools have separate mailbox-ownership tests.
-        let expected = std::collections::BTreeMap::from([
-            ("add_account_to_group", "/api/admin/groups/{id}/members"),
-            (
-                "get_account_permissions",
-                "/api/admin/accounts/{address}/groups",
-            ),
-            ("list_accounts", "/api/admin/accounts"),
-            ("list_groups", "/api/admin/groups"),
-            ("reconcile_maildir", "/api/admin/reconcile-maildir"),
-            (
-                "remove_account_from_group",
-                "/api/admin/groups/{id}/members",
-            ),
-            ("restore_account", "/api/admin/accounts/{address}/restore"),
-        ]);
-        let mut found = std::collections::BTreeMap::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if !path
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("tools")
-            {
-                continue;
-            }
-            let code = std::fs::read_to_string(path).unwrap();
-            for function in code.split("async fn ").skip(1) {
-                let name = function.split_once('(').unwrap().0.trim();
-                for (index, prefix) in function.match_indices("self.require_route(") {
-                    let start = index + prefix.len();
-                    let args = function[start..].split_once(')').unwrap().0;
-                    let template = args.split_once('"').unwrap().1.split_once('"').unwrap().0;
-                    assert!(
-                        ADMIN_ROUTES.iter().any(|(t, _)| *t == template),
-                        "{name}: {template}"
-                    );
-                    assert!(found.insert(name.to_owned(), template.to_owned()).is_none());
-                }
-            }
-        }
+    fn mailbox_admin_category_only_contains_owner_webhooks_and_audit_redirects() {
+        let names = TOOL_CATEGORIES
+            .iter()
+            .filter(|(_, category)| *category == Admin)
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>();
         assert_eq!(
-            found
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect::<std::collections::BTreeMap<_, _>>(),
-            expected
+            names,
+            [
+                "audit_list_conversations",
+                "audit_read_thread",
+                "create_webhook",
+                "delete_webhook",
+                "list_webhooks"
+            ]
         );
     }
 }
