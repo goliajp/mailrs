@@ -157,15 +157,23 @@ try {
     }
   } else if (auditQuery !== undefined) {
     stage = 'read retained audit records with the reviewer passkey'
-    const items = await page.evaluate(async query => {
-      const response = await fetch('/api/admin/audit-log/export?' + new URLSearchParams(query), { cache: 'no-store' })
-      if (!response.ok) throw new Error('Audit export unavailable')
-      return (await response.json()).items
+    const report = await page.evaluate(async query => {
+      const response = await fetch('/api/admin/audit-log/export?' + new URLSearchParams(query), {
+        cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      })
+      const data = response.ok ? await response.json().catch(() => null) : null
+      return { status: response.status, items: data?.items }
     }, auditQuery)
+    stage = `validate retained audit export (HTTP ${report.status}, list=${Array.isArray(report.items)})`
+    assert.equal(report.status, 200)
+    assert.ok(Array.isArray(report.items))
+    const { items } = report
+    stage = 'retain the reviewer authenticator'
     const { credentials } = await session.send('WebAuthn.getCredentials', { authenticatorId })
     assert.equal(credentials.length, 1)
     // Only the private parent process reads this pipe. Keep the rehearsal
     // authenticator in memory so it can sign again after restoring the service.
+    stage = 'retain the reviewer session cookie'
     const cookie = (await page.context().cookies(origin)).find(c => c.name === '__Host-mailrs_admin')
     assert.ok(cookie)
     if (preRestoreSession) {

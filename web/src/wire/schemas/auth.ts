@@ -22,7 +22,6 @@ export const consoleUrlSchema = z
   .optional()
   .catch(undefined)
 
-
 // ── /auth/oidc/config — public discovery ─────────────────────────
 
 /**
