@@ -1309,7 +1309,7 @@ def create_member(stack, admin_token, admin_password, tls, check_browser):
     with urlopen(Request(base + "/admin/accounts", json.dumps(payload).encode(), create_headers), timeout=10):
         pass
     original = deliver_from_peer(stack, password, tls, MEMBER_MESSAGE_ID, MEMBER_ADDRESS)
-    password, revoked_token = check_code_recovery(stack, base, headers, password)
+    password, revoked_token = check_code_recovery(stack, base, create_headers, headers, password)
     return check_email_recovery(stack, base, password, check_browser), original, revoked_token
 
 

@@ -46,11 +46,11 @@ class MailLinks(HTMLParser):
             self.targets.append(dict(attrs).get("href"))
 
 
-def check_code_recovery(stack, base, headers, password):
+def check_code_recovery(stack, base, operator_headers, issuer_headers, password):
     member_token = stack.login(password, MEMBER_ADDRESS)
     new_password = secrets.token_urlsafe(32) + "aA1!"
     with urlopen(Request(base + "/admin/password-clear", json.dumps({"addresses": [MEMBER_ADDRESS]}).encode(),
-                         headers), timeout=10):
+                         operator_headers), timeout=10):
         pass
     try:
         stack.login(password, MEMBER_ADDRESS)
@@ -68,7 +68,7 @@ def check_code_recovery(stack, base, headers, password):
             raise
     else:
         raise RuntimeError("the cleared account's previous session still worked")
-    with urlopen(Request(base + "/reset-codes/" + MEMBER_ADDRESS, method="POST", headers=headers), timeout=10) as response:
+    with urlopen(Request(base + "/reset-codes/" + MEMBER_ADDRESS, method="POST", headers=issuer_headers), timeout=10) as response:
         code = json.load(response)["code"]
     reset = {"address": MEMBER_ADDRESS, "code": code, "new_password": new_password}
     with urlopen(Request(base + "/auth/password-reset", json.dumps(reset).encode(),
