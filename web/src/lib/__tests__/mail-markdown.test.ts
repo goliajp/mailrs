@@ -8,6 +8,7 @@ describe('Markdown in message bodies', () => {
       '正文中**重要**。',
       '文字\n\nA | B\n--- | ---\na | b',
       '见 [附件][doc]\n\n[doc]: https://example.org',
+      '正文[^注]。\n\n[^注]: 带有多个词的注解',
       '1. 第一项',
       '    SELECT count',
       '```mermaid\nflowchart LR\n A --> B\n```',

@@ -1,32 +1,47 @@
-import { marked } from 'marked'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
+import { unified } from 'unified'
+import { EXIT, visit } from 'unist-util-visit'
 
 import { splitTextEmail } from '@/lib/email-split'
+
+const markdownParser = unified().use(remarkParse).use(remarkGfm)
+const markdownNodes = new Set([
+  'blockquote',
+  'code',
+  'inlineCode',
+  'definition',
+  'delete',
+  'emphasis',
+  'heading',
+  'thematicBreak',
+  'image',
+  'imageReference',
+  'linkReference',
+  'list',
+  'strong',
+  'table',
+  'footnoteReference',
+  'footnoteDefinition',
+])
 
 /** Recognize parsed syntax anywhere in the message, including a single inline span. */
 export function hasMailMarkdown(source: string): boolean {
   if (!/[#*_~`|[<>!+=\\-]|^(?: {4}|\t)[ \t]*\S|^\s*\d+[.)]\s/m.test(source)) return false
   let found = false
-  marked.walkTokens(marked.lexer(source), (token) => {
+  visit(markdownParser.parse(source), (node) => {
+    // A bare email address or URL is also a GFM link. Only an explicitly
+    // written link should change how an otherwise plain letter is displayed.
+    const offset = node.position?.start.offset
     if (
-      [
-        'blockquote',
-        'code',
-        'codespan',
-        'def',
-        'del',
-        'em',
-        'heading',
-        'hr',
-        'image',
-        'list',
-        'strong',
-        'table',
-      ].includes(token.type) ||
-      (token.type === 'link' && /^[<[!]/.test(token.raw))
-    )
+      markdownNodes.has(node.type) ||
+      (node.type === 'link' && offset !== undefined && ['[', '<'].includes(source[offset]))
+    ) {
       found = true
+      return EXIT
+    }
   })
   return found
 }
