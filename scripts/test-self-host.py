@@ -151,7 +151,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
   receiver:
     ports: !override ["127.0.0.1::25", "127.0.0.1::465", "127.0.0.1::587"]
   core:
-    ports: !override ["127.0.0.1::993", "127.0.0.1::995"]
+    ports: !override ["127.0.0.1::993", "127.0.0.1::995", "127.0.0.1::4190"]
   web:
     tmpfs: [/certs]
     ports: !override ["127.0.0.1::3100"]

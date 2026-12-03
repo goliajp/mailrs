@@ -3,8 +3,10 @@
 import base64
 import imaplib
 import json
+import poplib
 import secrets
 import smtplib
+import socket
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -88,6 +90,32 @@ def check_jmap_submission(stack, request, address, drafts):
     print("JMAP draft submitted and signed message received by the SMTP peer.", flush=True)
 
 
+def signed_in_sieve(sockets, stack, tls, address, secret):
+    def greeting(reader):
+        for _ in range(32):
+            line = reader.readline(8192)
+            if line.startswith(b"OK"):
+                return
+            if not line.startswith(b'"') or not line.endswith(b"\r\n"):
+                break
+        raise RuntimeError("Invalid ManageSieve greeting")
+
+    raw = sockets.enter_context(socket.create_connection(("localhost", stack.port("core", 4190)), timeout=10))
+    with raw.makefile("rb") as clear:
+        greeting(clear)
+        raw.sendall(b"STARTTLS\r\n")
+        if not clear.readline(8192).startswith(b"OK"):
+            raise RuntimeError("ManageSieve refused STARTTLS")
+    secure = sockets.enter_context(tls.wrap_socket(raw, server_hostname="localhost"))
+    reader = sockets.enter_context(secure.makefile("rb"))
+    greeting(reader)
+    auth = base64.b64encode(f"\0{address}\0{secret}".encode())
+    secure.sendall(b'AUTHENTICATE "PLAIN" "' + auth + b'"\r\n')
+    if not reader.readline(8192).startswith(b"OK"):
+        raise RuntimeError("ManageSieve rejected the active device")
+    return reader
+
+
 def revoke_connected_device(stack, tls, api, address, created, retained):
     with ExitStack() as sockets:
         def imap_client(secret):
@@ -104,12 +132,19 @@ def revoke_connected_device(stack, tls, api, address, created, retained):
         sockets.callback(smtp.close)
         smtp.ehlo()
         smtp.auth("PLAIN", lambda challenge=None: f"\0{address}\0{created['password']}")
+        pop = poplib.POP3_SSL("localhost", stack.port("core", 995), context=tls, timeout=10)
+        sockets.callback(pop.close)
+        pop.user(address)
+        pop.pass_(created["password"])
+        sieve = signed_in_sieve(sockets, stack, tls, address, created["password"])
         api("DELETE", "/api/auth/app-passwords/" + created["id"])
         if not old.readline().startswith(b"* BYE") or smtp.getreply()[0] != 421:
             raise RuntimeError("Revocation did not close the established IMAP and SMTP sessions")
+        if not pop.file.readline(8192).startswith(b"-ERR Signed out") or not sieve.readline(8192).startswith(b"BYE"):
+            raise RuntimeError("Revocation did not close the established POP3 and ManageSieve sessions")
         if other.noop()[0] != "OK":
             raise RuntimeError("Revoking one device interrupted the other device")
-    print("Revoked device signed out of open IMAP and SMTP connections; second device stayed connected.", flush=True)
+    print("Revoked device signed out of open IMAP, POP3, ManageSieve and SMTP connections; second device stayed connected.", flush=True)
 
 
 def check_app_password(stack, tls, *, require_live_revocation):
