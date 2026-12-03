@@ -144,41 +144,89 @@ pub fn consume_recovery_code(
     key: &str,
     code: &str,
 ) -> std::io::Result<bool> {
-    let read = |c: &mut kevy_client::Connection, field: &[u8]| -> std::io::Result<String> {
-        Ok(c.hget(key.as_bytes(), field)?
-            .and_then(|v| String::from_utf8(v).ok())
-            .unwrap_or_default())
-    };
-    let mut hashes: Vec<String> = read(c, RECOVERY_HASHES)?
-        .lines()
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect();
-    let plain = read(c, RECOVERY_PLAIN)?;
-    let legacy: Vec<String> = plain
-        .split(',')
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
-    let converted = !legacy.is_empty();
-    hashes.extend(hash_recovery_codes(&legacy).lines().map(str::to_string));
+    let key = key.as_bytes();
     let code = code.trim();
-    let hit = (!code.is_empty())
-        .then(|| hashes.iter().position(|h| matches(code, h)))
-        .flatten();
-    if let Some(i) = hit {
-        hashes.remove(i);
+    loop {
+        let stored = c.hget(key, RECOVERY_HASHES)?.unwrap_or_default();
+        let plain = c.hget(key, RECOVERY_PLAIN)?.unwrap_or_default();
+        let text = |bytes: Vec<u8>| {
+            String::from_utf8(bytes)
+                .map_err(|_| std::io::Error::other("invalid recovery code record"))
+        };
+        let mut hashes: Vec<String> = text(stored.clone())?.lines().map(str::to_owned).collect();
+        for legacy in text(plain.clone())?.split(',').filter(|s| !s.is_empty()) {
+            hashes.push(
+                hash(legacy).map_err(|_| std::io::Error::other("could not hash recovery code"))?,
+            );
+        }
+        let hit = (!code.is_empty())
+            .then(|| hashes.iter().position(|h| matches(code, h)))
+            .flatten();
+        if let Some(i) = hit {
+            hashes.remove(i);
+        } else if plain.is_empty() {
+            return Ok(false);
+        }
+        let replacement = hashes.join("\n");
+        if replace_codes(c, key, &stored, &plain, replacement.as_bytes())? {
+            return Ok(hit.is_some());
+        }
+        // Another caller used a code or replaced the authenticator while hashing.
     }
-    if converted || hit.is_some() {
-        c.hset(
-            key.as_bytes(),
-            &[(RECOVERY_HASHES, hashes.join("\n").as_bytes())],
-        )?;
+}
+
+fn replace_codes(
+    c: &mut kevy_client::Connection,
+    key: &[u8],
+    stored: &[u8],
+    plain: &[u8],
+    replacement: &[u8],
+) -> std::io::Result<bool> {
+    if let kevy_client::Connection::Embedded(store) = c {
+        return Ok(store.atomic_all_shards(|ctx| {
+            if ctx
+                .hget(key, RECOVERY_HASHES)?
+                .as_deref()
+                .unwrap_or_default()
+                != stored
+                || ctx
+                    .hget(key, RECOVERY_PLAIN)?
+                    .as_deref()
+                    .unwrap_or_default()
+                    != plain
+            {
+                return Ok(false);
+            }
+            ctx.hset(key, &[(RECOVERY_HASHES, replacement)])?;
+            ctx.hdel(key, &[RECOVERY_PLAIN])?;
+            Ok(true)
+        })?);
     }
-    if converted {
-        c.hdel(key.as_bytes(), &[RECOVERY_PLAIN])?;
+    const REPLACE: &[u8] = br#"
+if (redis.call('HGET', KEYS[1], ARGV[1]) or '') ~= ARGV[3] or
+   (redis.call('HGET', KEYS[1], ARGV[2]) or '') ~= ARGV[4] then return 0 end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[5])
+redis.call('HDEL', KEYS[1], ARGV[2])
+return 1
+"#;
+    let replies = c.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            REPLACE,
+            b"1",
+            key,
+            RECOVERY_HASHES,
+            RECOVERY_PLAIN,
+            stored,
+            plain,
+            replacement,
+        ]);
+    })?;
+    match replies.as_slice() {
+        [kevy_client::Reply::Int(1)] => Ok(true),
+        [kevy_client::Reply::Int(0)] => Ok(false),
+        _ => Err(std::io::Error::other("could not replace recovery codes")),
     }
-    Ok(hit.is_some())
 }
 
 #[cfg(test)]
@@ -208,6 +256,36 @@ mod recovery_tests {
         );
         assert!(consume_recovery_code(&mut c, key, " bbbb2222 ").unwrap());
         assert!(!consume_recovery_code(&mut c, key, "").unwrap());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn concurrent_redemption_preserves_other_codes() {
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        for url in [url.as_str(), "mem://recovery-race"] {
+            let key = "totp:concurrent";
+            let mut db = kevy_client::Connection::connect(url).unwrap();
+            db.hset(key.as_bytes(), &[(RECOVERY_PLAIN, b"aaaa1111,bbbb2222")])
+                .unwrap();
+            let start = std::sync::Barrier::new(2);
+            let winners = std::thread::scope(|scope| {
+                let workers: Vec<_> = (0..2)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            let mut db = kevy_client::Connection::connect(url).unwrap();
+                            start.wait();
+                            consume_recovery_code(&mut db, key, "aaaa1111").unwrap()
+                        })
+                    })
+                    .collect();
+                workers
+                    .into_iter()
+                    .map(|w| usize::from(w.join().unwrap()))
+                    .sum::<usize>()
+            });
+            assert_eq!(winners, 1);
+            assert!(consume_recovery_code(&mut db, key, "bbbb2222").unwrap());
+            assert!(db.hget(key.as_bytes(), RECOVERY_PLAIN).unwrap().is_none());
+        }
     }
 
     #[test]
