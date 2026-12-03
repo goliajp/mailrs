@@ -61,16 +61,23 @@ try {
     assert.equal((await finished).status(), 204)
   }
 
-  stage = 'sign in with the registered passkey'
+  stage = 'redirect a signed-out operator to management login'
   await page.goto(`${origin}/admin/domains`)
   await page.waitForURL(`${origin}/admin/login?reauth`)
+  stage = 'start a login with the registered passkey'
   await page.locator('#management-login-name').fill(username)
   const signedIn = page.waitForResponse(r => r.url() === `${origin}/api/management/login/finish`)
   await page.locator('button[type=submit]').click()
-  assert.equal((await signedIn).status(), 204)
+  stage = 'receive a management login assertion response'
+  const loginStatus = (await signedIn).status()
+  stage = `accept a management login assertion (HTTP ${loginStatus})`
+  assert.equal(loginStatus, 204)
+  stage = 'return to the domain directory after management login'
   await page.waitForURL(`${origin}/admin/domains`)
   const status = path => page.evaluate(async url => (await fetch(url, { cache: 'no-store' })).status, path)
+  stage = 'authorize the management session for the domain directory'
   assert.equal(await status('/api/admin/domains'), 200)
+  stage = 'keep the authenticated operator separate from the mailbox session'
   assert.equal(await status('/api/auth/me'), 401)
 
   if (auditQuery !== undefined) {
