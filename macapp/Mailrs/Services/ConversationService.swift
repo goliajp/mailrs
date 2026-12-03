@@ -2,7 +2,7 @@ import Foundation
 
 struct ConversationListOptions: Sendable, Equatable {
     var limit: Int = 50
-    var before: Int64?
+    var page: URLQueryItem?
     var category: MailCategory?
     var folder: MailFolder = .inbox
     var quickFilter: QuickFilter = .all
@@ -17,8 +17,8 @@ struct ConversationService {
     func list(_ options: ConversationListOptions) async throws -> [ConversationSummary] {
         var query: [URLQueryItem] = [URLQueryItem(name: "limit", value: String(options.limit))]
 
-        if let before = options.before {
-            query.append(URLQueryItem(name: "before", value: String(before)))
+        if let page = options.page {
+            query.append(page)
         }
         if let category = options.category {
             query.append(URLQueryItem(name: "category", value: category.rawValue))

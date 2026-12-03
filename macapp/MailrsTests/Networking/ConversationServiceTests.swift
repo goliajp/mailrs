@@ -45,7 +45,7 @@ struct ConversationServiceTests {
 
         let opts = ConversationListOptions(
             limit: 30,
-            before: 1700000000,
+            page: URLQueryItem(name: "cursor", value: "1700000000:21"),
             category: .promotion,
             folder: .sent,
             quickFilter: .unread,
@@ -59,7 +59,8 @@ struct ConversationServiceTests {
         let comps = try #require(URLComponents(url: req.url!, resolvingAgainstBaseURL: false))
         let items = comps.queryItems ?? []
         #expect(items.contains(URLQueryItem(name: "limit", value: "30")))
-        #expect(items.contains(URLQueryItem(name: "before", value: "1700000000")))
+        #expect(items.contains(URLQueryItem(name: "cursor", value: "1700000000:21")))
+        #expect(!items.contains { $0.name == "before" || $0.name == "before_ts" })
         #expect(items.contains(URLQueryItem(name: "category", value: "promotion")))
         #expect(items.contains(URLQueryItem(name: "folder", value: "Sent")))
         #expect(items.contains(URLQueryItem(name: "domains", value: "a.com,b.com")))

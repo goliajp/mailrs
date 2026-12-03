@@ -79,7 +79,7 @@ final class MailModel {
         defer { isInitialLoading = false }
 
         do {
-            let opts = currentOptions(before: nil)
+            let opts = currentOptions()
             let data: [ConversationSummary]
             if searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
                 data = try await service.list(opts)
@@ -106,13 +106,13 @@ final class MailModel {
         defer { isLoadingMore = false }
 
         do {
-            let opts = currentOptions(before: last.lastDateUnixSeconds)
+            let opts = currentOptions(page: last.nextPage)
             let next = try await service.list(opts)
             if Task.isCancelled { return }
             let existing = Set(conversations.map(\.thread_id))
             let fresh = next.filter { !existing.contains($0.thread_id) }
             conversations.append(contentsOf: fresh)
-            hasMore = next.count >= opts.limit
+            hasMore = !fresh.isEmpty && next.count >= opts.limit
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -221,7 +221,7 @@ final class MailModel {
     /// this does not clear existing items not in the fresh window.
     private func refreshIncremental() async {
         do {
-            let opts = currentOptions(before: nil)
+            let opts = currentOptions()
             let fresh: [ConversationSummary]
             if searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
                 fresh = try await service.list(opts)
@@ -258,10 +258,10 @@ final class MailModel {
 
     // MARK: private
 
-    private func currentOptions(before: Int64?) -> ConversationListOptions {
+    private func currentOptions(page: URLQueryItem? = nil) -> ConversationListOptions {
         ConversationListOptions(
             limit: 50,
-            before: before,
+            page: page,
             category: category,
             folder: folder,
             quickFilter: quickFilter,

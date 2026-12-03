@@ -12,6 +12,7 @@ struct ConversationSummaryTests {
             .url(forResource: "conversation-list", withExtension: "json"))
         let rows = try JSONCoders.decoder.decode([ConversationSummary].self, from: Data(contentsOf: fixture))
         let row = try #require(rows.first)
+        #expect(row.nextPage == URLQueryItem(name: "cursor", value: "1785371752:4611686018427387904"))
         #expect(row.subject == "Re: Meeting")
         #expect(row.lastDateUnixSeconds == 1785371752)
         #expect(row.participantLabel == "nagata, lihao")
@@ -29,6 +30,7 @@ struct ConversationSummaryTests {
         }
         """.utf8))
         #expect(base.isUnread == false)
+        #expect(base.nextPage == URLQueryItem(name: "before", value: "0"))
         #expect(base.participantLabel == "x")
         base = ConversationSummary(
             thread_id: base.thread_id,

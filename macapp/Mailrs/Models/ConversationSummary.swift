@@ -17,6 +17,13 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
     var archived: Bool
     var requires_action: Bool
 
+    var cursor: String?
+
+    var nextPage: URLQueryItem {
+        if let cursor, !cursor.isEmpty { return URLQueryItem(name: "cursor", value: cursor) }
+        return URLQueryItem(name: "before", value: String(lastDateUnixSeconds))
+    }
+
     var id: String { thread_id }
     var participantLabel: String {
         if let sender = last_sender, !sender.isEmpty { return sender.extractedName }
