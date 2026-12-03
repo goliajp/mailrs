@@ -51,17 +51,20 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Held {
         _: &S,
     ) -> Result<Self, Self::Rejection> {
         use crate::handlers::conversations::AuthedUser;
-        use axum::http::StatusCode::UNAUTHORIZED;
+        use axum::http::StatusCode;
         if let Some(held) = parts.extensions.get::<Held>() {
             return Ok(held.clone());
         }
-        let user = parts.extensions.get::<AuthedUser>().ok_or(UNAUTHORIZED)?;
+        let user = parts
+            .extensions
+            .get::<AuthedUser>()
+            .ok_or(StatusCode::UNAUTHORIZED)?;
         let agent = parts
             .extensions
             .get::<super::AgentKey>()
             .zip(parts.extensions.get::<super::AgentScopes>())
             .map(|(key, scopes)| (key.id, scopes.0.as_slice()));
-        Self::from_headers(&user.0, &parts.headers, agent).ok_or(UNAUTHORIZED)
+        Self::from_headers(&user.0, &parts.headers, agent).ok_or(StatusCode::UNAUTHORIZED)
     }
 }
 
