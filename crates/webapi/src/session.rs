@@ -482,6 +482,9 @@ pub async fn session_auth_middleware(
                 path = %req.uri().path(),
                 "agent key denied by scopes"
             );
+            if scopes::requires_personal_session(req.uri().path()) {
+                return Ok(confirm::Refusal::AgentKeyNotAllowed.into_response());
+            }
             return Err(StatusCode::FORBIDDEN);
         }
         req.extensions_mut()

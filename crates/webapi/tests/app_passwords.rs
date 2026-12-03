@@ -82,6 +82,40 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
         "listed with its password"
     );
 
+    for scope in ["mail:read", "mail:write", "admin"] {
+        let (status, issued) = live
+            .call(
+                Method::POST,
+                "/api/agent/keys",
+                &bob,
+                Some(json!({"name":"automation","scopes":[scope]})),
+            )
+            .await;
+        assert_eq!(status, 200);
+        let key = issued["secret"].as_str().unwrap();
+        for (method, path) in [
+            (Method::GET, "/api/auth/app-passwords"),
+            (
+                Method::DELETE,
+                &format!(
+                    "/api/auth/app-passwords/{}",
+                    listed[0]["id"].as_str().unwrap()
+                ),
+            ),
+            (Method::POST, "/api/auth/app-passwords/revoke-all"),
+            (Method::GET, "/api/auth/sessions"),
+            (Method::POST, "/api/auth/sessions/end-others"),
+            (Method::GET, "/api/auth/recovery-email"),
+        ] {
+            let (status, response) = live.call(method, path, key, None).await;
+            assert_eq!(
+                (status, response["error"].as_str()),
+                (403, Some("agent_key_not_allowed")),
+                "{scope} {path}"
+            );
+        }
+    }
+
     // both work while the account allows its own password
     assert_eq!(
         propfind(&live, BOB, &password).await.status(),

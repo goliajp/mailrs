@@ -100,8 +100,16 @@ const SEND_ONLY: [(Method, &str); 3] = [
     (Method::GET, "/api/mail/sends"),
 ];
 
+/// A mailbox key may identify its owner. Only a personal session can inspect
+/// or change that person's login methods, sessions and account recovery.
+pub(super) fn requires_personal_session(path: &str) -> bool {
+    (under(path, "/api/auth") && path != "/api/auth/me")
+        || under(path, AGENT_KEYS)
+        || under(path, "/api/reset-codes")
+}
+
 pub(super) fn agent_scopes_allow(scopes: &[String], method: &Method, path: &str) -> bool {
-    if under(path, AGENT_KEYS) {
+    if requires_personal_session(path) {
         return false;
     }
     scopes.iter().any(|s| scope_allows(s, method, path))
