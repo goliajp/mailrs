@@ -3,15 +3,17 @@ import 'highlight.js/styles/github-dark.css'
 import type { Components, ExtraProps } from 'react-markdown'
 
 import { useAtomValue } from 'jotai'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
+import rehypeSlug from 'rehype-slug'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
 import { ActionButton, ActionLink } from '@/components/ui/form-controls'
 import { either, langAtom, useT } from '@/i18n'
 import { type LinkWarning, markLinkWarnings } from '@/lib/link-warnings'
+import { scopeMarkdownAnchors } from '@/lib/markdown-anchors'
 import { reasonText } from '@/lib/reasons'
 
 const Diagram = lazy(() =>
@@ -73,10 +75,33 @@ function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPre
 const markdownComponents: Components = {
   // A plain-text email must not fetch a sender-controlled tracking image.
   pre: CodeBlock,
-  a: ({ children, href }) =>
+  a: ({ 'aria-describedby': describedBy, 'aria-label': label, children, href, id }) =>
     href && (/^(https?:|mailto:)/i.test(href) || href.startsWith('#')) ? (
       <ActionLink
+        aria-describedby={describedBy}
+        aria-label={label}
         href={href}
+        id={id}
+        onClick={
+          href.startsWith('#')
+            ? (event) => {
+                event.preventDefault()
+                let destination: string
+                try {
+                  destination = decodeURIComponent(href.slice(1))
+                } catch {
+                  return
+                }
+                const target =
+                  document.getElementById(destination) ?? document.getElementById(href.slice(1))
+                if (target) {
+                  if (target.tabIndex < 0) target.tabIndex = -1
+                  target.focus({ preventScroll: true })
+                  target.scrollIntoView({ block: 'nearest' })
+                }
+              }
+            : undefined
+        }
         rel="noopener noreferrer"
         target={href.startsWith('#') ? undefined : '_blank'}
         variant="inline"
@@ -96,6 +121,7 @@ export function MarkdownViewer({
   body: string
   linkWarnings?: readonly LinkWarning[]
 }) {
+  const prefix = 'mail-markdown-' + useId() + '-'
   const root = useRef<HTMLDivElement>(null)
   const t = useT()
   const lang = useAtomValue(langAtom)
@@ -112,7 +138,11 @@ export function MarkdownViewer({
     <div ref={root}>
       <Markdown
         components={markdownComponents}
-        rehypePlugins={[[rehypeHighlight, { plainText: ['mermaid'] }]]}
+        rehypePlugins={[
+          rehypeSlug,
+          [scopeMarkdownAnchors, prefix],
+          [rehypeHighlight, { plainText: ['mermaid'] }],
+        ]}
         remarkPlugins={[remarkGfm, remarkBreaks]}
       >
         {body}

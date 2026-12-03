@@ -149,3 +149,26 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   await expect(reader.getByRole('table')).toHaveCount(0)
   await expect(raw).toBeVisible()
 })
+
+test('Markdown heading and footnote links stay in their own message', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  const text_body = '[跳转](#小结-1)\n\n## 小结\n\n## 小结\n\n备注[^a]\n\n[^a]: 一条脚注'
+  await openConversation(
+    page,
+    'zh',
+    [1, 2].map((uid) => ({ ...MESSAGES[0], uid, text_body }))
+  )
+  const readers = page.getByRole('region', { name: 'Markdown 视图' })
+  await expect(readers).toHaveCount(2)
+  const original = page.url()
+  for (const reader of await readers.all()) {
+    await reader.getByRole('link', { name: '跳转' }).click()
+    await expect(reader.getByRole('heading', { name: '小结' }).nth(1)).toBeFocused()
+    const ref = reader.getByRole('link', { name: '1', exact: true })
+    await ref.click()
+    await expect(reader.locator('li').filter({ hasText: '一条脚注' })).toBeFocused()
+    await reader.locator('li a').click()
+    await expect(ref).toBeFocused()
+  }
+  expect(page.url()).toBe(original)
+})
