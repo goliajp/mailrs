@@ -68,6 +68,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: compare management inventories with this release
+        run: bash scripts/check-management-inventories.sh
+
       - name: install rust toolchain
         # rust-toolchain.toml pins `channel = "1.97"`, which rustup
         # honors on every cargo invocation regardless of what dtolnay

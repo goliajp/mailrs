@@ -92,6 +92,7 @@ if [ -n "$(find . -mindepth 1 -maxdepth 1 ! -name .mailrs-gate-running ! -name t
     exit 1
 fi
 rsync -rlpD --checksum --delete --exclude /.remote-sync --exclude /.mailrs-gate-running --exclude /target/ "$HOME/work/$stage/" ./
+bash scripts/check-management-inventories.sh
 source ~/.cargo/env
 export PATH="/usr/local/bin:$PATH"
 # on a shared runner: at most this many compile jobs and test threads
