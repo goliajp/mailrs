@@ -194,6 +194,41 @@ fn apply(obj: &mut Map<String, Value>, patch: AccountPatch<'_>) {
 mod tests {
     use super::*;
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn independent_edits_to_the_same_account_survive() {
+        use std::sync::Arc;
+        use tokio::sync::Barrier;
+
+        let state = crate::tests::fresh_state();
+        let address = "edit@example.test";
+        state.mailbox.insert_account(address, "{}").unwrap();
+        for revision in 1..=32 {
+            let gate = Arc::new(Barrier::new(2));
+            let gate2 = gate.clone();
+            let writer = state.clone();
+            let name = format!("revision-{revision}");
+            let display = name.clone();
+            let update_name = tokio::spawn(async move {
+                gate2.wait().await;
+                writer
+                    .patch_account(address, AccountPatch::DisplayName(&display))
+                    .await
+            });
+            gate.wait().await;
+            assert!(
+                state
+                    .patch_account(address, AccountPatch::Quota(revision))
+                    .await
+                    .unwrap()
+            );
+            assert!(update_name.await.unwrap().unwrap());
+            let raw = state.mailbox.get_account_blob(address).unwrap().unwrap();
+            let fields: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(fields["display_name"], name);
+            assert_eq!(fields["quota_bytes"], revision);
+        }
+    }
+
     #[tokio::test]
     async fn restore_keeps_a_new_occupants_account_and_permissions() {
         let state = crate::tests::fresh_state();
