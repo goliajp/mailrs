@@ -115,6 +115,7 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - PUT /api/auth/service-grants/{id} — confirmed mailbox owner consents to a registered service; with send_mail, optional send_as lists the exact additional From addresses. An existing grant ID is immutable. Both consent and the current explicit mailbox grant are required on every alias send.
 - GET/PUT /api/admin/accounts/{address}/send-as — the addresses an account was granted to send as, besides its own and its email groups (instance administrator session, recent authentication and management CSRF for writes)
 - GET /api/admin/auth-events — sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first; filter with account, source, result, channel, since, until, limit (instance administrator session)
+- POST /api/admin/password-clear/preview, POST /api/admin/password-clear — preview and clear passwords for up to 100 distinct mailboxes. Both require a recent instance administrator session, management Origin and X-Mailrs-Admin-CSRF. Clearing ends signed-in sessions and preserves agent keys.
 - POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; instance management session, recent authentication, management Origin and X-Mailrs-Admin-CSRF required
 
 ### Mock mail (disposable test mailboxes)

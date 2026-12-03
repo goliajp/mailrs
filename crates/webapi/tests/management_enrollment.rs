@@ -922,6 +922,22 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         csrf,
     )
     .await;
+    for path in [
+        "/api/admin/password-clear/preview",
+        "/api/admin/password-clear",
+    ] {
+        let denied = live
+            .http
+            .post(format!("{}{path}", live.base))
+            .header("cookie", &cookie)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", csrf)
+            .json(&json!({"addresses":["reader@east.test"]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), 403);
+    }
     maintenance::check(
         live,
         origin,

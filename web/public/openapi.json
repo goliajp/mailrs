@@ -11561,7 +11561,7 @@
     "/api/admin/password-clear/preview": {
       "post": {
         "operationId": "previewPasswordClear",
-        "summary": "What clearing these accounts' passwords would cut off: sessions, agent keys, TOTP, external logins, SMTP password sign-ins in the last 7 days. Super administrators only",
+        "summary": "Preview the impact of clearing mailbox passwords",
         "tags": [
           "Admin"
         ],
@@ -11657,21 +11657,40 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "400": {
             "description": "No address"
           },
           "413": {
             "description": "More than 100 addresses"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Requires recent instance administrator authentication. Reports active sessions, agent keys, recent SMTP password use and configured recovery factors."
       }
     },
     "/api/admin/password-clear": {
       "post": {
         "operationId": "clearPasswords",
-        "summary": "Clear these accounts' passwords and end their sessions; agent keys stay. Super administrators only",
+        "summary": "Clear mailbox passwords and revoke signed-in sessions",
         "tags": [
           "Admin"
         ],
@@ -11732,15 +11751,34 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "400": {
             "description": "No address"
           },
           "413": {
             "description": "More than 100 addresses"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Requires recent instance administrator authentication. Each account is audited with the operator ID. Agent keys remain valid. A reset issuer can provide a code for the owner to set a new password."
       }
     },
     "/api/admin/ownerless-threads": {

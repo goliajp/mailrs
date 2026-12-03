@@ -116,7 +116,13 @@ export function AdminPasswordClear() {
           <TextAreaField
             aria-label={t('admin.accounts.title')}
             className="w-full"
-            onChange={(e) => setText(e.target.value)}
+            disabled={clear.isPending}
+            onChange={(e) => {
+              setText(e.target.value)
+              setTyped('')
+              preview.reset()
+              clear.reset()
+            }}
             placeholder="user@example.com"
             rows={5}
             value={text}
@@ -124,7 +130,7 @@ export function AdminPasswordClear() {
         </label>
         <div>
           <Button
-            disabled={parseAddresses(text).length === 0}
+            disabled={clear.isPending || parseAddresses(text).length === 0}
             loading={preview.isPending}
             onClick={runPreview}
             variant="secondary"

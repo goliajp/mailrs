@@ -5888,7 +5888,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What clearing these accounts' passwords would cut off: sessions, agent keys, TOTP, external logins, SMTP password sign-ins in the last 7 days. Super administrators only */
+        /**
+         * Preview the impact of clearing mailbox passwords
+         * @description Requires recent instance administrator authentication. Reports active sessions, agent keys, recent SMTP password use and configured recovery factors.
+         */
         post: operations["previewPasswordClear"];
         delete?: never;
         options?: never;
@@ -5905,7 +5908,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear these accounts' passwords and end their sessions; agent keys stay. Super administrators only */
+        /**
+         * Clear mailbox passwords and revoke signed-in sessions
+         * @description Requires recent instance administrator authentication. Each account is audited with the operator ID. Agent keys remain valid. A reset issuer can provide a code for the owner to set a new password.
+         */
         post: operations["clearPasswords"];
         delete?: never;
         options?: never;
@@ -17623,7 +17629,9 @@ export interface operations {
     previewPasswordClear: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17668,7 +17676,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17687,7 +17702,9 @@ export interface operations {
     clearPasswords: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17722,7 +17739,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

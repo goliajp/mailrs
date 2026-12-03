@@ -97,14 +97,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     axum::Router::new()
         .merge(directory::directory_routes())
         .route(
-            "/api/admin/password-clear/preview",
-            post(handlers::admin_password_clear::preview),
-        )
-        .route(
-            "/api/admin/password-clear",
-            post(handlers::admin_password_clear::clear),
-        )
-        .route(
             "/api/admin/ownerless-threads",
             get(handlers::admin_ownerless::list),
         )
@@ -468,6 +460,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/cache/flush-conversations",
             post(handlers::admin::flush_conversations_cache),
+        )
+        .route(
+            "/api/admin/password-clear/preview",
+            post(handlers::admin_password_clear::preview),
+        )
+        .route(
+            "/api/admin/password-clear",
+            post(handlers::admin_password_clear::clear),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

@@ -75,6 +75,7 @@ describe('parseAddresses and confirmPhrase', () => {
 describe('AdminPasswordClear', () => {
   it('previews, warns, and clears only once the count is typed', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/management/session')) return Response.json({ csrf_token: 'proof' })
       if (url.endsWith('/preview')) return new Response(JSON.stringify(PREVIEW), { status: 200 })
       return new Response(
         JSON.stringify({
@@ -118,7 +119,16 @@ describe('AdminPasswordClear', () => {
       target: { value: 'clear 2 accounts' },
     })
     expect(clear.disabled).toBe(false)
-    fireEvent.click(clear)
+    fireEvent.change(screen.getByLabelText('Accounts'), {
+      target: { value: 'ws@golia.jp, sentori@golia.jp' },
+    })
+    expect(screen.queryByLabelText('Confirmation')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Clear 2 passwords' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    const confirmation = await screen.findByLabelText('Confirmation')
+    expect(confirmation).toHaveValue('')
+    fireEvent.change(confirmation, { target: { value: 'clear 2 accounts' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 2 passwords' }))
 
     await waitFor(() => expect(screen.getByText(/Cleared 2 accounts/)).toBeTruthy())
     // the next step is on the same page: a code for each cleared account

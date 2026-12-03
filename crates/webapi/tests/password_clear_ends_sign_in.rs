@@ -1,4 +1,4 @@
-//! Clearing a password: a super administrator, with a recent confirmation,
+//! Clearing a password: an instance administrator, with a recent passkey sign-in,
 //! first sees what clearing would cut off, then clears. The account's
 //! sessions end, its signed-in protocol connections are told to close, and
 //! its password no longer signs in; its agent keys keep
@@ -7,11 +7,14 @@
 //! longer than the limit.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 use serde_json::json;
 
-const KEVY: &str = "mem://webapi-password-clear-ends-sign-in";
 const ROOT: &str = "root@example.test";
 const ADMIN: &str = "admin@example.test";
 const ALICE: &str = "alice@example.test";
@@ -20,8 +23,17 @@ const PW: &str = "pw";
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn clearing_ends_sessions_and_password_sign_in() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    }
+    let live = live::start(&url).await;
+    let op = operator::operator(&live, &url).await;
+    let (_, me) = op
+        .call(&live, Method::GET, "/api/management/session", None)
+        .await;
+    let actor = me["id"].as_str().unwrap();
     for who in [ROOT, ADMIN, ALICE] {
         live.add_account(who, PW).await;
     }
@@ -48,47 +60,47 @@ async fn clearing_ends_sessions_and_password_sign_in() {
     let body = json!({ "addresses": [ALICE, "nobody@example.test"] });
     let admin = live.login(ADMIN, PW).await;
     live.confirm(&admin, PW).await;
+    let root = live.login(ROOT, PW).await;
+    live.confirm(&root, PW).await;
     for path in [
         "/api/admin/password-clear/preview",
         "/api/admin/password-clear",
     ] {
-        let (status, _) = live
-            .call(Method::POST, path, &admin, Some(body.clone()))
-            .await;
-        assert_eq!(status, 403, "{path} for an administrator who is not super");
+        for mailbox in [&root, &admin] {
+            assert_eq!(
+                live.call(Method::POST, path, mailbox, Some(body.clone()))
+                    .await
+                    .0,
+                401
+            );
+        }
+        let refused = live
+            .http
+            .post(format!("{}{path}", live.base))
+            .header("cookie", &op.cookie)
+            .header("origin", operator::ORIGIN)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), 403);
     }
-
-    let root = live.login(ROOT, PW).await;
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/password-clear/preview",
-            &root,
-            Some(body.clone()),
-        )
-        .await;
-    assert_eq!(
-        (status, got["error"].as_str()),
-        (403, Some("confirm_required"))
-    );
-    live.confirm(&root, PW).await;
-
     let many: Vec<String> = (0..=100).map(|i| format!("u{i}@example.test")).collect();
-    let (status, _) = live
+    let (status, _) = op
         .call(
+            &live,
             Method::POST,
             "/api/admin/password-clear",
-            &root,
             Some(json!({ "addresses": many })),
         )
         .await;
     assert_eq!(status, 413, "more than a hundred addresses");
 
-    let (status, preview) = live
+    let (status, preview) = op
         .call(
+            &live,
             Method::POST,
             "/api/admin/password-clear/preview",
-            &root,
             Some(body.clone()),
         )
         .await;
@@ -110,12 +122,43 @@ async fn clearing_ends_sessions_and_password_sign_in() {
     assert_eq!(row("nobody@example.test")["exists"], false);
     assert_eq!(preview["issuers_configured"], false);
 
+    // The host must be able to attribute the request before the core removes a password.
+    let mut db = kevy_client::Connection::connect(&url).unwrap();
+    let counter_key = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let counter = db.get(counter_key).unwrap().unwrap();
+    db.set(counter_key, b"invalid counter").unwrap();
+    assert_eq!(
+        op.call(
+            &live,
+            Method::POST,
+            "/api/admin/password-clear",
+            Some(body.clone())
+        )
+        .await
+        .0,
+        503
+    );
+    db.set(counter_key, &counter).unwrap();
+    assert!(
+        live.core
+            .get_account_with_hash(ALICE)
+            .await
+            .unwrap()
+            .public
+            .password_cleared_at
+            .is_none()
+    );
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", &alice, None).await.0,
+        200
+    );
+
     // what the protocol listeners hear: each process closes the account's
     // signed-in IMAP, POP3, ManageSieve and SMTP connections on it
     let heard = {
         use mailrs_core_sidestate::keys::signout::CHANNEL;
         let mut sub =
-            kevy_client::Subscriber::connect_channels(KEVY, &[CHANNEL]).expect("subscribe");
+            kevy_client::Subscriber::connect_channels(&url, &[CHANNEL]).expect("subscribe");
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if let Ok((_, m)) = sub.recv_message() {
@@ -124,8 +167,8 @@ async fn clearing_ends_sessions_and_password_sign_in() {
         });
         rx
     };
-    let (status, done) = live
-        .call(Method::POST, "/api/admin/password-clear", &root, Some(body))
+    let (status, done) = op
+        .call(&live, Method::POST, "/api/admin/password-clear", Some(body))
         .await;
     assert_eq!(status, 200, "clear: {done}");
     let items = done["items"].as_array().expect("items");
@@ -165,7 +208,7 @@ async fn clearing_ends_sessions_and_password_sign_in() {
         .await
         .expect("account");
     assert_eq!(acct.password_hash.as_deref(), Some(""));
-    assert_eq!(acct.public.password_cleared_by.as_deref(), Some(ROOT));
+    assert_eq!(acct.public.password_cleared_by.as_deref(), Some(actor));
     assert!(acct.public.password_cleared_at.is_some());
 
     let log = live.audit_facts("account.password_clear");
@@ -173,7 +216,7 @@ async fn clearing_ends_sessions_and_password_sign_in() {
     assert!(
         logged
             .iter()
-            .any(|r| r["actor"] == ROOT && r["target"] == ALICE),
+            .any(|r| r["actor"] == actor && r["target"] == ALICE),
         "no audit row: {log:?}"
     );
 }

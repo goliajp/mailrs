@@ -1,4 +1,4 @@
-//! Clearing passwords, for a super administrator. What a clearing does and
+//! Clearing passwords, for an instance administrator. What a clearing does and
 //! what the preview reports is `mailrs_core_sidestate::families::password_clear`,
 //! shared with the operator's way in on the host.
 
@@ -15,8 +15,8 @@ use mailrs_core_sidestate::families::password_clear::{
 };
 
 use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 pub use pc::{Addresses, MAX_ACCOUNTS, issuers};
 
@@ -27,10 +27,8 @@ fn addresses(req: Addresses) -> Result<Vec<String>, StatusCode> {
     })
 }
 
-/// POST /api/admin/password-clear/preview — super administrators only (the
-/// admin middleware), with a recent confirmation.
+/// POST /api/admin/password-clear/preview — requires recent instance administrator authentication.
 pub async fn preview(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
     Json(req): Json<Addresses>,
 ) -> Result<Json<Preview>, StatusCode> {
@@ -68,14 +66,21 @@ async fn row(state: &WebState, address: String) -> Result<PreviewRow, StatusCode
 /// POST /api/admin/password-clear — clear each account's password, end its
 /// sessions, and close its signed-in protocol connections.
 pub async fn clear(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<Addresses>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let mut items: Vec<Cleared> = Vec::new();
     for address in addresses(req)? {
-        let by = ClearPasswordRequest { by: actor.clone() };
+        audit::record_required(
+            &operator.id,
+            "account.password_clear.requested",
+            &address,
+            "",
+        )?;
+        let by = ClearPasswordRequest {
+            by: operator.id.clone(),
+        };
         match state.core.clear_account_password(&address, &by).await {
             Ok(()) => {}
             Err(mailrs_core_api::error::CoreApiError::NotFound(_)) => {
@@ -84,7 +89,7 @@ pub async fn clear(
             }
             Err(e) => return Err(crate::handlers::admin::map_err(e)),
         }
-        let (who, addr) = (actor.clone(), address.clone());
+        let (who, addr) = (operator.id.clone(), address.clone());
         let now = crate::handlers::complete::now_secs();
         items.push(with_kevy(move |c| pc::after_clear(c, &who, &addr, now))?);
     }

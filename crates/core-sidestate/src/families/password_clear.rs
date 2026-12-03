@@ -2,7 +2,7 @@
 //! may have leaked, so that no password signs in until each owner sets a
 //! new one with a code they are handed in person.
 //!
-//! Two ways in, one procedure: a super administrator in webapi, and an
+//! Two ways in, one procedure: an instance administrator in webapi, and an
 //! operator on the host through the core. Each core empties the password in
 //! its own store; everything after that, and the preview, is here, so the
 //! two ways cannot come to do different things.
@@ -41,12 +41,14 @@ pub fn addresses(req: Addresses) -> Result<Vec<String>, Refused> {
     for a in req.addresses {
         let a = a.trim().to_ascii_lowercase();
         if !a.is_empty() && !out.contains(&a) {
+            if out.len() == MAX_ACCOUNTS {
+                return Err(Refused::TooMany);
+            }
             out.push(a);
         }
     }
     match out.len() {
         0 => Err(Refused::None),
-        n if n > MAX_ACCOUNTS => Err(Refused::TooMany),
         _ => Ok(out),
     }
 }
