@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
 };
 use mailrs_core_sidestate::families::outbound::{
-    INFLIGHT, PENDING_IDX, RETRY_IDX, failures, job_key,
+    INFLIGHT, PENDING_IDX, Promotion, RETRY_IDX, failures, job_key, take_retry,
 };
 
 use super::now_secs;
@@ -128,30 +128,49 @@ pub(crate) fn retry_now(
 ) -> std::io::Result<RetryOutcome> {
     let id_str = id.to_string();
     let key = job_key(&id_str);
-    if c.exists(&[key.as_bytes()])? == 0 {
-        return Ok(RetryOutcome::NotFound);
-    }
-    if c.zscore(RETRY_IDX, id_str.as_bytes())?.is_none() {
+    let key = key.as_bytes();
+    let Some(score) = c.zscore(RETRY_IDX, id_str.as_bytes())? else {
+        return if c.exists(&[key])? == 0 {
+            Ok(RetryOutcome::NotFound)
+        } else {
+            Ok(RetryOutcome::NotWaiting)
+        };
+    };
+    let original = c
+        .hget(key, b"blob")?
+        .ok_or_else(|| std::io::Error::other("waiting job has no envelope"))?;
+    let mut envelope: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&original).map_err(std::io::Error::other)?;
+    envelope.remove("last_attempt_at");
+    let updated = serde_json::to_vec(&envelope).map_err(std::io::Error::other)?;
+    // The sender and every manual release claim the same sorted-set member.
+    // If storage fails after removal, the stale-job sweep finds the unindexed
+    // pending job. Do not write an envelope over a concurrent delivery.
+    if take_retry(c, id_str.as_bytes(), score)? != Promotion::Taken {
         return Ok(RetryOutcome::NotWaiting);
     }
-    // the sender re-parks a job whose last attempt is younger than its
-    // backoff floor, so drop the timestamp or the release does nothing
-    if let Some(blob) = c.hget(key.as_bytes(), b"blob")?
-        && let Ok(serde_json::Value::Object(mut env)) = serde_json::from_slice(&blob)
-    {
-        env.remove("last_attempt_at");
-        let payload = serde_json::Value::Object(env).to_string();
-        c.hset(
-            key.as_bytes(),
-            &[
-                (b"blob" as &[u8], payload.as_bytes()),
-                (b"updated_at", now.to_string().as_bytes()),
-            ],
-        )?;
+    const RELEASE: &[u8] = br#"
+if redis.call('HGET', KEYS[1], 'state') ~= 'pending'
+    or redis.call('HGET', KEYS[1], 'blob') ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[1], 'blob', ARGV[2], 'updated_at', ARGV[3])
+return 1"#;
+    let reply = c.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            RELEASE,
+            b"1",
+            key,
+            &original,
+            &updated,
+            now.to_string().as_bytes(),
+        ]);
+    })?;
+    match reply.as_slice() {
+        [kevy_client::Reply::Int(1)] => {}
+        [kevy_client::Reply::Int(0)] => return Ok(RetryOutcome::NotWaiting),
+        _ => return Err(std::io::Error::other("could not release waiting job")),
     }
-    // pending first, then the zset, the order the sender's own sweep uses
     c.lpush(PENDING_IDX, &[id_str.as_bytes()])?;
-    c.zrem(RETRY_IDX, &[id_str.as_bytes()])?;
     Ok(RetryOutcome::Released)
 }
 
@@ -219,9 +238,10 @@ mod tests {
         assert!(rows.iter().all(|r| r.get("message_data_b64").is_none()));
     }
 
-    #[test]
-    fn retry_releases_only_a_waiting_job_and_says_when_there_is_none() {
-        let mut c = conn("queue-retry");
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn retry_releases_only_a_waiting_job_and_says_when_there_is_none() {
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        let mut c = kevy_client::Connection::connect(&url).unwrap();
         assert_eq!(retry_now(&mut c, 9, 100).unwrap(), RetryOutcome::NotFound);
 
         put_job(&mut c, "3", r#"{"id":3,"attempts":2,"last_attempt_at":90}"#);
@@ -230,7 +250,22 @@ mod tests {
 
         put_job(&mut c, "4", r#"{"id":4,"attempts":2,"last_attempt_at":90}"#);
         c.zadd(RETRY_IDX, &[(500.0, b"4" as &[u8])]).unwrap();
-        assert_eq!(retry_now(&mut c, 4, 100).unwrap(), RetryOutcome::Released);
+        let mut second = kevy_client::Connection::connect(&url).unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        let outcomes = std::thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                barrier.wait();
+                retry_now(&mut second, 4, 100).unwrap()
+            });
+            barrier.wait();
+            [retry_now(&mut c, 4, 100).unwrap(), other.join().unwrap()]
+        });
+        assert!(outcomes.contains(&RetryOutcome::Released));
+        assert!(outcomes.contains(&RetryOutcome::NotWaiting));
+        assert_eq!(
+            c.lrange(PENDING_IDX, 0, -1).unwrap(),
+            [b"4".to_vec(), b"3".to_vec()]
+        );
         assert!(c.zscore(RETRY_IDX, b"4").unwrap().is_none());
         assert_eq!(c.lrange(PENDING_IDX, 0, 0).unwrap(), vec![b"4".to_vec()]);
         let blob = c.hget(job_key("4").as_bytes(), b"blob").unwrap().unwrap();

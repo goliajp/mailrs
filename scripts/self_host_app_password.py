@@ -131,13 +131,26 @@ def check_app_password(stack, tls):
                     raise RuntimeError("unexpected IMAP device access")
         with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
             try:
-                smtp.login(address, device)
+                # smtplib.login tries each advertised mechanism after a refusal.
+                # This probe is one sign-in and must produce exactly one decision.
+                smtp.ehlo()
+                smtp.auth("PLAIN", lambda challenge=None: f"\0{address}\0{device}")
             except smtplib.SMTPAuthenticationError as error:
                 if expect_access or error.smtp_code != (454 if unavailable else 535):
                     raise RuntimeError(f"SMTP authentication returned {error.smtp_code}") from None
             else:
                 if not expect_access:
                     raise RuntimeError("SMTP unexpectedly accepted the device password")
+        if state == "revoked":
+            # Verify that the mailbox owner can still authenticate after the two
+            # device refusals, before testing HTTP with the revoked credential.
+            body = json.dumps({"address": address, "password": password,
+                               "totp_code": authenticator.code(setup_key)}).encode()
+            req = Request(origin + "/api/auth/login", body, {"Content-Type": "application/json"})
+            with urlopen(req, timeout=10) as reply:
+                fresh = json.load(reply)
+            if fresh.get("address") != address or not fresh.get("token"):
+                raise RuntimeError("the owner's authenticator did not grant a fresh sign-in")
         failure_status = 503 if unavailable else 401
         check_jmap_device(stack, address, authorization, 200 if expect_access else failure_status, send=send)
         req = Request(origin + dav_path, method="PROPFIND", headers={"Depth": "0", "Authorization": authorization})
