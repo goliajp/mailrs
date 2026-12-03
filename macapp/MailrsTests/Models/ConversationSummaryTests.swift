@@ -4,35 +4,17 @@ import Foundation
 
 @Suite("ConversationSummary decoding")
 struct ConversationSummaryTests {
-    @Test("decodes a real server-shape payload")
-    func decodeTypical() throws {
-        let json = Data("""
-        {
-          "thread_id": "abc-123",
-          "subject": "Your invoice",
-          "snippet": "Please find attached",
-          "last_date": 1700000000,
-          "message_count": 3,
-          "unread_count": 1,
-          "participants": ["Alice <alice@example.com>", "Bob <bob@example.com>"],
-          "category": "personal",
-          "importance_level": "medium",
-          "importance_score": 0.42,
-          "flagged": false,
-          "pinned": true,
-          "archived": false,
-          "requires_action": false
-        }
-        """.utf8)
+    private final class BundleMarker {}
 
-        let c = try JSONCoders.decoder.decode(ConversationSummary.self, from: json)
-        #expect(c.id == "abc-123")
-        #expect(c.subject == "Your invoice")
-        #expect(c.last_date.timeIntervalSince1970 == 1700000000)
-        #expect(c.isUnread == true)
-        #expect(c.pinned == true)
-        #expect(c.participantLabel == "Alice, Bob")
-        #expect(c.lastDateUnixSeconds == 1700000000)
+    @Test("decodes the shared conversation list response")
+    func decodeTypical() throws {
+        let fixture = try #require(Bundle(for: BundleMarker.self)
+            .url(forResource: "conversation-list", withExtension: "json"))
+        let rows = try JSONCoders.decoder.decode([ConversationSummary].self, from: Data(contentsOf: fixture))
+        let row = try #require(rows.first)
+        #expect(row.subject == "Re: Meeting")
+        #expect(row.lastDateUnixSeconds == 1785371752)
+        #expect(row.participantLabel == "nagata, lihao")
     }
 
     @Test("isUnread reflects unread_count")

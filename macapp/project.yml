@@ -46,6 +46,8 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: MailrsTests
+      - path: ../wire-contract/responses/conversation-list.json
+        buildPhase: resources
     dependencies:
       - target: Mailrs
     settings:
