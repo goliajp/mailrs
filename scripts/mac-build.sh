@@ -79,7 +79,12 @@ if [ "$BUILD_STATUS" -ne 0 ]; then
     exit "$BUILD_STATUS"
 fi
 
-if [ "$MODE" = "test" ]; then
+if [[ "$MODE" == test || "$MODE" == self-host ]]; then
+    filters=()
+    if [[ "$MODE" == self-host ]]; then
+        : "${TEST_RUNNER_MAILRS_MAC_UI_ORIGIN:?missing installation origin}" "${TEST_RUNNER_MAILRS_INSTALL_PASSWORD:?missing mailbox password}"
+        filters+=("-only-testing:MailrsMacUITests/InstalledMailboxTests")
+    fi
     say "[3/3] test"
     TEST_LOG=/tmp/mailrs-mac-test.log
     TEST_STATUS=0
@@ -112,7 +117,7 @@ if [ "$MODE" = "test" ]; then
     verify_runner "$RUNNER"
     (cd ios && xcodebuild -project Mailrs.xcodeproj -scheme MailrsMac \
         -destination "platform=macOS" -derivedDataPath "$DERIVED" \
-        "${SIGNING[@]}" -parallel-testing-enabled NO test-without-building) \
+        "${SIGNING[@]}" -parallel-testing-enabled NO ${filters[@]+"${filters[@]}"} test-without-building) \
         >> "$TEST_LOG" 2>&1 || TEST_STATUS=$?
     grep -E "✔|✘|error:|\*\* TEST" "$TEST_LOG" | sort -u | head -20 || true
     if [ "$TEST_STATUS" -ne 0 ]; then

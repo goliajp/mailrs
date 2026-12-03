@@ -1437,6 +1437,12 @@ def check_macos_mailbox(stack, password):
              "-only-testing:MailrsTests/SelfHostedMailTests", "CODE_SIGNING_ALLOWED=NO", "test"],
             cwd=project, env=env)
     verify_mobile_submission(stack, "Mac", ADDRESS)
+    # The release app runs on the same host as this loopback-only published port.
+    # Its separate HTTPS service test above exercises the installation CA.
+    env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
+               TEST_RUNNER_MAILRS_MAC_UI_ORIGIN=f"http://127.0.0.1:{stack.port('web', 3100)}")
+    run(["bash", ROOT / "scripts/mac-build.sh", "self-host"], cwd=ROOT, env=env)
+    verify_mobile_submission(stack, "MailrsMac", ADDRESS)
 
 
 def check_android_mailbox(stack, password):
