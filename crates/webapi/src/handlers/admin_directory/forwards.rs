@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::WebState;
 use crate::handlers::admin::map_err;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::{require_permission, with_kevy};
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 /// Body of `GET` and `PUT /api/admin/accounts/{address}/forwards`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,23 +29,27 @@ pub struct LocalForwards {
 /// GET /api/admin/accounts/{address}/forwards
 pub async fn get_account_forwards(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
     Path(address): Path<String>,
 ) -> Result<Json<LocalForwards>, StatusCode> {
-    load_forwards(&state, &actor, &address).await.map(Json)
+    let address = address.trim().to_ascii_lowercase();
+    state
+        .core
+        .get_account_with_hash(&address)
+        .await
+        .map_err(map_err)?;
+    read_targets(&address).map(Json)
 }
 
 /// PUT /api/admin/accounts/{address}/forwards — replace the targets. 404
 /// when `address` is not an account; 400 when a target is not another
 /// account here.
 pub async fn set_account_forwards(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<LocalForwards>,
 ) -> Result<StatusCode, StatusCode> {
-    store_forwards(&state, &actor, &address, req).await?;
+    write_targets(&state, &operator.id, &address, req).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -56,6 +60,10 @@ pub(crate) async fn load_forwards(
     address: &str,
 ) -> Result<LocalForwards, StatusCode> {
     require_permission(state, actor, "admin.accounts").await?;
+    read_targets(address)
+}
+
+fn read_targets(address: &str) -> Result<LocalForwards, StatusCode> {
     let addr = address.to_string();
     let forward_to = with_kevy(move |c| local_forward::targets(c, &addr))?;
     Ok(LocalForwards { forward_to })
@@ -71,9 +79,19 @@ pub(crate) async fn store_forwards(
 ) -> Result<(), StatusCode> {
     require_permission(state, actor, "admin.accounts").await?;
     crate::handlers::grants::require_may_touch(state, actor, address).await?;
+    write_targets(state, actor, address, req).await
+}
+
+async fn write_targets(
+    state: &WebState,
+    actor: &str,
+    address: &str,
+    req: LocalForwards,
+) -> Result<(), StatusCode> {
+    let address = address.trim().to_ascii_lowercase();
     state
         .core
-        .get_account_with_hash(address)
+        .get_account_with_hash(&address)
         .await
         .map_err(map_err)?;
     let mut targets: Vec<String> = Vec::with_capacity(req.forward_to.len());
@@ -91,9 +109,9 @@ pub(crate) async fn store_forwards(
             targets.push(target);
         }
     }
-    let addr = address.to_string();
-    let to = targets.clone();
-    with_kevy(move |c| local_forward::set_targets(c, &addr, &to))?;
-    crate::handlers::audit::record(actor, "account.forwards", address, &targets.join(","));
+    let detail = targets.join(",");
+    audit::record_required(actor, "account.forwards.requested", &address, &detail)?;
+    with_kevy(|c| local_forward::set_targets(c, &address, &targets))?;
+    audit::record(actor, "account.forwards", &address, &detail);
     Ok(())
 }

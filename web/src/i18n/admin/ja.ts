@@ -18,6 +18,10 @@ export const adminJa: Record<AdminKey, string> = {
     'アカウントは、Web・IMAP・POP3 でサインインするメールボックスです。追加すると、そのアドレスでメールを受信できるようになります',
   'admin.accounts.filter': 'アカウントを絞り込む',
   'admin.accounts.filterPlaceholder': 'アカウントを絞り込む…',
+  'admin.accounts.forwards': 'ローカル転送',
+  'admin.accounts.forwardsHelp':
+    '{address} に届いたメールのコピーを受け取るローカルメールボックスを1行に1つ入力してください。空欄にすると転送を停止します。',
+  'admin.accounts.forwardsSaved': 'ローカル転送を保存しました',
   'admin.accounts.groups': 'グループ',
   'admin.accounts.listName': 'アカウント一覧',
   'admin.accounts.nameUpdated': '「{address}」の表示名を更新しました',

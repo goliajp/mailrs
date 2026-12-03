@@ -15379,7 +15379,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Requires admin.accounts */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator scope required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15391,7 +15398,9 @@ export interface operations {
     setAccountForwards: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -15419,7 +15428,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Requires admin.accounts */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

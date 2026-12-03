@@ -1,6 +1,8 @@
 //! First-factor registration against the real HTTP router and network store.
 #[path = "management_enrollment/delivery_reports.rs"]
 mod delivery_reports;
+#[path = "management_enrollment/forwards.rs"]
+mod forwards;
 mod live;
 #[path = "live/management.rs"]
 mod management;
@@ -908,6 +910,15 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         owner["id"].as_str().unwrap(),
         &cookie,
         csrf,
+    )
+    .await;
+    forwards::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        &cookie,
+        &owner["id"],
     )
     .await;
     send_as::check(

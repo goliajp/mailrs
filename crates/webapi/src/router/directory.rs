@@ -11,10 +11,6 @@ pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
 
     axum::Router::new()
         .route(
-            "/api/admin/accounts/{address}/forwards",
-            get(admin::get_account_forwards).put(admin::set_account_forwards),
-        )
-        .route(
             "/api/admin/accounts/{address}/overrides",
             get(admin::get_account_overrides).put(admin::set_account_overrides),
         )

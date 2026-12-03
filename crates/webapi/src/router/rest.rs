@@ -465,6 +465,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/accounts/{address}/send-as",
             get(handlers::admin::get_account_send_as).put(handlers::admin::set_account_send_as),
         )
+        .route(
+            "/api/admin/accounts/{address}/forwards",
+            get(handlers::admin::get_account_forwards).put(handlers::admin::set_account_forwards),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

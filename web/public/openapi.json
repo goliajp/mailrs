@@ -8663,9 +8663,17 @@
             }
           },
           "403": {
-            "description": "Requires admin.accounts"
+            "description": "Instance administrator scope required"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "put": {
         "operationId": "setAccountForwards",
@@ -8677,6 +8685,14 @@
           {
             "name": "address",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -8713,12 +8729,20 @@
             "description": "A target is not another account here"
           },
           "403": {
-            "description": "Requires admin.accounts"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "404": {
             "description": "No such account"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/send-as": {

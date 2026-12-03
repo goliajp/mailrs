@@ -10,7 +10,7 @@ import { DisplayNameCell } from './display-name-cell'
 import { PasswordCell } from './password-cell'
 import { QuotaCell } from './quota-cell'
 
-export type AccountPanel = 'groups' | 'send-as' | 'sieve'
+export type AccountPanel = 'forwards' | 'groups' | 'send-as' | 'sieve'
 
 export type OpenPanel = null | { address: string; panel: AccountPanel }
 
@@ -70,9 +70,16 @@ export function accountColumns({
       hideHeader: true,
       key: 'actions',
       cell: (a) => (
-        <div className="flex justify-end gap-3 text-xs">
+        <div className="flex flex-wrap justify-end gap-3 text-xs">
           <ActionButton onClick={() => onToggle(a.address, 'groups')} type="button" variant="link">
             {toggleLabel(a.address, 'groups', 'admin.accounts.groups')}
+          </ActionButton>
+          <ActionButton
+            onClick={() => onToggle(a.address, 'forwards')}
+            type="button"
+            variant="link"
+          >
+            {toggleLabel(a.address, 'forwards', 'admin.accounts.forwards')}
           </ActionButton>
           <ActionButton onClick={() => onToggle(a.address, 'send-as')} type="button" variant="link">
             {toggleLabel(a.address, 'send-as', 'admin.accounts.sendAs')}

@@ -64,7 +64,14 @@ describe('<AdminAccounts />', () => {
     renderPage('domains')
     await screen.findByText(QA.address)
     expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument()
-    for (const name of ['Delete', 'Groups', 'Send as', 'Sieve', 'Account compromised']) {
+    for (const name of [
+      'Delete',
+      'Groups',
+      'Local forwards',
+      'Send as',
+      'Sieve',
+      'Account compromised',
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
   })
@@ -83,6 +90,27 @@ describe('<AdminAccounts />', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() =>
       expect(calls).toContainEqual({ body: { send_as: [] }, method: 'PUT', path })
+    )
+  })
+  it('edits local delivery copies separately from sender permissions', async () => {
+    const path = '/api/admin/accounts/qa%40golia.jp/forwards'
+    const calls = stub({
+      [`GET ${path}`]: { forward_to: ['ada@golia.jp'] },
+      [`PUT ${path}`]: null,
+      'GET /api/admin/accounts': { items: [QA] },
+      'GET /api/management/session': { csrf_token: 'operator-proof' },
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Local forwards' }))
+    const field = await screen.findByDisplayValue('ada@golia.jp')
+    fireEvent.change(field, { target: { value: 'mailroom@golia.jp' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual({
+        body: { forward_to: ['mailroom@golia.jp'] },
+        method: 'PUT',
+        path,
+      })
     )
   })
   it('says what deleting keeps, then deletes by address', async () => {

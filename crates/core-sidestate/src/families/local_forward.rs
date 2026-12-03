@@ -47,8 +47,8 @@ pub fn set_targets(
     targets: &[String],
 ) -> std::io::Result<()> {
     let k = key(address);
-    conn.del(&[k.as_bytes()])?;
     if targets.is_empty() {
+        conn.del(&[k.as_bytes()])?;
         return Ok(());
     }
     let members: Vec<String> = targets
@@ -56,7 +56,28 @@ pub fn set_targets(
         .map(|t| t.trim().to_ascii_lowercase())
         .collect();
     let refs: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-    conn.sadd(k.as_bytes(), &refs)?;
+    if let Connection::Embedded(store) = conn {
+        store.atomic(|ctx| {
+            ctx.del(&[k.as_bytes()]);
+            ctx.sadd(k.as_bytes(), &refs)?;
+            Ok(())
+        })?;
+    } else {
+        let mut insert: Vec<&[u8]> = vec![b"SADD", k.as_bytes()];
+        insert.extend(refs);
+        let mut tx = conn.multi()?;
+        tx.queue(&[b"DEL", k.as_bytes()])?;
+        tx.queue(&insert)?;
+        let replies = tx.exec()?;
+        if !matches!(
+            replies.as_slice(),
+            [kevy_client::Reply::Int(_), kevy_client::Reply::Int(_)]
+        ) {
+            return Err(std::io::Error::other(
+                "could not replace local forward targets",
+            ));
+        }
+    }
     Ok(())
 }
 

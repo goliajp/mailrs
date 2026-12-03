@@ -17,6 +17,10 @@ export const adminEn = {
     'An account is a mailbox someone signs in to, over the web, IMAP or POP3. Add one to start receiving mail at its address',
   'admin.accounts.filter': 'Filter accounts',
   'admin.accounts.filterPlaceholder': 'Filter accounts...',
+  'admin.accounts.forwards': 'Local forwards',
+  'admin.accounts.forwardsHelp':
+    'Local mailboxes that receive a copy of mail delivered to {address}, one per line. Clear to stop forwarding.',
+  'admin.accounts.forwardsSaved': 'Local forwards saved',
   'admin.accounts.groups': 'Groups',
   'admin.accounts.listName': 'the account list',
   'admin.accounts.nameUpdated': 'Display name updated for "{address}"',

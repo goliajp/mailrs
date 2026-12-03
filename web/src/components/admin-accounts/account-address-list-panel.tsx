@@ -8,36 +8,65 @@ import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminObjectGet, adminPut } from '@/wire/endpoints/admin'
 
-export function SendAsPanel({ address, onClose }: { address: string; onClose: () => void }) {
+const settings = {
+  forwards: {
+    field: 'forward_to',
+    help: 'admin.accounts.forwardsHelp',
+    label: 'admin.accounts.forwards',
+    saved: 'admin.accounts.forwardsSaved',
+    path: (address: string) => `/admin/accounts/${encodeURIComponent(address)}/forwards`,
+  },
+  'send-as': {
+    field: 'send_as',
+    help: 'admin.accounts.sendAsHelp',
+    label: 'admin.accounts.sendAs',
+    saved: 'admin.accounts.sendAsSaved',
+    path: (address: string) => `/admin/accounts/${encodeURIComponent(address)}/send-as`,
+  },
+} as const
+
+export function AccountAddressListPanel({
+  address,
+  mode,
+  onClose,
+}: {
+  address: string
+  mode: keyof typeof settings
+  onClose: () => void
+}) {
   const t = useT()
-  const path = `/admin/accounts/${encodeURIComponent(address)}/send-as`
-  const key = [...adminKeys.accounts(), 'send-as', address]
+  const setting = settings[mode]
+  const path = setting.path(address)
+  const key = [...adminKeys.accounts(), mode, address]
   const query = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => adminObjectGet<{ send_as: string[] }>(path, signal),
+    queryFn: async ({ signal }) => {
+      const row = await adminObjectGet<Record<string, string[]>>(path, signal)
+      return row[setting.field]
+    },
   })
   const [draft, setDraft] = useState<null | string>(null)
   const save = useAdminMutation({
     invalidateKey: key,
-    successMsg: t('admin.accounts.sendAsSaved'),
-    mutationFn: (addresses: string[]) => adminPut(path, { send_as: addresses }),
+    successMsg: t(setting.saved),
+    mutationFn: (addresses: string[]) => adminPut(path, { [setting.field]: addresses }),
   })
   if (query.isError) {
     return (
       <AdminErrorState
         error={query.error}
         onRetry={() => void query.refetch()}
-        what={t('admin.accounts.sendAs')}
+        what={t(setting.label)}
       />
     )
   }
   if (query.isPending) return <span>{t('admin.loading')}</span>
-  const saved = query.data.send_as.join('\n')
+  const saved = query.data.join('\n')
   const value = draft ?? saved
   return (
     <div className="space-y-2">
       <label>
-        {t('admin.accounts.sendAsHelp', { address })}
+        {t(setting.help, { address })}
         <TextAreaField
           className="w-full"
           disabled={save.isPending}

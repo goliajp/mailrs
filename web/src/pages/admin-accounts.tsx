@@ -7,11 +7,11 @@ import { useContext, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { GroupsPanel, SievePanel } from '@/components/admin-accounts'
+import { AccountAddressListPanel } from '@/components/admin-accounts/account-address-list-panel'
 import { accountColumns } from '@/components/admin-accounts/account-columns'
 import { useAccountDraft } from '@/components/admin-accounts/account-draft'
 import { AddAccountForm } from '@/components/admin-accounts/add-account-form'
 import { MobileAccountList } from '@/components/admin-accounts/mobile-account-list'
-import { SendAsPanel } from '@/components/admin-accounts/send-as-panel'
 import {
   AdminEmptyState,
   AdminErrorState,
@@ -93,8 +93,15 @@ export function AdminAccounts() {
 
   const panelOf = (a: AccountInfo) => {
     if (open?.address !== a.address) return null
-    if (open.panel === 'send-as')
-      return <SendAsPanel address={a.address} key={a.address} onClose={() => setOpen(null)} />
+    if (open.panel === 'send-as' || open.panel === 'forwards')
+      return (
+        <AccountAddressListPanel
+          address={a.address}
+          key={a.address + open.panel}
+          mode={open.panel}
+          onClose={() => setOpen(null)}
+        />
+      )
     if (open.panel === 'groups') return <GroupsPanel address={a.address} />
     return <SievePanel address={a.address} onClose={() => setOpen(null)} />
   }
