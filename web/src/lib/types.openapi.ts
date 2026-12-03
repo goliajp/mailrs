@@ -2506,6 +2506,27 @@ export interface paths {
                         };
                     };
                 };
+                /** @description An active installation administrator session is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance scope is required. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The management session store is unavailable. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -2539,8 +2560,29 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description An active installation administrator session is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance scope, recent passkey authentication, same origin and the session CSRF proof are required. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description The address is not suppressed */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The management session or audit store is unavailable. */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };

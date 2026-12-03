@@ -5638,6 +5638,15 @@
           },
           "400": {
             "description": "A supplied address is empty after normalization."
+          },
+          "401": {
+            "description": "An active installation administrator session is required."
+          },
+          "403": {
+            "description": "Instance scope, recent passkey authentication, same origin and the session CSRF proof are required."
+          },
+          "503": {
+            "description": "The management session or audit store is unavailable."
           }
         },
         "security": [
@@ -5697,6 +5706,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "An active installation administrator session is required."
+          },
+          "403": {
+            "description": "Instance scope is required."
+          },
+          "503": {
+            "description": "The management session store is unavailable."
           }
         },
         "security": [
