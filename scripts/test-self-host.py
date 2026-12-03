@@ -1357,7 +1357,28 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.remove()
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False):
+def check_empty_installation_management(stack):
+    def assert_empty():
+        response = stack.compose("exec", "-T", "core", "sh", "-ec",
+                                 'printf "Authorization: Bearer %s\\n" "$MAILRS_CORE_API_SECRET" | '
+                                 'curl -fsS --max-time 20 -H @- http://localhost:3301/v1/admin/accounts',
+                                 capture_output=True, text=True)
+        if json.loads(response.stdout)["items"] != []:
+            raise RuntimeError("Expected an empty mailbox directory during management initialization")
+
+    assert_empty()
+    username = "installation.operator"
+    setup = [sys.executable, stack.install / "setup-admin.py", "--username", username]
+    with tempfile.TemporaryDirectory(dir=stack.install) as private:
+        grant = Path(private) / "first-grant"
+        run([*setup, "--enrollment-file", grant], env=stack.env)
+        if grant.stat().st_mode & 0o077:
+            raise RuntimeError("Enrollment grant accessible outside its owner")
+        browser_check(stack, "self-host-management.mjs", dict(username=username, grant=grant.read_text().strip()))
+    assert_empty()
+
+
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit:
@@ -1376,6 +1397,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         for project in (stack, restored):
             project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
+    if check_management:
+        check_empty_installation_management(stack)
     verify_public_ports(stack, tls, check_pop3)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
@@ -1787,6 +1810,7 @@ def main():
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
     parser.add_argument("--recovery-messages", type=int, default=0, metavar="COUNT",
                         help="append COUNT messages with 192 KiB attachments and verify each after cold recovery")
+    parser.add_argument("--check-management", action="store_true", help="verify V3 passkey management on an empty installation in Chromium")
     parser.add_argument("--check-admin", action="store_true", help="exercise first administrator setup on images that include mailrs-bootstrap-admin")
     parser.add_argument("--check-forwarding", action="store_true", help="verify a confirmed forward and its ARC and DKIM signatures at the destination")
     parser.add_argument("--check-dav-upgrade", action="store_true",
@@ -1842,7 +1866,9 @@ def main():
         parser.error("supply an image version or select --kit-backend from a release kit")
     if args.expect_release_version and not args.expect_release_commit:
         parser.error("--expect-release-version requires --expect-release-commit")
-    if args.check_browser or args.check_web_mail:
+    if args.check_management and args.upgrade_to:
+        parser.error("--check-management exercises a fresh V3 installation")
+    if args.check_browser or args.check_web_mail or args.check_management:
         if not (shutil.which("caddy") and shutil.which("node") and (ROOT / "web/node_modules/playwright").is_dir()):
             parser.error("browser checks require Caddy, Node.js and Playwright Chromium installed under web/")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
@@ -1894,7 +1920,7 @@ def main():
                 if args.upgrade_pg_core_image and not args.source_layout:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull))
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull), check_management=args.check_management)
         except Exception:
             stack.report_failure()
             restored.report_failure()

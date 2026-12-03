@@ -11,7 +11,7 @@ def summarize(listing):
     counts = {"empty_scopes": 0, "contains_admin": 0, "other_nonempty": 0}
     ids = set()
     for number, row in enumerate(listing["items"], 1):
-        if not isinstance(row, dict) or type(row.get("id")) is not int or row["id"] in ids:
+        if not isinstance(row, dict) or type(row.get("id")) is not int or row["id"] <= 0 or row["id"] in ids:
             raise ValueError(f"invalid or duplicate key id at row {number}")
         ids.add(row["id"])
         scopes = row.get("scopes")

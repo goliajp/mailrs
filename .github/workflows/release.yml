@@ -533,6 +533,9 @@ jobs:
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             browser_checks=(--check-admin --check-web-mail)
           fi
+          if [[ "$GITHUB_REF_NAME" == v3.* ]]; then
+            browser_checks+=(--check-management)
+          fi
           "$RUNNER_TEMP/mailrs-check/bin/python" "$kit/scripts/test-self-host.py" \
             --kit-backend "${{ matrix.backend }}" --pull "${browser_checks[@]}" \
             --check-drafts --check-invite-reply --check-pop3 --check-imap-subscriptions --check-imap-delete --check-imap-ranges --recovery-messages 4 \

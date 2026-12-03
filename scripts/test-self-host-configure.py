@@ -44,6 +44,27 @@ class ConfigureTests(unittest.TestCase):
                     member = f"mailrs-self-host-{version}/web/tests/{script.name}"
                     self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
 
+    def test_release_kit_can_inventory_a_legacy_account_listing(self):
+        version = "3.0.0-rc.1"
+        archive = Path(subprocess.check_output(
+            [sys.executable, ROOT / "scripts/package-self-host.py", version, self.install], text=True).strip())
+        with tarfile.open(archive) as kit:
+            script = self.install / "inventory-agent-keys.py"
+            script.write_bytes(kit.extractfile(f"mailrs-self-host-{version}/deploy/self-host/{script.name}").read())
+        rows = [{"id": 1, "name": "private-name", "scopes": []},
+                {"id": 2, "scopes": ["mail:read", "admin"]}, {"id": 3, "scopes": ["private-scope"]}]
+        report = subprocess.run([sys.executable, script], input=json.dumps({"items": rows}),
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(report.stdout), {"listed_keys": 3, "empty_scopes": 1,
+                         "contains_admin": 1, "other_nonempty": 1})
+        self.assertEqual(report.stderr, "")
+        for invalid in [dict(rows[0], id=0), dict(rows[0], id=-1), rows[0]]:
+            failed = subprocess.run([sys.executable, script], input=json.dumps({"items": rows + [invalid]}),
+                                    capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(failed.stdout, "")
+            self.assertNotIn("private-name", failed.stderr)
+
     def test_kit_version_fits_both_image_tags(self):
         for length, accepted in ((125, True), (126, False)):
             with self.subTest(length=length):

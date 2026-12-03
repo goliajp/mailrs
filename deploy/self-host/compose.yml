@@ -83,6 +83,7 @@ services:
     entrypoint: [mailrs-webapi]
     environment:
       <<: *client
+      MAILRS_ADMIN_ORIGIN: ${MAILRS_ADMIN_ORIGIN:-https://${MAILRS_HOSTNAME}}
       MAILRS_RESET_ISSUERS: ${MAILRS_RESET_ISSUERS:-}
       MAILRS_RESET_CODE_KEY:
       MAILRS_TRUSTED_PROXIES: ${MAILRS_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
