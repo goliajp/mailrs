@@ -2,6 +2,14 @@
 
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.as_slice() == ["inventory-agent-keys"] {
+        return mailrs_core_sidestate::installation::key_inventory::host_inventory();
+    }
+    if let [command, username] = args.as_slice()
+        && command == "revoke-sessions"
+    {
+        return mailrs_core_sidestate::installation::login::host_revoke_sessions(username);
+    }
     if let [command, username] = args.as_slice()
         && command == "init"
     {
@@ -14,7 +22,7 @@ fn main() -> std::process::ExitCode {
     }
     let [address] = args.as_slice() else {
         eprintln!(
-            "Usage: mailrs-bootstrap-admin init USERNAME | enroll USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
+            "Usage: mailrs-bootstrap-admin inventory-agent-keys | revoke-sessions USERNAME | init USERNAME | enroll USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
         );
         return std::process::ExitCode::from(2);
     };

@@ -17873,6 +17873,52 @@
         }
       }
     },
+    "/api/management/sessions/revoke": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End all sessions of the current installation administrator",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoke all management sessions and pending assertions of this administrator and clear the current cookie"
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Authentication store unavailable"
+          },
+          "403": {
+            "description": "Origin or CSRF verification failed, or passkey sign-in is older than ten minutes"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Mailrs-Admin-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "revokeManagementSessions"
+      }
+    },
     "/api/management/logout": {
       "post": {
         "tags": [

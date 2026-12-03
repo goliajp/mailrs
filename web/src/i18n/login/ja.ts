@@ -11,9 +11,12 @@ export const loginJa = {
   'adminEnroll.unavailable': '現在、登録サービスを利用できません。',
   'adminEnroll.username': '管理者ユーザー名',
   'adminLogin.active': 'ログイン中の管理者',
+  'adminLogin.confirmAll': 'もう一度ログインし、すべての端末からのログアウトを確定してください。',
   'adminLogin.failed':
     'ログインできませんでした。ユーザー名を確認し、パスキーでもう一度お試しください。',
   'adminLogin.logout': '管理画面からログアウト',
+  'adminLogin.logoutAll': 'すべての端末で管理画面からログアウト',
+  'adminLogin.revoked': 'すべての管理セッションからログアウトしました。',
   'adminLogin.signIn': 'パスキーでログイン',
   'adminLogin.title': '管理者ログイン',
   'adminLogin.unavailable': '管理セッションを利用できません。',

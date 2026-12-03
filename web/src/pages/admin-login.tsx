@@ -16,6 +16,8 @@ interface Session {
 export function AdminLogin() {
   const t = useT()
   const reauthenticate = new URLSearchParams(window.location.search).has('reauth')
+  const forSessions = new URLSearchParams(window.location.search).has('sessions')
+  const [revoked, setRevoked] = useState(false)
   const [username, setUsername] = useState('')
   const [session, setSession] = useState<null | Session>(null)
   const [busy, setBusy] = useState(true)
@@ -32,6 +34,33 @@ export function AdminLogin() {
       })
     return () => controller.abort()
   }, [t, reauthenticate])
+
+  async function signOutEverywhere() {
+    if (!session || busy) return
+    setError('')
+    setBusy(true)
+    try {
+      const response = await http('/api/management/sessions/revoke', {
+        headers: { 'X-Mailrs-Admin-CSRF': session.csrf_token },
+        method: 'POST',
+      })
+      if (
+        response.status === 401 ||
+        (response.status === 403 &&
+          (await response.json()).error === 'management_reauthentication_required')
+      ) {
+        window.location.assign('/admin/login?reauth&sessions')
+        return
+      }
+      if (!response.ok) throw new Error()
+      setRevoked(true)
+      setSession(null)
+    } catch {
+      setError(t('adminLogin.unavailable'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -77,9 +106,10 @@ export function AdminLogin() {
       const current = await readSession()
       if (!current) throw new Error()
       if (reauthenticate) {
-        window.location.replace('/admin/domains')
+        window.location.replace(forSessions ? '/admin/login' : '/admin/domains')
         return
       }
+      setRevoked(false)
       setSession(current)
     } catch {
       setError(t(session ? 'adminLogin.unavailable' : 'adminLogin.failed'))
@@ -96,6 +126,12 @@ export function AdminLogin() {
           {error}
         </Alert>
       )}
+      {revoked && !session && (
+        <Alert role="status" variant="success">
+          {t('adminLogin.revoked')}
+        </Alert>
+      )}
+      {reauthenticate && forSessions && !session && <p>{t('adminLogin.confirmAll')}</p>}
       {session ? (
         <Alert role="status" variant="success">
           {t('adminLogin.active')} {session.username}
@@ -113,6 +149,17 @@ export function AdminLogin() {
       <Button disabled={busy} fullWidth loading={busy} type="submit" variant="primary">
         {t(session ? 'adminLogin.logout' : 'adminLogin.signIn')}
       </Button>
+      {session && (
+        <Button
+          disabled={busy}
+          fullWidth
+          onClick={signOutEverywhere}
+          type="button"
+          variant="secondary"
+        >
+          {t('adminLogin.logoutAll')}
+        </Button>
+      )}
       {session && <TextLink to="/admin/domains">{t('admin.domains.title')}</TextLink>}
       {!session && <TextLink to="/admin/enroll">{t('adminEnroll.title')}</TextLink>}
     </AuthCard>

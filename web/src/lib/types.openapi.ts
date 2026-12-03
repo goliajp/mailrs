@@ -8038,6 +8038,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/management/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End all sessions of the current installation administrator */
+        post: operations["revokeManagementSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management/logout": {
         parameters: {
             query?: never;
@@ -20001,6 +20018,48 @@ export interface operations {
             };
             /** @description Not a rule under review */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeManagementSessions: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-Mailrs-Admin-CSRF": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoke all management sessions and pending assertions of this administrator and clear the current cookie */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin or CSRF verification failed, or passkey sign-in is older than ten minutes */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication store unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -69,9 +69,8 @@ struct AgentKeyIndex {
     id: i64,
 }
 
-/// The scopes stored on the key record. Empty = full owner access
-/// (user decision 2026-07-18: existing keys keep working); a non-empty
-/// list is enforced — see `scopes::agent_scopes_allow`.
+/// An empty or missing scope list refuses authentication. Successful key
+/// requests must also satisfy `scopes::agent_scopes_allow` for the route.
 #[derive(Debug, Deserialize)]
 struct AgentKeyRecord {
     #[serde(default)]

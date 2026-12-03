@@ -369,6 +369,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     axum::Router::new()
         .route(
+            "/api/management/sessions/revoke",
+            post(handlers::management_login::revoke_sessions),
+        )
+        .route(
             "/api/admin/domains",
             get(handlers::admin::list_domains).post(handlers::admin::add_domain),
         )

@@ -82,6 +82,8 @@ struct Session {
     admin_id: String,
     installation_id: String,
     credential_id: Vec<u8>,
+    #[serde(default)]
+    generation: Option<String>,
     enrolled_at: i64,
     authenticated_at: i64,
 }
@@ -89,6 +91,12 @@ struct Session {
 #[derive(Deserialize)]
 pub(crate) struct Start {
     username: String,
+}
+
+fn generation(doc: &Value) -> io::Result<Option<&str>> {
+    doc.get("session_generation")
+        .map(|v| v.as_str().filter(|s| !s.is_empty()).ok_or_else(denied))
+        .transpose()
 }
 
 fn factor(raw: &[u8]) -> io::Result<(Value, Passkey, i64)> {
@@ -193,6 +201,7 @@ pub(crate) async fn finish(
             admin_id: admin.founding_admin_id,
             installation_id: admin.installation_id,
             credential_id: key.cred_id().to_vec(),
+            generation: generation(&doc)?.map(str::to_owned),
             enrolled_at,
             authenticated_at: chrono::Utc::now().timestamp(),
         };
@@ -254,11 +263,19 @@ async fn current(token: &str) -> Result<Session, StatusCode> {
     store(move |db| {
         let raw = db.get(key.as_bytes())?.ok_or_else(denied)?;
         let session: Session = serde_json::from_slice(&raw)?;
+        // Enforce the absolute lifetime even when a restored record has lost its TTL.
+        let age = chrono::Utc::now()
+            .timestamp()
+            .saturating_sub(session.authenticated_at);
+        if !(0..SESSION_SECONDS as i64).contains(&age) {
+            return Err(denied());
+        }
         let (admin, raw) = login::registered(db)?;
-        let (_, key, at) = factor(&raw)?;
+        let (doc, key, at) = factor(&raw)?;
         if admin.installation_id != session.installation_id
             || admin.founding_admin_id != session.admin_id
             || key.cred_id().as_slice() != session.credential_id
+            || generation(&doc)? != session.generation.as_deref()
             || at != session.enrolled_at
         {
             return Err(denied());
@@ -309,6 +326,17 @@ pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
     let session = current(&token).await?;
     let info = json!({"username":session.username,"id":session.admin_id,"authenticated_at":session.authenticated_at,"csrf_token":csrf(&token)});
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(info)).into_response())
+}
+
+pub(crate) async fn revoke_sessions(
+    axum::Extension(Founder(id)): axum::Extension<Founder>,
+) -> Result<Response, StatusCode> {
+    store(move |db| login::revoke_own_sessions(db, &id)).await?;
+    Ok((
+        [(header::SET_COOKIE, cookie(SESSION, "", 0))],
+        StatusCode::NO_CONTENT,
+    )
+        .into_response())
 }
 
 pub(crate) async fn logout(headers: HeaderMap) -> Result<Response, StatusCode> {

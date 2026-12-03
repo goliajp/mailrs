@@ -339,3 +339,37 @@ test('domain management opens without a mailbox and uses administrator CSRF', as
   await pane.getByRole('textbox').press('Enter')
   await expect(pane.getByText('added.example.test',{exact:true})).toBeVisible()
 })
+
+test('an administrator signs out all devices from the management console', async ({ page }) => {
+  await page.route('**/api/management/session', route =>
+    route.fulfill({ json: { username: 'operator', csrf_token: 'admin-proof' } })
+  )
+  let requests = 0
+  await page.route('**/api/management/sessions/revoke', async route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('admin-proof')
+    requests++
+    await route.fulfill({ status: 204 })
+  })
+  await page.goto('/admin/login')
+  await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
+  await expect(page.locator('#management-login-name')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('All administrator sessions have been signed out.')
+  expect(requests).toBe(1)
+})
+
+for (const status of [401, 403]) {
+  test(`HTTP ${status} asks for a passkey before signing out all devices`, async ({ page }) => {
+    await page.route('**/api/management/session', route =>
+      route.fulfill({ json: { username: 'operator', csrf_token: 'admin-proof' } })
+    )
+    await page.route('**/api/management/sessions/revoke', route =>
+      route.fulfill({ status, json: { error: 'management_reauthentication_required' } })
+    )
+    await page.goto('/admin/login')
+    await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
+    await expect(page).toHaveURL(/\/admin\/login\?reauth&sessions$/)
+    await expect(page.locator('#management-login-name')).toBeVisible()
+    await expect(page.getByText('Sign in again, then confirm sign-out on all devices.')).toBeVisible()
+  })
+}

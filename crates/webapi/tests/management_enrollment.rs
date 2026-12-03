@@ -77,12 +77,12 @@ fn cookie(response: &reqwest::Response, name: &str) -> String {
     value.split(';').next().unwrap().to_owned()
 }
 
-async fn sign_in(
+async fn pending_assertion(
     live: &live::Live,
     authenticator: &mut SoftPasskey,
     origin: &str,
     username: &str,
-) -> reqwest::Response {
+) -> reqwest::RequestBuilder {
     let response = live
         .http
         .post(format!("{}/api/management/login/start", live.base))
@@ -96,16 +96,22 @@ async fn sign_in(
     let assertion = authenticator
         .do_authentication(Url::parse(origin).unwrap(), response.json().await.unwrap())
         .unwrap();
-    let finish = || {
-        live.http
-            .post(format!("{}/api/management/login/finish", live.base))
-            .header("origin", origin)
-            .header("cookie", &flow)
-            .json(&assertion)
-            .send()
-    };
-    let result = finish().await.unwrap();
-    assert_eq!(finish().await.unwrap().status(), 401);
+    live.http
+        .post(format!("{}/api/management/login/finish", live.base))
+        .header("origin", origin)
+        .header("cookie", &flow)
+        .json(&assertion)
+}
+
+async fn sign_in(
+    live: &live::Live,
+    authenticator: &mut SoftPasskey,
+    origin: &str,
+    username: &str,
+) -> reqwest::Response {
+    let finish = pending_assertion(live, authenticator, origin, username).await;
+    let result = finish.try_clone().unwrap().send().await.unwrap();
+    assert_eq!(finish.send().await.unwrap().status(), 401);
     result
 }
 
@@ -273,6 +279,28 @@ async fn management_session(
         403
     );
     assert_eq!(logout(origin, "wrong").await.unwrap().status(), 403);
+    // A retained or restored session record must still obey the absolute lifetime.
+    for timestamp in [
+        chrono::Utc::now().timestamp() - 1800,
+        chrono::Utc::now().timestamp() + 600,
+    ] {
+        aged["authenticated_at"] = timestamp.into();
+        db.set(key.as_bytes(), &serde_json::to_vec(&aged).unwrap())
+            .unwrap();
+        assert_eq!(
+            get("/api/management/session", &both)
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+        assert_eq!(
+            get("/api/admin/domains", &both).await.unwrap().status(),
+            401
+        );
+        assert_eq!(add(origin, csrf).await.unwrap().status(), 401);
+        assert_eq!(get("/api/auth/me", &both).await.unwrap().status(), 200);
+    }
     assert_eq!(logout(origin, csrf).await.unwrap().status(), 204);
     assert_eq!(
         get("/api/management/session", &both)
@@ -283,6 +311,30 @@ async fn management_session(
     );
     assert_eq!(get("/api/auth/me", &both).await.unwrap().status(), 200);
 
+    let result = sign_in(live, authenticator, origin, "test.owner").await;
+    assert_eq!(result.status(), 204);
+    let management = cookie(&result, "__Host-mailrs_admin");
+    let other = sign_in(live, authenticator, origin, "test.owner").await;
+    let other = cookie(&other, "__Host-mailrs_admin");
+    use mailrs_core_sidestate::installation::login::revoke_sessions;
+    assert!(revoke_sessions(db, "other.owner").is_err());
+    assert_eq!(
+        get("/api/management/session", &management)
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let pending = pending_assertion(live, authenticator, origin, "test.owner").await;
+    revoke_sessions(db, "test.owner").unwrap();
+    assert_eq!(pending.send().await.unwrap().status(), 401);
+    for revoked in [&management, &other] {
+        assert_eq!(
+            get("/api/admin/domains", revoked).await.unwrap().status(),
+            401
+        );
+    }
+    assert_eq!(get("/api/auth/me", &mailbox).await.unwrap().status(), 200);
     let result = sign_in(live, authenticator, origin, "test.owner").await;
     assert_eq!(result.status(), 204);
     let management = cookie(&result, "__Host-mailrs_admin");
@@ -297,5 +349,43 @@ async fn management_session(
             .unwrap()
             .status(),
         200
+    );
+    let me: serde_json::Value = get("/api/management/session", &management)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let revoke = |source: &str, credential: &str, csrf: &str| {
+        live.http
+            .post(format!("{}/api/management/sessions/revoke", live.base))
+            .header("origin", source)
+            .header("cookie", credential)
+            .header("x-mailrs-admin-csrf", csrf)
+            .send()
+    };
+    let csrf = me["csrf_token"].as_str().unwrap();
+    assert_eq!(revoke(origin, &mailbox, csrf).await.unwrap().status(), 401);
+    assert_eq!(
+        revoke(origin, &management, "wrong").await.unwrap().status(),
+        403
+    );
+    assert_eq!(
+        revoke("https://elsewhere.example.test", &management, csrf)
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        revoke(origin, &management, csrf).await.unwrap().status(),
+        204
+    );
+    assert_eq!(
+        get("/api/management/session", &management)
+            .await
+            .unwrap()
+            .status(),
+        401
     );
 }

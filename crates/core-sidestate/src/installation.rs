@@ -3,6 +3,7 @@
 //! Authentication factors and subsequent role grants have separate lifetimes.
 pub mod enrollment;
 mod factor;
+pub mod key_inventory;
 pub mod login;
 
 use std::io::{self, Read};

@@ -368,10 +368,29 @@ Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username a
 
 The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the web service to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. After enrollment, open `/admin/login` at the same origin and enter the administrator username. Verify the passkey prompt to establish a 30-minute management session. Use **Sign out of administration** to end it immediately. Personal webmail keeps its own sign-in. In the V3 candidate, select **Domains** to list, add, check, or remove a hosted domain. This page works before you have a mailbox. A domain change or DNS check requires a passkey sign-in within the last ten minutes. After signing in again, review and submit the action. The remaining administrative routes and host-assisted recovery are still being migrated.
 
+In the management console, open the administrator sign-in page and choose **Sign out of administration on all devices**. If prompted for a fresh passkey sign-in, review the action and choose it again. To perform the same revocation from the installation host, run
+
+```sh
+docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core revoke-sessions operator
+```
+
+The next management request requires a new passkey sign-in. An assertion started before revocation also expires. Mailbox sessions stay usable. This command requires the shared store and works while Web and SMTP are stopped.
+
 Create aliases only for a source domain in the hosted directory or in `MAILRS_LOCAL_DOMAINS`. This also applies to catch-all aliases. Removing a domain from the directory keeps its accounts, mail, aliases and groups. A domain named in `MAILRS_LOCAL_DOMAINS` continues to receive mail. Add the domain again to resume directory-based hosting with its existing data.
 
-The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. For a rollback to a binary that supports schema 75, restore the pre-upgrade backup before starting that binary.
+The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. Rehearse a rollback to schema 75 in an isolated installation using the pre-upgrade backup. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.
 
+
+### Inventory legacy agent keys before upgrading
+
+Restore the 2.x side-store snapshot into an isolated installation with writers stopped. Point the V3 bootstrap utility at this copy using `MAILRS_KEVY_URL`. Save the complete `GET /api/admin/accounts` JSON response from that same isolated snapshot in a private file. Both installation kits expose the same utility inside the core image. From the isolated installation directory run
+
+```sh
+docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core inventory-agent-keys < accounts.json
+```
+
+
+The JSON report counts persisted scope categories, malformed rows or index entries, older unhashed indexes, rows or indexes with a missing counterpart, and extra indexes that point to the same row. It emits counts only. A successful exit means the scan finished. Review every anomaly before migrating grants. The report also counts directory entries and key records whose exact owner address is absent from that directory. A store read error, including an unexpected storage type, fails the scan without a partial report.
 
 ### Existing 2.x mailbox administrator
 

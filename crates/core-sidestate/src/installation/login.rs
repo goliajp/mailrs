@@ -45,3 +45,59 @@ pub fn update_factor(
     value.extend_from_slice(updated);
     factor::replace(db, &key, rev, &value, None)
 }
+
+/// Revoke all sessions and unfinished assertions for the named principal.
+/// Updating the factor snapshot preserves the passkey and serializes this
+/// transition with login commits. A new login uses the new generation.
+pub fn revoke_sessions(db: &mut Connection, name: &str) -> io::Result<()> {
+    let (admin, raw) = registered(db)?;
+    if super::username(name)? != admin.founding_username {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "unknown administrator",
+        ));
+    }
+    revoke(db, &admin, &raw, "installation-owner", "host command")
+}
+
+pub fn revoke_own_sessions(db: &mut Connection, id: &str) -> io::Result<()> {
+    let (admin, raw) = registered(db)?;
+    if admin.founding_admin_id != id {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "unknown administrator",
+        ));
+    }
+    revoke(db, &admin, &raw, id, "management console")
+}
+
+fn revoke(
+    db: &mut Connection,
+    admin: &Installation,
+    raw: &[u8],
+    actor: &str,
+    source: &str,
+) -> io::Result<()> {
+    let mut doc: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(raw)?;
+    doc.insert("session_generation".into(), super::new_id()?.into());
+    update_factor(db, admin, &Sha256::digest(raw), &serde_json::to_vec(&doc)?)?;
+    crate::families::audit::append(
+        db,
+        actor,
+        "management.sessions.revoke",
+        &admin.founding_admin_id,
+        source,
+        chrono::Utc::now().timestamp(),
+    )?;
+    Ok(())
+}
+
+pub fn host_revoke_sessions(name: &str) -> std::process::ExitCode {
+    match super::store().and_then(|mut db| revoke_sessions(&mut db, name)) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Session revocation failed: {err}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
