@@ -58,6 +58,10 @@ class ConfigureTests(unittest.TestCase):
         def setup(args, **options):
             action = args[2]
             events.append((action,))
+            if action == "--status":
+                record = {"founding_username": "installation.operator", "founding_admin_id": "installation.operator-id"}
+                return subprocess.CompletedProcess(args, 0, stdout=json.dumps({
+                    "installation": record if ("--username",) in events else None}))
             Path(args[-1]).touch(mode=0o600)
             Path(args[-1]).write_text(action + "-grant")
 
@@ -78,8 +82,8 @@ class ConfigureTests(unittest.TestCase):
         self.assertTrue(callable(exercise.__globals__["browser_check"]))
         with patch.dict(exercise.__globals__, run=setup, browser_check=browser):
             exercise(stack)
-        self.assertEqual(events, [("exec",), ("--username",), ("browser", "--username-grant"),
-                                  ("stop",), ("--recover",), ("start",),
+        self.assertEqual(events, [("exec",), ("--status",), ("--username",), ("browser", "--username-grant"),
+                                  ("stop",), ("--status",), ("--recover",), ("start",),
                                   ("browser", "--recover-grant"), ("--add-instance-admin",),
                                   ("browser", "--add-instance-admin-grant"),
                                   ("retire-instance-admin", "second.operator", "second.operator-id"), ("exec",)])
@@ -172,6 +176,24 @@ esac
         self.assertEqual((self.install / "calls").read_text().splitlines(), ["create", "enroll"])
         self.assertEqual(stat.S_IMODE(grant.stat().st_mode), 0o600)
         self.assertNotIn(grant.read_bytes().strip(), result.stdout + result.stderr)
+
+    def test_status_reads_the_installation_without_a_grant_or_mailbox(self):
+        script = self.install / "setup-admin.py"
+        shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
+        docker = self.install / "docker"
+        docker.write_text("#!/bin/sh\n" + """set -eu
+test "$*" = 'compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core installation-status'
+echo '{"installation":null}'
+""")
+        docker.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        args = [sys.executable, script, "--status"]
+        result = subprocess.run(args, env=env, check=True, capture_output=True, text=True)
+        self.assertEqual(json.loads(result.stdout), {"installation": None})
+        grant = self.install / "unwanted-grant"
+        result = subprocess.run([*args, "--enrollment-file", grant], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(grant.exists())
 
     def test_host_recovery_protects_the_grant_before_calling_the_core(self):
         script = self.install / "setup-admin.py"

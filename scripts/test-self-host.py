@@ -160,6 +160,8 @@ class Stack:
         self.project = "mailrs-install-" + secrets.token_hex(6)
         self.install = install
         self.audit_credential = None
+        self.audit_session = None
+        self.pre_restore_session = None
         files = "compose.yml:compose.pg.yml:test.yml" if env.get("MAILRS_PG_CORE_IMAGE") else "compose.yml:test.yml"
         self.env = dict(env, COMPOSE_PROJECT_NAME=self.project, COMPOSE_FILE=files)
 
@@ -240,14 +242,14 @@ def volume_backup(stack, operation, directory, expected_error=None, expected_dom
     print(f"Confirmed {operation} refuses: {expected_error}", flush=True)
 
 
-def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS, subject="Delivery check"):
+def deliver_from_peer(stack, password, tls, message_id, address=ADDRESS, subject="Delivery check", *, mailbox=None):
     with smtplib.SMTP("localhost", stack.port("receiver", 25), timeout=30) as peer:
         peer.starttls(context=tls)
         peer.sendmail("sender@sender.example.test", [address],
                       DELIVERY.replace(DELIVERY_ID.encode(), message_id.encode()).replace(ADDRESS.encode(), address.encode())
                       .replace(b"Subject: Delivery check", b"Subject: " + subject.encode()))
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
-        imap.login(address, password)
+        imap.login(mailbox or address, password)
         delivered = read_delivery(imap, message_id)
         if b"Hello from the SMTP peer." not in delivered:
             raise RuntimeError("delivered message body differs")
@@ -462,10 +464,15 @@ def check_private_replies(stack, accounts, tls):
     print("Both mailboxes saw the shared original and only their own signed reply.", flush=True)
 
 
-def read_installation_audit(stack, mailbox_token, **query):
+def running_major(stack):
     base = f"http://127.0.0.1:{stack.port('web', 3100)}"
     with urlopen(base + "/api/health", timeout=10) as response:
-        major = int(json.load(response)["version"].split(".", 1)[0])
+        return int(json.load(response)["version"].split(".", 1)[0])
+
+
+def read_installation_audit(stack, mailbox_token, **query):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    major = running_major(stack)
     request = Request(base + "/api/admin/audit-log?" + urlencode(query),
                       headers={"Authorization": f"Bearer {mailbox_token}"})
     if major == 2:
@@ -483,7 +490,8 @@ def read_installation_audit(stack, mailbox_token, **query):
         raise RuntimeError("V3 accepted mailbox credentials for the installation audit log")
 
     username = "rehearsal.auditor"
-    data = dict(username=username, auditQuery=query, credential=stack.audit_credential)
+    data = dict(username=username, auditQuery=query, credential=stack.audit_credential,
+                preRestoreSession=stack.pre_restore_session)
     if stack.audit_credential is None:
         setup = [sys.executable, stack.install / "setup-admin.py"]
         run([*setup, "--username", "installation.operator"], env=stack.env)
@@ -494,7 +502,35 @@ def read_installation_audit(stack, mailbox_token, **query):
     result = browser_check(stack, "self-host-management.mjs", data, stdout=subprocess.PIPE)
     exported = json.loads(result.stdout)
     stack.audit_credential = exported["credential"]
+    stack.audit_session = exported["session"]
+    stack.pre_restore_session = None
     return exported["items"]
+
+
+def check_receive_only_alias(stack, admin_token, admin_password, member_password, tls):
+    alias = "receive-only@" + stack.env["MAILRS_DOMAIN"]
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
+    headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
+    for path, body in [("/auth/confirm", {"password": admin_password}),
+                       ("/admin/aliases", {"source_address": alias, "target_address": MEMBER_ADDRESS})]:
+        with urlopen(Request(base + path, json.dumps(body).encode(), headers), timeout=10):
+            pass
+    message_id = f"<alias-{secrets.token_hex(8)}@sender.example.test>"
+    letter = deliver_from_peer(stack, member_password, tls, message_id, alias, mailbox=MEMBER_ADDRESS)
+    if BytesParser(policy=policy.default).parsebytes(letter)["To"].addresses[0].addr_spec != alias:
+        raise RuntimeError("Alias delivery lost the original To address")
+    for address in (alias, MEMBER_ADDRESS):
+        with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
+            smtp.ehlo()
+            try:
+                smtp.auth("PLAIN", lambda challenge=None: f"\0{address}\0{member_password}")
+            except smtplib.SMTPAuthenticationError as error:
+                if address != alias or error.smtp_code != 535:
+                    raise RuntimeError(f"Unexpected submission login status {error.smtp_code}") from None
+            else:
+                if address == alias:
+                    raise RuntimeError("SMTP submission accepted a receive-only alias")
+    print("Verified delivery through the alias and SMTP sign-in only with the primary address.", flush=True)
 
 
 def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
@@ -1392,6 +1428,12 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.remove()
 
 
+def installation_identity(stack):
+    status = run([sys.executable, stack.install / "setup-admin.py", "--status"],
+                 env=stack.env, capture_output=True, text=True)
+    return json.loads(status.stdout)["installation"]
+
+
 def check_empty_installation_management(stack):
     def assert_empty():
         response = stack.compose("exec", "-T", "core", "sh", "-ec",
@@ -1402,6 +1444,8 @@ def check_empty_installation_management(stack):
             raise RuntimeError("Expected an empty mailbox directory during management initialization")
 
     assert_empty()
+    if installation_identity(stack) is not None:
+        raise RuntimeError("Fresh installation already has an installation identity")
     username = "installation.operator"
     setup = [sys.executable, stack.install / "setup-admin.py"]
     with tempfile.TemporaryDirectory(dir=stack.install) as private:
@@ -1421,6 +1465,9 @@ def check_empty_installation_management(stack):
         founder_id = verify(username, enroll("--username", username), [username])
         stack.compose("stop", "web", "receiver", "core")
         try:
+            identity = installation_identity(stack)
+            if identity["founding_admin_id"] != founder_id or identity["founding_username"] != username:
+                raise RuntimeError("Offline host status disagrees with the enrolled administrator")
             replacement = enroll("--recover", username)
         finally:
             stack.start()
@@ -1433,6 +1480,7 @@ def check_empty_installation_management(stack):
         stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin",
                       "core", "retire-instance-admin", second, second_id)
     assert_empty()
+    return identity
 
 
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False):
@@ -1454,8 +1502,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         for project in (stack, restored):
             project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
-    if check_management:
-        check_empty_installation_management(stack)
+    identity = check_empty_installation_management(stack) if check_management else None
     verify_public_ports(stack, tls, check_pop3)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
@@ -1491,6 +1538,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if check_admin:
         admin_token, member_password, member_message, revoked_member_token, admin_password = check_admin_setup(stack, token, tls, check_browser)
         grant = verify_admin_access(stack, token, admin_token, revoked_member_token)
+        if running_major(stack) == 3:
+            check_receive_only_alias(stack, admin_token, admin_password, member_password, tls)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -1597,6 +1646,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     shutil.copy2(stack.install.parent / "kevy.toml", recovery_host / "kevy.toml")
     restored.install = shutil.copytree(stack.install, recovery_host / "self-host")
     restored.audit_credential = stack.audit_credential
+    restored.pre_restore_session = stack.audit_session
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup,
                "--images", image_directory]
@@ -1655,6 +1705,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if check_admin:
             if verify_admin_access(stack, token, admin_token, revoked_member_token) != grant:
                 raise RuntimeError("upgrade changed the original administrator grant audit entry")
+            if running_major(stack) == 3:
+                check_receive_only_alias(stack, admin_token, admin_password, member_password, tls)
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
         if check_pop3 and pop3_delivery_id(stack, password, tls, delivered) != pop_id:
             raise RuntimeError("upgrade changed the delivered message’s POP3 unique ID")
@@ -1768,6 +1820,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if saved_draft:
         verify_draft(restored, token, *saved_draft, backup_draft_fields)
         print("Restored the original draft ID, recipient, subject, layout and attachment bytes.", flush=True)
+    if identity is not None and installation_identity(restored) != identity:
+        raise RuntimeError("Cold restore changed the installation identity or founding administrator")
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
         verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")

@@ -196,10 +196,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/accounts/{address}/protocol-password",
             axum::routing::put(handlers::app_passwords::set_policy),
         )
-        .route(
-            "/api/admin/auth-events",
-            get(handlers::admin_auth_events::list_auth_events),
-        )
         .route("/api/admin/export", get(handlers::admin::admin_export))
         .route(
             "/api/admin/oauth-clients",
@@ -365,6 +361,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/auth-events",
+            get(handlers::admin_auth_events::list_auth_events),
+        )
         .route("/api/admin/audit-log", get(handlers::admin::list_audit_log))
         .route(
             "/api/admin/audit-log/export",

@@ -509,3 +509,23 @@ test('instance audit log uses the management session and limits access by role',
   await page.goto('/admin/audit-log')
   await expect(page).toHaveURL(/\/admin\/login\?reauth&audit-log$/)
 })
+
+test('instance sign-in history requires the installation session', async ({ page }) => {
+  let role = 'instance'
+  let reads = 0
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'reviewer',scope:{kind:role}}}))
+  await page.route('**/api/admin/auth-events?*', route => {
+    reads++
+    return route.fulfill({json:{items:[{account:'reader@example.test',channel:'imap',credential:'password',occurred_at:1700000000,product:'mailrs',result:'locked',source_ip:'192.0.2.1'}]}})
+  })
+  await page.goto('/admin/sign-ins')
+  await expect(page.getByText('reader@example.test',{exact:true}).first()).toBeVisible()
+  const initial = reads
+  role = 'domains'
+  await page.reload()
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+  expect(reads).toBe(initial)
+  await page.route('**/api/management/session', route => route.fulfill({status:401}))
+  await page.goto('/admin/sign-ins')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&sign-ins$/)
+})

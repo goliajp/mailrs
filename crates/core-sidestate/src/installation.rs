@@ -86,10 +86,97 @@ pub fn initialize(db: &mut Connection, name: &str) -> io::Result<Installation> {
     }
 }
 
+/// Compare a management field and publish the audit row and field edit in
+/// a single store script. A missing audit list is initialized by LPUSH. A list
+/// of the wrong type rejects the edit before any directory change.
+pub(super) fn change_audited_field(
+    db: &mut Connection,
+    key: &str,
+    name: &str,
+    previous: Option<&[u8]>,
+    replacement: Option<&[u8]>,
+    fact: &[u8],
+) -> io::Result<bool> {
+    use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
+    // Valid directory records are never empty. Redis returns false for an
+    // absent hash field, distinct from a stored empty string.
+    const CHANGE: &[u8] = br#"
+local current = redis.call('HGET', KEYS[1], ARGV[1])
+if ARGV[2] == '' then
+    if current then return 0 end
+elseif current ~= ARGV[2] then return 0 end
+local length = redis.call('LPUSH', KEYS[2], ARGV[4])
+if length > tonumber(ARGV[5]) then redis.call('LTRIM', KEYS[2], 0, ARGV[6]) end
+if ARGV[3] == '' then
+    redis.call('HDEL', KEYS[1], ARGV[1])
+else
+    redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+end
+return 1
+"#;
+    let replies = db.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            CHANGE,
+            b"2",
+            key.as_bytes(),
+            AUDIT_LOG,
+            name.as_bytes(),
+            previous.unwrap_or_default(),
+            replacement.unwrap_or_default(),
+            fact,
+            (CAP + CAP / 10).to_string().as_bytes(),
+            (CAP - 1).to_string().as_bytes(),
+        ]);
+    })?;
+    match replies.as_slice() {
+        [Reply::Int(0)] => Ok(false),
+        [Reply::Int(1)] => Ok(true),
+        _ => Err(io::Error::other(
+            "could not commit audited management change",
+        )),
+    }
+}
+
 fn store() -> io::Result<Connection> {
     let url = std::env::var("MAILRS_KEVY_URL")
         .map_err(|_| io::Error::other("MAILRS_KEVY_URL is required"))?;
     Connection::connect(&url).map_err(|_| io::Error::other("installation store unavailable"))
+}
+
+/// Commands that use only shared installation state, on either mailbox backend.
+/// Returning None leaves the caller to handle its legacy mailbox command.
+pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
+    Some(match args {
+        [cmd] if cmd == "installation-status" => host_status(),
+        [cmd] if cmd == "after-restore" => login::host_after_restore(),
+        [cmd] if cmd == "inventory-agent-keys" => key_inventory::host_inventory(),
+        [cmd, name] if cmd == "init" => host_init(name),
+        [cmd, name] if cmd == "enroll" => host_enroll(name),
+        [cmd, name] if cmd == "recover" => host_recover(name),
+        [cmd, name] if cmd == "add-instance-admin" => administrators::host_create(name),
+        [cmd, name] if cmd == "revoke-sessions" => login::host_revoke_sessions(name),
+        [cmd, name, id] if cmd == "retire-instance-admin" => administrators::host_retire(name, id),
+        _ => return None,
+    })
+}
+
+fn host_status() -> std::process::ExitCode {
+    let result = store().and_then(|mut db| match load(&mut db) {
+        Ok(installation) => Ok(Some(installation)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    });
+    match result {
+        Ok(installation) => {
+            println!("{}", serde_json::json!({ "installation": installation }));
+            std::process::ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("Cannot read installation identity: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
 pub fn host_enroll(name: &str) -> std::process::ExitCode {

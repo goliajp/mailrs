@@ -5147,7 +5147,7 @@
     "/api/admin/auth-events": {
       "get": {
         "summary": "List sign-in attempts",
-        "description": "Login facts from every way in, newest first, kept 90 days. Requires admin.accounts.",
+        "description": "Installation sign-in attempts, newest first, retained for 90 days. Requires a current instance administrator session.",
         "parameters": [
           {
             "name": "account",
@@ -5271,9 +5271,17 @@
             }
           },
           "403": {
-            "description": "Missing admin.accounts"
+            "description": "Instance administrator required"
+          },
+          "401": {
+            "description": "Current management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/audit/accounts": {

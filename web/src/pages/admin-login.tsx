@@ -7,6 +7,7 @@ import { BrandHeader } from '@/components/auth/brand-header'
 import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { http } from '@/lib/http'
+import { managementPageAfterLogin } from '@/lib/management-pages'
 
 interface Session {
   csrf_token: string
@@ -17,7 +18,6 @@ export function AdminLogin() {
   const t = useT()
   const reauthenticate = new URLSearchParams(window.location.search).has('reauth')
   const search = new URLSearchParams(window.location.search)
-  const forSessions = search.has('sessions')
   const [revoked, setRevoked] = useState(false)
   const [username, setUsername] = useState('')
   const [session, setSession] = useState<null | Session>(null)
@@ -107,15 +107,7 @@ export function AdminLogin() {
       const current = await readSession()
       if (!current) throw new Error()
       if (reauthenticate) {
-        window.location.replace(
-          forSessions
-            ? '/admin/login'
-            : search.has('administrators')
-              ? '/admin/administrators'
-              : search.has('audit-log')
-                ? '/admin/audit-log'
-                : '/admin/domains'
-        )
+        window.location.replace(managementPageAfterLogin(search))
         return
       }
       setRevoked(false)
@@ -140,7 +132,7 @@ export function AdminLogin() {
           {t('adminLogin.revoked')}
         </Alert>
       )}
-      {reauthenticate && forSessions && !session && <p>{t('adminLogin.confirmAll')}</p>}
+      {reauthenticate && search.has('sessions') && !session && <p>{t('adminLogin.confirmAll')}</p>}
       {session ? (
         <Alert role="status" variant="success">
           {t('adminLogin.active')} {session.username}

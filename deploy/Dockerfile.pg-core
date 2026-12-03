@@ -26,10 +26,11 @@ FROM chef AS rust-builder
 ARG CARGO_BUILD_JOBS=8
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 ARG FEATURES=""
+# Preserve cooked dependencies in this immutable layer. Each source build
+# gets its own target directory, including when release builds overlap.
 COPY --from=planner /build/recipe.json recipe.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/build/target \
     cargo chef cook --release --recipe-path recipe.json -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin ${FEATURES:+--features "$FEATURES"} \
     && cargo chef cook --release --recipe-path recipe.json -p mailrs-core-sync \
     && cargo chef cook --release --recipe-path recipe.json -p mailrs-parse-worker --bin mailrs-parse-worker \
@@ -49,7 +50,6 @@ RUN sed -i "0,/^version = \".*\"/s//version = \"$VERSION\"/" Cargo.toml
 # delivery belong to the processes that own them.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/build/target \
     cargo build --release -p mailrs-server --bin mailrs-pg-core --bin mailrs-pg-bootstrap-admin ${FEATURES:+--features "$FEATURES"} \
     && cargo build --release -p mailrs-core-sync \
     && cargo build --release -p mailrs-parse-worker --bin mailrs-parse-worker \
@@ -92,6 +92,7 @@ RUN groupadd -r -g 10001 mailrs && useradd -r -u 10001 -g mailrs -d /data -s /sb
 USER mailrs
 ARG VERSION=0.0.0
 ARG GIT_COMMIT=
-LABEL org.opencontainers.image.version="${VERSION}" \
+LABEL io.mailrs.management.after-restore="1" \
+      org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 ENTRYPOINT ["mailrs-pg-core"]

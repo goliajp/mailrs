@@ -101,6 +101,61 @@ fn revoke(
     )
 }
 
+pub(super) fn authority_key(installation_id: &str) -> String {
+    format!("{{admin:audit_log}}:management:v3:authority:{installation_id}")
+}
+
+/// An installation predating the first recovery has no epoch. Restoring a
+/// backup sets a new one before its web service can accept management cookies.
+pub fn session_epoch(db: &mut Connection, installation_id: &str) -> io::Result<Option<String>> {
+    db.hget(authority_key(installation_id).as_bytes(), b"session-epoch")?
+        .map(|bytes| String::from_utf8(bytes).map_err(io::Error::other))
+        .transpose()
+}
+
+pub fn after_restore(db: &mut Connection) -> io::Result<()> {
+    let installation = match super::load(db) {
+        Ok(record) => record,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let id = installation.installation_id;
+    let previous = session_epoch(db, &id)?;
+    let next = super::new_id()?;
+    let fact = crate::families::audit::prepare(
+        db,
+        "installation-owner",
+        "management.sessions.restore",
+        &id,
+        "invalidate pre-restore management sessions",
+        chrono::Utc::now().timestamp(),
+    )?;
+    if super::change_audited_field(
+        db,
+        &authority_key(&id),
+        "session-epoch",
+        previous.as_ref().map(|s| s.as_bytes()),
+        Some(next.as_bytes()),
+        &fact,
+    )? {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            "installation session epoch changed concurrently",
+        ))
+    }
+}
+
+pub fn host_after_restore() -> std::process::ExitCode {
+    match super::store().and_then(|mut db| after_restore(&mut db)) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Cannot invalidate restored management sessions: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn host_revoke_sessions(name: &str) -> std::process::ExitCode {
     match super::store().and_then(|mut db| revoke_sessions(&mut db, name)) {
         Ok(()) => std::process::ExitCode::SUCCESS,

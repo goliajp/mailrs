@@ -1910,7 +1910,7 @@ export interface paths {
         };
         /**
          * List sign-in attempts
-         * @description Login facts from every way in, newest first, kept 90 days. Requires admin.accounts.
+         * @description Installation sign-in attempts, newest first, retained for 90 days. Requires a current instance administrator session.
          */
         get: {
             parameters: {
@@ -1957,7 +1957,14 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Missing admin.accounts */
+                /** @description Current management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance administrator required */
                 403: {
                     headers: {
                         [name: string]: unknown;

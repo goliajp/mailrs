@@ -574,6 +574,30 @@ def restore(directory, volumes, images, domains, sender, expected_domain=None, a
         completed.append(name)
 
 
+def invalidate_restored_management(image):
+    labels = json.loads(output("docker", "image", "inspect", "--format", "{{json .Config.Labels}}", image)) or {}
+    if "io.mailrs.management.after-restore" not in labels:
+        return
+    if labels["io.mailrs.management.after-restore"] != "1":
+        raise ValueError("Unsupported management restore protocol; use the volume tool supplied with this image")
+    try:
+        subprocess.run(["docker", "compose", "start", "kevy"], check=True)
+        deadline = time.monotonic() + 90
+        while True:
+            container = service_container("kevy")
+            state = container["State"]
+            if state.get("Health", {}).get("Status") == "healthy":
+                break
+            if state["Status"] in ("exited", "dead") or time.monotonic() >= deadline:
+                raise ValueError("Restored shared storage did not become healthy; keep the installation stopped")
+            time.sleep(1)
+        subprocess.run(["docker", "run", "--rm", "--pull", "never", "--network", "container:" + container["Id"],
+                        "--env", "MAILRS_KEVY_URL=kevy://127.0.0.1:6379", "--entrypoint",
+                        "mailrs-bootstrap-admin", image, "after-restore"], check=True)
+    finally:
+        subprocess.run(["docker", "compose", "stop", "kevy"], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("backup", "verify", "preflight", "restore", "save-images", "load-images"))
@@ -610,6 +634,12 @@ def main():
         if restoring:
             restore(args.directory, volumes, images, source["domains"], sender, args.expect_domain,
                     args.allow_dkim_rotation, subpaths=subpaths, expected_project=args.expect_project)
+            try:
+                invalidate_restored_management(images["core"])
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                raise ValueError("Volumes were extracted but management session invalidation failed. "
+                                 "Keep application services stopped. Resolve the Docker or storage error "
+                                 f"and repeat recovery in a fresh project. Cause: {error}") from error
         else:
             backup(args.directory, volumes, images, source, sender, args.images, subpaths=subpaths)
     print(f"{args.operation} complete: {args.directory}")

@@ -123,3 +123,44 @@ return stored
         _ => Err(io::Error::other("could not commit factor revision")),
     }
 }
+
+/// Publish a verified passkey only while the installation still accepts the
+/// ceremony. The epoch and stream share the audit hash slot.
+pub(super) fn register(
+    db: &mut Connection,
+    key: &str,
+    revision: u64,
+    data: &[u8],
+    installation: &str,
+    epoch: Option<&str>,
+) -> io::Result<()> {
+    let stream = format!("{{admin:audit_log}}:{key}:revision");
+    let next = revision.checked_add(1).ok_or_else(malformed)?;
+    let id = format!("{next}-0");
+    let authority = super::login::authority_key(installation);
+    const COMMIT: &[u8] = br#"
+local epoch = redis.call('HGET', KEYS[2], 'session-epoch') or ''
+if epoch ~= ARGV[1] then return 0 end
+return redis.call('XADD', KEYS[1], 'MAXLEN', 1, ARGV[2], 'state', ARGV[3])
+"#;
+    let result = db.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            COMMIT,
+            b"2",
+            stream.as_bytes(),
+            authority.as_bytes(),
+            epoch.unwrap_or_default().as_bytes(),
+            id.as_bytes(),
+            data,
+        ]);
+    })?;
+    match result.as_slice() {
+        [Reply::Bulk(found)] if found == id.as_bytes() => Ok(()),
+        [Reply::Int(0)] => Err(conflict()),
+        [Reply::Error(_)] if latest(db, &stream)?.is_some_and(|(v, _)| v >= next) => {
+            Err(conflict())
+        }
+        _ => Err(io::Error::other("could not register factor")),
+    }
+}

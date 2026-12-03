@@ -172,10 +172,13 @@ for (const width of [390, 2160]) {
       return route.fulfill({ status: 503, json: { error: 'unavailable' } })
     })
     let baseline: number[] | undefined
-    for (const area of ['admin/overview', 'settings']) {
+    for (const area of ['admin/domains', 'settings']) {
       await page.goto('/' + area)
-      const items = page.locator('nav.section-menu').getByRole(area === 'settings' ? 'tab' : 'link')
-      const count = area === 'settings' ? 15 : 20
+      const menu = page.locator('nav.section-menu')
+      const items = area === 'settings'
+        ? menu.getByRole('tab')
+        : menu.locator('a[href^="/admin/"]:not([href="/admin/login"])')
+      const count = area === 'settings' ? 15 : 21
       await expect(items).toHaveCount(count)
       const paths = await items.evaluateAll((menuItems) =>
         menuItems.map((item) =>

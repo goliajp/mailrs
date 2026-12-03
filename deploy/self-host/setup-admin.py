@@ -17,6 +17,7 @@ from configure import mailbox_address
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     identity = parser.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--status", action="store_true", help="show the installation identity as JSON")
     identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
     identity.add_argument("--username", help="initialize the independent V3 administrator")
     identity.add_argument("--add-instance-admin", metavar="USERNAME", help="provision another administrator with instance-wide authority")
@@ -27,13 +28,16 @@ def main():
     if args.recover is not None and args.enrollment_file is None:
         parser.error("--recover requires --enrollment-file for the replacement grant")
     if args.enrollment_file is not None:
-        if args.address is not None:
+        if args.status or args.address is not None:
             parser.error("--enrollment-file requires an independent administrator username")
         args.enrollment_file = args.enrollment_file.absolute()
     os.chdir(Path(__file__).resolve().parent)
     if args.address is None:
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                    "--entrypoint", "mailrs-bootstrap-admin", "core"]
+        if args.status:
+            subprocess.run([*command, "installation-status"], check=True)
+            return
         if args.username is not None:
             subprocess.run([*command, "init", args.username], check=True)
         elif args.add_instance_admin is not None:

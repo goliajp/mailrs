@@ -282,3 +282,42 @@ async fn factor_recovery_and_revocation_require_their_audit_fact() {
             .all(|fact| fact.target == owner.founding_admin_id)
     );
 }
+
+#[tokio::test]
+async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use mailrs_core_sidestate::installation::{enrollment, login};
+
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let mut db = Connection::connect(&url).unwrap();
+    initialize(&mut db, "owner").unwrap();
+    let token = URL_SAFE_NO_PAD.encode([7; 32]);
+    let begin = |db: &mut Connection| enrollment::begin(db, "owner", &token, |_| Ok(((), vec![1])));
+    enrollment::issue(&mut db, "owner", &token).unwrap();
+    login::after_restore(&mut db).unwrap();
+    assert_eq!(
+        begin(&mut db).unwrap_err().kind(),
+        ErrorKind::PermissionDenied
+    );
+    enrollment::issue(&mut db, "owner", &token).unwrap();
+    begin(&mut db).unwrap();
+    login::after_restore(&mut db).unwrap();
+    assert_eq!(
+        enrollment::finish(&mut db, "owner", |_, _| panic!("stale ceremony"))
+            .unwrap_err()
+            .kind(),
+        ErrorKind::PermissionDenied
+    );
+
+    enrollment::issue(&mut db, "owner", &token).unwrap();
+    begin(&mut db).unwrap();
+    let result = enrollment::finish(&mut db, "owner", |_, _| {
+        login::after_restore(&mut Connection::connect(&url)?)?;
+        Ok(vec![2])
+    });
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+    enrollment::issue(&mut db, "owner", &token).unwrap();
+    begin(&mut db).unwrap();
+    enrollment::finish(&mut db, "owner", |_, _| Ok(vec![3])).unwrap();
+    assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![3]);
+}

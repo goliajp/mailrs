@@ -77,6 +77,8 @@ struct Pending {
     username: String,
     admin_id: String,
     installation_id: String,
+    #[serde(default)]
+    installation_epoch: Option<String>,
     snapshot: Vec<u8>,
     assertion: PasskeyAuthentication,
 }
@@ -86,6 +88,8 @@ struct Session {
     username: String,
     admin_id: String,
     installation_id: String,
+    #[serde(default)]
+    installation_epoch: Option<String>,
     credential_id: Vec<u8>,
     #[serde(default)]
     generation: Option<String>,
@@ -163,6 +167,7 @@ pub(crate) async fn start(
         let flow = token()?;
         let pending = Pending {
             username: req.username,
+            installation_epoch: login::session_epoch(db, &admin.installation_id)?,
             installation_id: admin.installation_id,
             admin_id: admin.id,
             snapshot: Sha256::digest(raw).to_vec(),
@@ -200,6 +205,7 @@ pub(crate) async fn finish(
         if !admin.username.eq_ignore_ascii_case(&pending.username)
             || admin.id != pending.admin_id
             || admin.installation_id != pending.installation_id
+            || login::session_epoch(db, &admin.installation_id)? != pending.installation_epoch
         {
             return Err(denied());
         }
@@ -215,6 +221,7 @@ pub(crate) async fn finish(
         let record = Session {
             username: admin.username,
             admin_id: admin.id,
+            installation_epoch: pending.installation_epoch,
             installation_id: admin.installation_id,
             credential_id: key.cred_id().to_vec(),
             generation: generation(&doc)?.map(str::to_owned),
@@ -284,6 +291,7 @@ async fn current(token: &str) -> Result<(Session, ManagementAdministrator), Stat
         let (admin, raw) = login::registered(db, &session.username)?;
         let (doc, key, at) = factor(&raw)?;
         if admin.installation_id != session.installation_id
+            || login::session_epoch(db, &admin.installation_id)? != session.installation_epoch
             || admin.id != session.admin_id
             || key.cred_id().as_slice() != session.credential_id
             || generation(&doc)? != session.generation.as_deref()

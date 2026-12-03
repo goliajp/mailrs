@@ -1,36 +1,27 @@
 //! `GET /api/admin/auth-events`: the login facts every way in records, for
 //! an administrator asking who tried an account, from where, and how.
 
-use std::sync::Arc;
-
 use axum::Json;
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Query};
 use axum::http::StatusCode;
 use mailrs_auth_guard::events::{self, LoginEvent};
 
-use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
+use crate::handlers::management_login::ManagementAdministrator;
 
 /// GET /api/admin/auth-events?account=&source=&result=&channel=&since=&until=&limit=
 ///
 /// Newest first, at most `limit` (100 by default, 1000 at most); `since`
-/// and `until` are unix seconds. Super administrators only.
+/// and `until` are unix seconds. Instance administrators only.
 pub async fn list_auth_events(
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(_operator): Extension<ManagementAdministrator>,
     Query(q): Query<events::Query>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let items = auth_events(&state, &actor, q).await?;
+    let items = auth_events(q).await?;
     Ok(Json(serde_json::json!({ "items": items })))
 }
 
 /// Shared by the REST route and the MCP tool.
-pub(crate) async fn auth_events(
-    state: &Arc<WebState>,
-    actor: &str,
-    q: events::Query,
-) -> Result<Vec<LoginEvent>, StatusCode> {
-    crate::handlers::kevy_util::require_super(state, actor).await?;
+pub(crate) async fn auth_events(q: events::Query) -> Result<Vec<LoginEvent>, StatusCode> {
     crate::login_guard::GUARD.events(q).await.map_err(|e| {
         tracing::warn!(error = %e, "auth events: store unreachable");
         StatusCode::SERVICE_UNAVAILABLE

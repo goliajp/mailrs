@@ -24,15 +24,6 @@ RUN cargo chef prepare --recipe-path recipe.json
 # Repo's Cargo.toml stays at 0.0.0 (placeholder) so there's no bump commit on
 # release; the real version lives only in the tag and the built artifact.
 FROM chef AS rust-builder
-ARG VERSION=0.0.0
-# CACHE_BUST (= the git ref/tag) is echoed into the version-sed layer
-# below so buildx's GHA cache can NEVER reuse a stale Rust-builder
-# layer across versions. Without it, buildx keyed the sed RUN on the
-# literal command (`sed …$VERSION…`), not the substituted value, so a
-# 0.0.5 test build's layer was served to the v2.9.0 build and shipped
-# a 0.0.5 binary as 2.9.0 (2026-07-15 incident).
-ARG CACHE_BUST=none
-
 # Cap parallel cargo jobs to bound peak build memory. The release
 # profile uses fat LTO, whose link phase is memory-hungry; with the
 # default job count = nproc, a many-core builder (self-hosted mini
@@ -58,10 +49,11 @@ ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 # package for the same reason: the receiver, fastcore and the SQL core all
 # run it, and built inside any one of their invocations it would carry
 # that package's features.
+# Preserve cooked dependencies in this immutable layer. Each source build
+# gets its own target directory, including when release builds overlap.
 COPY --from=planner /build/recipe.json recipe.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/build/target \
     for p in mailrs-fraud-lua mailrs-receiver mailrs-webapi mailrs-fastcore mailrs-parse-worker mailrs-backup mailrs-fetch mailrs-ops; do \
         cargo chef cook --release --recipe-path recipe.json -p "$p" --bins || exit 1; \
     done
@@ -75,6 +67,14 @@ COPY crates/ crates/
 # version, so a container running some other binary than its tag says can
 # be told apart (2026-07-15: tag 2.9.0, binary 0.0.5). Declared after
 # the cook so a new commit does not throw away the cooked dependencies.
+ARG VERSION=0.0.0
+# CACHE_BUST (= the git ref/tag) is echoed into the version-sed layer
+# below so buildx's GHA cache can NEVER reuse a stale Rust-builder
+# layer across versions. Without it, buildx keyed the sed RUN on the
+# literal command (`sed …$VERSION…`), not the substituted value, so a
+# 0.0.5 test build's layer was served to the v2.9.0 build and shipped
+# a 0.0.5 binary as 2.9.0 (2026-07-15 incident).
+ARG CACHE_BUST=none
 ARG GIT_COMMIT=
 ENV MAILRS_BUILD_COMMIT=${GIT_COMMIT}
 
@@ -86,7 +86,6 @@ RUN echo "cache-bust=$CACHE_BUST version=$VERSION commit=$GIT_COMMIT" \
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/build/target \
     cargo build --release -p mailrs-fraud-lua --bins \
     && cargo build --release -p mailrs-receiver --bins \
     && cargo build --release -p mailrs-webapi --bins \
@@ -227,6 +226,7 @@ USER mailrs
 # role the image HEALTHCHECK above matches.
 ARG VERSION=0.0.0
 ARG GIT_COMMIT=
-LABEL org.opencontainers.image.version="${VERSION}" \
+LABEL io.mailrs.management.after-restore="1" \
+      org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 ENTRYPOINT ["mailrs-webapi"]

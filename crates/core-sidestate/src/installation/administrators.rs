@@ -189,58 +189,6 @@ pub fn create_delegated(
     )
 }
 
-/// Compare the reviewed binding and publish the audit row and directory edit in
-/// a single store script. A missing audit list is initialized by LPUSH. A list
-/// of the wrong type rejects the edit before any directory change.
-fn change_directory(
-    db: &mut Connection,
-    key: &str,
-    name: &str,
-    previous: Option<&[u8]>,
-    replacement: Option<&[u8]>,
-    fact: &[u8],
-) -> io::Result<bool> {
-    use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
-    // Valid directory records are never empty. Redis returns false for an
-    // absent hash field, distinct from a stored empty string.
-    const CHANGE: &[u8] = br#"
-local current = redis.call('HGET', KEYS[1], ARGV[1])
-if ARGV[2] == '' then
-    if current then return 0 end
-elseif current ~= ARGV[2] then return 0 end
-local length = redis.call('LPUSH', KEYS[2], ARGV[4])
-if length > tonumber(ARGV[5]) then redis.call('LTRIM', KEYS[2], 0, ARGV[6]) end
-if ARGV[3] == '' then
-    redis.call('HDEL', KEYS[1], ARGV[1])
-else
-    redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
-end
-return 1
-"#;
-    let replies = db.pipeline(|p| {
-        p.cmd(&[
-            b"EVAL",
-            CHANGE,
-            b"2",
-            key.as_bytes(),
-            AUDIT_LOG,
-            name.as_bytes(),
-            previous.unwrap_or_default(),
-            replacement.unwrap_or_default(),
-            fact,
-            (CAP + CAP / 10).to_string().as_bytes(),
-            (CAP - 1).to_string().as_bytes(),
-        ]);
-    })?;
-    match replies.as_slice() {
-        [Reply::Int(0)] => Ok(false),
-        [Reply::Int(1)] => Ok(true),
-        _ => Err(io::Error::other(
-            "could not commit audited administrator change",
-        )),
-    }
-}
-
 fn create_scoped(
     db: &mut Connection,
     name: &str,
@@ -285,7 +233,7 @@ fn create_scoped(
         &serde_json::to_string(&scope)?,
         chrono::Utc::now().timestamp(),
     )?;
-    if change_directory(db, &key, &name, None, Some(&raw), &fact)? {
+    if super::change_audited_field(db, &key, &name, None, Some(&raw), &fact)? {
         Ok(admin)
     } else {
         existing(lookup(db, &name)?)
@@ -336,7 +284,7 @@ pub fn set_domains(
         &detail.to_string(),
         chrono::Utc::now().timestamp(),
     )?;
-    if change_directory(db, &key, &name, Some(&raw), Some(&updated), &fact)? {
+    if super::change_audited_field(db, &key, &name, Some(&raw), Some(&updated), &fact)? {
         Ok(binding.administrator(installation.installation_id, name))
     } else {
         Err(conflict())
@@ -375,7 +323,7 @@ pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
         &name,
         chrono::Utc::now().timestamp(),
     )?;
-    if change_directory(db, &key, &name, Some(&raw), None, &fact)? {
+    if super::change_audited_field(db, &key, &name, Some(&raw), None, &fact)? {
         Ok(())
     } else {
         Err(missing())

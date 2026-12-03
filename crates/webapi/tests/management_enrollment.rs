@@ -66,6 +66,24 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
     let active = sign_in(&live, &mut authenticator, ORIGIN, "test.owner").await;
     let old_session = cookie(&active, "__Host-mailrs_admin");
     let pending = pending_assertion(&live, &mut authenticator, ORIGIN, "test.owner").await;
+    // The restore hook runs with Web stopped. Even a backup containing
+    // valid cookies and an unfinished assertion must require a fresh login.
+    mailrs_core_sidestate::installation::login::after_restore(&mut db).unwrap();
+    assert_eq!(
+        live.http
+            .get(format!("{}/api/management/session", live.base))
+            .header("cookie", &old_session)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(pending.send().await.unwrap().status(), 401);
+    let active = sign_in(&live, &mut authenticator, ORIGIN, "test.owner").await;
+    assert_eq!(active.status(), 204);
+    let old_session = cookie(&active, "__Host-mailrs_admin");
+    let pending = pending_assertion(&live, &mut authenticator, ORIGIN, "test.owner").await;
     let recovery_grant = URL_SAFE_NO_PAD.encode([8; 32]);
     use mailrs_core_sidestate::installation::enrollment::recover;
     assert!(recover(&mut db, "wrong.owner", &recovery_grant).is_err());
@@ -430,7 +448,11 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .json(&json!({"username":"regional","revision":revision,"domains":domains}))
             .send()
     };
-    for path in ["/api/admin/audit-log", "/api/admin/audit-log/export"] {
+    for path in [
+        "/api/admin/audit-log",
+        "/api/admin/audit-log/export",
+        "/api/admin/auth-events",
+    ] {
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
     let revision = data["administrator"]["revision"].as_u64().unwrap();
@@ -669,6 +691,27 @@ async fn management_session(
     .await
     .unwrap();
     assert_eq!(empty["items"], json!([]));
+    assert_eq!(
+        get("/api/admin/auth-events", &mailbox)
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let signins = get(
+        "/api/admin/auth-events?account=owner%40example.test",
+        &management,
+    )
+    .await
+    .unwrap();
+    assert_eq!(signins.status(), 200);
+    let signins = signins.json::<serde_json::Value>().await.unwrap();
+    let rows = signins["items"].as_array().unwrap();
+    assert!(!rows.is_empty());
+    assert!(
+        rows.iter()
+            .all(|row| row["account"] == "owner@example.test")
+    );
     let both = format!("{mailbox}; {management}");
     let admin: serde_json::Value = get("/api/management/session", &both)
         .await

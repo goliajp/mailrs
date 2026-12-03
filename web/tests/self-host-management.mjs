@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory, auditQuery, credential } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, directory, auditQuery, credential, preRestoreSession } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -20,6 +20,13 @@ try {
     protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
   } })
+  if (preRestoreSession) {
+    stage = 'reject a session copied from the backup'
+    await page.context().addCookies([preRestoreSession])
+    await page.goto(origin + '/api/management/session')
+    assert.equal(await page.evaluate(async () => (await fetch('/api/management/session')).status), 401)
+    await page.context().clearCookies()
+  }
   if (credential) {
     await session.send('WebAuthn.addCredential', { authenticatorId, credential })
   } else {
@@ -55,7 +62,18 @@ try {
     assert.equal(credentials.length, 1)
     // Only the private parent process reads this pipe. Keep the rehearsal
     // authenticator in memory so it can sign again after restoring the service.
-    process.stdout.write(JSON.stringify({ items, credential: credentials[0] }))
+    const cookie = (await page.context().cookies(origin)).find(c => c.name === '__Host-mailrs_admin')
+    assert.ok(cookie)
+    if (preRestoreSession) {
+      stage = 'verify the host recorded the restore'
+      const count = await page.evaluate(async () => {
+        const response = await fetch('/api/admin/audit-log?action=management.sessions.restore')
+        if (!response.ok) throw new Error('Cannot read restoration audit')
+        return (await response.json()).items.filter(row => row.action === 'management.sessions.restore').length
+      })
+      assert.ok(count > 0)
+    }
+    process.stdout.write(JSON.stringify({ items, credential: credentials[0], session: cookie }))
   } else {
     stage = 'verify the administrator directory and identity'
     await page.getByRole('link', {name: 'Instance administrators'}).click()

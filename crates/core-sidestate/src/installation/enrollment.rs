@@ -28,6 +28,24 @@ pub(super) fn factor_key(record: &Administrator) -> String {
 // Each transition replaces one value. A permanent factor has no TTL.
 const GRANT: u8 = 1;
 const CEREMONY: u8 = 2;
+const BOUND_GRANT: u8 = 4;
+const BOUND_CEREMONY: u8 = 5;
+
+fn pending_prefix(kind: u8, epoch: Option<&str>) -> Vec<u8> {
+    match epoch {
+        None => vec![kind],
+        Some(epoch) => {
+            let mut prefix = vec![if kind == GRANT {
+                BOUND_GRANT
+            } else {
+                BOUND_CEREMONY
+            }];
+            prefix.extend_from_slice(&Sha256::digest(epoch.as_bytes()));
+            prefix
+        }
+    }
+}
+
 pub(super) const REGISTERED: u8 = 3;
 
 fn digest(token: &str) -> io::Result<[u8; 32]> {
@@ -47,10 +65,15 @@ pub fn issue(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, previous) = factor::read(db, &key)?;
-    if previous.is_some_and(|v| !matches!(v.first().copied(), Some(GRANT | CEREMONY))) {
+    if previous.is_some_and(|v| {
+        !matches!(
+            v.first().copied(),
+            Some(GRANT | CEREMONY | BOUND_GRANT | BOUND_CEREMONY)
+        )
+    }) {
         return Err(invalid());
     }
-    store_grant(db, &key, rev, token, None)
+    store_grant(db, &record, rev, token, None)
 }
 
 /// The host can replace an enrolled factor with a one-use enrollment grant.
@@ -70,24 +93,32 @@ pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
         "host recovery grant issued",
         chrono::Utc::now().timestamp(),
     )?;
-    store_grant(db, &key, rev, token, Some(&row))
+    store_grant(db, &record, rev, token, Some(&row))
 }
 
 /// Prepare a grant before publishing the newly minted, unreachable administrator ID.
 pub(super) fn prime(db: &mut Connection, admin: &Administrator, token: &str) -> io::Result<()> {
-    store_grant(db, &factor_key(admin), 0, token, None)
+    store_grant(db, admin, 0, token, None)
 }
 
 fn store_grant(
     db: &mut Connection,
-    key: &str,
+    admin: &Administrator,
     rev: u64,
     token: &str,
     audit: Option<&[u8]>,
 ) -> io::Result<()> {
-    let mut stored = vec![GRANT];
+    let epoch = super::login::session_epoch(db, &admin.installation_id)?;
+    let mut stored = pending_prefix(GRANT, epoch.as_deref());
     stored.extend_from_slice(&digest(token)?);
-    factor::replace(db, key, rev, &stored, Some(Duration::from_secs(600)), audit)
+    factor::replace(
+        db,
+        &factor_key(admin),
+        rev,
+        &stored,
+        Some(Duration::from_secs(600)),
+        audit,
+    )
 }
 
 /// Replace the host proof with a server-only ceremony. Reissuing the host
@@ -102,11 +133,17 @@ pub fn begin<T>(
     let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, stored) = factor::read(db, &key)?;
-    if stored.as_deref().and_then(|v| v.strip_prefix(&[GRANT])) != Some(proof.as_slice()) {
+    let epoch = super::login::session_epoch(db, &record.installation_id)?;
+    let prefix = pending_prefix(GRANT, epoch.as_deref());
+    if stored
+        .as_deref()
+        .and_then(|v| v.strip_prefix(prefix.as_slice()))
+        != Some(proof.as_slice())
+    {
         return Err(invalid());
     }
     let (response, state) = start(&record)?;
-    let mut saved = vec![CEREMONY];
+    let mut saved = pending_prefix(CEREMONY, epoch.as_deref());
     saved.extend_from_slice(&state);
     if factor::read(db, &key)? != (rev, stored) {
         return Err(invalid());
@@ -125,9 +162,11 @@ pub fn finish(
     let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, stored) = factor::read(db, &key)?;
+    let epoch = super::login::session_epoch(db, &record.installation_id)?;
+    let prefix = pending_prefix(CEREMONY, epoch.as_deref());
     let state = stored
         .as_deref()
-        .and_then(|v| v.strip_prefix(&[CEREMONY]))
+        .and_then(|v| v.strip_prefix(prefix.as_slice()))
         .ok_or_else(invalid)?;
     let value = verify(state, &record)?;
     let mut registered = vec![REGISTERED];
@@ -135,5 +174,12 @@ pub fn finish(
     if factor::read(db, &key)? != (rev, stored) {
         return Err(invalid());
     }
-    factor::replace(db, &key, rev, &registered, None, None)
+    factor::register(
+        db,
+        &key,
+        rev,
+        &registered,
+        &record.installation_id,
+        epoch.as_deref(),
+    )
 }

@@ -1,12 +1,7 @@
-//! Every admin route needs the permission `route_permissions` declares
-//! for it, and nothing else lets a caller through: an account holding
-//! only that permission is let in, one holding any other admin permission
-//! is refused, and so is one holding none. A super administrator is let
-//! in everywhere. The table and the router list the same routes.
-//!
-//! "Let in" is anything but the gate's bare 403: the request carries no
-//! real body, so the handler may well answer 400, 404 or a 403 that names
-//! its own reason, but the gate opened.
+//! The route inventory covers every admin path. Each legacy endpoint admits
+//! only mailbox administrators with its declared grant. Migrated endpoints
+//! require a management session and reject every mailbox credential.
+//! Management-session permissions are exercised in management_enrollment.
 
 mod live;
 
@@ -179,10 +174,24 @@ async fn each_admin_route_lets_in_only_whom_it_names() {
                 let (status, got) = live
                     .call(method.clone(), &path, &tokens[who], body.clone())
                     .await;
-                // the gate refuses with a bare 403; a 403 that names its
-                // reason came from the handler, past the gate
-                let refused = status == 403 && got.is_null();
-                if refused == allowed {
+                // These REST endpoints now require an independent management
+                // session, including for holders of a mailbox super-admin grant.
+                let management_only = matches!(
+                    *template,
+                    "/api/admin/domains"
+                        | "/api/admin/domains/{name}"
+                        | "/api/admin/domains/{name}/check"
+                        | "/api/admin/audit-log"
+                        | "/api/admin/audit-log/export"
+                        | "/api/admin/auth-events"
+                );
+                let matches_policy = if management_only {
+                    status == 401
+                } else {
+                    let refused = status == 403 && got.is_null();
+                    status != 401 && refused != allowed
+                };
+                if !matches_policy {
                     wrong.push(format!("{method} {template} as {who}: {status} {got}"));
                 }
             }

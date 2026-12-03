@@ -156,14 +156,10 @@ impl MailrsMcpService {
         let query: mailrs_auth_guard::events::Query = serde_json::to_value(&params)
             .and_then(serde_json::from_value)
             .map_err(|e| McpError::invalid_params(format!("list_auth_events: {e}"), None))?;
-        let items = crate::handlers::admin_auth_events::auth_events(&self.state, &user, query)
+        self.require_super(&user).await?;
+        let items = crate::handlers::admin_auth_events::auth_events(query)
             .await
-            .map_err(|code| match code {
-                axum::http::StatusCode::FORBIDDEN => {
-                    McpError::invalid_request("requires admin.accounts", None)
-                }
-                _ => McpError::internal_error(format!("list_auth_events: {code}"), None),
-            })?;
+            .map_err(|code| McpError::internal_error(format!("list_auth_events: {code}"), None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "items": items }).to_string(),
         )]))

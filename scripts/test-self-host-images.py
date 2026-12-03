@@ -18,6 +18,32 @@ with patch.object(sys, "path", [str(install), *sys.path]):
 
 
 class RecoveryImageTests(unittest.TestCase):
+    def test_restored_management_uses_the_verified_core_and_always_stops_storage(self):
+        invalidate = tool["invalidate_restored_management"]
+        label = "io.mailrs.management.after-restore"
+        state = {"Id": "restored-kevy", "State": {"Status": "running", "Health": {"Status": "healthy"}}}
+        for labels, failure in [({}, None), ({label: "2"}, ValueError), ({label: "1"}, None),
+                                ({label: "1"}, subprocess.CalledProcessError)]:
+            with self.subTest(labels=labels, failure=failure):
+                run = Mock()
+                if failure is subprocess.CalledProcessError:
+                    run.side_effect = [None, subprocess.CalledProcessError(1, "after-restore"), None]
+                with patch.dict(invalidate.__globals__, output=Mock(return_value=json.dumps(labels)),
+                                service_container=Mock(return_value=state)), patch.object(subprocess, "run", run):
+                    if failure:
+                        with self.assertRaises(failure):
+                            invalidate("sha256:verified")
+                    else:
+                        invalidate("sha256:verified")
+                if labels.get(label) != "1":
+                    run.assert_not_called()
+                    continue
+                start, hook, stop = [call.args[0] for call in run.call_args_list]
+                self.assertEqual(start, ["docker", "compose", "start", "kevy"])
+                self.assertEqual(hook[-2:], ["sha256:verified", "after-restore"])
+                self.assertIn("container:restored-kevy", hook)
+                self.assertEqual(stop, ["docker", "compose", "stop", "kevy"])
+
     def test_recovery_accepts_the_installed_spelling_of_international_domains(self):
         from tarfile import open as open_tar
 
