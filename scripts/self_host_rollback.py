@@ -46,7 +46,7 @@ def reconcile_delivery(imap, folder, message_id, saved):
         raise RuntimeError("Cannot select rollback target folder")
     current = find_delivery(imap, message_id)
     if current is None:
-        flags = b"(" + b" ".join(saved.flags) + b")"
+        flags = "(" + b" ".join(saved.flags).decode("ascii") + ")"
         if imap.append(folder, flags, saved.date, saved.body)[0] != "OK":
             raise RuntimeError("Cannot restore post-upgrade delivery")
         current = find_delivery(imap, message_id)
