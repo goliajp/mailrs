@@ -43,8 +43,8 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
     delete_team(&live, &admin, gid).await;
 
     // out of use at once
-    let (_, list) = live
-        .call(Method::GET, "/api/admin/email-groups", &admin, None)
+    let (_, list) = operator
+        .call(&live, Method::GET, "/api/admin/email-groups", None)
         .await;
     assert_eq!(list["items"], serde_json::json!([]), "no longer listed");
     assert_eq!(

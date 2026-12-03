@@ -276,11 +276,9 @@ pub(crate) async fn remove_domain(
 }
 
 pub async fn list_email_group_members(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
-    Path(id): Path<String>,
+    Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let key = mailrs_core_sidestate::families::email_groups::members_key(&id);
+    let key = mailrs_core_sidestate::families::email_groups::members_key(id);
     let members = with_kevy(move |c| c.smembers(key.as_bytes()).map_err(std::io::Error::from))?;
     let items: Vec<String> = members
         .into_iter()

@@ -39,8 +39,8 @@ async fn the_mcp_delete_soft_deletes_like_rest() {
         .expect("delete_email_group");
     assert_eq!(done, serde_json::json!({ "ok": true }));
 
-    let (_, list) = live
-        .call(Method::GET, "/api/admin/email-groups", &admin, None)
+    let (_, list) = operator
+        .call(&live, Method::GET, "/api/admin/email-groups", None)
         .await;
     assert_eq!(list["items"], serde_json::json!([]), "no longer listed");
     assert_eq!(

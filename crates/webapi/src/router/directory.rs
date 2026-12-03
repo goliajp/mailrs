@@ -16,7 +16,7 @@ pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
         )
         .route(
             "/api/admin/email-groups/{id}/members",
-            get(admin::list_email_group_members).post(admin::add_email_group_member),
+            axum::routing::post(admin::add_email_group_member),
         )
         .route(
             "/api/admin/email-groups/{id}/members/{address}",

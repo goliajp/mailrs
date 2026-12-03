@@ -465,7 +465,7 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
         )
         .route(
             "/api/admin/email-groups",
-            get(handlers::complete::list_email_groups).post(handlers::complete::create_email_group),
+            post(handlers::complete::create_email_group),
         )
         .route(
             "/api/admin/email-groups/{id}",

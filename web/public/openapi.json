@@ -4943,15 +4943,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EmailGroupInfo"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmailGroupInfo"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "createEmailGroup",
@@ -5048,15 +5067,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "addEmailGroupMember",

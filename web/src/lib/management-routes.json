@@ -27,6 +27,8 @@
   "GET /api/admin/dmarc/reports",
   "GET /api/admin/dmarc/sources",
   "GET /api/admin/domains",
+  "GET /api/admin/email-groups",
+  "GET /api/admin/email-groups/{id}/members",
   "GET /api/admin/export",
   "GET /api/admin/flow",
   "GET /api/admin/fraud/rules/{rule}/triggers",

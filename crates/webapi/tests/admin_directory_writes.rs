@@ -49,12 +49,24 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
         async move { live.call(method, &path, &admin, body).await }
     };
     let members = |id: i64| {
-        call(
-            Method::GET,
-            format!("/api/admin/email-groups/{id}/members"),
-            None,
-        )
+        let (live, operator) = (&live, &operator);
+        async move {
+            operator
+                .call(
+                    live,
+                    Method::GET,
+                    &format!("/api/admin/email-groups/{id}/members"),
+                    None,
+                )
+                .await
+        }
     };
+    for path in [
+        "/api/admin/email-groups",
+        "/api/admin/email-groups/1/members",
+    ] {
+        assert_eq!(call(Method::GET, path.into(), None).await.0, 401, "{path}");
+    }
 
     // an email group's initial members land in the member set
     let (status, g) = call(

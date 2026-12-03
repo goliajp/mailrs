@@ -481,6 +481,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::shared_inbox::notes::deleted_original),
         )
         .route(
+            "/api/admin/email-groups",
+            get(handlers::complete::list_email_groups),
+        )
+        .route(
+            "/api/admin/email-groups/{id}/members",
+            get(handlers::admin::list_email_group_members),
+        )
+        .route(
             "/api/admin/email-groups/{id}/shared",
             axum::routing::put(handlers::shared_inbox::set_group_shared),
         )
