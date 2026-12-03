@@ -58,12 +58,25 @@ try {
   const ownRow = rows.filter({has: page.getByRole('cell', {name: username, exact:true})})
   assert.equal(await ownRow.getByRole('cell', {name: me.id, exact: true}).innerText(), me.id)
 
+  stage = 'read and export the installation audit log'
+  const audit = await page.evaluate(async () => {
+    const exported = await fetch('/api/admin/audit-log/export', { cache: 'no-store' })
+    if (!exported.ok) throw new Error('Audit export failed')
+    const { items } = await exported.json()
+    const receipt = await fetch('/api/admin/audit-log?action=audit.export&limit=1', { cache: 'no-store' })
+    if (!receipt.ok) throw new Error('Audit receipt unavailable')
+    return { count: items.length, row: (await receipt.json()).items[0] }
+  })
+  assert.equal(audit.row.actor, me.id)
+  assert.equal(audit.row.detail, `rows=${audit.count}`)
+
   stage = 'revoke all management sessions'
   await page.goto(`${origin}/admin/login`)
   const revoked = page.waitForResponse(r => r.url() === `${origin}/api/management/sessions/revoke`)
   await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
   assert.equal((await revoked).status(), 204)
   assert.equal(await status('/api/admin/domains'), 401)
+  assert.equal(await status('/api/admin/audit-log/export'), 401)
   console.log(JSON.stringify({id: me.id}))
 } catch {
   // Browser action diagnostics can include the enrollment grant.

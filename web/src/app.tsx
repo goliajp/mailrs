@@ -115,8 +115,7 @@ const router = createBrowserRouter([
             if (!res.ok) throw res
             const session = await res.json()
             const role = session.scope?.kind ?? 'instance'
-            if (role !== 'instance' && path === '/admin/administrators')
-              return redirect('/admin/domains')
+            if (role !== 'instance' && path !== '/admin/domains') return redirect('/admin/domains')
             return role
           },
         })),

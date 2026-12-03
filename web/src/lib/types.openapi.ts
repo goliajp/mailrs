@@ -12662,9 +12662,9 @@ export interface operations {
     getAuditLog: {
         parameters: {
             query?: {
-                /** @description Maximum rows returned, counted after the filters */
+                /** @description Maximum rows returned after filtering the 200 most recent entries; larger limits return at most 200 */
                 limit?: number;
-                /** @description Exact actor email */
+                /** @description Exact recorded actor identifier */
                 actor?: string;
                 /** @description Action prefix, e.g. `account` matches `account.*` */
                 action?: string;
@@ -12689,6 +12689,20 @@ export interface operations {
                         items: components["schemas"]["AuditLogEntry"][];
                     };
                 };
+            };
+            /** @description Current management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15603,7 +15617,7 @@ export interface operations {
                 since?: number;
                 /** @description Upper bound, Unix seconds, exclusive */
                 until?: number;
-                /** @description Exact actor email */
+                /** @description Exact recorded actor identifier */
                 actor?: string;
                 /** @description Action prefix, e.g. `account` matches `account.*` */
                 action?: string;
@@ -15646,14 +15660,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No valid session; empty body */
+            /** @description Current management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Instance administrator required; a current passkey confirmation is required to export */
             403: {
                 headers: {
                     [name: string]: unknown;

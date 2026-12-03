@@ -488,3 +488,24 @@ test('delegating hosted domains permits revocation and rejects a stale editor', 
   await save.click()
   await expect(page.getByRole('cell',{name:'No domains',exact:true})).toBeVisible()
 })
+
+test('instance audit log uses the management session and limits access by role', async ({ page }) => {
+  let role = 'instance'
+  let reads = 0
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:role}}}))
+  await page.route('**/api/admin/audit-log?*', route => {
+    reads++
+    return route.fulfill({json:{items:[{id:42, actor:'operator-42',action:'management.test',target:'target',detail:'',timestamp:1700000000}]}})
+  })
+  await page.goto('/admin/audit-log')
+  await expect(page.getByText('operator-42',{exact:true}).first()).toBeVisible()
+  const initial = reads
+  expect(initial).toBeGreaterThan(0)
+  role = 'domains'
+  await page.reload()
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+  expect(reads).toBe(initial)
+  await page.route('**/api/management/session', route => route.fulfill({status:401}))
+  await page.goto('/admin/audit-log')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&audit-log$/)
+})

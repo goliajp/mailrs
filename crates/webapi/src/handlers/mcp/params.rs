@@ -274,7 +274,7 @@ pub struct TemplateIdParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AuditQueryParams {
-    /// Max rows (default 50).
+    /// Number of recent audit rows (default 50, maximum 200).
     #[serde(default = "default_audit_mcp_limit")]
     pub limit: u32,
 }

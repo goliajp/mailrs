@@ -430,6 +430,9 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .json(&json!({"username":"regional","revision":revision,"domains":domains}))
             .send()
     };
+    for path in ["/api/admin/audit-log", "/api/admin/audit-log/export"] {
+        assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
+    }
     let revision = data["administrator"]["revision"].as_u64().unwrap();
     assert_eq!(
         change(&cookie, csrf, revision, &["private.test"])
@@ -649,6 +652,23 @@ async fn management_session(
             .status(),
         401
     );
+    for path in ["/api/admin/audit-log", "/api/admin/audit-log/export"] {
+        assert_eq!(get(path, &mailbox).await.unwrap().status(), 401);
+        let reply = get(path, &management).await.unwrap();
+        assert_eq!(reply.status(), 200);
+        let facts = reply.json::<serde_json::Value>().await.unwrap();
+        assert!(!facts["items"].as_array().unwrap().is_empty());
+    }
+    let empty = get(
+        "/api/admin/audit-log?limit=0&action=management",
+        &management,
+    )
+    .await
+    .unwrap()
+    .json::<serde_json::Value>()
+    .await
+    .unwrap();
+    assert_eq!(empty["items"], json!([]));
     let both = format!("{mailbox}; {management}");
     let admin: serde_json::Value = get("/api/management/session", &both)
         .await
@@ -657,6 +677,16 @@ async fn management_session(
         .await
         .unwrap();
     assert_eq!(admin["username"], "test.owner");
+    let exported = get("/api/admin/audit-log?action=audit.export", &management)
+        .await
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    let exports = exported["items"].as_array().unwrap();
+    assert_eq!(exports.len(), 1);
+    assert_eq!(exports[0]["actor"], admin["id"]);
+    assert_eq!(exports[0]["target"], "admin:audit_log");
     let logout = |from: &str, csrf: &str| {
         live.http
             .post(format!("{}/api/management/logout", live.base))
@@ -742,6 +772,26 @@ async fn management_session(
         .await
         .unwrap();
     assert_eq!(dns.status(), 401);
+    for _ in 0..200 {
+        mailrs_core_sidestate::families::audit::append(db, "test", "test.recent", "", "", 1)
+            .unwrap();
+    }
+    for (query, count) in [("limit=4294967295", 200), ("action=audit.export", 0)] {
+        let page = get(&format!("/api/admin/audit-log?{query}"), &both)
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap();
+        assert_eq!(page["items"].as_array().unwrap().len(), count);
+    }
+    let history = get("/api/admin/audit-log/export?action=audit.export", &both)
+        .await
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert_eq!(history["items"][0]["actor"], admin["id"]);
     // Advance the stored sign-in time without waiting ten minutes. The
     // session still reads the directory, but another mutation needs a passkey.
     use sha2::{Digest, Sha256};
@@ -762,6 +812,16 @@ async fn management_session(
     assert_eq!(
         get("/api/admin/domains", &both).await.unwrap().status(),
         200
+    );
+    assert_eq!(
+        get("/api/admin/audit-log", &both).await.unwrap().status(),
+        200
+    );
+    let export = get("/api/admin/audit-log/export", &both).await.unwrap();
+    assert_eq!(export.status(), 403);
+    assert_eq!(
+        export.json::<serde_json::Value>().await.unwrap()["error"],
+        "management_reauthentication_required"
     );
     let refused = add(origin, csrf).await.unwrap();
     assert_eq!(refused.status(), 403);

@@ -4,6 +4,7 @@ import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminListGet } from '@/wire/endpoints/admin'
+import { WireErrorException } from '@/wire/errors'
 
 type AuditEntry = {
   action: string
@@ -47,6 +48,8 @@ function ago(epochSecs: number, t: ReturnType<typeof useT>): string {
 
 function Rows({ error, rows }: { error: Error | null; rows: AuditEntry[] }) {
   const t = useT()
+  if (error instanceof WireErrorException && error.detail.kind === 'auth')
+    return <TextLink to="/admin/audit-log">{t('adminLogin.title')}</TextLink>
   if (error)
     return (
       <p className="text-danger text-sm">

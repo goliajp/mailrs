@@ -83,6 +83,18 @@ impl Live {
             .expect("add account");
     }
 
+    /// Read facts recorded by a legacy mailbox action without granting that
+    /// mailbox access to the management audit endpoint.
+    pub fn audit_facts(&self, action: &str) -> Vec<serde_json::Value> {
+        let mut db = self.net.as_ref().expect("audit store").lock().unwrap();
+        db.lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, -1)
+            .unwrap()
+            .iter()
+            .map(|raw| serde_json::from_slice::<serde_json::Value>(raw).unwrap())
+            .filter(|row| row["action"] == action)
+            .collect()
+    }
+
     /// A permission group holding `permission`, with `address` in it.
     /// Written to the store directly: through the API, granting needs an
     /// administrator who has confirmed a password, which is what this sets up.

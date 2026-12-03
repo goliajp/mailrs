@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { type ComponentType, lazy, Suspense } from 'react'
+import { Navigate, useLocation } from 'react-router'
 
 import { navGroups } from '@/components/admin-nav'
 import { AdminSidebar } from '@/components/admin-sidebar'
@@ -74,8 +74,33 @@ const AdminSystemConfig = lazy(() =>
   import('@/pages/admin-system-config').then((m) => ({ default: m.AdminSystemConfig }))
 )
 
+const pages = new Map<string, ComponentType>([
+  ['/admin/accounts', AdminAccounts],
+  ['/admin/administrators', AdminAdministrators],
+  ['/admin/aliases', AdminAliases],
+  ['/admin/audit-log', AdminAuditLog],
+  ['/admin/dmarc', AdminDmarc],
+  ['/admin/domains', AdminDomains],
+  ['/admin/email-groups', AdminEmailGroups],
+  ['/admin/greylist', AdminGreylist],
+  ['/admin/groups', AdminGroups],
+  ['/admin/mail-audit', AdminMailAudit],
+  ['/admin/mock', AdminMock],
+  ['/admin/monitor', AdminMonitor],
+  ['/admin/overview', AdminOverview],
+  ['/admin/password-clear', AdminPasswordClear],
+  ['/admin/protocol-sign-ins', AdminProtocolLogins],
+  ['/admin/queues', AdminQueues],
+  ['/admin/recall-batches', AdminRecallBatches],
+  ['/admin/reports', AdminReports],
+  ['/admin/screening', AdminScreening],
+  ['/admin/sign-ins', AdminSignIns],
+  ['/admin/system-config', AdminSystemConfig],
+])
+
 export function Admin() {
-  const { pathname } = useLocation()
+  const pathname = useLocation().pathname.replace(/\/+$/, '').toLowerCase()
+  const Page = pages.get(pathname)
   const t = useT()
   const label =
     navGroups.flatMap((group) => group.items).find((item) => item.to === pathname)?.label ??
@@ -85,34 +110,7 @@ export function Admin() {
       <AdminSidebar />
       <SectionContent key={pathname}>
         <Suspense fallback={<SectionPageLoading title={t(label)} />}>
-          {pathname === '/admin/administrators' ? (
-            <AdminAdministrators />
-          ) : pathname === '/admin/domains' ? (
-            <AdminDomains />
-          ) : (
-            <Routes>
-              <Route element={<AdminOverview />} path="overview" />
-              <Route element={<AdminDmarc />} path="dmarc" />
-              <Route element={<AdminAccounts />} path="accounts" />
-              <Route element={<AdminPasswordClear />} path="password-clear" />
-              <Route element={<AdminAliases />} path="aliases" />
-              <Route element={<AdminGroups />} path="groups" />
-              <Route element={<AdminEmailGroups />} path="email-groups" />
-              <Route element={<AdminQueues />} path="queues" />
-              <Route element={<AdminMonitor />} path="monitor" />
-              <Route element={<AdminGreylist />} path="greylist" />
-              <Route element={<AdminMock />} path="mock" />
-              <Route element={<AdminAuditLog />} path="audit-log" />
-              <Route element={<AdminSignIns />} path="sign-ins" />
-              <Route element={<AdminScreening />} path="screening" />
-              <Route element={<AdminReports />} path="reports" />
-              <Route element={<AdminRecallBatches />} path="recall-batches" />
-              <Route element={<AdminProtocolLogins />} path="protocol-sign-ins" />
-              <Route element={<AdminMailAudit />} path="mail-audit" />
-              <Route element={<AdminSystemConfig />} path="system-config" />
-              <Route element={<Navigate replace to="overview" />} path="*" />
-            </Routes>
-          )}
+          {Page ? <Page /> : <Navigate replace to="/admin/overview" />}
         </Suspense>
       </SectionContent>
     </SectionLayout>

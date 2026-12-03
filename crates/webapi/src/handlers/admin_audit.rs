@@ -35,14 +35,18 @@ pub(crate) fn default_audit_limit() -> u32 {
     100
 }
 
-/// Read at most this many newest entries. LRANGE uses an inclusive end,
+// The review page shows the 200 most recent facts. Older facts are available
+// through the audited export, which requires recent administrator sign-in.
+const REVIEW_WINDOW: u32 = 200;
+
+/// Read at most the requested number of recent entries. LRANGE uses an inclusive end,
 /// and -1 means the entire list, including when a caller requests zero.
 pub(crate) fn newest_rows(count: u32) -> Result<Vec<Vec<u8>>, StatusCode> {
     if count == 0 {
         return Ok(Vec::new());
     }
     with_kevy(move |c| {
-        c.lrange(AUDIT_KEY, 0, i64::from(count) - 1)
+        c.lrange(AUDIT_KEY, 0, i64::from(count.min(REVIEW_WINDOW)) - 1)
             .map_err(std::io::Error::from)
     })
 }
@@ -50,16 +54,16 @@ pub(crate) fn newest_rows(count: u32) -> Result<Vec<Vec<u8>>, StatusCode> {
 /// GET /api/admin/audit-log
 pub async fn list_audit_log(
     State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(_operator): Extension<super::management_login::ManagementAdministrator>,
     Query(q): Query<AuditQuery>,
 ) -> Result<Json<wire::AuditListResponse>, StatusCode> {
-    let limit = q.limit as usize;
-    // read a wider window when filtering so the caller still gets up to
-    // `limit` matching rows, not `limit` pre-filter rows
-    let scan = if limit > 0 && (q.actor.is_some() || q.action.is_some()) {
-        10_000
+    let limit = q.limit.min(REVIEW_WINDOW);
+    let filtering =
+        q.actor.is_some() || q.action.is_some() || q.since.is_some() || q.until.is_some();
+    let scan = if limit > 0 && filtering {
+        REVIEW_WINDOW
     } else {
-        q.limit
+        limit
     };
     let entries = newest_rows(scan)?;
     let items: Vec<wire::AuditRowWire> = entries
@@ -73,7 +77,7 @@ pub async fn list_audit_log(
         })
         .filter(|row| q.since.is_none_or(|s| row.timestamp >= s))
         .filter(|row| q.until.is_none_or(|u| row.timestamp < u))
-        .take(limit)
+        .take(limit as usize)
         .map(masked)
         .collect();
     Ok(Json(wire::AuditListResponse { items }))
@@ -84,10 +88,10 @@ pub async fn list_audit_log(
 /// unrestricted (no `limit` cap for time-window queries) so the
 /// caller can dump a full 90-day span in one call. Actor / action
 /// filters still apply.
-pub async fn export_audit_log(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn export_audit_log(
+    _: super::management_login::RecentManagement,
     State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<super::management_login::ManagementAdministrator>,
     Query(q): Query<AuditQuery>,
 ) -> Result<Json<wire::AuditListResponse>, StatusCode> {
     let entries = with_kevy(move |c| c.lrange(AUDIT_KEY, 0, -1).map_err(std::io::Error::from))?;
@@ -104,6 +108,12 @@ pub async fn export_audit_log(
         .filter(|row| q.until.is_none_or(|u| row.timestamp < u))
         .map(masked)
         .collect();
+    super::audit::record_required(
+        &operator.id,
+        "audit.export",
+        "admin:audit_log",
+        &format!("rows={}", items.len()),
+    )?;
     Ok(Json(wire::AuditListResponse { items }))
 }
 

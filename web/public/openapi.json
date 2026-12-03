@@ -4556,7 +4556,7 @@
               "default": 100,
               "minimum": 0
             },
-            "description": "Maximum rows returned, counted after the filters"
+            "description": "Maximum rows returned after filtering the 200 most recent entries; larger limits return at most 200"
           },
           {
             "name": "actor",
@@ -4564,7 +4564,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Exact actor email"
+            "description": "Exact recorded actor identifier"
           },
           {
             "name": "action",
@@ -4614,8 +4614,19 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Instance administrator required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/metrics": {
@@ -10138,7 +10149,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Exact actor email"
+            "description": "Exact recorded actor identifier"
           },
           {
             "name": "action",
@@ -10218,12 +10229,17 @@
             "description": "Internal error (kevy unreachable); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Current management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Instance administrator required; a current passkey confirmation is required to export"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/audit/conversations/{thread_id}": {

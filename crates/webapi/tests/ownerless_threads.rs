@@ -97,21 +97,12 @@ async fn only_the_super_administrator_deletes_what_nobody_holds() {
 
     let (_, got) = live.call(Method::GET, list, &root, None).await;
     assert_eq!(got["count"], 0, "{got}");
-    let (_, log) = live
-        .call(
-            Method::GET,
-            "/api/admin/audit-log?action=ownerless_thread.delete",
-            &root,
-            None,
-        )
-        .await;
-    let rows: Vec<_> = log["items"]
-        .as_array()
-        .expect("items")
+    let log = live.audit_facts("ownerless_thread.delete");
+    let rows: Vec<_> = log
         .iter()
         .filter(|r| r["target"] == "t-orphan@x.test")
         .collect();
-    assert_eq!(rows.len(), 1, "{log}");
+    assert_eq!(rows.len(), 1, "{log:?}");
     assert_eq!(rows[0]["actor"], ROOT);
     assert_eq!(rows[0]["detail"], "messages=1");
     assert!(

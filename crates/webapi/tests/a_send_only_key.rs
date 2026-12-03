@@ -176,7 +176,6 @@ async fn a_send_only_key_sends_as_its_owner_and_reaches_nothing_else() {
         (Method::GET, "/api/mail/stats"),
         (Method::GET, "/api/mail/export"),
         (Method::GET, "/api/auth/me"),
-        (Method::GET, "/api/admin/audit-log"),
         (Method::GET, "/api/admin/audit/accounts"),
         (Method::GET, "/api/agent/keys"),
         (Method::POST, "/api/agent/keys"),
@@ -184,6 +183,12 @@ async fn a_send_only_key_sends_as_its_owner_and_reaches_nothing_else() {
         let (status, _) = live.call(method.clone(), path, &key, None).await;
         assert_eq!(status, 403, "{method} {path}");
     }
+    assert_eq!(
+        live.call(Method::GET, "/api/admin/audit-log", &key, None)
+            .await
+            .0,
+        401
+    );
     let mcp = live
         .http
         .post(format!("{}/mcp", live.base))

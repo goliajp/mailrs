@@ -168,20 +168,12 @@ async fn clearing_ends_sessions_and_password_sign_in() {
     assert_eq!(acct.public.password_cleared_by.as_deref(), Some(ROOT));
     assert!(acct.public.password_cleared_at.is_some());
 
-    let (status, log) = live
-        .call(
-            Method::GET,
-            "/api/admin/audit-log?action=account.password_clear",
-            &root,
-            None,
-        )
-        .await;
-    assert_eq!(status, 200);
-    let logged = log["items"].as_array().expect("items");
+    let log = live.audit_facts("account.password_clear");
+    let logged = &log;
     assert!(
         logged
             .iter()
             .any(|r| r["actor"] == ROOT && r["target"] == ALICE),
-        "no audit row: {log}"
+        "no audit row: {log:?}"
     );
 }

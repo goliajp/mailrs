@@ -156,7 +156,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/dmarc/sources",
             get(handlers::dmarc::list_sources),
         )
-        .route("/api/admin/audit-log", get(handlers::admin::list_audit_log))
         .route(
             "/api/admin/password-clear/preview",
             post(handlers::admin_password_clear::preview),
@@ -200,10 +199,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/auth-events",
             get(handlers::admin_auth_events::list_auth_events),
-        )
-        .route(
-            "/api/admin/audit-log/export",
-            get(handlers::admin::export_audit_log),
         )
         .route("/api/admin/export", get(handlers::admin::admin_export))
         .route(
@@ -370,6 +365,11 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route("/api/admin/audit-log", get(handlers::admin::list_audit_log))
+        .route(
+            "/api/admin/audit-log/export",
+            get(handlers::admin::export_audit_log),
+        )
         .route(
             "/api/management/administrators/{id}/domains",
             axum::routing::put(management::set_delegated_domains),

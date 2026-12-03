@@ -296,12 +296,45 @@ async fn current(token: &str) -> Result<(Session, ManagementAdministrator), Stat
     .await
 }
 
+/// Proof of recent passkey authentication for sensitive read operations.
+#[derive(Clone, Copy)]
+pub(crate) struct RecentManagement;
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for RecentManagement {
+    type Rejection = Response;
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Response> {
+        parts
+            .extensions
+            .get::<Self>()
+            .copied()
+            .ok_or_else(reauthentication_required)
+    }
+}
+
+fn reauthentication_required() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({"error":"management_reauthentication_required"})),
+    )
+        .into_response()
+}
+
 pub(crate) async fn management_gate(
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Result<Response, StatusCode> {
     let token = read_cookie(req.headers(), SESSION)?;
     let (session, admin) = current(&token).await?;
+    let recent = chrono::Utc::now()
+        .timestamp()
+        .saturating_sub(session.authenticated_at)
+        < crate::session::confirm::CONFIRM_TTL.as_secs() as i64;
+    if recent {
+        req.extensions_mut().insert(RecentManagement);
+    }
     if !req.method().is_safe() {
         relying_party(req.headers())?;
         if req
@@ -312,16 +345,8 @@ pub(crate) async fn management_gate(
         {
             return Err(StatusCode::FORBIDDEN);
         }
-        if chrono::Utc::now()
-            .timestamp()
-            .saturating_sub(session.authenticated_at)
-            >= crate::session::confirm::CONFIRM_TTL.as_secs() as i64
-        {
-            return Ok((
-                StatusCode::FORBIDDEN,
-                Json(json!({"error":"management_reauthentication_required"})),
-            )
-                .into_response());
+        if !recent {
+            return Ok(reauthentication_required());
         }
     }
     req.extensions_mut().insert(admin);

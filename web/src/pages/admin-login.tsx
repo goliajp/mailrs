@@ -112,7 +112,9 @@ export function AdminLogin() {
             ? '/admin/login'
             : search.has('administrators')
               ? '/admin/administrators'
-              : '/admin/domains'
+              : search.has('audit-log')
+                ? '/admin/audit-log'
+                : '/admin/domains'
         )
         return
       }

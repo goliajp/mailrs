@@ -116,22 +116,11 @@ async fn the_operator_clears_as_the_web_does() {
     );
 
     let root = live.login(ROOT, PW).await;
-    let (status, log) = live
-        .call(
-            Method::GET,
-            "/api/admin/audit-log?action=account.password_clear",
-            &root,
-            None,
-        )
-        .await;
-    assert_eq!(status, 200);
+    let log = live.audit_facts("account.password_clear");
     assert!(
-        log["items"]
-            .as_array()
-            .expect("items")
-            .iter()
+        log.iter()
             .any(|r| r["actor"] == "operator:devops" && r["target"] == ALICE),
-        "no audit row: {log}"
+        "no audit row: {log:?}"
     );
 
     // the web has no such route: it is the core's, behind the core secret

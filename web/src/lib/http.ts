@@ -34,7 +34,7 @@ export async function http(input: string, init?: RequestInit): Promise<Response>
   // A host enrollment grant is independent of the signed-in mailbox.
   if (init?.credentials === 'omit' || (input.startsWith('/api/management/') && !directory))
     return fetch(input, init)
-  if (directory || /^\/api\/admin\/domains(?:[/?]|$)/.test(input)) {
+  if (directory || /^\/api\/admin\/(?:domains|audit-log)(?:[/?]|$)/.test(input)) {
     const method = (init?.method ?? 'GET').toUpperCase()
     let request = init
     if (!SAFE_METHODS.has(method)) {

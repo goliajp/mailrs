@@ -37,7 +37,6 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     for path in [
         "/api/admin/queues",
         "/api/admin/suppressions",
-        "/api/admin/audit-log",
         "/api/admin/auth-events",
         "/api/admin/spam-feedback-stats",
         "/api/admin/accounts/admin%40example.test/sieve",
@@ -109,16 +108,11 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
         .await
         .unwrap();
     assert_eq!(empty["entries"], serde_json::json!([]));
-    let (status, filtered) = live
-        .call(
-            Method::GET,
-            "/api/admin/audit-log?limit=0&action=test.audit",
-            &root,
-            None,
-        )
-        .await;
-    assert_eq!(status, 200);
-    assert_eq!(filtered["items"], serde_json::json!([]));
+    for credential in [&admin, &root] {
+        for route in ["/api/admin/audit-log", "/api/admin/audit-log/export"] {
+            assert_eq!(live.call(Method::GET, route, credential, None).await.0, 401);
+        }
+    }
     for tool in [
         "get_audit_log",
         "list_admin_queue",
