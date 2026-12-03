@@ -8,6 +8,10 @@
 //! and a key that may only manage masks reaches nothing else.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use base64::Engine as _;
 use mailrs_core_sidestate::families::outbound as ob;
@@ -59,6 +63,7 @@ async fn a_mask_delivers_sends_without_the_account_and_is_kept_apart() {
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_MAILDIR", tmp.path());
     }
     let live = live::start(&kevy).await;
@@ -85,17 +90,14 @@ async fn a_mask_delivers_sends_without_the_account_and_is_kept_apart() {
     assert!(live.core.recipient_deliverable(&mask).await.expect("check"));
 
     // an alias over a mask is refused, even to one who may make aliases
-    live.grant(OWNER, "admin.aliases").await;
-    live.confirm(&session, "pw").await;
-    let (status, _) = live
-        .call(
-            Method::POST,
-            "/api/admin/aliases",
-            &session,
-            Some(json!({ "source_address": mask, "target_address": OWNER })),
-        )
-        .await;
-    assert_eq!(status, 409, "an alias over a mask");
+    let operator = operator::operator(&live, &kevy).await;
+    let response = operator
+        .request(&live, Method::POST, "/api/admin/aliases")
+        .json(&json!({ "source_address": mask, "target_address": OWNER }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 409, "an alias over a mask");
 
     // a message from the mask names the mask in the envelope, and neither
     // the account's address nor its local part anywhere in the headers
@@ -184,6 +186,7 @@ async fn a_mask_delivers_sends_without_the_account_and_is_kept_apart() {
     assert_eq!(listed[0]["email"], created["email"], "{answer}");
 
     // a key that may only manage masks
+    live.confirm(&session, "pw").await;
     let (status, key) = live
         .call(
             Method::POST,

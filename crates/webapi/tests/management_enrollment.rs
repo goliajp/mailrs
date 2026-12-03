@@ -397,6 +397,54 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         .collect();
     names.sort_unstable();
     assert_eq!(names, ["east.test", "west.test"]);
+    let aliases = "/api/admin/aliases";
+    for (source, target, expected) in [
+        ("team@east.test", "staff@west.test", 200),
+        ("team@west.test", "staff@west.test", 200),
+        ("team@private.test", "staff@east.test", 403),
+        ("team@east.test", "staff@private.test", 403),
+    ] {
+        assert_eq!(
+            post(
+                aliases,
+                &cookie,
+                csrf,
+                json!({"source_address":source,"target_address":target})
+            )
+            .await
+            .unwrap()
+            .status(),
+            expected
+        );
+    }
+    assert_eq!(
+        post(
+            aliases,
+            owner_cookie,
+            owner_csrf,
+            json!({"source_address":"team@private.test","target_address":"staff@east.test"})
+        )
+        .await
+        .unwrap()
+        .status(),
+        200
+    );
+    let listed: serde_json::Value = get(aliases, &cookie).await.unwrap().json().await.unwrap();
+    assert_eq!(listed["items"].as_array().unwrap().len(), 2);
+    assert!(!listed.to_string().contains("private.test"));
+    assert_eq!(
+        live.http
+            .delete(format!("{}{aliases}/team%40private.test", live.base))
+            .header("origin", origin)
+            .header("cookie", &cookie)
+            .header("x-mailrs-admin-csrf", csrf)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+
     assert_eq!(get(directory, &cookie).await.unwrap().status(), 403);
     assert_eq!(
         post(directory, &cookie, csrf, request)
@@ -501,6 +549,10 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         .unwrap();
     assert_eq!(live_domains["items"].as_array().unwrap().len(), 1);
     assert_eq!(live_domains["items"][0]["name"], kept);
+    let listed: serde_json::Value = get(aliases, &cookie).await.unwrap().json().await.unwrap();
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["items"][0]["domain"], kept);
+
     assert_eq!(
         change(
             owner_cookie,

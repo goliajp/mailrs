@@ -29,6 +29,7 @@ function renderPage(page: ReactNode) {
 
 /** `null` answers 204 with no body, as the admin writes do. */
 function stub(routes: Record<string, unknown>) {
+  routes = { 'GET /api/management/session': { csrf_token: 'test-token' }, ...routes }
   const calls: { body: unknown; method: string; path: string }[] = []
   vi.stubGlobal(
     'fetch',

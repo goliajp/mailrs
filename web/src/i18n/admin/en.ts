@@ -37,6 +37,8 @@ export const adminEn = {
   'admin.ago.now': 'just now',
   'admin.aliases.add': 'Add alias',
   'admin.aliases.added': 'Alias "{address}" added',
+  'admin.aliases.delegatedScope':
+    'Use addresses in your delegated domains for both the alias and its destination. An instance administrator can approve other destinations.',
   'admin.aliases.delete': 'Delete alias',
   'admin.aliases.deleteCatchAll':
     'Mail to addresses at {domain} that have no mailbox or alias of their own stops going to {target}. Mail already in {target} is kept',

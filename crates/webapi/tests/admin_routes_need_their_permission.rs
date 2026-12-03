@@ -183,6 +183,8 @@ async fn each_admin_route_lets_in_only_whom_it_names() {
                         | "/api/admin/domains/{name}/check"
                         | "/api/admin/audit-log"
                         | "/api/admin/audit-log/export"
+                        | "/api/admin/aliases"
+                        | "/api/admin/aliases/{id}"
                         | "/api/admin/auth-events"
                         | "/api/admin/queues"
                         | "/api/admin/outbound/paused"

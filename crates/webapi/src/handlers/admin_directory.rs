@@ -14,6 +14,7 @@ use crate::WebState;
 use crate::handlers::admin::*;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 
 mod account_restore;
 mod accounts;
@@ -157,9 +158,10 @@ pub(crate) async fn delete_alias(state: &WebState, source: &str) -> Result<(), S
 /// inbound delivery resolves against.
 pub async fn list_aliases(
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(actor): Extension<ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let items = alias_rows(&state).await?;
+    let mut items = alias_rows(&state).await?;
+    items.retain(|row| actor.scope.permits_domain(&row.domain));
     Ok(Json(serde_json::json!({ "items": items })))
 }
 
@@ -171,22 +173,53 @@ pub struct AddAliasRequest {
     pub target_address: String,
 }
 
+/// A domain operator controls routing inside their delegated domains. An
+/// instance operator can approve a destination outside that boundary.
+fn alias_scope(actor: &ManagementAdministrator, address: &str) -> Result<(), StatusCode> {
+    let (local, domain) = address.split_once('@').ok_or(StatusCode::BAD_REQUEST)?;
+    if address.trim() != address
+        || domain.is_empty()
+        || domain.contains('@')
+        || local
+            .chars()
+            .chain(domain.chars())
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, ',' | ';' | '<' | '>'))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if !actor.scope.permits_domain(domain) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(())
+}
+
 /// POST /api/admin/aliases — writes the `source → target` pair to
 /// fastcore's alias store.
 pub async fn add_alias(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<ManagementAdministrator>,
     Json(req): Json<AddAliasRequest>,
 ) -> Result<Json<serde_json::Value>, axum::response::Response> {
     use axum::response::IntoResponse;
+    alias_scope(&actor, &req.source_address).map_err(IntoResponse::into_response)?;
+    if req.target_address.starts_with('@') {
+        return Err(StatusCode::BAD_REQUEST.into_response());
+    }
+    alias_scope(&actor, &req.target_address).map_err(IntoResponse::into_response)?;
+    super::audit::record_required(
+        &actor.id,
+        "alias.create.requested",
+        &req.source_address,
+        &format!("-> {}", req.target_address),
+    )
+    .map_err(IntoResponse::into_response)?;
     store_alias(&state, &req.source_address, &req.target_address).await.map_err(|code| {
         if code == StatusCode::UNPROCESSABLE_ENTITY {
             (code,Json(serde_json::json!({"code":"alias_domain_not_hosted","error":"Add the source domain before creating its alias."}))).into_response()
         } else {code.into_response()}
     })?;
     super::audit::record(
-        &actor,
+        &actor.id,
         "alias.create",
         &req.source_address,
         &format!("-> {}", req.target_address),
@@ -197,13 +230,14 @@ pub async fn add_alias(
 /// DELETE /api/admin/aliases/{id} — `id` is the source address the list
 /// reports. 404 when the store holds no such alias.
 pub async fn remove_alias(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<ManagementAdministrator>,
     Path(source): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    alias_scope(&actor, &source)?;
+    super::audit::record_required(&actor.id, "alias.delete.requested", &source, "")?;
     delete_alias(&state, &source).await?;
-    super::audit::record(&actor, "alias.delete", &source, "");
+    super::audit::record(&actor.id, "alias.delete", &source, "");
     Ok(StatusCode::NO_CONTENT)
 }
 

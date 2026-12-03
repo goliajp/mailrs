@@ -37,7 +37,12 @@ import { useReloadOnNewBuild } from '@/hooks/use-reload-on-new-build'
 import { syncDocumentLang, useT } from '@/i18n'
 import { PagePane } from '@/layouts/page-pane'
 import { http } from '@/lib/http'
-import { managementLoginFor, managementPages, ManagementRoleContext } from '@/lib/management-pages'
+import {
+  isDelegatedManagementPage,
+  managementLoginFor,
+  managementPages,
+  ManagementRoleContext,
+} from '@/lib/management-pages'
 import { dashboardLoader, mailListLoader } from '@/lib/route-loaders'
 import { Login } from '@/pages/login'
 import { ResetPassword } from '@/pages/reset-password'
@@ -113,7 +118,8 @@ const router = createBrowserRouter([
             if (!res.ok) throw res
             const session = await res.json()
             const role = session.scope?.kind ?? 'instance'
-            if (role !== 'instance' && path !== '/admin/domains') return redirect('/admin/domains')
+            if (role !== 'instance' && !isDelegatedManagementPage(path))
+              return redirect('/admin/domains')
             return role
           },
         })),

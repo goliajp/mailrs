@@ -1069,10 +1069,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all aliases */
+        /** List aliases in the administrator’s delegated domains */
         get: operations["listAliases"];
         put?: never;
-        /** Create a new alias */
+        /**
+         * Create a new alias
+         * @description Creates or updates a receive-only route. A domain administrator must control both source and target domains.
+         */
         post: operations["addAlias"];
         delete?: never;
         options?: never;
@@ -8733,15 +8736,10 @@ export interface components {
             quota_bytes: number;
         };
         Alias: {
-            /** Format: int64 */
-            id: number;
+            id: string;
             source_address: string;
             target_address: string;
             domain: string;
-            alias_type: string;
-            active: boolean;
-            /** Format: int64 */
-            created_at: number;
         };
         GroupInfo: {
             /** Format: int64 */
@@ -8765,9 +8763,6 @@ export interface components {
         AddAliasRequest: {
             source_address: string;
             target_address: string;
-            domain: string;
-            /** @default alias */
-            alias_type: string;
         };
         GreylistLocalEntry: {
             /** Format: int64 */
@@ -11402,15 +11397,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Alias"][];
+                    "application/json": {
+                        items: components["schemas"]["Alias"][];
+                    };
                 };
+            };
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     addAlias: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11426,8 +11432,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResult"];
+                    "application/json": {
+                        id: string;
+                    };
                 };
+            };
+            /** @description Invalid source or target address. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside delegated domains, or the request lacks a trusted origin, valid CSRF token or recent authentication. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Address conflicts with an existing mailbox or mask. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The source domain must already be hosted (alias_domain_not_hosted). */
             422: {
@@ -11441,7 +11477,9 @@ export interface operations {
     removeAlias: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 id: string;
             };
@@ -11451,6 +11489,20 @@ export interface operations {
         responses: {
             /** @description Deleted */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside delegated domains, or the request lacks a trusted origin, valid CSRF token or recent authentication. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

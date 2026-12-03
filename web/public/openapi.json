@@ -2883,8 +2883,13 @@
     },
     "/api/admin/aliases": {
       "get": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
         "operationId": "listAliases",
-        "summary": "List all aliases",
+        "summary": "List aliases in the administrator’s delegated domains",
         "tags": [
           "Admin Aliases"
         ],
@@ -2894,17 +2899,33 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Alias"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Alias"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Installation administrator session required."
           }
         }
       },
       "post": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
         "operationId": "addAlias",
         "summary": "Create a new alias",
         "tags": [
@@ -2929,16 +2950,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResult"
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
+          },
+          "401": {
+            "description": "Installation administrator session required."
+          },
+          "403": {
+            "description": "Outside delegated domains, or the request lacks a trusted origin, valid CSRF token or recent authentication."
+          },
+          "400": {
+            "description": "Invalid source or target address."
+          },
+          "409": {
+            "description": "Address conflicts with an existing mailbox or mask."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Creates or updates a receive-only route. A domain administrator must control both source and target domains."
       }
     },
     "/api/admin/aliases/{id}": {
       "delete": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
         "operationId": "removeAlias",
         "summary": "Delete an alias; the id is its source address, url-encoded",
         "tags": [
@@ -2952,6 +3009,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2960,6 +3025,12 @@
           },
           "404": {
             "description": "No alias has this source address"
+          },
+          "401": {
+            "description": "Installation administrator session required."
+          },
+          "403": {
+            "description": "Outside delegated domains, or the request lacks a trusted origin, valid CSRF token or recent authentication."
           }
         }
       }
@@ -19944,8 +20015,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string"
           },
           "source_address": {
             "type": "string"
@@ -19955,26 +20025,13 @@
           },
           "domain": {
             "type": "string"
-          },
-          "alias_type": {
-            "type": "string"
-          },
-          "active": {
-            "type": "boolean"
-          },
-          "created_at": {
-            "type": "integer",
-            "format": "int64"
           }
         },
         "required": [
           "id",
           "source_address",
           "target_address",
-          "domain",
-          "alias_type",
-          "active",
-          "created_at"
+          "domain"
         ]
       },
       "GroupInfo": {
@@ -20049,26 +20106,15 @@
         "type": "object",
         "properties": {
           "source_address": {
-            "type": "string",
-            "maxLength": 255
+            "type": "string"
           },
           "target_address": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "domain": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "alias_type": {
-            "type": "string",
-            "default": "alias"
+            "type": "string"
           }
         },
         "required": [
           "source_address",
-          "target_address",
-          "domain"
+          "target_address"
         ]
       },
       "GreylistLocalEntry": {

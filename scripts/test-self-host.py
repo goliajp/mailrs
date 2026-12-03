@@ -508,14 +508,29 @@ def read_installation_audit(stack, mailbox_token, **query):
     return exported["items"]
 
 
+def installation_headers(stack, mailbox_token, origin):
+    read_installation_audit(stack, mailbox_token, limit=1)
+    cookie = stack.audit_session
+    headers = {"Cookie": cookie["name"] + "=" + cookie["value"],
+               "Content-Type": "application/json", "Origin": "https://" + stack.env["MAILRS_HOSTNAME"]}
+    with urlopen(Request(origin + "/api/management/session", headers=headers), timeout=5) as response:
+        session = json.load(response)
+    headers["X-Mailrs-Admin-CSRF"] = session["csrf_token"]
+    return headers, session["id"]
+
+
 def check_receive_only_alias(stack, admin_token, admin_password, member_password, tls):
     alias = "receive-only@" + stack.env["MAILRS_DOMAIN"]
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
-    for path, body in [("/auth/confirm", {"password": admin_password}),
-                       ("/admin/aliases", {"source_address": alias, "target_address": MEMBER_ADDRESS})]:
-        with urlopen(Request(base + path, json.dumps(body).encode(), headers), timeout=10):
+    if running_major(stack) == 3:
+        headers, _ = installation_headers(stack, admin_token, base.removesuffix("/api"))
+    else:
+        with urlopen(Request(base + "/auth/confirm", json.dumps({"password": admin_password}).encode(), headers), timeout=10):
             pass
+    body = {"source_address": alias, "target_address": MEMBER_ADDRESS}
+    with urlopen(Request(base + "/admin/aliases", json.dumps(body).encode(), headers), timeout=10):
+        pass
     message_id = f"<alias-{secrets.token_hex(8)}@sender.example.test>"
     letter = deliver_from_peer(stack, member_password, tls, message_id, alias, mailbox=MEMBER_ADDRESS)
     if BytesParser(policy=policy.default).parsebytes(letter)["To"].addresses[0].addr_spec != alias:
@@ -543,14 +558,7 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
     major = running_major(stack)
     actor = ADMIN_ADDRESS
     if major == 3:
-        read_installation_audit(stack, admin_token, limit=1)
-        cookie = stack.audit_session
-        headers = {"Cookie": cookie["name"] + "=" + cookie["value"],
-                   "Content-Type": "application/json", "Origin": "https://" + stack.env["MAILRS_HOSTNAME"]}
-        with urlopen(Request(origin + "/api/management/session", headers=headers), timeout=5) as response:
-            session = json.load(response)
-        headers["X-Mailrs-Admin-CSRF"] = session["csrf_token"]
-        actor = session["id"]
+        headers, actor = installation_headers(stack, admin_token, origin)
 
     def submit():
         return submit_reply(stack, password, tls, DELIVERY_ID, MEMBER_ADDRESS)

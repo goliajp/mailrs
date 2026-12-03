@@ -38,6 +38,8 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.ago.now': 'たった今',
   'admin.aliases.add': 'エイリアスを追加',
   'admin.aliases.added': 'エイリアス「{address}」を追加しました',
+  'admin.aliases.delegatedScope':
+    '転送元と転送先には委任されたドメインのアドレスを指定してください。他の転送先はインスタンス管理者が承認できます。',
   'admin.aliases.delete': 'エイリアスを削除',
   'admin.aliases.deleteCatchAll':
     '{domain} の、専用のメールボックスやエイリアスがないアドレス宛てのメールは {target} に届かなくなります。{target} にあるメールは残ります',

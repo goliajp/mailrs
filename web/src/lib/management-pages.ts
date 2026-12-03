@@ -4,6 +4,7 @@ export const ManagementRoleContext = createContext<'domains' | 'instance' | null
 
 export const managementPages = [
   '/admin/domains',
+  '/admin/aliases',
   '/admin/administrators',
   '/admin/audit-log',
   '/admin/sign-ins',
@@ -11,6 +12,10 @@ export const managementPages = [
   '/admin/queues',
   '/protocol',
 ] as const
+
+export function isDelegatedManagementPage(path: string) {
+  return path === '/admin/domains' || path === '/admin/aliases'
+}
 
 export function isManagementPage(path: string) {
   return managementPages.some((page) => page === path)
@@ -35,6 +40,8 @@ export function usesManagementSession(url: string): boolean {
     /^\/api\/admin\/outbound\/paused(?:\/[^/]+\/resume)?$/.test(path) ||
     /^\/api\/management\/administrators(?:\/[^/]+\/domains)?$/.test(path) ||
     /^\/api\/admin\/accounts\/[^/]+\/protocol-password$/.test(path) ||
-    /^\/api\/admin\/(?:domains|audit-log|auth-events|protocol-logins|queues)(?:\/|$)/.test(path)
+    /^\/api\/admin\/(?:domains|aliases|audit-log|auth-events|protocol-logins|queues)(?:\/|$)/.test(
+      path
+    )
   )
 }

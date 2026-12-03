@@ -453,6 +453,14 @@ test('delegated administrators see their domains without instance hosting contro
   await expect(page.getByRole('link',{name:'Instance administrators'})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Add domain',exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Delete',exact:true})).toHaveCount(0)
+  await page.route('**/api/admin/aliases', route => route.fulfill({json:{items:[{
+    source_address:'assistant@east.test',target_address:'center@east.test',id:'assistant@east.test',domain:'east.test'
+  }]}}))
+  await page.getByRole('link', {name:'Aliases',exact:true}).click()
+  await expect(page).toHaveURL(/\/admin\/aliases$/)
+  await expect(page.getByRole('row',{name:/assistant@east.test/})).toBeVisible()
+  await expect(page.getByText(/Use addresses in your delegated domains/)).toBeVisible()
+
 })
 
 test('delegating hosted domains permits revocation and rejects a stale editor', async ({ page }) => {

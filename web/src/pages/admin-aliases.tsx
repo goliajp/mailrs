@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AtSign } from 'lucide-react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import {
   AdminEmptyState,
@@ -16,6 +16,7 @@ import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
+import { ManagementRoleContext } from '@/lib/management-pages'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminListGet, adminPost } from '@/wire/endpoints/admin'
 
@@ -39,6 +40,7 @@ const HEADERS: Key[] = ['admin.aliases.source', 'admin.aliases.target', 'admin.c
 
 export function AdminAliases() {
   const t = useT()
+  const role = useContext(ManagementRoleContext)
   const { data, error, isPending, refetch } = useQuery({
     queryKey: adminKeys.aliases(),
     queryFn: ({ signal }) => adminListGet<AliasRow>('/admin/aliases', signal),
@@ -162,6 +164,7 @@ export function AdminAliases() {
           </ActionButton>
         )
       }
+      subtitle={role === 'domains' ? t('admin.aliases.delegatedScope') : undefined}
       title={t('admin.aliases.title')}
     >
       {adding && (

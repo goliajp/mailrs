@@ -410,6 +410,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/domains/{name}/check",
             post(handlers::admin::check_domain_dns),
         )
+        .route(
+            "/api/admin/aliases",
+            get(handlers::admin::list_aliases).post(handlers::admin::add_alias),
+        )
+        .route(
+            "/api/admin/aliases/{id}",
+            delete(handlers::admin::remove_alias),
+        )
         .merge(instance)
         .route_layer(from_fn(management::management_gate))
 }

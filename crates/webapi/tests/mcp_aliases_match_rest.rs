@@ -3,28 +3,50 @@
 //! is seen by both.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 
-const KEVY: &str = "mem://webapi-mcp-aliases";
 const ADMIN: &str = "admin@example.test";
 
-async fn rest_rows(live: &live::Live, token: &str) -> serde_json::Value {
-    let (status, body) = live
-        .call(Method::GET, "/api/admin/aliases", token, None)
-        .await;
+async fn rest_call(
+    live: &live::Live,
+    method: Method,
+    path: &str,
+    operator: &operator::Operator,
+    body: Option<serde_json::Value>,
+) -> (u16, serde_json::Value) {
+    let mut request = operator.request(live, method, path);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.unwrap();
+    (
+        response.status().as_u16(),
+        response.json().await.unwrap_or_default(),
+    )
+}
+
+async fn rest_rows(live: &live::Live, operator: &operator::Operator) -> serde_json::Value {
+    let (status, body) = rest_call(live, Method::GET, "/api/admin/aliases", operator, None).await;
     assert_eq!(status, 200);
     body
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mcp_alias_tools_read_and_write_what_rest_does() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
     unsafe {
-        std::env::set_var("MAILRS_KEVY_URL", KEVY);
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_LOCAL_DOMAINS", "boot.example.test");
     }
-    let live = live::start(KEVY).await;
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
     live.add_account(ADMIN, "pw").await;
     live.grant(ADMIN, "admin.aliases").await;
     // listing domains is admin.domains
@@ -40,18 +62,18 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     assert_eq!(empty, serde_json::json!({ "items": [] }));
 
     let unknown = serde_json::json!({"source_address":"@shop.test","target_address":ADMIN});
-    let (status, error) = live
-        .call(
-            Method::POST,
-            "/api/admin/aliases",
-            &token,
-            Some(unknown.clone()),
-        )
-        .await;
+    let (status, error) = rest_call(
+        &live,
+        Method::POST,
+        "/api/admin/aliases",
+        &operator,
+        Some(unknown.clone()),
+    )
+    .await;
     assert_eq!(status, 422);
     assert_eq!(error["code"], "alias_domain_not_hosted");
     assert!(mcp.tool("add_alias", unknown).await.is_err());
-    assert_eq!(rest_rows(&live, &token).await, empty);
+    assert_eq!(rest_rows(&live, &operator).await, empty);
     assert!(
         !live
             .core
@@ -64,9 +86,14 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     );
     let configured =
         serde_json::json!({"source_address":"@boot.example.test","target_address":ADMIN});
-    let (status, _) = live
-        .call(Method::POST, "/api/admin/aliases", &token, Some(configured))
-        .await;
+    let (status, _) = rest_call(
+        &live,
+        Method::POST,
+        "/api/admin/aliases",
+        &operator,
+        Some(configured),
+    )
+    .await;
     assert_eq!(status, 200);
     assert_eq!(
         live.mailbox
@@ -111,28 +138,28 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
         "domain": "shop.test",
     });
     assert_eq!(
-        rest_rows(&live, &token).await["items"],
+        rest_rows(&live, &operator).await["items"],
         serde_json::json!([row])
     );
 
     // written over REST, listed by MCP with the same rows
-    let (status, _) = live
-        .call(
-            Method::POST,
-            "/api/admin/aliases",
-            &token,
-            Some(serde_json::json!({
-                "source_address": "help@shop.test",
-                "target_address": "admin@example.test",
-            })),
-        )
-        .await;
+    let (status, _) = rest_call(
+        &live,
+        Method::POST,
+        "/api/admin/aliases",
+        &operator,
+        Some(serde_json::json!({
+            "source_address": "help@shop.test",
+            "target_address": "admin@example.test",
+        })),
+    )
+    .await;
     assert_eq!(status, 200);
     let mut via_mcp = mcp
         .tool("list_aliases_admin", serde_json::json!({}))
         .await
         .expect("list");
-    let mut via_rest = rest_rows(&live, &token).await;
+    let mut via_rest = rest_rows(&live, &operator).await;
     let by_source = |v: &mut serde_json::Value| {
         v["items"]
             .as_array_mut()
@@ -167,7 +194,7 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     )
     .await
     .expect("remove");
-    let left = rest_rows(&live, &token).await;
+    let left = rest_rows(&live, &operator).await;
     assert_eq!(left["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(left["items"][0]["source_address"], "help@shop.test");
 
@@ -179,14 +206,14 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
         )
         .await;
     assert!(missing.is_err(), "absent alias: {missing:?}");
-    let (status, _) = live
-        .call(
-            Method::DELETE,
-            "/api/admin/aliases/sales%40shop.test",
-            &token,
-            None,
-        )
-        .await;
+    let (status, _) = rest_call(
+        &live,
+        Method::DELETE,
+        "/api/admin/aliases/sales%40shop.test",
+        &operator,
+        None,
+    )
+    .await;
     assert_eq!(status, 404);
 
     // the old numeric id is not a parameter any more

@@ -12,7 +12,11 @@ import {
 import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
 import { useT } from '@/i18n'
 import { canOpenAdminPage } from '@/lib/admin-access'
-import { isManagementPage, ManagementRoleContext } from '@/lib/management-pages'
+import {
+  isDelegatedManagementPage,
+  isManagementPage,
+  ManagementRoleContext,
+} from '@/lib/management-pages'
 import { authAtom } from '@/store/auth'
 
 import { navGroups } from './admin-nav'
@@ -25,12 +29,10 @@ export function AdminSidebar() {
   const groups = navGroups
     .map((g) => ({
       ...g,
-      items: g.items.filter(
-        (i) =>
-          (role !== null &&
-            isManagementPage(i.to) &&
-            (role === 'instance' || i.to === '/admin/domains')) ||
-          canOpenAdminPage(who, i.to)
+      items: g.items.filter((item) =>
+        role !== null && isManagementPage(item.to)
+          ? role === 'instance' || isDelegatedManagementPage(item.to)
+          : canOpenAdminPage(who, item.to)
       ),
     }))
     .filter((g) => g.items.length > 0)

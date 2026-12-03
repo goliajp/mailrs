@@ -35,6 +35,8 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.ago.now': '刚刚',
   'admin.aliases.add': '添加别名',
   'admin.aliases.added': '已添加别名“{address}”',
+  'admin.aliases.delegatedScope':
+    '源地址和目标地址都须属于你管理的域名。其他投递目标请由实例管理员批准。',
   'admin.aliases.delete': '删除别名',
   'admin.aliases.deleteCatchAll':
     '{domain} 下没有自己邮箱或别名的地址，邮件不再投到 {target}。{target} 里已有的邮件会保留',
