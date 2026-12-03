@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     administrators::{Administrator, lookup},
-    enrollment::{REGISTERED, factor_key},
+    enrollment::{factor_key, registered_prefix},
     factor,
 };
 
@@ -15,8 +15,9 @@ pub fn registered(db: &mut Connection, name: &str) -> io::Result<(Administrator,
     let value = factor::read(db, &factor_key(&admin))?
         .1
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no enrolled factor"))?;
+    let prefix = registered_prefix(db, &admin.installation_id)?;
     let factor = value
-        .strip_prefix(&[REGISTERED])
+        .strip_prefix(prefix.as_slice())
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no enrolled factor"))?;
     Ok((admin, factor.to_vec()))
 }
@@ -40,10 +41,11 @@ fn commit_factor(
     audit: Option<&[u8]>,
 ) -> io::Result<()> {
     let key = factor_key(admin);
+    let prefix = registered_prefix(db, &admin.installation_id)?;
     let (rev, value) = factor::read(db, &key)?;
     if !value
         .as_deref()
-        .and_then(|v| v.strip_prefix(&[REGISTERED]))
+        .and_then(|v| v.strip_prefix(prefix.as_slice()))
         .is_some_and(|v| Sha256::digest(v).as_slice() == snapshot)
     {
         return Err(io::Error::new(
@@ -51,7 +53,7 @@ fn commit_factor(
             "factor changed",
         ));
     }
-    let mut value = vec![REGISTERED];
+    let mut value = prefix;
     value.extend_from_slice(updated);
     factor::replace(db, &key, rev, &value, None, audit)
 }
@@ -68,10 +70,11 @@ pub fn change_passkeys(
     fingerprint: &str,
 ) -> io::Result<()> {
     let key = factor_key(admin);
+    let prefix = registered_prefix(db, &admin.installation_id)?;
     let (revision, value) = factor::read(db, &key)?;
     if !value
         .as_deref()
-        .and_then(|v| v.strip_prefix(&[REGISTERED]))
+        .and_then(|v| v.strip_prefix(prefix.as_slice()))
         .is_some_and(|v| Sha256::digest(v).as_slice() == snapshot)
     {
         return Err(io::Error::new(
@@ -92,7 +95,7 @@ pub fn change_passkeys(
         fingerprint,
         chrono::Utc::now().timestamp(),
     )?;
-    let mut registered = vec![REGISTERED];
+    let mut registered = prefix;
     registered.extend_from_slice(updated);
     factor::register(
         db,
@@ -176,22 +179,37 @@ pub fn after_restore(db: &mut Connection) -> io::Result<()> {
         "installation-owner",
         "management.sessions.restore",
         &id,
-        "invalidate pre-restore management sessions",
+        "invalidate pre-restore management sessions and passkeys",
         chrono::Utc::now().timestamp(),
     )?;
-    if super::change_audited_field(
-        db,
-        authority_key(&id).as_bytes(),
-        "session-epoch",
-        previous.as_ref().map(|s| s.as_bytes()),
-        Some(next.as_bytes()),
-        &fact,
-    )? {
-        Ok(())
-    } else {
-        Err(io::Error::other(
-            "installation session epoch changed concurrently",
-        ))
+    // Rotate both epochs atomically. Routine kit activation rotates sessions only.
+    // A restored snapshot can contain an authenticator retired after backup.
+    const ROTATE: &[u8] = br#"
+if (redis.call('HGET', KEYS[1], 'session-epoch') or '') ~= ARGV[1] then return 0 end
+local n = redis.call('LPUSH', KEYS[2], ARGV[3])
+redis.call('HSET', KEYS[1], 'session-epoch', ARGV[2], 'factor-epoch', ARGV[2])
+if n > tonumber(ARGV[4]) then redis.call('LTRIM', KEYS[2], 0, ARGV[5]) end
+return 1"#;
+    use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
+    let response = db.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            ROTATE,
+            b"2",
+            authority_key(&id).as_bytes(),
+            AUDIT_LOG,
+            previous.as_deref().unwrap_or_default().as_bytes(),
+            next.as_bytes(),
+            &fact,
+            (CAP + CAP / 10).to_string().as_bytes(),
+            (CAP - 1).to_string().as_bytes(),
+        ]);
+    })?;
+    match response.as_slice() {
+        [kevy_client::Reply::Int(1)] => Ok(()),
+        _ => Err(io::Error::other(
+            "could not invalidate restored management authentication",
+        )),
     }
 }
 

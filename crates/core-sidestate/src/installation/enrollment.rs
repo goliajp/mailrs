@@ -47,6 +47,22 @@ fn pending_prefix(kind: u8, epoch: Option<&str>) -> Vec<u8> {
 }
 
 pub(super) const REGISTERED: u8 = 3;
+pub(super) const RESTORED_REGISTRATION: u8 = 6;
+
+pub(super) fn registered_prefix(db: &mut Connection, installation: &str) -> io::Result<Vec<u8>> {
+    match db.hget(
+        super::login::authority_key(installation).as_bytes(),
+        b"factor-epoch",
+    )? {
+        None => Ok(vec![REGISTERED]),
+        Some(epoch) if epoch.is_empty() => Err(io::Error::other("empty factor epoch")),
+        Some(epoch) => {
+            let mut prefix = vec![RESTORED_REGISTRATION];
+            prefix.extend_from_slice(&Sha256::digest(epoch));
+            Ok(prefix)
+        }
+    }
+}
 
 fn digest(token: &str) -> io::Result<[u8; 32]> {
     if token.len() != 43 {
@@ -82,7 +98,7 @@ pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, previous) = factor::read(db, &key)?;
-    if !previous.is_some_and(|v| v.first() == Some(&REGISTERED)) {
+    if !previous.is_some_and(|v| matches!(v.first(), Some(&REGISTERED | &RESTORED_REGISTRATION))) {
         return Err(invalid());
     }
     let row = crate::families::audit::prepare(
@@ -174,7 +190,7 @@ pub fn finish(
         .and_then(|v| v.strip_prefix(prefix.as_slice()))
         .ok_or_else(invalid)?;
     let value = verify(state, &record)?;
-    let mut registered = vec![REGISTERED];
+    let mut registered = registered_prefix(db, &record.installation_id)?;
     registered.extend_from_slice(&value);
     if factor::read(db, &key)? != (rev, stored) {
         return Err(invalid());

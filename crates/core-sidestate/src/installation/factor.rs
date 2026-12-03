@@ -53,7 +53,9 @@ pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Ve
             let id = std::str::from_utf8(suffix).map_err(|_| malformed())?;
             db.get(format!("{key}:pending:{id}").as_bytes())?
         }
-        Some((&super::enrollment::REGISTERED, _)) => Some(value),
+        Some((&super::enrollment::REGISTERED | &super::enrollment::RESTORED_REGISTRATION, _)) => {
+            Some(value)
+        }
         _ => return Err(malformed()),
     };
     Ok((revision, material))

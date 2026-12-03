@@ -320,4 +320,13 @@ async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
     begin(&mut db).unwrap();
     enrollment::finish(&mut db, "owner", |_, _| Ok(vec![3])).unwrap();
     assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![3]);
+    login::after_restore(&mut db).unwrap();
+    assert_eq!(
+        login::registered(&mut db, "owner").unwrap_err().kind(),
+        ErrorKind::PermissionDenied
+    );
+    enrollment::recover(&mut db, "owner", &token).unwrap();
+    begin(&mut db).unwrap();
+    enrollment::finish(&mut db, "owner", |_, _| Ok(vec![4])).unwrap();
+    assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![4]);
 }

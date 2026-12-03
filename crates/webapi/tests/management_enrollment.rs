@@ -91,6 +91,32 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
         401
     );
     assert_eq!(pending.send().await.unwrap().status(), 401);
+    assert_eq!(
+        live.http
+            .post(format!("{}/api/management/login/start", live.base))
+            .header("origin", ORIGIN)
+            .json(&json!({"username":"test.owner"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let restored_grant = URL_SAFE_NO_PAD.encode([12; 32]);
+    mailrs_core_sidestate::installation::enrollment::recover(
+        &mut db,
+        "test.owner",
+        &restored_grant,
+    )
+    .unwrap();
+    let mut authenticator = enroll_named(
+        &live,
+        ORIGIN,
+        "test.owner",
+        &admin.founding_admin_id,
+        &restored_grant,
+    )
+    .await;
     let active = sign_in(&live, &mut authenticator, ORIGIN, "test.owner").await;
     assert_eq!(active.status(), 204);
     let old_session = cookie(&active, "__Host-mailrs_admin");
