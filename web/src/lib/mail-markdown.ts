@@ -11,20 +11,20 @@ const markdownParser = unified().use(remarkParse).use(remarkGfm)
 const markdownNodes = new Set([
   'blockquote',
   'code',
-  'inlineCode',
   'definition',
   'delete',
   'emphasis',
+  'footnoteDefinition',
+  'footnoteReference',
   'heading',
-  'thematicBreak',
   'image',
   'imageReference',
+  'inlineCode',
   'linkReference',
   'list',
   'strong',
   'table',
-  'footnoteReference',
-  'footnoteDefinition',
+  'thematicBreak',
 ])
 
 /** Recognize parsed syntax anywhere in the message, including a single inline span. */
@@ -37,7 +37,7 @@ export function hasMailMarkdown(source: string): boolean {
     const offset = node.position?.start.offset
     if (
       markdownNodes.has(node.type) ||
-      (node.type === 'link' && offset !== undefined && ['[', '<'].includes(source[offset]))
+      (node.type === 'link' && offset !== undefined && ['<', '['].includes(source[offset]))
     ) {
       found = true
       return EXIT
