@@ -7,6 +7,7 @@ import secrets
 import smtplib
 import subprocess
 import sys
+from contextlib import ExitStack
 from email import policy
 from email.parser import BytesParser
 from urllib.error import HTTPError
@@ -87,7 +88,31 @@ def check_jmap_submission(stack, request, address, drafts):
     print("JMAP draft submitted and signed message received by the SMTP peer.", flush=True)
 
 
-def check_app_password(stack, tls):
+def revoke_connected_device(stack, tls, api, address, created, retained):
+    with ExitStack() as sockets:
+        def imap_client(secret):
+            client = imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10)
+            sockets.callback(client.shutdown)
+            client.login(address, secret)
+            if client.select("INBOX", readonly=True)[0] != "OK":
+                raise RuntimeError("Could not open the device inbox")
+            return client
+
+        old = imap_client(created["password"])
+        other = imap_client(retained["password"])
+        smtp = smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10)
+        sockets.callback(smtp.close)
+        smtp.ehlo()
+        smtp.auth("PLAIN", lambda challenge=None: f"\0{address}\0{created['password']}")
+        api("DELETE", "/api/auth/app-passwords/" + created["id"])
+        if not old.readline().startswith(b"* BYE") or smtp.getreply()[0] != 421:
+            raise RuntimeError("Revocation did not close the established IMAP and SMTP sessions")
+        if other.noop()[0] != "OK":
+            raise RuntimeError("Revoking one device interrupted the other device")
+    print("Revoked device signed out of open IMAP and SMTP connections; second device stayed connected.", flush=True)
+
+
+def check_app_password(stack, tls, *, require_live_revocation):
     address = "device-check@" + stack.env["MAILRS_DOMAIN"]
     password = secrets.token_urlsafe(32)
     subprocess.run([sys.executable, stack.install / "create-mailbox.py", address],
@@ -106,6 +131,7 @@ def check_app_password(stack, tls):
     setup_key = authenticator.enroll(stack, api, origin, address, password)
     collection = "/api/auth/app-passwords"
     created = api("POST", collection, {"name": "Release test device"})
+    retained = api("POST", collection, {"name": "Retained test device"}) if require_live_revocation else None
     device = created["password"]
     entry = next(item for item in api("GET", collection) if item["id"] == created["id"])
     if "password" in entry:
@@ -174,7 +200,11 @@ def check_app_password(stack, tls):
         clients("unavailable")
     finally:
         stack.start()
-    api("DELETE", collection + "/" + created["id"])
+    if retained is None:
+        api("DELETE", collection + "/" + created["id"])
+    else:
+        revoke_connected_device(stack, tls, api, address, created, retained)
+        api("DELETE", collection + "/" + retained["id"])
     clients("revoked", dav_path=dav_items["caldav"][0])
     print("Revoked device password refused on the saved calendar event URL.", flush=True)
     api("POST", "/api/auth/totp/disable", {"code": authenticator.code(setup_key)})

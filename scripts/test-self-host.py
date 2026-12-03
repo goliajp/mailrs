@@ -1692,7 +1692,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         verify_release_storage(stack)
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token, release_version)
-        check_app_password(stack, tls)
+        check_app_password(stack, tls, require_live_revocation=running_major(stack) == 3)
     if source_commit:
         verify_release_build(stack, source_commit, ops_token)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
@@ -1926,7 +1926,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         if expected_commit:
             verify_release_build(stack, expected_commit, ops_token, release_version)
             verify_international_folder(stack, password, token, tls)
-            check_app_password(stack, tls)
+            check_app_password(stack, tls, require_live_revocation=running_major(stack) == 3)
         if rollback_session is not None:
             rows = self_host_service_consent.request(stack, "/api/auth/sessions", self_host_service_consent.bearer(rollback_session))
             current, = (row for row in rows if row["current"])
