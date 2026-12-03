@@ -25,6 +25,9 @@ pub fn summarize(
     let mut first = None;
     let mut last = None;
     let mut skipped = 0u64;
+    let mut measured_rows = 0u64;
+    let mut measured_skipped = 0u64;
+    let mut measured_locked = 0u64;
     let mut observed = 0u64;
     let mut exits: HashMap<IpAddr, HashSet<String>> = HashMap::new();
     let mut affected = HashSet::new();
@@ -41,6 +44,9 @@ pub fn summarize(
         }
         first.get_or_insert(now);
         last = Some(now);
+        if now >= measure_from {
+            measured_rows += 1;
+        }
         let web = e.channel == Channel::Web;
         let verify = e.channel == Channel::Verify;
         let reset = web && e.credential == Credential::ResetCode;
@@ -69,6 +75,10 @@ pub fn summarize(
             )
         {
             skipped += 1;
+            if now >= measure_from {
+                measured_skipped += 1;
+                measured_locked += u64::from(e.result == Outcome::Locked);
+            }
             continue;
         }
         let account = e.account.trim().to_lowercase();
@@ -102,6 +112,11 @@ pub fn summarize(
             record_success(&mut ops, policy, source, &account, now)?;
         }
     }
+    let shared_accounts: HashSet<_> = exits
+        .values()
+        .filter(|accounts| accounts.len() > 1)
+        .flatten()
+        .collect();
     let shared_affected: HashSet<_> = affected
         .iter()
         .filter(|(source, _)| exits[source].len() > 1)
@@ -110,7 +125,9 @@ pub fn summarize(
     Ok(serde_json::json!({
         "first_event": first, "last_event": last, "measure_from": measure_from,
         "warmup_seconds": first.map(|t| measure_from.min(last.unwrap_or(t)).saturating_sub(t)),
-        "excluded_rows": skipped, "observed_successes": observed,
+        "excluded_rows": skipped, "measurement_rows": measured_rows,
+        "measurement_excluded_rows": measured_skipped, "measurement_previously_locked_rows": measured_locked,
+        "observed_accounts_on_shared_exits": shared_accounts.len(), "observed_successes": observed,
         "projected_refused_successes": refused, "projected_challenged_successes": challenged,
         "shared_exits": exits.values().filter(|accounts| accounts.len() > 1).count(),
         "affected_accounts_on_shared_exits": shared_affected.len()

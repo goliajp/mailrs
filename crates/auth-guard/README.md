@@ -126,7 +126,10 @@ Apache-2.0 OR MIT.
 On a trusted host, supply chronological, pseudonymized `LoginEvent` records as
 JSON Lines. Use stable mailbox aliases (valid email syntax) and stable source
 addresses preserving IPv4 /24 and IPv6 /64 membership. Omit optional user
-agents and credential/session identifiers. Include failures and successful
+agents and credential/session identifiers. The repository's
+`scripts/export-login-replay.py` exports completed UTC days from the KeVy
+container on the trusted source host and prints per-day counts and overflow
+to stderr. Its aliases are stable within one export. Include failures and successful
 sign-ins, with up to 30 days before the measurement start to establish familiar
 sources. Record the source interval, gaps, and deployed policy version with the
 report.
