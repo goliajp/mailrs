@@ -14,6 +14,9 @@ const browser = await chromium.launch({
 })
 let stage = 'open management enrollment'
 let lastManagementResponse = 'none'
+let documentStatus = 'none'
+let failedAssets = 0
+let scriptErrors = 0
 // A WebAuthn or page evaluation can outlive an action timeout. Report the stage
 // while the process is still alive so the outer deadline retains the evidence.
 const stalled = setInterval(() => {
@@ -24,7 +27,11 @@ try {
   const page = await browser.newPage()
   // Report a sanitized stage before the parent process reaches its deadline.
   page.setDefaultTimeout(30_000)
+  page.on('pageerror', () => { scriptErrors++ })
+  const isAsset = request => ['script', 'stylesheet'].includes(request.resourceType())
+  page.on('requestfailed', request => { if (isAsset(request)) failedAssets++ })
   page.on('response', response => {
+    if (isAsset(response.request()) && response.status() >= 400) failedAssets++
     const url = new URL(response.url())
     if (url.origin === origin && /^\/api\/management\/(?:(enrollment|login)\/(start|finish)|session|administrators|ownership)$/.test(url.pathname))
       lastManagementResponse = url.pathname + ' HTTP ' + response.status()
@@ -66,13 +73,23 @@ try {
   if (credential) {
     await session.send('WebAuthn.addCredential', { authenticatorId, credential })
   } else {
-    await page.goto(`${origin}/admin/enroll`)
-    stage = 'register the first passkey'
+    const document = await page.goto(`${origin}/admin/enroll`)
+    documentStatus = document?.status() ?? 'none'
+    assert.equal(documentStatus, 200)
+    stage = 'locate the enrollment username field'
     await page.locator('#admin-username').fill(username)
+    stage = 'locate the enrollment grant field'
     await page.locator('#enrollment-grant').fill(grant)
-    const finished = page.waitForResponse(r => r.url() === `${origin}/api/management/enrollment/finish`)
-    await page.locator('button[type=submit]').click()
-    assert.equal((await finished).status(), 204)
+    stage = 'check browser support for passkey registration'
+    assert.ok(await page.evaluate(() =>
+      window.isSecureContext && typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function'
+    ))
+    stage = 'submit passkey registration'
+    const [finished] = await Promise.all([
+      page.waitForResponse(r => r.url() === `${origin}/api/management/enrollment/finish`),
+      page.locator('button[type=submit]').click(),
+    ])
+    assert.equal(finished.status(), 204)
   }
 
   stage = 'redirect a signed-out operator to management login'
@@ -261,7 +278,7 @@ try {
   }
 } catch {
   // Browser action diagnostics can include the enrollment grant.
-  throw new Error(`Management installation check failed during: ${stage} (last management response: ${lastManagementResponse})`)
+  throw new Error(`Management installation check failed during: ${stage} (last management response: ${lastManagementResponse}, enrollment document: ${documentStatus}, failed assets: ${failedAssets}, script errors: ${scriptErrors})`)
 } finally {
   clearInterval(stalled)
   await browser.close()
