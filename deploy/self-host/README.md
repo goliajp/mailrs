@@ -426,6 +426,16 @@ Create aliases only for a source domain in the hosted directory or in `MAILRS_LO
 The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. Rehearse a rollback to schema 75 in an isolated installation using the pre-upgrade backup. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.
 
 
+### Review aliases before upgrading from 2.x
+
+With writes stopped, save the full instance administrator response from `GET /api/admin/aliases` in a private file. Compare it with the shared store from the same isolated snapshot. From the installation directory run
+
+```sh
+(umask 077 && docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core review-legacy-aliases < aliases.json > legacy-alias-review.json)
+```
+
+The report counts matching, inactive and malformed legacy records. It lists the old source and destination of every active route missing from or differing from the current directory. A missing route may have been deliberately deleted. Confirm each discrepancy against the intended routing and resolve malformed rows before cutover. Create approved routes through **Server → Aliases** and verify delivery. V3 leaves both the legacy hash and the current routing table intact when Web starts or restarts.
+
 ### Inventory legacy agent keys before upgrading
 
 For a single account, pipe its saved 2.x agent-key listing into `python3 inventory-agent-keys.py` from the installation directory. This counts listed keys by scope and prints no key names or prefixes.

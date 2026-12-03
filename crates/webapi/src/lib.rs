@@ -191,22 +191,7 @@ pub async fn run() {
         }
     }
 
-    // One-shot alias sync: existing alias entries in the network kevy
-    // `admin:aliases` hash (populated by webapi's older `add_alias`
-    // handler) don't have a fastcore mirror. Push each into fastcore
-    // on boot so the spool drain sees them immediately. Idempotent.
-    {
-        let sync_state = state.clone();
-        tokio::spawn(async move {
-            let synced = crate::handlers::admin::sync_aliases_to_fastcore(&sync_state).await;
-            if synced > 0 {
-                tracing::info!(count = synced, "alias sync: network → fastcore");
-            }
-        });
-    }
-
-    // before the first request, or a key whose entry has not moved yet is
-    // refused; a store that cannot be read stops the start
+    // Migrate key indexes before serving requests so existing credentials remain usable.
     match handlers::kevy_util::with_kevy(agent_key_index::move_unhashed) {
         Ok((walked, moved)) => tracing::info!(walked, moved, "agent key index: hashed"),
         Err(_) => {

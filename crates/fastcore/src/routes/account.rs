@@ -16,13 +16,16 @@ pub(crate) struct AliasBody {
 /// GET `/v1/admin/aliases:local` — list every fastcore-embedded alias.
 pub(crate) async fn list_local_aliases(
     State(state): State<Arc<FastcoreState>>,
-) -> Json<serde_json::Value> {
-    let items = state.alias_store.list().unwrap_or_default();
+) -> Result<Json<serde_json::Value>, axum::http::StatusCode> {
+    let items = state.alias_store.list().map_err(|err| {
+        tracing::error!(%err, "list_local_aliases failed");
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     let payload: Vec<serde_json::Value> = items
         .into_iter()
         .map(|(source, target)| serde_json::json!({"source": source, "target": target}))
         .collect();
-    Json(serde_json::json!({ "items": payload }))
+    Ok(Json(serde_json::json!({ "items": payload })))
 }
 
 /// POST `/v1/admin/aliases:local` — insert/replace one alias entry.

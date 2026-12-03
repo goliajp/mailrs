@@ -28,36 +28,6 @@ pub use password_reset::{KeyRow, LAST_USE_RECORDED_SINCE};
 pub(crate) use password_reset::{ResetRefused, key_rows, reset_password};
 pub use send_as::*;
 
-/// One-shot boot-time mirror of network-kevy alias entries into the
-/// fastcore-embedded alias table. Reads every `admin:aliases` hash row,
-/// deserializes the `AliasWire`, and calls `fastcore.upsert_local_alias`
-/// for each `source → target` pair. Idempotent — safe to run every boot.
-/// Returns the count of aliases successfully mirrored.
-pub async fn sync_aliases_to_fastcore(state: &Arc<WebState>) -> usize {
-    let vals = match with_kevy(|c| hgetall_values(c, ALIAS_KEY)) {
-        Ok(v) => v,
-        Err(_) => return 0,
-    };
-    let mut synced = 0usize;
-    for v in vals {
-        let Ok(alias) = serde_json::from_slice::<wire::AliasWire>(&v) else {
-            continue;
-        };
-        if !alias.active {
-            continue;
-        }
-        if state
-            .core
-            .upsert_local_alias(&alias.source_address, &alias.target_address)
-            .await
-            .is_ok()
-        {
-            synced += 1;
-        }
-    }
-    synced
-}
-
 /// One alias as the store holds it: a source address and its target.
 /// The store keeps no type, creation time or active flag, so none is
 /// reported. `id` is the source address, the store's own key.
@@ -76,16 +46,15 @@ async fn stored_aliases(state: &WebState) -> Result<Vec<(String, String)>, Statu
         .list_local_aliases()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let items = raw.get("items").and_then(|v| v.as_array());
-    Ok(items
-        .into_iter()
-        .flatten()
-        .filter_map(|it| {
-            let source = it.get("source")?.as_str()?.to_string();
-            let target = it.get("target")?.as_str()?.to_string();
-            Some((source, target))
+    let items = raw["items"].as_array().ok_or(StatusCode::BAD_GATEWAY)?;
+    items
+        .iter()
+        .map(|item| {
+            let source = item["source"].as_str().ok_or(StatusCode::BAD_GATEWAY)?;
+            let target = item["target"].as_str().ok_or(StatusCode::BAD_GATEWAY)?;
+            Ok((source.to_owned(), target.to_owned()))
         })
-        .collect())
+        .collect()
 }
 
 /// Every alias as the admin list reports it. Shared by REST and MCP.
@@ -234,7 +203,10 @@ pub async fn remove_alias(
     Extension(actor): Extension<ManagementAdministrator>,
     Path(source): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    alias_scope(&actor, &source)?;
+    // An instance operator can remove a malformed historical row by its exact ID.
+    if actor.scope != mailrs_core_api::management::ManagementScope::Instance {
+        alias_scope(&actor, &source)?;
+    }
     super::audit::record_required(&actor.id, "alias.delete.requested", &source, "")?;
     delete_alias(&state, &source).await?;
     super::audit::record(&actor.id, "alias.delete", &source, "");

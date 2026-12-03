@@ -3,6 +3,7 @@
 //! Authentication factors and subsequent role grants have separate lifetimes.
 pub mod administrators;
 pub mod enrollment;
+mod alias_review;
 mod factor;
 pub mod key_inventory;
 pub mod login;
@@ -185,6 +186,7 @@ pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
             recovery::host(cmd)
         }
         [cmd] if cmd == "after-restore" => login::host_after_restore(),
+        [cmd] if cmd == "review-legacy-aliases" => alias_review::host(),
         [cmd] if cmd == "inventory-agent-keys" => key_inventory::host_inventory(),
         [cmd, name] if cmd == "init" => host_init(name),
         [cmd, name] if cmd == "enroll" => host_enroll(name),

@@ -1,8 +1,8 @@
 //! `/api/admin/*` REST handlers — fastcore-native.
 //!
 //! - Accounts routes proxy to fastcore RPC (accounts live in kevy).
-//! - Aliases / domains / webhooks / audit are stored in the shared
-//!   network kevy under `admin:*` keys.
+//! - Aliases and domains use the mailbox core directory. Webhooks and
+//!   audit data use the shared network store.
 //!
 //! Zero spg touch.
 
@@ -29,17 +29,6 @@ pub(crate) fn hgetall_values(
         .filter_map(|(i, v)| if i % 2 == 1 { Some(v) } else { None })
         .collect())
 }
-
-// ── accounts (via fastcore RPC) ────────────────────────────────────
-
-// ── aliases (network kevy) ─────────────────────────────────────────
-
-/// Legacy hash key populated by the pre-fastcore-split admin panel.
-/// Retained for `sync_aliases_to_fastcore` boot-time mirror that
-/// migrates leftover rows out to the canonical alias-store; every
-/// runtime read/write now goes through `state.core.list_local_aliases`
-/// etc. (see v2.2-fix 2026-07-09).
-pub(crate) const ALIAS_KEY: &str = "admin:aliases";
 
 // ── domains (via fastcore RPC) ─────────────────────────────────────
 
