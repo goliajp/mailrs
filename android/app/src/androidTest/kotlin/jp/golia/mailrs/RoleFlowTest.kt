@@ -72,6 +72,9 @@ class RoleFlowTest : MailrsUiTest() {
             ComponentName.unflattenFromString(it.readLines().last().trim())
         }
         val browser = requireNotNull(component) { "No browser resolves the management URL" }.packageName
+        check(browser != "android" && browser != instrumentation.targetContext.packageName) {
+            "The emulator requires a default external browser for this test"
+        }
         val destination = AtomicReference<String>()
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
