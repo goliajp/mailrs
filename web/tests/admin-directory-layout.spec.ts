@@ -96,7 +96,7 @@ for (const width of [390, 1024, 2160]) {
         const table = (await pane.getByRole('table').first().boundingBox())!
         geometry.push(table.x, table.y, table.width)
         if (path === 'accounts') {
-          for (const label of ['启用', '权限组', '删除']) {
+          for (const label of ['启用', '邮箱权限', '删除']) {
             const text = pane.getByText(label, { exact: true }).first()
             const lines = await text.evaluate((el) => {
               const range = document.createRange()
