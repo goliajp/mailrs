@@ -45,22 +45,69 @@ pub(super) fn valid(account: &str, source: IpAddr, code: &str) -> Result<bool, S
 }
 
 /// Only called after verifying the password. At most one message per
-/// account per ten-minute clock interval, even across web workers.
+/// account per rolling ten-minute interval, even across web workers.
 pub(super) async fn issue(
     state: &Arc<WebState>,
     account: &str,
     source: IpAddr,
 ) -> Result<(), StatusCode> {
-    let window = crate::handlers::complete::now_secs() / TTL.as_secs() as i64;
-    let throttle = mailrs_auth_guard::login::approval_rate_key(account, window);
-    if !with_kevy(|c| {
-        let first = c.incr(throttle.as_bytes())? == 1;
-        c.expire(throttle.as_bytes(), TTL)?;
-        Ok(first)
-    })? {
+    let code = reset_code::new_code();
+    let key = code_key(account, source, &code);
+    let throttle = format!("ag:approval-cooldown:{}", account.to_ascii_lowercase());
+    let reserved = with_kevy(|db| {
+        // Honor unexpired delivery reservations from the previous layout.
+        let window = crate::handlers::complete::now_secs() / TTL.as_secs() as i64;
+        let old = |w| mailrs_auth_guard::login::approval_rate_key(account, w);
+        if db.exists(&[old(window).as_bytes(), old(window - 1).as_bytes()])? > 0 {
+            return Ok(false);
+        }
+        let ttl = TTL.as_secs().to_string();
+        let reply = db.pipeline(|p| {
+            p.cmd(&[
+                b"SET",
+                throttle.as_bytes(),
+                key.as_bytes(),
+                b"NX",
+                b"EX",
+                ttl.as_bytes(),
+            ]);
+        })?;
+        match reply.as_slice() {
+            [kevy_client::Reply::Simple(ok)] if ok == b"OK" => Ok(true),
+            [kevy_client::Reply::Nil] => Ok(false),
+            _ => Err(std::io::Error::other(
+                "approval delivery reservation failed",
+            )),
+        }
+    })?;
+    if !reserved {
         return Ok(());
     }
+    let sent = deliver(state, account, source, &key, &code).await;
+    if sent.is_err() {
+        with_kevy(|db| {
+            db.del(&[key.as_bytes()])?;
+            // A late failure may only release its own delivery reservation.
+            let script = b"if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0";
+            let reply = db.pipeline(|p| {
+                p.cmd(&[b"EVAL", script, b"1", throttle.as_bytes(), key.as_bytes()]);
+            })?;
+            match reply.as_slice() {
+                [kevy_client::Reply::Int(0 | 1)] => Ok(()),
+                _ => Err(std::io::Error::other("approval delivery cleanup failed")),
+            }
+        })?;
+    }
+    sent
+}
 
+async fn deliver(
+    state: &Arc<WebState>,
+    account: &str,
+    source: IpAddr,
+    key: &str,
+    code: &str,
+) -> Result<(), StatusCode> {
     let directory = state.core.list_accounts().await.map_err(super::map_err)?;
     let mut recipients = Vec::new();
     for user in directory.items.into_iter().filter(|a| a.active) {
@@ -80,8 +127,6 @@ pub(super) async fn issue(
             account.split_once('@').map_or("localhost", |(_, d)| d)
         )
     });
-    let code = reset_code::new_code();
-    let key = code_key(account, source, &code);
     let parts = ComposeParts {
         from: from.clone(),
         to: recipients.clone(),

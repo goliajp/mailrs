@@ -72,16 +72,68 @@ async fn challenged_login_requires_the_code_and_password_together() {
     let live = live::start(&kevy).await;
     live.add_account(TARGET, PASSWORD).await;
     live.add_account(ADMIN, "test-operator-password").await;
-    live.make_super(ADMIN);
+
     let session = live.login(TARGET, PASSWORD).await;
+    // Independent protocol workers share policy state. Mix a stale device,
+    // distributed failures and a successful web login behind the same NAT.
+    let office = "198.51.100.25";
+    let spraying_source = "203.0.113.188";
+    let mut workers = tokio::task::JoinSet::new();
     for n in 1..=5 {
-        assert_eq!(
-            attempt(&live, &format!("192.0.2.{n}"), "wrong", None)
-                .await
-                .0,
-            401
-        );
+        let guard = mailrs_auth_guard::kevy::guard_for(Some(&kevy));
+        workers.spawn(async move {
+            guard
+                .failed(format!("192.0.2.{n}").parse().unwrap(), TARGET)
+                .await;
+            guard
+                .failed(office.parse().unwrap(), "old-device@example.test")
+                .await;
+            guard
+                .failed(
+                    spraying_source.parse().unwrap(),
+                    &format!("user{n}@example.test"),
+                )
+                .await;
+        });
     }
+    while let Some(result) = workers.join_next().await {
+        result.unwrap();
+    }
+    let colleague = live
+        .http
+        .post(format!("{}/api/auth/login", live.base))
+        .header("x-forwarded-for", office)
+        .json(&json!({"address":ADMIN,"password":"test-operator-password"}))
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert!(
+        colleague["token"].is_string(),
+        "a colleague behind the shared NAT can still log in"
+    );
+    let guard = mailrs_auth_guard::kevy::guard_for(Some(&kevy));
+    let alerts = guard.take_alerts(100).await.unwrap();
+    assert_eq!(
+        alerts
+            .iter()
+            .filter(
+                |a| a.subject == TARGET && a.kind == mailrs_auth_guard::alerts::Kind::AccountLocked
+            )
+            .count(),
+        1
+    );
+    assert_eq!(attempt(&live, spraying_source, PASSWORD, None).await.0, 429);
+    assert_eq!(
+        alerts
+            .iter()
+            .filter(|a| a.subject == spraying_source
+                && a.kind == mailrs_auth_guard::alerts::Kind::SourceLocked)
+            .count(),
+        1
+    );
     let ip = "198.51.100.8";
     let expected = json!({"requires_totp":true,"factor":"administrator"});
     assert_eq!(
@@ -92,12 +144,20 @@ async fn challenged_login_requires_the_code_and_password_together() {
         approval_codes(&kevy).is_empty(),
         "wrong passwords never send approval mail"
     );
-    for _ in 0..2 {
-        assert_eq!(
-            attempt(&live, ip, PASSWORD, None).await,
-            (200, expected.clone())
-        );
-    }
+    // An installation with no approval recipient must recover as soon as its
+    // administrator is configured. Only a successfully queued code uses quota.
+    assert_eq!(
+        attempt(&live, ip, PASSWORD, None).await,
+        (200, expected.clone())
+    );
+    assert!(approval_codes(&kevy).is_empty());
+    live.make_super(ADMIN);
+    let (first, second) = tokio::join!(
+        attempt(&live, ip, PASSWORD, None),
+        attempt(&live, ip, PASSWORD, None)
+    );
+    assert_eq!(first, (200, expected.clone()));
+    assert_eq!(second, (200, expected.clone()));
     let codes = approval_codes(&kevy);
     assert_eq!(codes.len(), 1, "one approval message for both requests");
     let code = &codes[0];
