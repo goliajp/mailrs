@@ -1,6 +1,8 @@
 """Reconcile a known post-upgrade delivery on an isolated rollback mailbox."""
 from dataclasses import dataclass
+from datetime import datetime
 from email.parser import BytesHeaderParser
+from hashlib import sha256
 import re
 
 
@@ -41,16 +43,49 @@ def find_delivery(imap, message_id):
     return Delivery(body, flags, date[1].decode("ascii"))
 
 
+def restore_delivery_file(stack, address, saved):
+    """Restore an inventoried delivery to a stopped, isolated rollback project."""
+    local, domain = address.split("@")
+    if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", part) for part in (local, domain)):
+        raise ValueError("Invalid rollback mailbox")
+    digest = sha256(saved.body).hexdigest()
+    timestamp = int(datetime.strptime(saved.date.strip('" '), "%d-%b-%Y %H:%M:%S %z").timestamp())
+    stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "core", "-ec", """
+        cd "${MAILRS_MAILDIR:?}/$1/$2"
+        id="$3.rollback.$4"
+        for file in "new/$id" "cur/$id" "cur/$id:2,"*; do
+            [ -f "$file" ] || continue
+            printf '%s  %s\n' "$4" "$file" | sha256sum --check --status
+            exit
+        done
+        umask 077
+        temp=$(mktemp tmp/rollback.XXXXXXXX)
+        trap 'rm -f "$temp"' EXIT
+        cat > "$temp"
+        printf '%s  %s\n' "$4" "$temp" | sha256sum --check --status
+        touch -d "@$3" "$temp"
+        sync -f "$temp"
+        ln "$temp" "new/$id"
+        sync -f new
+    """, "restore-delivery", domain, local, str(timestamp), digest, input=saved.body)
+
+
 def reconcile_delivery(imap, folder, message_id, saved):
     if imap.select(folder)[0] != "OK":
         raise RuntimeError("Cannot select rollback target folder")
     current = find_delivery(imap, message_id)
-    if current is None:
+    if current is None or current.body != saved.body:
+        raise RuntimeError("Rollback did not restore the exact RFC 5322 bytes")
+    if current.date != saved.date:
+        raise RuntimeError("Rollback did not preserve the delivery's internal date")
+    if current.flags != saved.flags:
+        status, data = imap.uid("SEARCH", None, "HEADER", "Message-ID", message_id)
+        if status != "OK" or len(data[0].split()) != 1:
+            raise RuntimeError("Cannot identify the delivery to restore its flags")
         flags = "(" + b" ".join(saved.flags).decode("ascii") + ")"
-        if imap.append(folder, flags, saved.date, saved.body)[0] != "OK":
-            raise RuntimeError("Cannot restore post-upgrade delivery")
-        current = find_delivery(imap, message_id)
-    if current != saved:
+        if imap.uid("STORE", data[0].strip(), "FLAGS.SILENT", flags)[0] != "OK":
+            raise RuntimeError("Cannot restore the delivery's flags")
+    if find_delivery(imap, message_id) != saved:
         raise RuntimeError("Rollback did not preserve message content, flags and internal date")
 
 

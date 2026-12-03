@@ -1159,7 +1159,7 @@ From the kit root, exercise the bundled PostgreSQL installation using a disposab
 python3 scripts/test-self-host.py --kit-backend postgres --pull
 ```
 
-To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version, reconciles a delivery accepted after the backup, and repeats reconciliation to verify that its bytes, flags and internal date survive without duplication.
+To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version and reconciles a delivery accepted after the backup. The rehearsal inventories the exact message, flags and internal date on the upgraded installation. In the isolated rollback project it confirms the message is missing, stops the services and restores the trusted message file to Maildir with its original timestamp. After restart it verifies the bytes, restores the flags and checks for duplicates. Ordinary IMAP APPEND removes authentication results claiming the local server as their source. Preserve those headers only from a trusted retained installation.
 
 ```sh
 python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image" \

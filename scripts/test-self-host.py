@@ -39,7 +39,7 @@ from self_host_browser import browser_check
 from self_host_authenticator import enroll_management
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 import self_host_service_consent
-from self_host_rollback import find_delivery, reconcile_delivery, revoke_session
+from self_host_rollback import find_delivery, reconcile_delivery, restore_delivery_file, revoke_session
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -2095,8 +2095,19 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                 raise RuntimeError("mail received before password recovery changed")
         print("Verified the registered recovery address, credentials and original message after a cold restore.", flush=True)
     if upgrade_to:
-        with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        # Client APPEND strips locally attributed Authentication-Results. A host
+        # recovery must retain those original bytes from the upgraded installation.
+        with connect_restarted_imap(restored, tls) as imap:
             imap.login(ADDRESS, password)
+            if imap.select("INBOX", readonly=True)[0] != "OK" or find_delivery(imap, after_upgrade_id) is not None:
+                raise RuntimeError("Restored snapshot unexpectedly contains the post-upgrade delivery")
+        restored.compose("stop")
+        for _ in range(2):
+            restore_delivery_file(restored, ADDRESS, post_upgrade_delivery)
+        restored.start()
+        with connect_restarted_imap(restored, tls) as imap:
+            imap.login(ADDRESS, password)
+            delivery_record(imap, after_upgrade_id)
             for _ in range(2):
                 reconcile_delivery(imap, "INBOX", after_upgrade_id, post_upgrade_delivery)
         print(f"Rolled back to {restored.env['MAILRS_VERSION']} and reconciled post-upgrade delivery twice without duplication.", flush=True)
