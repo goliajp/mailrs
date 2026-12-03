@@ -98,6 +98,7 @@ pub mod smtp_monitor;
 pub mod spam_lists;
 pub mod storage;
 pub mod system_config;
+mod totp_enrollment;
 pub mod totp_util;
 pub mod trash;
 pub mod unified_push;

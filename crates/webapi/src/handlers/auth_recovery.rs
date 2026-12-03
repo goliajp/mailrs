@@ -355,7 +355,7 @@ pub async fn totp_setup(
     // that would switch the second factor off without a code. Disabling has
     // its own route, which asks for one.
     let k = mailrs_core_sidestate::keys::credentials::totp_key(&address);
-    let enrolled = with_kevy(move |c| Ok(c.hget(k.as_bytes(), b"enabled")?))?;
+    let enrolled = with_kevy(|c| Ok(c.hget(k.as_bytes(), b"enabled")?))?;
     if enrolled.as_deref() == Some(b"1") {
         return Err(StatusCode::CONFLICT);
     }
@@ -364,20 +364,15 @@ pub async fn totp_setup(
     let recovery_str = crate::handlers::totp_util::hash_recovery_codes(&recovery_codes);
     let otpauth_url = crate::handlers::totp_util::get_otpauth_url(&secret, &address, "mailrs");
 
-    let key = mailrs_core_sidestate::keys::credentials::totp_key(&address);
-    let s = secret.clone();
-    let r = recovery_str.clone();
-    with_kevy(move |c| {
-        c.hset(
-            key.as_bytes(),
-            &[
-                (b"secret" as &[u8], s.as_bytes()),
-                (b"enabled", b"0"),
-                (crate::handlers::totp_util::RECOVERY_HASHES, r.as_bytes()),
-            ],
-        )?;
-        Ok(())
-    })?;
+    if !with_kevy(|c| {
+        super::totp_enrollment::Change::Prepare {
+            secret: &secret,
+            hashes: &recovery_str,
+        }
+        .commit(c, k.as_bytes())
+    })? {
+        return Err(StatusCode::CONFLICT);
+    }
     Ok(Json(serde_json::json!({
         "secret": secret,
         "otpauth_url": otpauth_url,
@@ -415,10 +410,9 @@ pub async fn totp_enable(
     if !crate::handlers::totp_util::verify_code(&secret, &req.code) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    with_kevy(move |c| {
-        c.hset(key.as_bytes(), &[(b"enabled" as &[u8], b"1")])?;
-        Ok(())
-    })?;
+    if !with_kevy(|c| super::totp_enrollment::Change::Enable(&secret).commit(c, key.as_bytes()))? {
+        return Err(StatusCode::CONFLICT);
+    }
     crate::handlers::owner_notice::notify_owner(
         Some(&state),
         &address,
@@ -459,10 +453,9 @@ pub async fn totp_disable(
     if !crate::handlers::totp_util::verify_code(&secret, &req.code) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    with_kevy(move |c| {
-        c.del(&[key.as_bytes()])?;
-        Ok(())
-    })?;
+    if !with_kevy(|c| super::totp_enrollment::Change::Disable(&secret).commit(c, key.as_bytes()))? {
+        return Err(StatusCode::CONFLICT);
+    }
     crate::handlers::owner_notice::notify_owner(
         Some(&state),
         &address,

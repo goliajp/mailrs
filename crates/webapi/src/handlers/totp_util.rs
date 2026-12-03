@@ -288,6 +288,39 @@ mod recovery_tests {
         }
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn enrollment_replaces_old_backup_codes_and_rejects_stale_changes() {
+        use crate::handlers::totp_enrollment::Change;
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        for url in [url.as_str(), "mem://recovery-enrollment"] {
+            let mut db = kevy_client::Connection::connect(url).unwrap();
+            let key = b"totp:enrollment";
+            db.hset(key, &[(RECOVERY_PLAIN, b"old")]).unwrap();
+            let first = Change::Prepare {
+                secret: "first",
+                hashes: "first-hashes",
+            };
+            let second = Change::Prepare {
+                secret: "second",
+                hashes: "second-hashes",
+            };
+            assert!(first.commit(&mut db, key).unwrap());
+            assert!(second.commit(&mut db, key).unwrap());
+            assert!(db.hget(key, RECOVERY_PLAIN).unwrap().is_none());
+            assert!(!Change::Enable("first").commit(&mut db, key).unwrap());
+            assert!(Change::Enable("second").commit(&mut db, key).unwrap());
+            assert!(!first.commit(&mut db, key).unwrap());
+            assert!(!Change::Disable("first").commit(&mut db, key).unwrap());
+            assert_eq!(
+                db.hget(key, RECOVERY_HASHES).unwrap().unwrap(),
+                b"second-hashes"
+            );
+            assert!(Change::Disable("second").commit(&mut db, key).unwrap());
+            assert!(!Change::Enable("second").commit(&mut db, key).unwrap());
+            assert!(db.hget(key, RECOVERY_HASHES).unwrap().is_none());
+        }
+    }
+
     #[test]
     fn new_codes_are_stored_hashed() {
         let codes = generate_recovery_codes();
