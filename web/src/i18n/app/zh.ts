@@ -162,6 +162,12 @@ export const appZh: Record<AppKey, string> = {
   'pdf.hidePreview': '收起预览',
   'read.callback':
     '这封信里有一个发件人以前没给过你的电话号码：{numbers}。为付款或账户的事打电话前，先自己核实这个号码',
+  'read.markdown.diagram': '图表',
+  'read.markdown.diagramError': '图表无法渲染，下面显示源码。',
+  'read.markdown.original': '原文',
+  'read.markdown.rendered': 'Markdown 渲染',
+  'read.markdown.split': '左原文右渲染',
+  'read.markdown.view': 'Markdown 视图',
   'read.noText': '（没有文字内容）',
   'sends.all': '全部',
   'sends.cancelFailed': '取消失败',

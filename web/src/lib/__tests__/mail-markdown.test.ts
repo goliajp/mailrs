@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+
+import { hasMailMarkdown, htmlMailMarkdown } from '../mail-markdown'
+
+describe('Markdown in message bodies', () => {
+  it('recognizes inline syntax inside prose, GFM and reference links', () => {
+    for (const text of [
+      '正文中**重要**。',
+      '文字\n\nA | B\n--- | ---\na | b',
+      '见 [附件][doc]\n\n[doc]: https://example.org',
+      '1. 第一项',
+      '```mermaid\nflowchart LR\n A --> B\n```',
+    ])
+      expect(hasMailMarkdown(text)).toBe(true)
+    for (const text of [
+      '普通邮件。',
+      'contact me@example.org',
+      'https://example.org',
+      'file_name.txt',
+    ])
+      expect(hasMailMarkdown(text)).toBe(false)
+  })
+  it('ignores HTML markup and hidden content and preserves visible source lines', () => {
+    expect(
+      htmlMailMarkdown(
+        '<h1>News</h1><p><a href="https://example.org">Read</a></p><span hidden>**hide**</span>',
+        null
+      )
+    ).toBeNull()
+    expect(htmlMailMarkdown('<pre>开头\n\n**标题**\n- 一</pre>', null)).toBe(
+      '开头\n\n**标题**\n- 一'
+    )
+    expect(htmlMailMarkdown('<div>开头<br>**标题**</div>', null)).toBe('开头\n**标题**')
+    expect(
+      htmlMailMarkdown('<div>**标题**</div><p><a href="https://example.org">网址</a></p>', null)
+    ).toContain('[网址](https://example.org)')
+  })
+})

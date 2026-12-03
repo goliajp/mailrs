@@ -38,12 +38,12 @@ const THREADS = [
   },
 ]
 
-async function openConversation(page: Page, lang: string) {
+async function openConversation(page: Page, lang: string, messages = MESSAGES) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     let json: unknown = {}
     if (/categories/.test(path)) json = []
-    else if (/conversations\/t1$/.test(path)) json = MESSAGES
+    else if (/conversations\/t1$/.test(path)) json = messages
     else if (/conversations$/.test(path)) {
       json = { has_more: false, items: THREADS, next_cursor: null }
     }
@@ -86,3 +86,66 @@ for (const lang of ['zh', 'ja', 'en']) {
     expect(box.height).toBeLessThanOrEqual(lineHeight * 2 + 1)
   })
 }
+
+test('mixed Markdown in an HTML-only message switches views and draws diagrams', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  const source = [
+    '李总：',
+    '',
+    '普通正文里的 **需要您定的一件事**。',
+    '',
+    '| 项目 | 状态 |',
+    '| --- | --- |',
+    '| 邮件 | 完成 |',
+    '',
+    '[项目文档](https://example.test/guide)',
+    '',
+    '```rust',
+    'fn main() {}',
+    '```',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    ' A[收信] --> B[回复]',
+    '```',
+    '',
+    '```mermaid',
+    'pie title 邮件',
+    ' "完成" : 3',
+    ' "待办" : 1',
+    '```',
+  ].join('\n')
+  await openConversation(page, 'zh', [
+    {
+      ...MESSAGES[0],
+      text_body: '',
+      html_body: '<div>' + source.replaceAll('\n', '<br>') + '</div>',
+    },
+  ])
+  const reader = page.getByRole('region', { name: 'Markdown 视图' })
+  await expect(reader.getByRole('button', { name: 'Markdown 渲染' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(reader.locator('strong')).toHaveText('需要您定的一件事')
+  await expect(reader.getByRole('cell', { name: '完成' })).toBeVisible()
+  await expect(reader.getByRole('link', { name: '项目文档' })).toHaveAttribute(
+    'href',
+    'https://example.test/guide'
+  )
+  await expect(reader.locator('code .hljs-keyword').first()).toBeVisible()
+  for (const i of [0, 1])
+    await expect(reader.frameLocator('iframe').nth(i).locator('#diagram svg')).toBeVisible()
+  await reader.getByRole('button', { name: '左原文右渲染' }).click()
+  const raw = reader.locator('pre').filter({ hasText: '**需要您定的一件事**' })
+  await expect(raw).toHaveText(source)
+  expect((await raw.boundingBox())!.x).toBeLessThan(
+    (await reader.locator('strong').boundingBox())!.x
+  )
+  await page.screenshot({ path: testInfo.outputPath('markdown-comparison.png') })
+  await reader.getByRole('button', { name: '原文', exact: true }).click()
+  await expect(reader.getByRole('table')).toHaveCount(0)
+  await expect(raw).toBeVisible()
+})

@@ -166,6 +166,12 @@ export const appJa: Record<AppKey, string> = {
   'pdf.hidePreview': 'プレビューを閉じる',
   'read.callback':
     'このメールには、この送信者がこれまで知らせてこなかった電話番号があります：{numbers}。支払いやアカウントの件で電話する前に、番号をご自身で確かめてください',
+  'read.markdown.diagram': '図表',
+  'read.markdown.diagramError': '図を描画できません。ソースを表示します。',
+  'read.markdown.original': '原文',
+  'read.markdown.rendered': 'Markdown 表示',
+  'read.markdown.split': '原文と表示を左右に並べる',
+  'read.markdown.view': 'Markdown 表示',
   'read.noText': '（テキストはありません）',
   'sends.all': 'すべて',
   'sends.cancelFailed': '取り消せませんでした',

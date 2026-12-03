@@ -162,6 +162,12 @@ export const appEn = {
   'pdf.hidePreview': 'Hide preview',
   'read.callback':
     'This message gives a phone number its sender has not given you before: {numbers}. Before calling about a payment or an account, look the number up yourself.',
+  'read.markdown.diagram': 'Diagram',
+  'read.markdown.diagramError': 'Unable to render this diagram. Its source is shown below.',
+  'read.markdown.original': 'Source',
+  'read.markdown.rendered': 'Rendered Markdown',
+  'read.markdown.split': 'Source left, preview right',
+  'read.markdown.view': 'Markdown view',
   'read.noText': '(no text content)',
   'sends.all': 'All',
   'sends.cancelFailed': 'Could not cancel',

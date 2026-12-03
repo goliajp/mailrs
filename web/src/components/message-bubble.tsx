@@ -15,6 +15,7 @@ import { type Key, useT } from '@/i18n'
 import { splitEmail } from '@/lib/email-split'
 import { formatSize } from '@/lib/format'
 import { http } from '@/lib/http'
+import { htmlMailMarkdown } from '@/lib/mail-markdown'
 
 export const MessageBubble = memo(function MessageBubble({
   attachments,
@@ -53,9 +54,20 @@ export const MessageBubble = memo(function MessageBubble({
     [deferredTextBody, deferredHtmlBody]
   )
 
+  const markdown = useMemo(
+    () => (isHtml ? htmlMailMarkdown(parts.body, deferredTextBody) : null),
+    [isHtml, parts.body, deferredTextBody]
+  )
+
   return (
     <div>
-      {isHtml ? (
+      {markdown ? (
+        <div className="px-4 py-3 select-text">
+          <MarkdownBody body={markdown} linkWarnings={linkWarnings}>
+            {markdown}
+          </MarkdownBody>
+        </div>
+      ) : isHtml ? (
         <div>
           {/* html mail is light-mode by design — container stays white in
               both themes to match the :host background inside HtmlFrame */}
@@ -80,7 +92,7 @@ export const MessageBubble = memo(function MessageBubble({
             isOwn ? 'bg-accent text-accent-fg' : 'bg-surface text-fg'
           }`}
         >
-          <TextContent body={parts.body} isOwn={isOwn} />
+          <TextContent body={parts.body} isOwn={isOwn} linkWarnings={linkWarnings} />
         </div>
       )}
 
@@ -253,9 +265,17 @@ function quotedLabel(shown: boolean): Key {
   return 'read.quoted.show'
 }
 
-function TextContent({ body, isOwn }: { body: string; isOwn: boolean }) {
+function TextContent({
+  body,
+  isOwn,
+  linkWarnings,
+}: {
+  body: string
+  isOwn: boolean
+  linkWarnings?: readonly LinkWarning[]
+}) {
   return (
-    <MarkdownBody body={body} isOwn={isOwn}>
+    <MarkdownBody body={body} isOwn={isOwn} linkWarnings={linkWarnings}>
       <PlainPre body={body} isOwn={isOwn} />
     </MarkdownBody>
   )

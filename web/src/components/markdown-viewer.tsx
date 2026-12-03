@@ -2,14 +2,21 @@ import 'highlight.js/styles/github-dark.css'
 
 import type { Components, ExtraProps } from 'react-markdown'
 
-import { useRef, useState } from 'react'
+import { useAtomValue } from 'jotai'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 
-import { ActionButton } from '@/components/ui/form-controls'
-import { either, useT } from '@/i18n'
+import { ActionButton, ActionLink } from '@/components/ui/form-controls'
+import { either, langAtom, useT } from '@/i18n'
+import { type LinkWarning, markLinkWarnings } from '@/lib/link-warnings'
+import { reasonText } from '@/lib/reasons'
+
+const Diagram = lazy(() =>
+  import('@/components/markdown-diagram').then((m) => ({ default: m.MarkdownDiagram }))
+)
 
 function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPreElement>) {
   const t = useT()
@@ -28,6 +35,17 @@ function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPre
     setTimeout(() => setCopied(false), 2000)
   }
 
+  if (lang === 'language-mermaid' && code?.type === 'element') {
+    const source = code.children
+      .map((child) => (child.type === 'text' ? child.value : ''))
+      .join('')
+      .trimEnd()
+    return (
+      <Suspense fallback={<pre>{children}</pre>}>
+        <Diagram key={source} source={source} />
+      </Suspense>
+    )
+  }
   return (
     <div className="group relative">
       <pre className="overflow-x-auto" ref={ref}>
@@ -55,18 +73,51 @@ function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPre
 const markdownComponents: Components = {
   // A plain-text email must not fetch a sender-controlled tracking image.
   pre: CodeBlock,
+  a: ({ children, href }) =>
+    href && (/^(https?:|mailto:)/i.test(href) || href.startsWith('#')) ? (
+      <ActionLink
+        href={href}
+        rel="noopener noreferrer"
+        target={href.startsWith('#') ? undefined : '_blank'}
+        variant="inline"
+      >
+        {children}
+      </ActionLink>
+    ) : (
+      <>{children}</>
+    ),
   img: ({ alt }) => <span>{alt}</span>,
 }
 
-export function MarkdownViewer({ body }: { body: string }) {
+export function MarkdownViewer({
+  body,
+  linkWarnings,
+}: {
+  body: string
+  linkWarnings?: readonly LinkWarning[]
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const t = useT()
+  const lang = useAtomValue(langAtom)
+  useEffect(() => {
+    if (root.current && linkWarnings?.length)
+      markLinkWarnings(
+        root.current,
+        linkWarnings,
+        (w) => w.reasons.map((reason) => reasonText(reason, lang, t) ?? reason.code).join(' '),
+        (reason) => window.confirm(t('link.warning.confirm', { reasons: reason }))
+      )
+  }, [body, linkWarnings, lang, t])
   return (
-    <Markdown
-      components={markdownComponents}
-      rehypePlugins={[rehypeHighlight]}
-      remarkPlugins={[remarkGfm, remarkBreaks]}
-    >
-      {body}
-    </Markdown>
+    <div ref={root}>
+      <Markdown
+        components={markdownComponents}
+        rehypePlugins={[[rehypeHighlight, { plainText: ['mermaid'] }]]}
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+      >
+        {body}
+      </Markdown>
+    </div>
   )
 }
 

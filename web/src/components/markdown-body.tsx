@@ -1,31 +1,75 @@
+import type { LinkWarning } from '@/lib/link-warnings'
 import type { ReactNode } from 'react'
 
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
+
+import { ActionButton } from '@/components/ui/form-controls'
+import { useT } from '@/i18n'
+import { hasMailMarkdown } from '@/lib/mail-markdown'
 
 const MarkdownViewer = lazy(() => import('@/components/markdown-viewer'))
-
-// A GFM delimiter row can omit both outer pipes and can include alignment colons.
-const tableDelimiter = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*\r?$/m
-const markdownSyntax =
-  /^ {0,3}(?:`{3,}|~{3,}|#{1,6}\s|>\s|[-*+]\s|\d+[.)]\s)|\*\*\S|__\S|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)|~~[^~\n]+~~|(?:^|[\s(])(?:\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)(?=\s|[.,!?)]|$)/m
+const modes = ['rendered', 'split', 'original'] as const
 
 export function MarkdownBody({
   body,
   children,
   isOwn,
+  linkWarnings,
 }: {
   body: string
   children: ReactNode
   isOwn?: boolean
+  linkWarnings?: readonly LinkWarning[]
 }) {
-  if (!markdownSyntax.test(body) && !tableDelimiter.test(body)) return children
+  const detected = useMemo(() => hasMailMarkdown(body), [body])
+  if (!detected) return children
+  return <MarkdownViews body={body} isOwn={isOwn} key={body} linkWarnings={linkWarnings} />
+}
+
+function MarkdownViews({
+  body,
+  isOwn,
+  linkWarnings,
+}: {
+  body: string
+  isOwn?: boolean
+  linkWarnings?: readonly LinkWarning[]
+}) {
+  const [mode, setMode] = useState<(typeof modes)[number]>('rendered')
+  const t = useT()
+  const source = (
+    <pre className="min-w-0 overflow-auto font-mono text-sm wrap-anywhere whitespace-pre-wrap">
+      {body}
+    </pre>
+  )
   return (
-    <div
-      className={`prose prose-sm max-w-none overflow-x-auto ${isOwn ? 'text-white' : 'text-fg'}`}
-    >
-      <Suspense fallback={children}>
-        <MarkdownViewer body={body} />
-      </Suspense>
-    </div>
+    <section aria-label={t('read.markdown.view')} className="min-w-0">
+      <div aria-label={t('read.markdown.view')} className="mb-3 flex flex-wrap gap-1" role="group">
+        {modes.map((m) => (
+          <ActionButton
+            aria-pressed={mode === m}
+            density="compact"
+            key={m}
+            onClick={() => setMode(m)}
+            type="button"
+            variant={mode === m ? 'primary' : 'secondary'}
+          >
+            {t(`read.markdown.${m}`)}
+          </ActionButton>
+        ))}
+      </div>
+      <div className={mode === 'split' ? 'grid min-w-0 grid-cols-2 items-start gap-3' : 'min-w-0'}>
+        {mode !== 'rendered' && source}
+        {mode !== 'original' && (
+          <div
+            className={`prose prose-sm max-w-none min-w-0 overflow-x-auto wrap-anywhere ${isOwn ? 'text-white' : 'text-fg'}`}
+          >
+            <Suspense fallback={source}>
+              <MarkdownViewer body={body} linkWarnings={linkWarnings} />
+            </Suspense>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }

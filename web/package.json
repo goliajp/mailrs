@@ -33,6 +33,7 @@
     "jotai": "2.20.0",
     "lucide-react": "^1.59.0",
     "marked": "^18.1.1",
+    "mermaid": "^12.4.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -41,6 +42,8 @@
     "rehype-highlight": "^7.0.2",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -56,6 +59,7 @@
     "@types/node": "^25.9.9",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.16.0",

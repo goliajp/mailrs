@@ -27,6 +27,7 @@ import { type Key, useT } from '@/i18n'
 import { extractEmail, extractName } from '@/lib/avatar'
 import { htmlBodyPaintsNothing } from '@/lib/email-split'
 import { formatFullDate } from '@/lib/format'
+import { hasMailMarkdown } from '@/lib/mail-markdown'
 import { highlightMentions } from '@/lib/mention'
 import { downloadEml, printMessage } from '@/lib/message-export'
 import { ownName } from '@/lib/own-name'
@@ -62,7 +63,8 @@ export function ExpandedMessage({
   // A non-empty `html_body` is not the same as a message with a body: one
   // mailing carried only a stylesheet, a hidden preheader and a tracking
   // gif, and painted a white box. Then the text part is shown instead.
-  const text = m.clean_text || m.text_body || t('read.noText')
+  const rawMarkdown = useMemo(() => m.text_body && hasMailMarkdown(m.text_body), [m.text_body])
+  const text = (rawMarkdown ? m.text_body : m.clean_text) || m.text_body || t('read.noText')
   const html = m.html_body
   const showHtml = useMemo(() => !!html && !htmlBodyPaintsNothing(html), [html])
   return (
@@ -145,14 +147,14 @@ export function ExpandedMessage({
             imagesOf={threadId}
             isOwn={false}
             linkWarnings={m.link_warnings}
-            textBody={null}
+            textBody={m.text_body}
             uid={m.uid}
           />
         </div>
       )}
       {!showHtml && (
         <div className="px-4 py-3 select-text">
-          <MarkdownBody body={text}>
+          <MarkdownBody body={text} linkWarnings={m.link_warnings}>
             <PlainTextLines
               className="text-fg text-mid font-sans break-words"
               renderLine={(line) => linkifyNodes(highlightMentions(line, myEmail, myName))}
