@@ -70,7 +70,7 @@ final class BackgroundRefreshManager {
             if enabled {
                 for convo in newOnes where convo.unread_count > 0 {
                     let event = NewMessageEvent(
-                        sender: convo.last_sender,
+                        sender: convo.participantLabel,
                         snippet: convo.snippet,
                         subject: convo.subject,
                         thread_id: convo.thread_id,

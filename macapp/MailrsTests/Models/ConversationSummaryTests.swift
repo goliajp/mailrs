@@ -11,11 +11,10 @@ struct ConversationSummaryTests {
           "thread_id": "abc-123",
           "subject": "Your invoice",
           "snippet": "Please find attached",
-          "last_sender": "Alice <alice@example.com>",
           "last_date": 1700000000,
           "message_count": 3,
           "unread_count": 1,
-          "participants": ["alice@example.com", "bob@example.com"],
+          "participants": ["Alice <alice@example.com>", "Bob <bob@example.com>"],
           "category": "personal",
           "importance_level": "medium",
           "importance_score": 0.42,
@@ -32,7 +31,7 @@ struct ConversationSummaryTests {
         #expect(c.last_date.timeIntervalSince1970 == 1700000000)
         #expect(c.isUnread == true)
         #expect(c.pinned == true)
-        #expect(c.participants.count == 2)
+        #expect(c.participantLabel == "Alice, Bob")
         #expect(c.lastDateUnixSeconds == 1700000000)
     }
 
@@ -48,6 +47,7 @@ struct ConversationSummaryTests {
         }
         """.utf8))
         #expect(base.isUnread == false)
+        #expect(base.participantLabel == "x")
         base = ConversationSummary(
             thread_id: base.thread_id,
             subject: base.subject,

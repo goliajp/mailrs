@@ -10,7 +10,7 @@ struct ConversationRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(conversation.last_sender.extractedName)
+                    Text(conversation.participantLabel)
                         .font(.subheadline.weight(conversation.isUnread ? .semibold : .regular))
                         .lineLimit(1)
                     if conversation.message_count > 1 {
@@ -65,7 +65,7 @@ struct ConversationRow: View {
             .fill(Color.secondary.opacity(0.15))
             .frame(width: 32, height: 32)
             .overlay(
-                Text(conversation.last_sender.avatarInitial)
+                Text(String(conversation.participantLabel.prefix(1)).uppercased())
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
             )
@@ -114,24 +114,5 @@ struct ConversationRow: View {
         }
         let f = DateFormatter(); f.dateFormat = "yyyy/M/d"
         return f.string(from: date)
-    }
-}
-
-private extension String {
-    /// Parses "Name <email>" → "Name"; falls back to email local-part.
-    var extractedName: String {
-        if let lt = firstIndex(of: "<") {
-            let name = self[..<lt].trimmingCharacters(in: .whitespacesAndNewlines)
-            if !name.isEmpty { return name.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
-        }
-        if let at = firstIndex(of: "@") {
-            return String(self[..<at])
-        }
-        return self
-    }
-
-    var avatarInitial: String {
-        let name = extractedName
-        return String(name.first ?? Character("?")).uppercased()
     }
 }
