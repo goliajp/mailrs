@@ -2495,29 +2495,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get admin export
-         * @description Stub — full schema TBD.
+         * Download conversation metadata for one mailbox
+         * @description Requires recent instance passkey authentication. Each disclosure is recorded before returning the JSON Lines file. Each row contains the thread ID, subject, participants, message and unread counts, last date and category.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["exportConversationMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14562,6 +14543,51 @@ export interface operations {
             };
             /** @description Request body exceeds 65,536 bytes */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    exportConversationMetadata: {
+        parameters: {
+            query: {
+                user: string;
+                /** @description Capped at 10000. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversation metadata, one JSON object per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jsonl": string;
+                };
+            };
+            /** @description Current management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope and recent passkey verification required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not record disclosure */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

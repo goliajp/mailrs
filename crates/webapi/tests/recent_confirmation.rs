@@ -81,7 +81,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             format!("/api/admin/audit/messages/1/raw{q}"),
             None,
         ),
-        (Method::GET, "/api/admin/export".into(), None),
         (
             Method::PUT,
             format!("/api/admin/accounts/{OTHER}/overrides"),

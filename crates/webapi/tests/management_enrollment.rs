@@ -884,6 +884,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/ownerless-threads",
         "/api/admin/mock",
         "/api/admin/masked-submissions",
+        "/api/admin/export?user=reader%40east.test",
         "/api/admin/reports/pending",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
@@ -1389,6 +1390,7 @@ async fn management_session(
         "/api/admin/accounts/quota%40east.test/agent-keys",
         "/api/admin/audit-log/export",
         "/api/admin/masked-submissions",
+        "/api/admin/export?user=reader%40east.test",
         "/api/admin/shared/1/1/deleted-notes/1",
         "/api/admin/fraud/rules/burner-domain-outreach/triggers",
     ] {

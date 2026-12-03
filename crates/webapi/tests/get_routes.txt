@@ -37,7 +37,7 @@
 /api/admin/domains	read only
 /api/admin/email-groups	read only
 /api/admin/email-groups/{id}/members	read only
-/api/admin/export	read only
+/api/admin/export	records an audit fact before disclosing conversation metadata; recent instance authentication required
 /api/admin/flow	read only
 /api/admin/greylist/local-lists	read only
 /api/admin/groups	read only

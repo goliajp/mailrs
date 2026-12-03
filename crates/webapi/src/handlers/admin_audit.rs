@@ -11,7 +11,6 @@ use mailrs_core_api::method::admin as wire;
 
 use crate::WebState;
 use crate::handlers::admin::*;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 
 #[derive(Debug, serde::Deserialize)]
@@ -208,44 +207,38 @@ pub struct AdminExportQuery {
     pub limit: Option<u32>,
 }
 
-/// GET /api/admin/export?user=&limit= — stream a JSONL blob of the
-/// user's threads (subject + participants + message_ids). Full raw
-/// export via `audit_message_raw`.
-///
-/// Access model: any admin can export their own account; only super
-/// admins can export somebody else's data. Enforced explicitly here so
-/// the middleware layer (which just checks admin.*) can't be
-/// side-stepped by passing `?user=someone_else`.
-pub async fn admin_export(
-    _: crate::session::confirm::Confirmed,
+/// Export conversation metadata for one mailbox after recent instance authentication.
+pub(crate) async fn admin_export(
+    _: super::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(caller)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::management_login::ManagementAdministrator>,
     Query(q): Query<AdminExportQuery>,
 ) -> Result<axum::response::Response, StatusCode> {
-    if q.user != caller {
-        let perms = state
-            .core
-            .effective_permissions(&caller)
-            .await
-            .map_err(|_| StatusCode::FORBIDDEN)?;
-        if !perms.is_super {
-            return Err(StatusCode::FORBIDDEN);
-        }
-    }
     let limit = q.limit.unwrap_or(1000).min(10_000);
-    let req = mailrs_core_api::method::conversation::ListConversationsRequest {
-        filter: mailrs_core_api::types::ConversationFilter {
-            limit,
-            ..Default::default()
-        },
+    let items = if limit == 0 {
+        Vec::new()
+    } else {
+        let req = mailrs_core_api::method::conversation::ListConversationsRequest {
+            filter: mailrs_core_api::types::ConversationFilter {
+                limit,
+                ..Default::default()
+            },
+        };
+        state
+            .core
+            .list_conversations(&q.user, &req)
+            .await
+            .map_err(map_err)?
+            .items
     };
-    let resp = state
-        .core
-        .list_conversations(&q.user, &req)
-        .await
-        .map_err(map_err)?;
+    super::audit::record_required(
+        &operator.id,
+        "mailbox.export_metadata",
+        &q.user,
+        &format!("rows={}", items.len()),
+    )?;
     let mut lines = String::new();
-    for c in resp.items {
+    for c in items {
         let line = serde_json::json!({
             "thread_id": c.thread_id,
             "subject": c.subject,
@@ -263,9 +256,10 @@ pub async fn admin_export(
     let response = axum::response::Response::builder()
         .status(StatusCode::OK)
         .header("content-type", "application/jsonl")
+        .header("cache-control", "no-store")
         .header(
             "content-disposition",
-            format!("attachment; filename=\"{filename}\""),
+            super::messages::content_disposition(&filename, false),
         )
         .body(axum::body::Body::from(lines))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

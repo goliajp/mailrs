@@ -100,7 +100,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             "/api/reset-codes/{address}",
             get(handlers::reset_code::status).post(handlers::reset_code::issue),
         )
-        .route("/api/admin/export", get(handlers::admin::admin_export))
 }
 
 /// Reachable without a session: health, login, the OIDC endpoints and
@@ -481,6 +480,7 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
             get(handlers::shared_inbox::notes::deleted_original),
         )
+        .route("/api/admin/export", get(handlers::admin::admin_export))
         .route(
             "/api/admin/masked-submissions",
             get(handlers::masked_email::list_submissions),

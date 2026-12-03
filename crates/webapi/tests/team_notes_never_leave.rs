@@ -318,13 +318,47 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
         .call(&live, Method::GET, "/api/management/session", None)
         .await;
     let actor = session["id"].as_str().expect("administrator ID");
+    let export = format!("/api/admin/export?user={ALICE}&limit=1");
+    assert_eq!(live.call(Method::GET, &export, &admin, None).await.0, 401);
     let counter = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
     let saved = net.get(counter).unwrap().unwrap();
     net.set(counter, b"unavailable").unwrap();
     let (status, withheld) = operator.call(&live, Method::GET, &deleted, None).await;
     assert_eq!(status, 503);
     assert!(!withheld.to_string().contains(CANARY));
+    assert_eq!(
+        operator.call(&live, Method::GET, &export, None).await.0,
+        503
+    );
     net.set(counter, &saved).unwrap();
+    let response = operator
+        .request(&live, Method::GET, &export)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let text = response.text().await.unwrap();
+    assert_eq!(text.lines().count(), 1);
+    let row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(row["subject"].as_str().unwrap().contains("Lunch order"));
+    assert!(!text.contains(CANARY) && !text.contains("Two sandwiches"));
+    assert!(
+        live.audit_facts("mailbox.export_metadata")
+            .iter()
+            .any(|f| f["actor"] == actor && f["target"] == ALICE && f["detail"] == "rows=1")
+    );
+    let empty = operator
+        .request(
+            &live,
+            Method::GET,
+            &format!("/api/admin/export?user={ALICE}&limit=0"),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(empty.status(), 200);
+    assert!(empty.bytes().await.unwrap().is_empty());
     let (status, original) = operator.call(&live, Method::GET, &deleted, None).await;
     assert_eq!(status, 200, "{original}");
     assert_eq!(original["versions"][0], CANARY);

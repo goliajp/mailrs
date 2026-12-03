@@ -367,7 +367,7 @@ pub async fn update_flags(
 /// to get wrong. The ASCII `filename=` is the fallback for readers that
 /// ignore the extended form; every byte a header cannot carry, and the
 /// quote that would end the parameter early, becomes `_`.
-fn content_disposition(filename: &str, inline: bool) -> String {
+pub(super) fn content_disposition(filename: &str, inline: bool) -> String {
     let kind = if inline { "inline" } else { "attachment" };
     let ascii: String = filename
         .chars()

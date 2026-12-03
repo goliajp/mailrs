@@ -5951,18 +5951,54 @@
     },
     "/api/admin/export": {
       "get": {
-        "summary": "Get admin export",
-        "description": "Stub — full schema TBD.",
+        "operationId": "exportConversationMetadata",
+        "summary": "Download conversation metadata for one mailbox",
+        "description": "Requires recent instance passkey authentication. Each disclosure is recorded before returning the JSON Lines file. Each row contains the thread ID, subject, participants, message and unread counts, last date and category.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "email"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1000
+            },
+            "description": "Capped at 10000."
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Conversation metadata, one JSON object per line",
             "content": {
-              "application/json": {
+              "application/jsonl": {
                 "schema": {
-                  "type": "object"
+                  "type": "string"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Instance scope and recent passkey verification required"
+          },
+          "503": {
+            "description": "Could not record disclosure"
           }
         }
       }
