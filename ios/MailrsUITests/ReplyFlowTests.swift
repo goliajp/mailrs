@@ -282,7 +282,7 @@ final class ReplyFlowTests: MailrsUITestCase {
         editor.tap()
         editor.typeText("With a file.")
         app.buttons["Attach"].tap()
-        app.buttons["Attach sample file"].tap()
+        tapWhenSteady(app.buttons["Attach sample file"], named: "Attach sample file")
         XCTAssertTrue(app.staticTexts["sample.txt"].waitForExistence(timeout: 5),
                       "the attachment row never listed")
         app.buttons["Send"].tap()
@@ -292,7 +292,7 @@ final class ReplyFlowTests: MailrsUITestCase {
         guard let sent = sentMessages().last else {
             XCTFail("nothing reached the server"); return
         }
-        XCTAssertEqual(sentFiles(sent).first?.name, "sample.txt", "\(sent)")
+        XCTAssertEqual(sentFiles(sent).map(\.name), ["sample.txt"], "\(sent)")
         XCTAssertEqual(sent["in_reply_to"] as? String, "<m2@x>",
                        "the send with a file dropped in_reply_to")
         XCTAssertEqual(sent["reply_to_thread_id"] as? String, "t1",
@@ -325,7 +325,7 @@ final class ReplyFlowTests: MailrsUITestCase {
         editor.tap()
         editor.typeText("FYI, file added.")
         app.buttons["Attach"].tap()
-        app.buttons["Attach sample file"].tap()
+        tapWhenSteady(app.buttons["Attach sample file"], named: "Attach sample file")
         XCTAssertTrue(app.staticTexts["sample.txt"].waitForExistence(timeout: 5))
         app.buttons["Send"].tap()
         XCTAssertTrue(app.staticTexts["To: me@golia.jp, Bob <bob@example.com>"]
@@ -336,7 +336,7 @@ final class ReplyFlowTests: MailrsUITestCase {
         }
         XCTAssertEqual(sent["forward_message_id"] as? String, "<m2@x>",
                        "the file displaced the forward reference")
-        XCTAssertEqual(sentFiles(sent).first?.name, "sample.txt",
+        XCTAssertEqual(sentFiles(sent).map(\.name), ["sample.txt"],
                        "the reference displaced the file: \(sent)")
         XCTAssertNil(sent["in_reply_to"] ?? nil, "a forward must not thread")
     }
