@@ -1226,10 +1226,18 @@ Use the credential as an HTTP Bearer token. Never pass it in a URL.
 |---|---|
 | List conversations | `GET /api/conversations` |
 | Read conversation content | `GET /api/conversations/{thread_id}` |
-| Send mail from this mailbox | `POST /api/mail/send` using the mailbox address and caller-supplied content |
+| Send mail from this mailbox | `POST /api/mail/send` using an authorized From address and caller-supplied content |
 
 A list-only grant receives conversation metadata with an empty body preview.
-A send may set a display name. Files and bodies from an existing mailbox draft,
+A send may set a display name. To send as an alias, first route the alias to the
+central mailbox under **Server → Aliases**. In **Server → Accounts → Send as**,
+grant the mailbox that sender address. The mailbox owner then chooses **Send mail
+from this mailbox** and includes the same address when granting service access.
+For example, a credential for `messages@example.test` with explicit consent for
+`ada@example.test` can send with `"from": "Ada <ada@example.test>"`. Removing
+the mailbox's sender grant takes effect on the service's next send. Existing
+service consents without additional addresses allow only the primary sender.
+Files and bodies from an existing mailbox draft,
 forward or failed send require separate authority. Service sends record the actual
 From, service ID, credential ID, mailbox ID, consent ID, and resulting Message-ID
 in the management audit log.

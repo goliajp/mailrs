@@ -71,7 +71,7 @@ async fn admins_cannot_reach_past_what_they_hold() {
     let forwards = format!("/api/admin/accounts/{}/forwards", enc(SUPER));
     assert_eq!(
         call(ACC, Method::PUT, send_as, Some(json!({ "send_as": [ACC] }))).await,
-        403
+        401
     );
     assert_eq!(
         call(

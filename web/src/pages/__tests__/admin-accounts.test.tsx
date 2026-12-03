@@ -64,9 +64,26 @@ describe('<AdminAccounts />', () => {
     renderPage('domains')
     await screen.findByText(QA.address)
     expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument()
-    for (const name of ['Delete', 'Groups', 'Sieve', 'Account compromised']) {
+    for (const name of ['Delete', 'Groups', 'Send as', 'Sieve', 'Account compromised']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
+  })
+  it('shows explicit sender grants and clears them from the selected mailbox', async () => {
+    const path = '/api/admin/accounts/qa%40golia.jp/send-as'
+    const calls = stub({
+      [`GET ${path}`]: { send_as: ['ada@golia.jp'] },
+      [`PUT ${path}`]: null,
+      'GET /api/admin/accounts': { items: [QA] },
+      'GET /api/management/session': { csrf_token: 'operator-proof' },
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Send as' }))
+    const field = await screen.findByDisplayValue('ada@golia.jp')
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual({ body: { send_as: [] }, method: 'PUT', path })
+    )
   })
   it('says what deleting keeps, then deletes by address', async () => {
     const calls = stub({

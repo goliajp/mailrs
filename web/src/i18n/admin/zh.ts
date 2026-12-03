@@ -23,6 +23,10 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.accounts.noMatch': '没有账号匹配“{filter}”',
   'admin.accounts.passwordCleared': '密码已清除',
   'admin.accounts.passwordUpdated': '已更新“{address}”的密码',
+  'admin.accounts.sendAs': '代发地址',
+  'admin.accounts.sendAsHelp':
+    '允许 {address} 使用以下发件地址，每行一个。清空可撤销全部显式代发授权。',
+  'admin.accounts.sendAsSaved': '代发授权已保存',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': '账号',
   'admin.accounts.usernameHint': '请输入邮箱用户名，例如 alex 或 alex+news。',

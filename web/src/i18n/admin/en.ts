@@ -25,6 +25,10 @@ export const adminEn = {
   'admin.accounts.noMatch': 'No accounts match "{filter}"',
   'admin.accounts.passwordCleared': 'Password cleared',
   'admin.accounts.passwordUpdated': 'Password updated for "{address}"',
+  'admin.accounts.sendAs': 'Send as',
+  'admin.accounts.sendAsHelp':
+    'Addresses {address} may send from, one per line. Clear the list to revoke all explicit grants.',
+  'admin.accounts.sendAsSaved': 'Sender permissions saved',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': 'Accounts',
   'admin.accounts.usernameHint': 'Enter a mailbox name such as alex or alex+news.',

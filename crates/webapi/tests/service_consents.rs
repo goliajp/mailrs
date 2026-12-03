@@ -151,6 +151,94 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
             .0,
         200
     );
+    let alias = "ada@example.test";
+    let alias_grant = format!("{path}/{}", uuid::Uuid::new_v4());
+    let mut aliases = spec.clone();
+    aliases["send_as"] = json!([alias]);
+    assert_eq!(
+        live.call(Method::PUT, &alias_grant, &owner, Some(aliases.clone()))
+            .await
+            .0,
+        403
+    );
+    let grants = mailrs_core_api::method::admin::SendAsList {
+        send_as: vec![alias.into(), "additional@example.test".into()],
+    };
+    live.core.set_send_as(address, &grants).await.unwrap();
+    let compose_from = |from: &str| json!({"from":from,"to":["other@example.test"],"subject":"mailbox service sender","body":"delivery"});
+    let ada = compose_from("Ada <ada@example.test>");
+    assert_eq!(
+        live.call(Method::POST, compose, second_key, Some(ada.clone()))
+            .await
+            .0,
+        403
+    );
+    let no_send = json!({"service_id":service, "actions":["list_conversations"], "send_as":[alias], "expires_at":spec["expires_at"]});
+    assert_eq!(
+        live.call(Method::PUT, &alias_grant, &owner, Some(no_send))
+            .await
+            .0,
+        422
+    );
+    let (code, granted) = live
+        .call(Method::PUT, &alias_grant, &owner, Some(aliases.clone()))
+        .await;
+    assert_eq!(code, 201, "{granted}");
+    assert_eq!(granted["send_as"], json!([alias]));
+    aliases["send_as"] = json!(["additional@example.test"]);
+    assert_eq!(
+        live.call(Method::PUT, &alias_grant, &owner, Some(aliases))
+            .await
+            .0,
+        409
+    );
+    let (code, issued) = live
+        .call(
+            Method::POST,
+            &format!("{alias_grant}/credential"),
+            &owner,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(code, 200);
+    let key = issued["secret"].as_str().unwrap();
+    assert_eq!(
+        live.call(
+            Method::POST,
+            compose,
+            key,
+            Some(compose_from("additional@example.test"))
+        )
+        .await
+        .0,
+        403
+    );
+    let (code, receipt) = live
+        .call(Method::POST, compose, key, Some(ada.clone()))
+        .await;
+    assert_eq!(code, 200, "{receipt}");
+    assert!(live.audit_facts("mail.send.service").iter().any(|fact| {
+        fact["actor"] == service
+            && fact["target"] == receipt["message_id"]
+            && fact["detail"].as_str().is_some_and(|detail| {
+                detail.contains("Ada <ada@example.test>")
+                    && detail.contains(issued["credential_id"].as_str().unwrap())
+            })
+    }));
+    live.core
+        .set_send_as(address, &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        live.call(Method::POST, compose, key, Some(ada)).await.0,
+        403
+    );
+    assert_eq!(
+        live.call(Method::DELETE, &alias_grant, &owner, None)
+            .await
+            .0,
+        204
+    );
     let mut changed = spec.clone();
     changed["actions"] = json!(["send_mail"]);
     assert_eq!(
@@ -237,10 +325,10 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
         .map(|raw| serde_json::from_slice(raw).unwrap())
         .collect();
     for (action, count) in [
-        ("service.consent", 6),
-        ("service.consent.revoke", 1),
-        ("service.credential.rotate", 7),
-        ("mail.send.service", 1),
+        ("service.consent", 7),
+        ("service.consent.revoke", 2),
+        ("service.credential.rotate", 8),
+        ("mail.send.service", 2),
         ("service.consent.reset", 2),
     ] {
         assert_eq!(

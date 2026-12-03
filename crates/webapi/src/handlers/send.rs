@@ -32,9 +32,7 @@ pub(crate) async fn send_message(
     Json(req): Json<SendRequest>,
 ) -> Result<Json<SendResponse>, SendError> {
     if let Some(Extension(caller)) = &service
-        && ((!req.from.is_empty()
-            && !mailrs_rfc5322::addr_spec(&req.from).eq_ignore_ascii_case(&user))
-            || (!caller.read_content && req.reply_to_thread_id.is_some())
+        && ((!caller.read_content && req.reply_to_thread_id.is_some())
             || req.draft_id.is_some()
             || req.forward_message_id.is_some()
             || req.forward_attachments_from.is_some()
@@ -52,6 +50,31 @@ pub(crate) async fn send_message(
     } else {
         req.from
     };
+    if let Some(Extension(caller)) = &service {
+        let sender = mailrs_rfc5322::addr_spec(&from);
+        if !sender.eq_ignore_ascii_case(&user) {
+            if !caller
+                .send_as
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(sender))
+            {
+                return Err(StatusCode::FORBIDDEN.into());
+            }
+            // The mailbox owner's consent and the administrator's current grant are both required.
+            let current = state
+                .core
+                .get_send_as(&user)
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            if !current
+                .send_as
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(sender))
+            {
+                return Err(StatusCode::FORBIDDEN.into());
+            }
+        }
+    }
     ensure_from_allowed(&state, &user, &from).await?;
     super::send_queue::ensure_not_paused(&user, &from)?;
     let mut parts = ComposeParts {

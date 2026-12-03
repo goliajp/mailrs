@@ -901,7 +901,8 @@ test('mailbox owner grants, rotates and revokes a service credential', async ({p
       return route.fulfill({status:204})
     }
     const body=route.request().postDataJSON()
-    expect(body.actions).toEqual(['list_conversations'])
+    expect(body.actions).toEqual(['list_conversations','send_mail'])
+    expect(body.send_as).toEqual(['ada@example.test'])
     expect(body.service_id).toBe(service)
     grant={...body,id:new URL(route.request().url()).pathname.split('/').pop(),credential_id:null,service_name:'Mail helper',status:'active'}
     return route.fulfill({status:201,json:grant})
@@ -918,8 +919,11 @@ test('mailbox owner grants, rotates and revokes a service credential', async ({p
   await panel.getByLabel('Service ID').fill(service)
   await panel.getByLabel('Expires at').fill('2030-12-01T12:00')
   await panel.getByLabel('List conversations').check()
+  await panel.getByLabel('Send mail from this mailbox').check()
+  await panel.getByLabel(/Additional permitted sender addresses/).fill('ada@example.test')
   await panel.getByRole('button',{name:'Grant access'}).click()
   const row=panel.getByRole('row').filter({hasText:'Mail helper'})
+  await expect(row).toContainText('ada@example.test')
   await row.getByRole('button',{name:'Issue credential'}).click()
   await expect(panel.locator('input[readonly]')).toHaveValue('fixture-secret-1')
   await row.getByRole('button',{name:'Rotate credential'}).click()

@@ -23,6 +23,8 @@ pub struct Grant {
     pub service_name: String,
     pub owner: AccountIdentity,
     pub actions: Vec<Action>,
+    #[serde(default)]
+    pub send_as: Vec<String>,
     pub expires_at: i64,
     pub created_at: i64,
     pub revoked_at: Option<i64>,
@@ -174,12 +176,16 @@ pub fn consent(
     id: &str,
     service: &str,
     mut actions: Vec<Action>,
+    send_as: Vec<String>,
     expires_at: i64,
 ) -> io::Result<(Grant, bool)> {
     actions.sort_unstable();
     actions.dedup();
     let now = chrono::Utc::now().timestamp();
-    if actions.is_empty() || expires_at <= now {
+    if actions.is_empty()
+        || expires_at <= now
+        || (!send_as.is_empty() && !actions.contains(&Action::SendMail))
+    {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let installation = load(db)?.installation_id;
@@ -198,6 +204,7 @@ pub fn consent(
         service_name: registration.name,
         owner,
         actions,
+        send_as,
         expires_at,
         created_at: now,
         revoked_at: None,
@@ -211,7 +218,7 @@ pub fn consent(
         "service.consent",
         id,
         &serde_json::to_string(
-            &serde_json::json!({"service_id":service, "mailbox_id":owner.mailbox_id,"actions":grant.actions,"expires_at":expires_at}),
+            &serde_json::json!({"service_id":service, "mailbox_id":owner.mailbox_id,"actions":grant.actions,"send_as":grant.send_as,"expires_at":expires_at}),
         )?,
         now,
     )?;
@@ -231,6 +238,7 @@ pub fn consent(
         if previous.revoked_at.is_none()
             && previous.service_id == service
             && previous.actions == grant.actions
+            && previous.send_as == grant.send_as
             && previous.expires_at == expires_at
             && previous.owner_epoch == grant.owner_epoch
             && previous.epoch == grant.epoch

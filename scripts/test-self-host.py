@@ -1988,6 +1988,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     send_reply(restored, password, tls, restored_id)
     print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
     mail_exchange_verified = time.monotonic()
+    if service_consent is not None:
+        origin = f"http://127.0.0.1:{restored.port('web', 3100)}"
+        headers, _ = installation_headers(restored, token, origin)
+        self_host_service_consent.signed_alias(restored, headers, token, password, ADDRESS, service_consent[0])
     sample_result = {}
     if samples:
         if check_subscriptions and sample.folder != "INBOX":

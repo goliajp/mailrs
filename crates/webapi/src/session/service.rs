@@ -8,6 +8,7 @@ use mailrs_core_sidestate::installation::service_grants::{Action, credentials};
 #[derive(Clone)]
 pub(crate) struct ServiceCaller {
     pub read_content: bool,
+    pub send_as: Vec<String>,
     pub service_id: String,
     pub credential_id: String,
     pub grant_id: String,
@@ -47,6 +48,7 @@ pub(super) async fn authorize(
     check_mailbox_binding(state, &access.address, Some(access.grant.owner)).await?;
     let caller = ServiceCaller {
         read_content: access.grant.actions.contains(&Action::ReadConversation),
+        send_as: access.grant.send_as,
         service_id: access.grant.service_id,
         credential_id: access.credential_id,
         grant_id: access.grant.id,

@@ -12,6 +12,8 @@ use uuid::Uuid;
 pub struct Consent {
     service_id: Uuid,
     actions: Vec<Action>,
+    #[serde(default)]
+    send_as: Vec<String>,
     expires_at: i64,
 }
 
@@ -31,7 +33,7 @@ async fn store<T: Send + 'static>(
 }
 
 fn public((row, status): (Grant, grants::Status)) -> Value {
-    json!({"status":status,"service_name":row.service_name,"credential_id":row.credential_id(),"id":row.id,"service_id":row.service_id,"owner":row.owner,"actions":row.actions,
+    json!({"status":status,"service_name":row.service_name,"credential_id":row.credential_id(),"id":row.id,"service_id":row.service_id,"owner":row.owner,"actions":row.actions,"send_as":row.send_as,
         "created_at":row.created_at,"expires_at":row.expires_at,"revoked_at":row.revoked_at})
 }
 
@@ -47,6 +49,10 @@ pub async fn list(
 
 pub async fn consent(
     _: Confirmed,
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
+    Extension(crate::handlers::conversations::AuthedUser(address)): Extension<
+        crate::handlers::conversations::AuthedUser,
+    >,
     Extension(binding): Extension<MailboxBinding>,
     Path(id): Path<Uuid>,
     Json(body): Json<Consent>,
@@ -55,6 +61,27 @@ pub async fn consent(
     if id.get_version_num() != 4 || id.get_variant() != uuid::Variant::RFC4122 {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    let requested = mailrs_core_sidestate::families::send_as::normalize_grants(&body.send_as)
+        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    let send_as: Vec<_> = requested.iter().map(|s| s.to_ascii_lowercase()).collect();
+    if !send_as.is_empty() {
+        if !body.actions.contains(&Action::SendMail) {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        let allowed = state
+            .core
+            .get_send_as(&address)
+            .await
+            .map_err(crate::handlers::admin::map_err)?;
+        if send_as.iter().any(|sender| {
+            !allowed
+                .send_as
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(sender))
+        }) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
     let (row, created) = store(move |db| {
         grants::consent(
             db,
@@ -62,6 +89,7 @@ pub async fn consent(
             &id.to_string(),
             &body.service_id.to_string(),
             body.actions,
+            send_as,
             body.expires_at,
         )
     })

@@ -110,6 +110,8 @@ export interface paths {
                     "application/json": {
                         /** Format: uuid */
                         service_id: string;
+                        /** @description Optional explicit From addresses. Requires send_mail and current administrator grants for the mailbox. Empty allows only the primary address. */
+                        send_as?: string[];
                         actions: components["schemas"]["MailboxServiceConsentActions"];
                         /** Format: int64 */
                         expires_at: number;
@@ -9206,6 +9208,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             service_id: string;
+            send_as?: string[];
             actions: components["schemas"]["MailboxServiceConsentActions"];
             /** Format: int64 */
             expires_at: number;
@@ -15454,7 +15457,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Requires admin.accounts */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator scope required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15466,7 +15476,9 @@ export interface operations {
     setAccountSendAs: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -15494,7 +15506,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Requires admin.accounts */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -2,6 +2,10 @@
 import json
 import time
 import uuid
+from email import policy
+from email.parser import BytesParser
+
+from self_host_peer import peer_message, verify_dkim
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -58,3 +62,40 @@ def after_restore(stack, token, password, saved):
     request(stack, "/api/auth/confirm", owner, "POST", {"password": password})
     grant(stack, owner, service)
     print("Verified restored consent history, rejection of the old credential and fresh owner consent.", flush=True)
+
+def signed_alias(stack, headers, token, password, mailbox, service):
+    """Verify both grants against the signed message a separate SMTP peer receives."""
+    owner = bearer(token)
+    sender = "ada@" + mailbox.rsplit("@", 1)[1]
+    recipient = "sender@sender.example.test"
+    management_path = "/api/admin/accounts/" + mailbox + "/send-as"
+    original = request(stack, management_path, headers)
+    request(stack, "/api/admin/aliases", headers, "POST", {"source_address": sender, "target_address": mailbox})
+    request(stack, management_path, headers, "PUT", {"send_as": [*original["send_as"], sender]})
+    request(stack, "/api/auth/confirm", owner, "POST", {"password": password})
+    path = "/api/auth/service-grants/" + str(uuid.uuid4())
+    request(stack, path, owner, "PUT", {"service_id": service, "actions": ["send_mail"],
+            "send_as": [sender], "expires_at": int(time.time()) + 600})
+    secret = request(stack, path + "/credential", owner, "POST", {})["secret"]
+    parent = "<" + str(uuid.uuid4()) + "@sender.example.test>"
+    mail = {"from": "Ada <" + sender + ">", "to": [recipient], "subject": "Service sender rehearsal",
+            "in_reply_to": parent, "body": "Sent by Ada."}
+    result = request(stack, "/api/mail/send", bearer(secret), "POST", mail)
+    raw = peer_message(stack, "MessageID", result["message_id"].strip("<>"))
+    received = BytesParser(policy=policy.default).parsebytes(raw)
+    authors = received["From"].addresses
+    if (len(authors) != 1 or authors[0].addr_spec != sender or authors[0].display_name != "Ada"
+            or received["To"].addresses[0].addr_spec != recipient or received["In-Reply-To"] != parent):
+        raise RuntimeError("Service mail did not preserve the permitted author, recipient and reply header")
+    verify_dkim(raw, stack.install)
+    request(stack, management_path, headers, "PUT", original)
+    try:
+        request(stack, "/api/mail/send", bearer(secret), "POST", mail)
+    except HTTPError as error:
+        if error.code != 403:
+            raise
+    else:
+        raise RuntimeError("Service could still use a withdrawn sender address")
+    request(stack, path, owner, "DELETE")
+    request(stack, "/api/admin/aliases/" + sender, headers, "DELETE")
+    print("Verified the service's signed alias mail at the peer and immediate withdrawal of the sender grant.")

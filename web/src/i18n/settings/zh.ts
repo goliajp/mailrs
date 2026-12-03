@@ -25,6 +25,7 @@ export const settingsZh: Record<SettingsKey, string> = {
   'services.revoke': '撤销授权',
   'services.revoked': '已撤销',
   'services.rotate': '轮换凭据',
+  'services.sendAs': '可代发的地址（可选，多个地址用逗号分隔）',
   'services.send_mail': '从此邮箱发信',
   'services.storeNow': '请立即保存密钥。凭据 ID 为 {prefix}。',
   'services.title': '邮箱服务授权',

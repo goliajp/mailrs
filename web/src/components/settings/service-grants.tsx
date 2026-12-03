@@ -28,6 +28,7 @@ const row = z.object({
   credential_id: z.string().nullable(),
   expires_at: z.number(),
   id: z.string(),
+  send_as: z.array(z.string()).default([]),
   service_id: z.string(),
   service_name: z.string(),
   status: z.enum(status),
@@ -36,7 +37,13 @@ type Grant = z.infer<typeof row>
 const endpoint = '/auth/service-grants'
 const page = z.object({ items: z.array(row) })
 const issued = z.object({ credential_id: z.string(), secret: z.string() })
-type Draft = { actions: Grant['actions']; expires: string; id: string; service: string }
+type Draft = {
+  actions: Grant['actions']
+  expires: string
+  id: string
+  sendAs: string
+  service: string
+}
 
 export function ServiceGrants() {
   const t = useT()
@@ -86,7 +93,7 @@ export function ServiceGrants() {
     {
       header: t('services.actions'),
       key: 'actions',
-      cell: (g) => g.actions.map((a) => t(`services.${a}`)).join(' · '),
+      cell: (g) => [...g.actions.map((a) => t(`services.${a}`)), ...g.send_as].join(' · '),
     },
     { header: t('services.expires'), key: 'expires', cell: (g) => formatFullDate(g.expires_at) },
     { header: t('admin.col.status'), key: 'status', cell: (g) => t(`services.${g.status}`) },
@@ -123,7 +130,7 @@ export function ServiceGrants() {
         <ActionButton
           disabled={pending}
           onClick={() =>
-            setDraft({ actions: [], expires: '', id: crypto.randomUUID(), service: '' })
+            setDraft({ actions: [], expires: '', id: crypto.randomUUID(), sendAs: '', service: '' })
           }
           variant="outline"
         >
@@ -140,6 +147,14 @@ export function ServiceGrants() {
                 body: {
                   actions: draft.actions,
                   expires_at: Math.floor(new Date(draft.expires).getTime() / 1000),
+                  ...(draft.actions.includes('send_mail') && draft.sendAs.trim()
+                    ? {
+                        send_as: draft.sendAs
+                          .split(',')
+                          .map((a) => a.trim())
+                          .filter(Boolean),
+                      }
+                    : {}),
                   service_id: draft.service.trim(),
                 },
                 method: 'PUT',
@@ -186,6 +201,18 @@ export function ServiceGrants() {
               />
             </Field>
           ))}
+          {draft.actions.includes('send_mail') && (
+            <Field htmlFor="service-consent-senders" label={t('services.sendAs')}>
+              <TextField
+                disabled={pending}
+                id="service-consent-senders"
+                multiple
+                onChange={(e) => setDraft({ ...draft, sendAs: e.target.value })}
+                type="email"
+                value={draft.sendAs}
+              />
+            </Field>
+          )}
           <ActionButton disabled={pending || !draft.actions.length} type="submit" variant="primary">
             {t('services.grant')}
           </ActionButton>

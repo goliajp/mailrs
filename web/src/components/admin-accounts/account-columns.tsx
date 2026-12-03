@@ -10,7 +10,7 @@ import { DisplayNameCell } from './display-name-cell'
 import { PasswordCell } from './password-cell'
 import { QuotaCell } from './quota-cell'
 
-export type AccountPanel = 'groups' | 'sieve'
+export type AccountPanel = 'groups' | 'send-as' | 'sieve'
 
 export type OpenPanel = null | { address: string; panel: AccountPanel }
 
@@ -73,6 +73,9 @@ export function accountColumns({
         <div className="flex justify-end gap-3 text-xs">
           <ActionButton onClick={() => onToggle(a.address, 'groups')} type="button" variant="link">
             {toggleLabel(a.address, 'groups', 'admin.accounts.groups')}
+          </ActionButton>
+          <ActionButton onClick={() => onToggle(a.address, 'send-as')} type="button" variant="link">
+            {toggleLabel(a.address, 'send-as', 'admin.accounts.sendAs')}
           </ActionButton>
           <ActionButton onClick={() => onToggle(a.address, 'sieve')} type="button" variant="link">
             {toggleLabel(a.address, 'sieve', 'admin.accounts.sieve')}

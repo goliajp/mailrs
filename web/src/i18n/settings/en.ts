@@ -24,6 +24,7 @@ export const settingsEn = {
   'services.revoke': 'Revoke access',
   'services.revoked': 'Revoked',
   'services.rotate': 'Rotate credential',
+  'services.sendAs': 'Additional permitted sender addresses (optional, comma-separated)',
   'services.send_mail': 'Send mail from this mailbox',
   'services.storeNow': 'Store this secret now. Credential ID: {prefix}',
   'services.title': 'Mailbox service access',

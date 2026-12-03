@@ -461,6 +461,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
                 .post(handlers::complete::put_system_config_key)
                 .delete(handlers::complete::delete_system_config_key),
         )
+        .route(
+            "/api/admin/accounts/{address}/send-as",
+            get(handlers::admin::get_account_send_as).put(handlers::admin::set_account_send_as),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

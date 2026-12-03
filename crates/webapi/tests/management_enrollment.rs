@@ -12,6 +12,8 @@ mod passkeys;
 mod recall;
 #[path = "management_enrollment/screening.rs"]
 mod screening;
+#[path = "management_enrollment/send_as.rs"]
+mod send_as;
 #[path = "management_enrollment/services.rs"]
 mod services;
 #[path = "management_enrollment/sieve.rs"]
@@ -906,6 +908,15 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         owner["id"].as_str().unwrap(),
         &cookie,
         csrf,
+    )
+    .await;
+    send_as::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        &cookie,
+        &owner["id"],
     )
     .await;
     sieve::check(live, origin, owner_cookie, owner_csrf, &cookie).await;

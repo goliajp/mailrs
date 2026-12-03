@@ -26,6 +26,10 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.accounts.noMatch': '「{filter}」に一致するアカウントはありません',
   'admin.accounts.passwordCleared': 'パスワード消去済み',
   'admin.accounts.passwordUpdated': '「{address}」のパスワードを更新しました',
+  'admin.accounts.sendAs': '差出人アドレス',
+  'admin.accounts.sendAsHelp':
+    '{address} が差出人として使えるアドレスを1行に1つ入力してください。空欄で明示的な許可をすべて取り消します。',
+  'admin.accounts.sendAsSaved': '差出人の許可を保存しました',
   'admin.accounts.sieve': 'Sieve',
   'admin.accounts.title': 'アカウント',
   'admin.accounts.usernameHint': 'alex や alex+news のようにユーザー名を入力してください。',
