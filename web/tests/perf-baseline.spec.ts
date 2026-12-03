@@ -84,9 +84,9 @@ test('login page: LCP + CLS within budget', async ({ page }) => {
 
 // ── Tier 2: authenticated flows (opt-in via env) ──────────────────
 
-const E2E_USER = process.env.MAILRS_E2E_USER
-const E2E_PASS = process.env.MAILRS_E2E_PASS
-const authed = !!(process.env.MAILRS_E2E_BASE && E2E_USER && E2E_PASS)
+const E2E_USER = process.env.MAILRS_E2E_USER ?? process.env.LATENCY_USER
+const E2E_PASS = process.env.MAILRS_E2E_PASS ?? process.env.LATENCY_PASS
+const authed = !!((process.env.MAILRS_E2E_BASE ?? process.env.LATENCY_BASE) && E2E_USER && E2E_PASS)
 
 test.describe('authenticated flows', () => {
   test.skip(!authed, 'MAILRS_E2E_BASE/USER/PASS unset — authed perf tier skipped')
