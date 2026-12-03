@@ -20,6 +20,8 @@ def run(command, data=None, cwd=None):
 def host(args, operation, payload=None):
     command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                "--entrypoint", "mailrs-bootstrap-admin", args.core_service, operation]
+    if args.core_service == "fastcore":
+        command = ["env", "MAILRS_FASTCORE_PULL_POLICY=never", *command]
     cwd = args.installation
     if args.ssh:
         if args.ssh.startswith("-") or not args.installation.is_absolute():

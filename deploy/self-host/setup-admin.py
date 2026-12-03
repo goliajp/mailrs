@@ -41,6 +41,8 @@ def main():
     if args.address is None:
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                    "--entrypoint", "mailrs-bootstrap-admin", args.core_service]
+        if args.core_service == "fastcore":
+            command = ["env", "MAILRS_FASTCORE_PULL_POLICY=never", *command]
         if args.status:
             subprocess.run([*command, "installation-status"], stdin=subprocess.DEVNULL, check=True)
             return

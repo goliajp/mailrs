@@ -202,6 +202,7 @@ echo '{"installation":null}'
         docker.write_text("""#!/bin/sh
 set -eu
 test "$PWD" = "$PROJECT"
+test "$MAILRS_FASTCORE_PULL_POLICY" = never
 if read -r unexpected_input; then exit 3; fi
 shift 7
 test "$1" = fastcore

@@ -391,7 +391,7 @@ Each kit holds eight numbered, single-use proofs. Redemption creates a new priva
 
 ### Hosted production installation
 
-The hosted Compose file uses the service name `fastcore`. On that host, run the v3 setup tool from the release checkout with `--installation /apps/mailrs --core-service fastcore`. For example, read the current installation identity before issuing an enrollment grant:
+The hosted Compose file uses the service name `fastcore`. The administrator tools use the installed core image so host recovery can run during a registry or DNS outage. Keep that image on the host and keep the shared store running. On that host, run the v3 setup tool from the release checkout with `--installation /apps/mailrs --core-service fastcore`. For example, read the current installation identity before issuing an enrollment grant:
 
 ```sh
 python3 deploy/self-host/setup-admin.py --installation /apps/mailrs --core-service fastcore --status
