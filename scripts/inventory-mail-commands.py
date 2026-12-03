@@ -14,7 +14,9 @@ SMTP = "crates/smtp-proto/src/session/mod.rs"
 
 
 def command_arms(path, start, end):
-    text = (ROOT / path).read_text().split(start, 1)[1].split(end, 1)[0]
+    source = (ROOT / path).read_text()
+    first = source.index(start)
+    text = source[first:source.index(end, first + len(start))]
     arms = re.findall(r'^\s*((?:b?"[A-Z]+"(?:\s*\|\s*)?)+)(?:\s+if\b[^\n]*)?\s*=>', text, re.M)
     return set(re.findall(r'"([A-Z]+)"', ' '.join(arms)))
 
