@@ -260,7 +260,7 @@ const TLSA_TTL_SECS: u32 = 3600;
 
 /// `GET /api/admin/dane/tlsa` — the TLSA records port 25 needs, as zone
 /// lines: the served certificate's, then the next key's when one is
-/// configured. Super administrators only (`route_permissions`); 503
+/// configured. Requires an instance administrator session. Returns 503
 /// until the receiver has reported.
 pub async fn dane_tlsa(
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,

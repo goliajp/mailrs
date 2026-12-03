@@ -32,7 +32,7 @@ path	method	handler	legacy_route_requirement	registration	openapi_security
 /api/admin/audit/messages/{uid}/raw	GET	handlers::complete::audit_message_raw	Super	router/mail.rs	"[{""bearerAuth"":[]}]"
 /api/admin/auth-events	GET	handlers::admin_auth_events::list_auth_events	Super	router/rest.rs	"[{""adminSession"":[]}]"
 /api/admin/cache/flush-conversations	POST	handlers::admin::flush_conversations_cache	admin.cache	router/rest.rs	"[{""bearerAuth"":[]}]"
-/api/admin/dane/tlsa	GET	crate::handlers::smtp_monitor::dane_tlsa	Super	router/mock.rs	"[{""bearerAuth"":[]}]"
+/api/admin/dane/tlsa	GET	crate::handlers::smtp_monitor::dane_tlsa	Super	router/rest.rs	"[{""adminSession"":[]}]"
 /api/admin/dmarc/reports	GET	handlers::dmarc::list_reports	admin.domains	router/rest.rs	"[{""adminSession"":[]}]"
 /api/admin/dmarc/sources	GET	handlers::dmarc::list_sources	admin.domains	router/rest.rs	"[{""adminSession"":[]}]"
 /api/admin/domains	GET	handlers::admin::list_domains	admin.domains	router/rest.rs	"[{""adminSession"":[]}]"

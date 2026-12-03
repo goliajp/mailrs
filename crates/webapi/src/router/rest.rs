@@ -346,6 +346,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
         .route(
+            "/api/admin/dane/tlsa",
+            get(crate::handlers::smtp_monitor::dane_tlsa),
+        )
+        .route(
             "/api/admin/dmarc/reports",
             get(handlers::dmarc::list_reports),
         )

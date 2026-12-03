@@ -509,7 +509,12 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
+    // An authorized read reaches the receiver cache; this fixture has no receiver.
+    let dane = "/api/admin/dane/tlsa";
+    assert_eq!(get(dane, owner_cookie).await.unwrap().status(), 503);
+    assert_eq!(get(dane, "").await.unwrap().status(), 401);
     for path in [
+        "/api/admin/dane/tlsa",
         "/api/admin/audit-log",
         "/api/admin/audit-log/export",
         "/api/admin/auth-events",

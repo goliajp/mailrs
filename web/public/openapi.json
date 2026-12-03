@@ -6547,7 +6547,7 @@
       "get": {
         "operationId": "getDaneTlsa",
         "summary": "TLSA records for port 25",
-        "description": "Zone lines for the records port 25 needs: the served certificate's 3 1 1 record, then the next key's when MAILRS_DANE_NEXT_KEY is set. Super administrators only.",
+        "description": "Zone lines for the records port 25 needs: the served certificate's 3 1 1 record, then the next key's when MAILRS_DANE_NEXT_KEY is set. Requires an instance administrator session.",
         "tags": [
           "Audit"
         ],
@@ -6563,12 +6563,20 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance administrator role required"
           },
           "503": {
             "description": "The receiver has not reported yet"
+          },
+          "401": {
+            "description": "Management sign-in required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/dmarc/reports": {

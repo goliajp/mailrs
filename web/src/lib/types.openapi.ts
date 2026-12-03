@@ -3868,7 +3868,7 @@ export interface paths {
         };
         /**
          * TLSA records for port 25
-         * @description Zone lines for the records port 25 needs: the served certificate's 3 1 1 record, then the next key's when MAILRS_DANE_NEXT_KEY is set. Super administrators only.
+         * @description Zone lines for the records port 25 needs: the served certificate's 3 1 1 record, then the next key's when MAILRS_DANE_NEXT_KEY is set. Requires an instance administrator session.
          */
         get: operations["getDaneTlsa"];
         put?: never;
@@ -13319,7 +13319,14 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Management sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator role required */
             403: {
                 headers: {
                     [name: string]: unknown;
