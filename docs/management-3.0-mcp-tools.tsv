@@ -20,9 +20,7 @@ delete_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
 delete_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 delete_thread_forever	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 delete_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
-get_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_account_permissions	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
-get_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_categories	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 get_fraud_verdict	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
 get_inbox_metrics	Read	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
@@ -80,8 +78,6 @@ search_contacts	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 search_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 send_email	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 send_scheduled_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
-set_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
-set_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 set_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
 set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_notify_settings	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
@@ -107,6 +103,10 @@ end_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/
 set_ops_maintenance	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 set_account_password	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
 list_account_agent_keys	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
+get_account_forwards	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
+set_account_forwards	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
+get_account_send_as	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
+set_account_send_as	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
 get_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 set_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 reset_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp

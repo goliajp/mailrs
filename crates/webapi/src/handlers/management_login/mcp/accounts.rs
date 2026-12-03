@@ -2,9 +2,15 @@
 use super::{ManagementTools, refused, result};
 use crate::handlers::{
     admin_directory,
-    mcp::{AddressParams, SetAccountPasswordParams},
+    mcp::{
+        AccountForwardsParams, AccountSendAsParams, AddressParams, SetAccountForwardsParams,
+        SetAccountPasswordParams, SetAccountSendAsParams, ok_result,
+    },
 };
-use axum::extract::{Path, State};
+use axum::{
+    Extension, Json,
+    extract::{Path, State},
+};
 use rmcp::{
     ErrorData as McpError, handler::server::wrapper::Parameters, model::CallToolResult, tool,
     tool_router,
@@ -65,5 +71,71 @@ impl ManagementTools {
         .await
         .map_err(refused)?;
         Ok(result(rows.0))
+    }
+    #[tool(description = "Read the account's local delivery targets.")]
+    async fn get_account_forwards(
+        &self,
+        Parameters(p): Parameters<AccountForwardsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let Json(list) = admin_directory::get_account_forwards(
+            State(self.state.clone()),
+            Path(p.address.clone()),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(result(
+            serde_json::json!({"address":p.address,"forward_to":list.forward_to}),
+        ))
+    }
+    #[tool(
+        description = "Replace the account's local delivery targets. An empty list clears them."
+    )]
+    async fn set_account_forwards(
+        &self,
+        Parameters(p): Parameters<SetAccountForwardsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        admin_directory::set_account_forwards(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+            Path(p.address),
+            Json(admin_directory::LocalForwards {
+                forward_to: p.forward_to,
+            }),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(ok_result())
+    }
+    #[tool(description = "Read the account's explicit sender address grants.")]
+    async fn get_account_send_as(
+        &self,
+        Parameters(p): Parameters<AccountSendAsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let Json(list) = admin_directory::get_account_send_as(
+            State(self.state.clone()),
+            Path(p.address.clone()),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(result(
+            serde_json::json!({"address":p.address,"send_as":list.send_as}),
+        ))
+    }
+    #[tool(
+        description = "Replace the account's explicit sender address grants. An empty list clears them."
+    )]
+    async fn set_account_send_as(
+        &self,
+        Parameters(p): Parameters<SetAccountSendAsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        admin_directory::set_account_send_as(
+            State(self.state.clone()),
+            Extension(self.operator.clone()),
+            Path(p.address),
+            Json(mailrs_core_api::method::admin::SendAsList { send_as: p.send_as }),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(ok_result())
     }
 }

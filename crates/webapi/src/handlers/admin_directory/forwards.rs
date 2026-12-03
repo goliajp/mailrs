@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::WebState;
 use crate::handlers::admin::map_err;
-use crate::handlers::kevy_util::{require_permission, with_kevy};
+use crate::handlers::kevy_util::with_kevy;
 use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 /// Body of `GET` and `PUT /api/admin/accounts/{address}/forwards`.
@@ -53,33 +53,10 @@ pub async fn set_account_forwards(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Shared by the REST route and the MCP tool.
-pub(crate) async fn load_forwards(
-    state: &Arc<WebState>,
-    actor: &str,
-    address: &str,
-) -> Result<LocalForwards, StatusCode> {
-    require_permission(state, actor, "admin.accounts").await?;
-    read_targets(address)
-}
-
 fn read_targets(address: &str) -> Result<LocalForwards, StatusCode> {
     let addr = address.to_string();
     let forward_to = with_kevy(move |c| local_forward::targets(c, &addr))?;
     Ok(LocalForwards { forward_to })
-}
-
-/// Shared by the REST route and the MCP tool: permission, checks, write,
-/// audit.
-pub(crate) async fn store_forwards(
-    state: &Arc<WebState>,
-    actor: &str,
-    address: &str,
-    req: LocalForwards,
-) -> Result<(), StatusCode> {
-    require_permission(state, actor, "admin.accounts").await?;
-    crate::handlers::grants::require_may_touch(state, actor, address).await?;
-    write_targets(state, actor, address, req).await
 }
 
 async fn write_targets(

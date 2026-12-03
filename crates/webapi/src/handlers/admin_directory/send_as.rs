@@ -13,7 +13,6 @@ use mailrs_core_api::method::admin as wire;
 
 use crate::WebState;
 use crate::handlers::admin::map_err;
-use crate::handlers::kevy_util::require_permission;
 use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 /// GET /api/admin/accounts/{address}/send-as
@@ -40,18 +39,6 @@ pub async fn set_account_send_as(
 ) -> Result<StatusCode, StatusCode> {
     write_grants(&state, &operator.id, &address, req).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Authorize a mailbox MCP caller before changing the grants.
-pub(crate) async fn store_send_as(
-    state: &Arc<WebState>,
-    actor: &str,
-    address: &str,
-    req: wire::SendAsList,
-) -> Result<(), StatusCode> {
-    require_permission(state, actor, "admin.accounts").await?;
-    crate::handlers::grants::require_may_touch(state, actor, address).await?;
-    write_grants(state, actor, address, req).await
 }
 
 async fn write_grants(

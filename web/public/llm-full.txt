@@ -78,10 +78,10 @@ Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery qu
 | list_account_agent_keys | recent instance administrator at /api/management/mcp | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
 | list_outbound_paused | recent instance administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
 | resume_outbound_paused | recent instance administrator | Lift a pause: `held` is `send` or `discard` |
-| get_account_send_as | admin.accounts | The addresses an account was granted to send as. Its own address and its email groups need no grant and are not listed |
-| get_account_forwards | admin.accounts | The other accounts that get a copy of everything delivered to an account |
-| set_account_forwards | admin.accounts | Replace an account's local forwards. Each copy goes straight into the target's mailbox (no SMTP, the original fraud verdict, never forwarded again); targets must be other accounts here; an empty list stops forwarding |
-| set_account_send_as | admin.accounts | Replace an account's send-as grants; an empty list clears them. The web send and SMTP submission both refuse any other From |
+| get_account_send_as | recent instance administrator at /api/management/mcp | The addresses an account was granted to send as. Its own address and its email groups need no grant and are not listed |
+| get_account_forwards | recent instance administrator at /api/management/mcp | The other accounts that get a copy of everything delivered to an account |
+| set_account_forwards | recent instance administrator at /api/management/mcp | Replace an account's local forwards. Each copy goes straight into the target's mailbox (no SMTP, the original fraud verdict, never forwarded again); targets must be other accounts here; an empty list stops forwarding |
+| set_account_send_as | recent instance administrator at /api/management/mcp | Replace an account's send-as grants; an empty list clears them. The web send and SMTP submission both refuse any other From |
 
 ### Permission Management
 
