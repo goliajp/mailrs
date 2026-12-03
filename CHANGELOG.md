@@ -14,6 +14,11 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 
 ### Preparing for 3.0.0
 
+- On iPhone, iPad and the TestFlight Mac app, sign in once after upgrading
+  from a version that saved a token without its issuing server. New sessions
+  reopen only on the server where you signed in. Previously saved passwords
+  remain available through the device’s biometric sign-in.
+
 - **Installation administrators have a separate sign-in.** Create the first
   named administrator on the host, enroll a passkey and verify the owner's
   encrypted recovery kit. An existing mailbox administrator keeps their

@@ -9,11 +9,9 @@ struct OfflineRestoreTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cache = MailCache(directory: directory)
         let originalToken = TokenStore.load()
-        let originalAddress = TokenStore.loadAddress()
         defer {
             TokenStore.clear()
             if let originalToken { TokenStore.save(originalToken) }
-            if let originalAddress { TokenStore.saveAddress(originalAddress) }
             cache.clear()
         }
 
@@ -26,14 +24,18 @@ struct OfflineRestoreTests {
         #expect(!messages.isEmpty)
         cache.writeConversations(rows, list: "inbox")
         cache.writeMessages(messages, threadId: thread.threadId)
-        TokenStore.save("offline-fixture-token")
-        TokenStore.saveAddress(address)
+        let offline = URL(string: "http://127.0.0.1:1")!
+        TokenStore.save(.init(token: "offline-fixture-token", address: address, server: offline))
 
         let session = Session(cache: cache)
-        session.baseURL = URL(string: "http://127.0.0.1:1")!
+        session.baseURL = host
+        await session.restore()
+        #expect(session.state == .signedOut)
+        #expect(session.client == nil)
+        session.baseURL = offline
         await session.restore()
         #expect(session.myAddress == address)
-        #expect(TokenStore.load() == "offline-fixture-token")
+        #expect(TokenStore.load()?.token == "offline-fixture-token")
         #expect(session.conversations.map(\.threadId) == rows.map(\.threadId))
         #expect(session.cachedMessages(threadId: thread.threadId)?.count == messages.count)
 
@@ -49,8 +51,7 @@ struct OfflineRestoreTests {
         let (_, armed) = try await URLSession.shared.data(for: control)
         try #require((armed as? HTTPURLResponse)?.statusCode == 200)
         cache.writeConversations(rows, list: "inbox")
-        TokenStore.save("revoked-fixture-token")
-        TokenStore.saveAddress(address)
+        TokenStore.save(.init(token: "revoked-fixture-token", address: address, server: host))
         session.baseURL = host
         await session.restore()
         control.url = host.appendingPathComponent("debug/reset")

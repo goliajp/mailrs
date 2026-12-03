@@ -35,7 +35,7 @@ enum CredentialStore {
 
     /// The address of the last **successful** sign-in.
     ///
-    /// Survives sign-out, unlike `TokenStore.loadAddress()`, which is
+    /// Survives sign-out, unlike the address in the saved session, which is
     /// scoped to the session and cleared with it. A sign-in form that
     /// has forgotten who you are on every launch is the one thing this
     /// screen should never do.

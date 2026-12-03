@@ -233,10 +233,10 @@ final class Session {
             PushRegistrar.requestAuthorization()
             return
         }
-        guard let token = TokenStore.load() else { return }
-        let client = MailrsClient(baseURL: baseURL, token: token)
+        guard let saved = TokenStore.load(), saved.matches(baseURL) else { return }
+        let client = MailrsClient(baseURL: baseURL, token: saved.token)
         await adopt(client)
-        state = .signedIn(address: TokenStore.loadAddress() ?? "", displayName: "")
+        state = .signedIn(address: saved.address, displayName: "")
         await loadConversations()
         guard self.client === client else { return }
         await loadMyAliases()
@@ -284,8 +284,7 @@ final class Session {
             cache.clear()
             await adopt(client)
             needsTotp = false
-            TokenStore.save(login.token)
-            TokenStore.saveAddress(login.address)
+            TokenStore.save(.init(token: login.token, address: login.address, server: server))
             // Remembered for the next sign-in: who it was, and behind
             // Face ID, what to send. Kept on the address the server
             // answered with rather than the one that was typed, so a

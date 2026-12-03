@@ -13,51 +13,53 @@ enum TokenStore {
         ? "jp.golia.mailrs.mac-ui-tests" : "jp.golia.mailrs"
     private static let account = "session-token"
 
-    static func save(_ token: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-        var attributes = query
-        attributes[kSecValueData as String] = Data(token.utf8)
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(attributes as CFDictionary, nil)
+    struct SavedSession: Codable, Equatable {
+        let token: String
+        let address: String
+        let server: String
+
+        init(token: String, address: String, server: URL) {
+            self.token = token
+            self.address = address
+            self.server = server.absoluteString
+        }
+
+        func matches(_ endpoint: URL) -> Bool {
+            guard let issuer = ServerAddress.normalise(server),
+                  let requested = ServerAddress.normalise(endpoint.absoluteString) else { return false }
+            return issuer == requested
+        }
     }
 
-    static func load() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    static func save(_ session: SavedSession) {
+        guard let data = try? JSONEncoder().encode(session) else { return }
+        let changes: [String: Any] = [kSecValueData as String: data]
+        let status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+        if status == errSecItemNotFound {
+            var attributes = query
+            attributes[kSecValueData as String] = data
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            SecItemAdd(attributes as CFDictionary, nil)
+        }
+    }
+
+    static func load() -> SavedSession? {
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+        guard SecItemCopyMatching(lookup as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data else { return nil }
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    /// The address is not a secret, but it lives beside the token so the
-    /// two are cleared together — a stale address outliving its session
-    /// is how a sign-in screen ends up prefilled with the wrong account.
-    static func saveAddress(_ address: String) {
-        UserDefaults.standard.set(address, forKey: "signed-in-address")
-    }
-
-    static func loadAddress() -> String? {
-        UserDefaults.standard.string(forKey: "signed-in-address")
+        return try? JSONDecoder().decode(SavedSession.self, from: data)
     }
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: "signed-in-address")
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
         SecItemDelete(query as CFDictionary)
     }
 }
