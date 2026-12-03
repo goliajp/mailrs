@@ -12,6 +12,24 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 - Android excludes local mailbox data and sign-in credentials from cloud
   backups and Android device transfers. Sign in again when setting up a new phone.
 
+### Preparing for 3.0.0
+
+- **Installation administrators have a separate sign-in.** Create the first
+  named administrator on the host, enroll a passkey and verify the owner's
+  encrypted recovery kit. An existing mailbox administrator keeps their
+  mailbox and signs in separately to manage the installation.
+  [Administrator setup and recovery](deploy/self-host/README.md#set-up-the-first-administrator)
+- **Review aliases and automation before upgrading.** Aliases accept incoming
+  mail. Sign in with the primary mailbox address. To send as an alias, grant
+  that address explicitly. Inventory existing agent keys and give each service
+  the mailbox and actions it needs.
+  [Alias review](deploy/self-host/README.md#review-aliases-before-upgrading-from-2x) ·
+  [Key inventory](deploy/self-host/README.md#inventory-legacy-agent-keys-before-upgrading)
+- **Server and Settings share page headers, navigation and responsive tables.**
+  Readers can switch between rendered Markdown, a side-by-side comparison and
+  the original text when a message contains Markdown. Rendering supports
+  tables, links, highlighted code and Mermaid diagrams.
+
 ## Server and client changes since v2.0.0
 
 The following notes cover changes since July 7, 2026. Individual entries
