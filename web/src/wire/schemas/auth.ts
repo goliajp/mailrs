@@ -9,6 +9,20 @@ import { z } from '@/lib/zod'
 
 import { emptyResponseSchema } from './mutations'
 
+export const consoleUrlSchema = z
+  .string()
+  .refine((value) => {
+    try {
+      const url = new URL(value)
+      return url.protocol === 'https:' && !url.username && !url.password
+    } catch {
+      return false
+    }
+  })
+  .optional()
+  .catch(undefined)
+
+
 // ── /auth/oidc/config — public discovery ─────────────────────────
 
 /**
@@ -21,18 +35,7 @@ import { emptyResponseSchema } from './mutations'
 export const oidcConfigSchema = z.object({
   enabled: z.boolean().default(false),
   login_url: z.string().optional(),
-  management_console_url: z
-    .string()
-    .refine((value) => {
-      try {
-        const url = new URL(value)
-        return url.protocol === 'https:' && !url.username && !url.password
-      } catch {
-        return false
-      }
-    })
-    .optional()
-    .catch(undefined),
+  management_console_url: consoleUrlSchema,
   provider_name: z.string().optional(),
   providers: z
     .array(z.object({ id: z.string(), login_url: z.string(), name: z.string() }))
@@ -50,7 +53,7 @@ export const authMeSchema = z.object({
   is_admin: z.boolean().default(false),
   is_reset_issuer: z.boolean().default(false),
   is_super: z.boolean().default(false),
-  management_console_url: z.string().optional(),
+  management_console_url: consoleUrlSchema,
   management_session_required: z.boolean().optional(),
   mock_mail_enabled: z.boolean().default(true),
   permissions: z.array(z.string()).default([]),

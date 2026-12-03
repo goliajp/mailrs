@@ -22,6 +22,7 @@ export type AuthInfo = {
    * people's mail traffic and are for this account only.
    */
   is_super: boolean
+  management_console_url?: string
   mock_mail_enabled?: boolean
   permissions: string[]
   /** Other addresses this account may send as, from `/auth/me`. */

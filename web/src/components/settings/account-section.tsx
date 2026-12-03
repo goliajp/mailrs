@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 
-import { ActionButton, TextField } from '@/components/ui/form-controls'
+import { ActionButton, ActionLink, TextField } from '@/components/ui/form-controls'
 import { Panel } from '@/components/ui/panel'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { type Key, useT } from '@/i18n'
@@ -18,6 +18,7 @@ import {
   wireGetRecoveryEmail,
   wireSetRecoveryEmail,
 } from '@/wire/endpoints/auth'
+import { consoleUrlSchema } from '@/wire/schemas/auth'
 
 import { ConfirmDialog, Field } from './_shared'
 import { RevokeAllAppPasswords } from './app-passwords-card'
@@ -27,6 +28,7 @@ import { MboxImportCard } from './mbox-import-card'
 export function AccountSection() {
   const t = useT()
   const auth = useAtomValue(authAtom)
+  const consoleUrl = consoleUrlSchema.parse(auth?.management_console_url)
   const [pw, setPw] = useState({ confirm: '', current: '', next: '' })
   const [saving, setSaving] = useState(false)
   const [editedRecovery, setEditedRecovery] = useState<string>()
@@ -86,7 +88,10 @@ export function AccountSection() {
   }
 
   return (
-    <SectionPage title={t('settings.cat.account')}>
+    <SectionPage
+      actions={consoleUrl && <ActionLink href={consoleUrl}>{t('adminLogin.title')}</ActionLink>}
+      title={t('settings.cat.account')}
+    >
       <Panel>
         <div className="space-y-3">
           <Field label={t('login.email')}>

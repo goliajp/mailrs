@@ -43,6 +43,16 @@ test.describe('touch sign-in', () => {
   })
 })
 
+test('a signed-in mailbox can open the independent console from account settings', async ({ page }) => {
+  const destination = 'https://operator.example.test/admin/login'
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }))
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ json: { address: 'reader@example.test', management_console_url: destination } })
+  )
+  await page.goto('/settings?tab=account')
+  await expect(page.locator('main a').filter({ hasText: /Administrator sign-in|管理员登录|管理者ログイン/ })).toHaveAttribute('href', destination)
+})
+
 test('a returning mailbox user sees server drafts when the profile cannot be saved', async ({ page }) => {
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem
