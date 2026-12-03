@@ -1159,7 +1159,7 @@ From the kit root, exercise the bundled PostgreSQL installation using a disposab
 python3 scripts/test-self-host.py --kit-backend postgres --pull
 ```
 
-To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version and confirms that mail received after the backup is absent.
+To rehearse a Mailrs upgrade on PostgreSQL 18, supply the application versions and SQL core images from both releases. The exercise checks the original mailbox on the upgraded services, exchanges new mail, then restores the original images and three-volume backup into a fresh project. It checks the original schema version, reconciles a delivery accepted after the backup, and repeats reconciliation to verify that its bytes, flags and internal date survive without duplication.
 
 ```sh
 python3 scripts/test-self-host.py "$old_version" --pg-core-image "$old_pg_image" \

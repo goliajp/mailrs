@@ -1,0 +1,48 @@
+"""Reconcile a known post-upgrade delivery on an isolated rollback mailbox."""
+from dataclasses import dataclass
+import imaplib
+import re
+
+
+@dataclass(frozen=True)
+class Delivery:
+    body: bytes
+    flags: tuple[bytes, ...]
+    date: str
+
+
+def find_delivery(imap, message_id):
+    status, data = imap.uid("SEARCH", None, "HEADER", "Message-ID", message_id)
+    if status != "OK":
+        raise RuntimeError("Cannot inventory the rollback mailbox")
+    uids = data[0].split()
+    if not uids:
+        return None
+    if len(uids) != 1:
+        raise RuntimeError("Ambiguous post-upgrade delivery")
+    status, rows = imap.uid("FETCH", uids[0], "(FLAGS INTERNALDATE BODY.PEEK[])")
+    if status != "OK":
+        raise RuntimeError("Cannot read the rollback delivery")
+    literals = [row for row in rows if isinstance(row, tuple)]
+    if len(literals) != 1:
+        raise RuntimeError("Expected one complete message literal")
+    # IMAP servers may return FLAGS and INTERNALDATE after the body literal.
+    metadata = b" ".join(row[0] if isinstance(row, tuple) else row for row in rows if row)
+    date = re.search(rb'\bINTERNALDATE ("[^"]+")', metadata, re.IGNORECASE)
+    if not date or not re.search(rb'\bFLAGS\s+\(', metadata, re.IGNORECASE):
+        raise RuntimeError("Post-upgrade delivery lacks its date or flags")
+    flags = tuple(sorted(f for f in imaplib.ParseFlags(metadata) if f.lower() != b"\\recent"))
+    return Delivery(literals[0][1], flags, date[1].decode("ascii"))
+
+
+def reconcile_delivery(imap, folder, message_id, saved):
+    if imap.select(folder)[0] != "OK":
+        raise RuntimeError("Cannot select rollback target folder")
+    current = find_delivery(imap, message_id)
+    if current is None:
+        flags = b"(" + b" ".join(saved.flags) + b")"
+        if imap.append(folder, flags, saved.date, saved.body)[0] != "OK":
+            raise RuntimeError("Cannot restore post-upgrade delivery")
+        current = find_delivery(imap, message_id)
+    if current != saved:
+        raise RuntimeError("Rollback did not preserve message content, flags and internal date")

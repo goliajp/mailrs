@@ -51,6 +51,7 @@ FILES = (
     "scripts/self_host_tls.py",
     "scripts/self_host_dav.py",
     "scripts/self_host_service_consent.py",
+    "scripts/self_host_rollback.py",
     "scripts/self_host_drafts.py",
     "scripts/self_host_app_password.py",
     "scripts/self_host_authenticator.py",

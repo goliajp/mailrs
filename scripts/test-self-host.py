@@ -39,6 +39,7 @@ from self_host_browser import browser_check
 from self_host_authenticator import enroll_management
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 import self_host_service_consent
+from self_host_rollback import find_delivery, reconcile_delivery
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -1879,6 +1880,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         send_reply(stack, password, tls, after_upgrade_id)
         if verify_forwards:
             check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid, subject="Forwarding check"))
+        with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
+            imap.login(ADDRESS, password)
+            read_delivery(imap, after_upgrade_id)
+            post_upgrade_delivery = find_delivery(imap, after_upgrade_id)
+            if post_upgrade_delivery is None:
+                raise RuntimeError("Upgraded mailbox lost its new delivery before rollback")
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
     volume_backup(restored, "preflight", backup, expected_domain="example.test", expected_project=stack.project)
@@ -2016,11 +2023,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if upgrade_to:
         with imaplib.IMAP4_SSL("localhost", restored.port("core", 993), ssl_context=tls, timeout=10) as imap:
             imap.login(ADDRESS, password)
-            imap.select("INBOX", readonly=True)
-            status, matches = imap.uid("SEARCH", None, "HEADER", "Message-ID", after_upgrade_id)
-            if status != "OK" or matches != [b""]:
-                raise RuntimeError("rollback did not return to the pre-upgrade mailbox")
-        print(f"Rolled back to {restored.env['MAILRS_VERSION']} using the pre-upgrade backup.", flush=True)
+            for _ in range(2):
+                reconcile_delivery(imap, "INBOX", after_upgrade_id, post_upgrade_delivery)
+        print(f"Rolled back to {restored.env['MAILRS_VERSION']} and reconciled post-upgrade delivery twice without duplication.", flush=True)
     restored_id = f"<{secrets.token_hex(12)}@sender.example.test>"
     deliver_from_peer(restored, password, tls, restored_id)
     send_reply(restored, password, tls, restored_id)
