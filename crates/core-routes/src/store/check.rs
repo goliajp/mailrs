@@ -297,6 +297,11 @@ pub async fn check_account_store<S: super::AccountStore>(store: &S, address: &st
         .await
         .unwrap()
         .expect("the new account is not found");
+    let identity = made
+        .public
+        .identity
+        .expect("new directory account has stable IDs");
+    assert_ne!(identity.principal_id.0, identity.mailbox_id.0);
     assert_eq!(made.public.display_name, "Check");
     assert_eq!(made.public.domain, domain);
     assert!(made.public.active, "a new account is inactive");
@@ -322,6 +327,7 @@ pub async fn check_account_store<S: super::AccountStore>(store: &S, address: &st
         assert!(store.patch_account(address, p).await.unwrap());
     }
     let a = store.account(address).await.unwrap().unwrap();
+    assert_eq!(a.public.identity, Some(identity));
     assert_eq!(a.public.display_name, "Renamed");
     assert_eq!(a.public.quota_bytes, 2048);
     assert_eq!(a.public.recovery_email.as_deref(), Some("back@up.test"));
@@ -349,6 +355,7 @@ pub async fn check_account_store<S: super::AccountStore>(store: &S, address: &st
             .unwrap()
     );
     let a = store.account(address).await.unwrap().unwrap();
+    assert_eq!(a.public.identity, Some(identity));
     assert_eq!(a.password_hash.as_deref(), Some("hash-2"));
     assert_eq!(
         a.public.password_cleared_at, None,

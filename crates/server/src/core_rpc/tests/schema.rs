@@ -145,3 +145,27 @@ async fn removing_a_hosted_domain_preserves_its_directory_and_mail_after_upgrade
     directory.add_domain("sample.test", 0).await.unwrap();
     assert_eq!(directory.domain_names().await.unwrap(), ["sample.test"]);
 }
+
+#[tokio::test]
+async fn version_76_accounts_keep_their_data_and_start_without_an_identity_mapping() {
+    let (_db, pool) = empty_db().await;
+    sqlx::raw_sql(
+        "CREATE TABLE schema_version(version INTEGER NOT NULL);
+         INSERT INTO schema_version VALUES (76);
+         CREATE TABLE accounts(address TEXT PRIMARY KEY, password_hash TEXT NOT NULL);
+         INSERT INTO accounts VALUES ('legacy@example.test','stored');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    ensure(&pool).await.unwrap();
+    ensure(&pool).await.unwrap();
+    let (hash, owner, mailbox): (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT password_hash,principal_id,mailbox_resource_id FROM accounts WHERE address=$1",
+    )
+    .bind("legacy@example.test")
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((hash.as_str(), owner, mailbox), ("stored", None, None));
+}

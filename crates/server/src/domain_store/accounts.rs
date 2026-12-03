@@ -1,5 +1,6 @@
 //! Account CRUD handlers + L3 in-process cache pre-load.
 
+use mailrs_core_api::method::admin::AccountIdentity;
 use std::time::Instant;
 
 use super::{Account, CACHE_TTL_SECS, CachedAccount, DomainStore, Result};
@@ -11,7 +12,7 @@ impl DomainStore {
         let rows = sqlx::query_as::<_, AccountRow>(
             "SELECT address, domain, display_name, active, \
              EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, password_hash, recovery_email, \
-             password_cleared_at, password_cleared_by \
+             password_cleared_at, password_cleared_by, principal_id, mailbox_resource_id \
              FROM accounts WHERE deleted_at IS NULL",
         )
         .fetch_all(pool)
@@ -19,7 +20,13 @@ impl DomainStore {
 
         if let Ok(rows) = rows {
             for row in rows {
-                let (account, password_hash) = account_of(row);
+                let (account, password_hash) = match account_of(row) {
+                    Ok(account) => account,
+                    Err(e) => {
+                        tracing::error!(error = %e, "account cache preload skipped damaged row");
+                        continue;
+                    }
+                };
                 self.account_cache.insert(
                     account.address.clone(),
                     CachedAccount {
@@ -37,13 +44,15 @@ impl DomainStore {
         let rows = sqlx::query_as::<_, AccountRow>(
             "SELECT address, domain, display_name, active, \
              EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, password_hash, recovery_email, \
-             password_cleared_at, password_cleared_by \
+             password_cleared_at, password_cleared_by, principal_id, mailbox_resource_id \
              FROM accounts WHERE deleted_at IS NULL ORDER BY address",
         )
         .fetch_all(pool)
         .await?;
 
-        Ok(rows.into_iter().map(|row| account_of(row).0).collect())
+        rows.into_iter()
+            .map(|row| account_of(row).map(|r| r.0))
+            .collect()
     }
 
     pub async fn add_account(
@@ -55,9 +64,10 @@ impl DomainStore {
         _now: i64,
     ) -> Result<bool> {
         let pool = self.pg()?;
+        let identity = AccountIdentity::generate();
         let inserted: Option<(bool, i64, i64, String)> = sqlx::query_as(
-            "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes) \
-             VALUES ($1, $2, $3, $4, $5) \
+            "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes, principal_id, mailbox_resource_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
              ON CONFLICT (address) DO NOTHING \
              RETURNING active, EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, recovery_email",
         )
@@ -66,6 +76,8 @@ impl DomainStore {
         .bind(display_name)
         .bind(password_hash)
         .bind(mailrs_core_api::method::admin::DEFAULT_QUOTA_BYTES)
+        .bind(identity.principal_id.0.to_string())
+        .bind(identity.mailbox_id.0.to_string())
         .fetch_optional(pool)
         .await?;
 
@@ -75,6 +87,7 @@ impl DomainStore {
 
         // update caches with actual PG state
         let account = Account {
+            identity: Some(identity),
             address: address.to_string(),
             domain: domain.to_string(),
             display_name: display_name.to_string(),
@@ -132,7 +145,7 @@ impl DomainStore {
             let row = sqlx::query_as::<_, AccountRow>(
                 "SELECT address, domain, display_name, active, \
                  EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, password_hash, recovery_email, \
-                 password_cleared_at, password_cleared_by \
+                 password_cleared_at, password_cleared_by, principal_id, mailbox_resource_id \
                  FROM accounts WHERE address = $1 AND deleted_at IS NULL",
             )
             .bind(address)
@@ -140,7 +153,7 @@ impl DomainStore {
             .await?;
 
             if let Some(row) = row {
-                let (account, hash) = account_of(row);
+                let (account, hash) = account_of(row)?;
                 let cached = CachedAccount {
                     account: account.clone(),
                     password_hash: hash.clone(),
@@ -290,9 +303,11 @@ type AccountRow = (
     String,
     Option<i64>,
     Option<String>,
+    Option<String>,
+    Option<String>,
 );
 
-fn account_of(row: AccountRow) -> (Account, String) {
+fn account_of(row: AccountRow) -> Result<(Account, String)> {
     let (
         address,
         domain,
@@ -304,8 +319,15 @@ fn account_of(row: AccountRow) -> (Account, String) {
         recovery_email,
         password_cleared_at,
         password_cleared_by,
+        principal_id,
+        mailbox_resource_id,
     ) = row;
     let account = Account {
+        identity: AccountIdentity::from_columns(
+            principal_id.as_deref(),
+            mailbox_resource_id.as_deref(),
+        )
+        .map_err(super::StoreError::AccountIdentity)?,
         address,
         domain,
         display_name,
@@ -316,5 +338,5 @@ fn account_of(row: AccountRow) -> (Account, String) {
         password_cleared_at,
         password_cleared_by,
     };
-    (account, password_hash)
+    Ok((account, password_hash))
 }

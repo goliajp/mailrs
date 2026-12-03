@@ -20,6 +20,8 @@ pub const PATH_DELETE_WEBHOOK: &str = "/v1/admin/webhook-subscriptions/{id}";
 /// One row in the accounts table — public shape (no password hash).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountWire {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<super::AccountIdentity>,
     pub address: UserAddress,
     pub domain: String,
     pub display_name: String,

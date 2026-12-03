@@ -52,7 +52,12 @@ async fn the_operator_clears_alike_on_both_cores() {
         "get_account_with_hash after the operator's clearing",
         cores.fastcore.get_account_with_hash(ALICE).await,
         cores.pg_core.get_account_with_hash(ALICE).await,
-        &["created_at", "password_cleared_at"],
+        &[
+            "created_at",
+            "password_cleared_at",
+            "principal_id",
+            "mailbox_id",
+        ],
     );
     let (acct, _) = after.expect("both answered");
     assert_eq!(acct.password_hash.as_deref(), Some(""));

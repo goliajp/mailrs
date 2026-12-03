@@ -7,6 +7,7 @@
 //! **are** the wire contract, so moving one between files must not move
 //! it in any caller's path.
 
+mod account_identity;
 mod account_purge;
 mod credentials;
 mod directory;
@@ -20,6 +21,7 @@ mod sent_to;
 mod usage_drift;
 mod userdata;
 
+pub use account_identity::*;
 pub use account_purge::*;
 pub use credentials::*;
 pub use directory::*;

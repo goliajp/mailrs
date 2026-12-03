@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use crate::pg::BackendPool;
 use dashmap::DashMap;
+use mailrs_core_api::method::admin::AccountIdentity;
 use serde::Serialize;
 
 // DomainStore — split across submodules in this directory:
@@ -44,6 +45,8 @@ pub struct Domain {
 
 #[derive(Debug, Serialize, Clone)]
 pub struct Account {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<AccountIdentity>,
     pub address: String,
     pub domain: String,
     pub display_name: String,
@@ -71,6 +74,7 @@ pub(super) type Result<T> = std::result::Result<T, StoreError>;
 
 #[derive(Debug)]
 pub enum StoreError {
+    AccountIdentity(&'static str),
     Pg(sqlx::Error),
     Unavailable,
 }
@@ -78,6 +82,9 @@ pub enum StoreError {
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            StoreError::AccountIdentity(reason) => {
+                write!(f, "invalid stored account identity: {reason}")
+            }
             StoreError::Pg(e) => write!(f, "database error: {e}"),
             StoreError::Unavailable => write!(f, "storage unavailable"),
         }
@@ -192,6 +199,8 @@ impl<'de> serde::Deserialize<'de> for Account {
     ) -> std::result::Result<Self, D::Error> {
         #[derive(serde::Deserialize)]
         struct Helper {
+            #[serde(default)]
+            identity: Option<AccountIdentity>,
             address: String,
             domain: String,
             display_name: String,
@@ -207,6 +216,7 @@ impl<'de> serde::Deserialize<'de> for Account {
         }
         let h = Helper::deserialize(deserializer)?;
         Ok(Account {
+            identity: h.identity,
             address: h.address,
             domain: h.domain,
             display_name: h.display_name,
@@ -227,6 +237,7 @@ mod tests {
     // helper to build an Account with sensible defaults
     fn make_account(address: &str) -> Account {
         Account {
+            identity: None,
             address: address.to_string(),
             domain: "example.com".to_string(),
             display_name: "Test User".to_string(),
@@ -309,6 +320,7 @@ mod tests {
     #[test]
     fn account_serialize_all_fields() {
         let account = Account {
+            identity: None,
             address: "full@example.com".into(),
             domain: "example.com".into(),
             display_name: "Full Account".into(),

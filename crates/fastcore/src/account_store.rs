@@ -63,6 +63,7 @@ impl AccountStore for FastcoreState {
 
     async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<bool> {
         let blob = serde_json::json!({
+            "identity": mailrs_core_api::method::admin::AccountIdentity::generate(),
             "address": new.address,
             "domain": new.domain,
             "display_name": new.display_name,

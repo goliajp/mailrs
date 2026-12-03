@@ -11,6 +11,8 @@ CREATE TABLE domains (
 );
 
 CREATE TABLE accounts (
+    principal_id TEXT UNIQUE,
+    mailbox_resource_id TEXT UNIQUE,
     address TEXT PRIMARY KEY,
     domain TEXT NOT NULL REFERENCES domains(name) ON DELETE CASCADE,
     display_name TEXT NOT NULL DEFAULT '',
@@ -1035,4 +1037,4 @@ CREATE TABLE IF NOT EXISTS folder_body_removals (
     PRIMARY KEY (user_address, maildir_id)
 );
 
-INSERT INTO schema_version (version) VALUES (76);
+INSERT INTO schema_version (version) VALUES (77);

@@ -10,7 +10,13 @@ use super::harness::{Cores, Diffs, FASTCORE_KEVY, PG_CORE_KEVY};
 use super::{ALICE, BOB, DOMAIN};
 
 /// Ids and times each store mints for itself.
-const MINTED: &[&str] = &["id", "created_at", "updated_at"];
+const MINTED: &[&str] = &[
+    "id",
+    "created_at",
+    "updated_at",
+    "principal_id",
+    "mailbox_id",
+];
 
 pub(super) async fn seed(c: &Cores, d: &mut Diffs) {
     d.both(
@@ -177,7 +183,12 @@ async fn cleared(c: &Cores, d: &mut Diffs) {
         "get_account_with_hash after clear",
         fc.get_account_with_hash(BOB).await,
         pg.get_account_with_hash(BOB).await,
-        &["password_cleared_at", "created_at"],
+        &[
+            "password_cleared_at",
+            "created_at",
+            "principal_id",
+            "mailbox_id",
+        ],
     ) {
         for (core, got) in [("fastcore", a), ("pg-core", b)] {
             let ok = got.password_hash.as_deref() == Some("")

@@ -12,6 +12,7 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
 
 fn wire(a: Account) -> AccountWire {
     AccountWire {
+        identity: a.identity,
         address: a.address,
         domain: a.domain,
         display_name: a.display_name,

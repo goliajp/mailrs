@@ -10,6 +10,7 @@ use crate::method::admin::*;
 fn account_serde_with_hash_flatten() {
     let a = AccountWithHashWire {
         public: AccountWire {
+            identity: None,
             address: "u@x.com".into(),
             domain: "x.com".into(),
             display_name: "User".into(),
