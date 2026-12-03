@@ -131,7 +131,7 @@ pub(crate) async fn send_message(
             &service.service_id,
             "mail.send.service",
             &message_id,
-            &serde_json::json!({"credential_id":service.credential_id,"grant_id":service.grant_id,
+            &serde_json::json!({"request_id":service.request_id,"credential_id":service.credential_id,"grant_id":service.grant_id,
                 "mailbox_id":service.mailbox_id,"from":from})
             .to_string(),
         )?;

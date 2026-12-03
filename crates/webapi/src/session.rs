@@ -485,8 +485,16 @@ pub async fn session_auth_middleware(
         {
             return Err(StatusCode::UNAUTHORIZED);
         }
-        service::authorize(&state, &mut req, token).await?;
-        return Ok(next.run(req).await);
+        let request_id = service::authorize(&state, &mut req, token).await?;
+        let mut response = next.run(req).await;
+        response.headers_mut().insert(
+            "x-request-id",
+            request_id
+                .to_string()
+                .parse()
+                .expect("UUID is a valid HTTP header"),
+        );
+        return Ok(response);
     }
 
     // agent API key (mk_…) — machine callers with no browser session

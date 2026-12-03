@@ -7,6 +7,7 @@ use mailrs_core_sidestate::installation::service_grants::{Action, credentials};
 
 #[derive(Clone)]
 pub(crate) struct ServiceCaller {
+    pub request_id: uuid::Uuid,
     pub read_content: bool,
     pub send_as: Vec<String>,
     pub service_id: String,
@@ -19,7 +20,7 @@ pub(super) async fn authorize(
     state: &WebState,
     req: &mut Request,
     token: String,
-) -> Result<(), StatusCode> {
+) -> Result<uuid::Uuid, StatusCode> {
     let access = tokio::task::spawn_blocking(move || {
         crate::kevy_pool::with_conn(|db| credentials::resolve(db, &token))
     })
@@ -47,7 +48,9 @@ pub(super) async fn authorize(
     }
     check_mailbox_binding(state, &access.address, Some(access.grant.owner)).await?;
     permit_mailbox_request(req, Some(access.grant.owner))?;
+    let request_id = uuid::Uuid::new_v4();
     let caller = ServiceCaller {
+        request_id,
         read_content: access.grant.actions.contains(&Action::ReadConversation),
         send_as: access.grant.send_as,
         service_id: access.grant.service_id,
@@ -57,7 +60,7 @@ pub(super) async fn authorize(
     };
     if action != Action::SendMail {
         let detail = serde_json::json!({
-            "action": action, "credential_id": caller.credential_id,
+            "action": action, "request_id": request_id, "credential_id": caller.credential_id,
             "grant_id": caller.grant_id, "resource": req.uri().path()
         });
         crate::handlers::audit::record_required(
@@ -69,5 +72,5 @@ pub(super) async fn authorize(
     }
     req.extensions_mut().insert(caller);
     req.extensions_mut().insert(AuthedUser(access.address));
-    Ok(())
+    Ok(request_id)
 }

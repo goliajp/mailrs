@@ -214,10 +214,26 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
         .0,
         403
     );
-    let (code, receipt) = live
-        .call(Method::POST, compose, key, Some(ada.clone()))
-        .await;
-    assert_eq!(code, 200, "{receipt}");
+    let response = live
+        .http
+        .post(format!("{}{compose}", live.base))
+        .bearer_auth(key)
+        .json(&ada)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let request_id = response.headers()["x-request-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        uuid::Uuid::parse_str(&request_id)
+            .unwrap()
+            .get_version_num(),
+        4
+    );
+    let receipt: serde_json::Value = response.json().await.unwrap();
     let facts = live.audit_facts("mail.send.service");
     let mut matching = facts
         .iter()
@@ -228,6 +244,7 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
     assert!(matching.next().is_none(), "duplicate service send audit");
     assert_eq!(fact["actor"], service);
     let detail: serde_json::Value = serde_json::from_str(fact["detail"].as_str().unwrap()).unwrap();
+    assert_eq!(detail["request_id"], request_id);
     assert_eq!(detail["from"], "Ada <ada@example.test>");
     assert_eq!(detail["credential_id"], issued["credential_id"]);
     assert_eq!(detail["grant_id"], granted["id"]);
