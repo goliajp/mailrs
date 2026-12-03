@@ -537,7 +537,7 @@ def management_headers(stack, cookie, origin):
     return headers, session["id"]
 
 
-def check_receive_only_alias(stack, admin_token, admin_password, member_password, tls):
+def check_receive_only_alias(stack, admin_token, admin_password, member_password, tls, check_pop3):
     alias = "receive-only@" + stack.env["MAILRS_DOMAIN"]
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
@@ -564,7 +564,32 @@ def check_receive_only_alias(stack, admin_token, admin_password, member_password
             else:
                 if address == alias:
                     raise RuntimeError("SMTP submission accepted a receive-only alias")
-    print("Verified delivery through the alias and SMTP sign-in only with the primary address.", flush=True)
+        with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+            try:
+                imap.login(address, member_password)
+            except imaplib.IMAP4.error as error:
+                if address != alias or "invalid credentials" not in str(error).lower():
+                    raise
+            else:
+                if address == alias:
+                    raise RuntimeError("IMAP login accepted a receive-only alias")
+        if check_pop3:
+            client = poplib.POP3_SSL("localhost", stack.port("core", 995), context=tls, timeout=10)
+            try:
+                client.user(address)
+                try:
+                    client.pass_(member_password)
+                except poplib.error_proto as error:
+                    if address != alias or "invalid credentials" not in str(error).lower():
+                        raise
+                else:
+                    if address == alias:
+                        raise RuntimeError("POP3 login accepted a receive-only alias")
+                client.quit()
+            finally:
+                client.close()
+    protocols = "SMTP, IMAP and POP3" if check_pop3 else "SMTP and IMAP"
+    print(f"Verified alias delivery and primary-only {protocols} login.", flush=True)
 
 
 def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
@@ -1708,7 +1733,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         admin_token, member_password, member_message, revoked_member_token, admin_password = check_admin_setup(stack, token, tls, check_browser)
         grant = verify_admin_access(stack, token, admin_token, revoked_member_token)
         if running_major(stack) == 3:
-            check_receive_only_alias(stack, admin_token, admin_password, member_password, tls)
+            check_receive_only_alias(stack, admin_token, admin_password, member_password, tls, check_pop3)
     with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
         imap.login(ADDRESS, password)
         if imap.append("INBOX", None, None, message)[0] != "OK":
@@ -1893,7 +1918,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             if verify_admin_access(stack, token, admin_token, revoked_member_token) != grant:
                 raise RuntimeError("upgrade changed the original administrator grant audit entry")
             if running_major(stack) == 3:
-                check_receive_only_alias(stack, admin_token, admin_password, member_password, tls)
+                check_receive_only_alias(stack, admin_token, admin_password, member_password, tls, check_pop3)
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
         if check_pop3 and pop3_delivery_id(stack, password, tls, delivered) != pop_id:
             raise RuntimeError("upgrade changed the delivered message’s POP3 unique ID")
