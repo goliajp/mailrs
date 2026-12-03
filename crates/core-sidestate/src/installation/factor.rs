@@ -10,8 +10,7 @@ fn malformed() -> io::Error {
 fn conflict() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "factor changed")
 }
-fn latest(db: &mut Connection, key: &str) -> io::Result<Option<(u64, Vec<u8>)>> {
-    let stream = format!("{key}:revision");
+fn latest(db: &mut Connection, stream: &str) -> io::Result<Option<(u64, Vec<u8>)>> {
     let replies = db.pipeline(|p| {
         p.cmd(&[b"XREVRANGE", stream.as_bytes(), b"+", b"-", b"COUNT", b"1"]);
     })?;
@@ -42,7 +41,11 @@ fn latest(db: &mut Connection, key: &str) -> io::Result<Option<(u64, Vec<u8>)>> 
 }
 
 pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Vec<u8>>)> {
-    let Some((revision, value)) = latest(db, key)? else {
+    let revision = match latest(db, &format!("{{admin:audit_log}}:{key}:revision"))? {
+        Some(revision) => Some(revision),
+        None => latest(db, &format!("{key}:revision"))?,
+    };
+    let Some((revision, value)) = revision else {
         return Ok((0, db.get(key.as_bytes())?));
     };
     let material = match value.split_first() {
@@ -62,8 +65,10 @@ pub(super) fn replace(
     revision: u64,
     data: &[u8],
     ttl: Option<Duration>,
+    audit: Option<&[u8]>,
 ) -> io::Result<()> {
-    let stream = format!("{key}:revision");
+    use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
+    let stream = format!("{{admin:audit_log}}:{key}:revision");
     let next = revision.checked_add(1).ok_or_else(malformed)?;
     let id = format!("{next}-0");
     let mut pointer = vec![0];
@@ -75,20 +80,46 @@ pub(super) fn replace(
     } else {
         data
     };
+    // LLEN checks the log type before changing the factor. A stale XADD ID
+    // stops the script before the caller's audit fact is appended.
+    const AUDITED: &[u8] = br#"
+redis.call('LLEN', KEYS[2])
+local stored = redis.call('XADD', KEYS[1], 'MAXLEN', 1, ARGV[1], 'state', ARGV[2])
+local length = redis.call('LPUSH', KEYS[2], ARGV[3])
+if length > tonumber(ARGV[4]) then redis.call('LTRIM', KEYS[2], 0, ARGV[5]) end
+return stored
+"#;
     let replies = db.pipeline(|p| {
-        p.cmd(&[
-            b"XADD",
-            stream.as_bytes(),
-            b"MAXLEN",
-            b"1",
-            id.as_bytes(),
-            b"state",
-            value,
-        ]);
+        if let Some(row) = audit {
+            p.cmd(&[
+                b"EVAL",
+                AUDITED,
+                b"2",
+                stream.as_bytes(),
+                AUDIT_LOG,
+                id.as_bytes(),
+                value,
+                row,
+                (CAP + CAP / 10).to_string().as_bytes(),
+                (CAP - 1).to_string().as_bytes(),
+            ]);
+        } else {
+            p.cmd(&[
+                b"XADD",
+                stream.as_bytes(),
+                b"MAXLEN",
+                b"1",
+                id.as_bytes(),
+                b"state",
+                value,
+            ]);
+        }
     })?;
     match replies.as_slice() {
         [Reply::Bulk(stored)] if stored == id.as_bytes() => Ok(()),
-        [Reply::Error(_)] if latest(db, key)?.is_some_and(|(v, _)| v >= next) => Err(conflict()),
+        [Reply::Error(_)] if latest(db, &stream)?.is_some_and(|(v, _)| v >= next) => {
+            Err(conflict())
+        }
         _ => Err(io::Error::other("could not commit factor revision")),
     }
 }

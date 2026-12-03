@@ -50,7 +50,7 @@ pub fn issue(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     if previous.is_some_and(|v| !matches!(v.first().copied(), Some(GRANT | CEREMONY))) {
         return Err(invalid());
     }
-    store_grant(db, &key, rev, token)
+    store_grant(db, &key, rev, token, None)
 }
 
 /// The host can replace an enrolled factor with a one-use enrollment grant.
@@ -62,26 +62,32 @@ pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     if !previous.is_some_and(|v| v.first() == Some(&REGISTERED)) {
         return Err(invalid());
     }
-    store_grant(db, &key, rev, token)?;
-    crate::families::audit::append(
+    let row = crate::families::audit::prepare(
         db,
         "installation-owner",
         "management.factor.recover",
         &record.id,
         "host recovery grant issued",
         chrono::Utc::now().timestamp(),
-    )
+    )?;
+    store_grant(db, &key, rev, token, Some(&row))
 }
 
 /// Prepare a grant before publishing the newly minted, unreachable administrator ID.
 pub(super) fn prime(db: &mut Connection, admin: &Administrator, token: &str) -> io::Result<()> {
-    store_grant(db, &factor_key(admin), 0, token)
+    store_grant(db, &factor_key(admin), 0, token, None)
 }
 
-fn store_grant(db: &mut Connection, key: &str, rev: u64, token: &str) -> io::Result<()> {
+fn store_grant(
+    db: &mut Connection,
+    key: &str,
+    rev: u64,
+    token: &str,
+    audit: Option<&[u8]>,
+) -> io::Result<()> {
     let mut stored = vec![GRANT];
     stored.extend_from_slice(&digest(token)?);
-    factor::replace(db, key, rev, &stored, Some(Duration::from_secs(600)))
+    factor::replace(db, key, rev, &stored, Some(Duration::from_secs(600)), audit)
 }
 
 /// Replace the host proof with a server-only ceremony. Reissuing the host
@@ -105,7 +111,7 @@ pub fn begin<T>(
     if factor::read(db, &key)? != (rev, stored) {
         return Err(invalid());
     }
-    factor::replace(db, &key, rev, &saved, Some(Duration::from_secs(300)))?;
+    factor::replace(db, &key, rev, &saved, Some(Duration::from_secs(300)), None)?;
     Ok(response)
 }
 
@@ -129,5 +135,5 @@ pub fn finish(
     if factor::read(db, &key)? != (rev, stored) {
         return Err(invalid());
     }
-    factor::replace(db, &key, rev, &registered, None)
+    factor::replace(db, &key, rev, &registered, None, None)
 }

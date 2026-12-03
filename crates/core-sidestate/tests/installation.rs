@@ -147,7 +147,11 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
         ErrorKind::PermissionDenied
     );
     assert!(finish(&mut db, "owner", |_, _| Ok(vec![2])).is_err());
-    assert_eq!(db.ttl_ms(format!("{key}:revision").as_bytes()).unwrap(), -1);
+    assert_eq!(
+        db.ttl_ms(format!("{{admin:audit_log}}:{key}:revision").as_bytes())
+            .unwrap(),
+        -1
+    );
     assert!(issue(&mut db, "owner", &new).is_err());
 }
 
@@ -225,4 +229,56 @@ async fn a_directory_write_requires_a_writable_audit_log() {
     assert_eq!(facts[1].target, delegated.id);
     assert_eq!(facts[1].actor, owner);
     assert_eq!(facts[2].target, second.id);
+}
+
+#[tokio::test]
+async fn factor_recovery_and_revocation_require_their_audit_fact() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use mailrs_core_sidestate::{
+        installation::{enrollment, login},
+        keys::admin::AUDIT_LOG,
+    };
+
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let mut db = Connection::connect(&url).unwrap();
+    let owner = initialize(&mut db, "owner").unwrap();
+    let old_stream = format!(
+        "management:v3:first-factor:{}:{}:revision",
+        owner.installation_id, owner.founding_admin_id
+    );
+    let registered = b"\x03{\"session_generation\":\"original\"}";
+    db.pipeline(|p| {
+        p.cmd(&[b"XADD", old_stream.as_bytes(), b"7-0", b"state", registered]);
+    })
+    .unwrap();
+    let grant = URL_SAFE_NO_PAD.encode([19; 32]);
+    db.set(AUDIT_LOG, b"wrong list type").unwrap();
+    assert!(login::revoke_sessions(&mut db, "owner").is_err());
+    assert!(enrollment::recover(&mut db, "owner", &grant).is_err());
+    assert_eq!(
+        login::registered(&mut db, "owner").unwrap().1,
+        registered[1..]
+    );
+    db.del(&[AUDIT_LOG]).unwrap();
+    login::revoke_sessions(&mut db, "owner").unwrap();
+    assert_ne!(
+        login::registered(&mut db, "owner").unwrap().1,
+        registered[1..]
+    );
+    enrollment::recover(&mut db, "owner", &grant).unwrap();
+    assert!(login::registered(&mut db, "owner").is_err());
+    let facts: Vec<mailrs_core_sidestate::families::audit::AuditFact> = db
+        .lrange(AUDIT_LOG, 0, -1)
+        .unwrap()
+        .iter()
+        .map(|bytes| serde_json::from_slice(bytes).unwrap())
+        .collect();
+    assert_eq!(facts.len(), 2);
+    assert_eq!(facts[0].action, "management.factor.recover");
+    assert_eq!(facts[1].action, "management.sessions.revoke");
+    assert!(
+        facts
+            .iter()
+            .all(|fact| fact.target == owner.founding_admin_id)
+    );
 }

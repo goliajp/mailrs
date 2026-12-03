@@ -29,6 +29,16 @@ pub fn update_factor(
     snapshot: &[u8],
     updated: &[u8],
 ) -> io::Result<()> {
+    commit_factor(db, admin, snapshot, updated, None)
+}
+
+fn commit_factor(
+    db: &mut Connection,
+    admin: &Administrator,
+    snapshot: &[u8],
+    updated: &[u8],
+    audit: Option<&[u8]>,
+) -> io::Result<()> {
     let key = factor_key(admin);
     let (rev, value) = factor::read(db, &key)?;
     if !value
@@ -43,7 +53,7 @@ pub fn update_factor(
     }
     let mut value = vec![REGISTERED];
     value.extend_from_slice(updated);
-    factor::replace(db, &key, rev, &value, None)
+    factor::replace(db, &key, rev, &value, None, audit)
 }
 
 /// Revoke all sessions and unfinished assertions for the named principal.
@@ -74,8 +84,7 @@ fn revoke(
 ) -> io::Result<()> {
     let mut doc: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(raw)?;
     doc.insert("session_generation".into(), super::new_id()?.into());
-    update_factor(db, admin, &Sha256::digest(raw), &serde_json::to_vec(&doc)?)?;
-    crate::families::audit::append(
+    let row = crate::families::audit::prepare(
         db,
         actor,
         "management.sessions.revoke",
@@ -83,7 +92,13 @@ fn revoke(
         source,
         chrono::Utc::now().timestamp(),
     )?;
-    Ok(())
+    commit_factor(
+        db,
+        admin,
+        &Sha256::digest(raw),
+        &serde_json::to_vec(&doc)?,
+        Some(&row),
+    )
 }
 
 pub fn host_revoke_sessions(name: &str) -> std::process::ExitCode {
