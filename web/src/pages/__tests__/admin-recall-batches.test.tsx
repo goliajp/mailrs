@@ -265,7 +265,8 @@ describe('who sees the recall batches page', () => {
     'hides recall from mailbox administrators and domain delegates (%s)',
     (role) => {
       sidebar(role)
-      expect(screen.getAllByText('账号').length).toBeGreaterThan(0)
+      if (role === 'domains') expect(screen.getByText('账号')).toBeVisible()
+      else expect(screen.queryByText('账号')).toBeNull()
       expect(screen.queryAllByText('撤回批次')).toEqual([])
     }
   )
