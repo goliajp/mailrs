@@ -13,8 +13,16 @@ const browser = await chromium.launch({
   ],
 })
 let stage = 'open management enrollment'
+let lastManagementResponse = 'none'
 try {
   const page = await browser.newPage()
+  // Report a sanitized stage before the parent process reaches its deadline.
+  page.setDefaultTimeout(15_000)
+  page.on('response', response => {
+    const url = new URL(response.url())
+    if (url.origin === origin && /^\/api\/management\/(enrollment|login)\/(start|finish)$/.test(url.pathname))
+      lastManagementResponse = url.pathname + ' HTTP ' + response.status()
+  })
   const session = await page.context().newCDPSession(page)
   await session.send('WebAuthn.enable')
   const { authenticatorId } = await session.send('WebAuthn.addVirtualAuthenticator', { options: {
@@ -192,7 +200,7 @@ try {
   }
 } catch {
   // Browser action diagnostics can include the enrollment grant.
-  throw new Error(`Management installation check failed during: ${stage}`)
+  throw new Error(`Management installation check failed during: ${stage} (last authentication response: ${lastManagementResponse})`)
 } finally {
   await browser.close()
 }
