@@ -95,13 +95,38 @@ impl Directory for PgDirectory {
         self.open(user, protocol).await
     }
 
-    async fn open(&self, user: &str, _: Protocol) -> Result<Option<Self::Account>> {
+    async fn open(&self, user: &str, protocol: Protocol) -> Result<Option<Self::Account>> {
+        self.open_checked(user, protocol, None).await
+    }
+
+    async fn open_for_device(
+        &self,
+        user: &str,
+        protocol: Protocol,
+        owner: Option<[String; 2]>,
+    ) -> Result<Option<Self::Account>> {
+        self.open_checked(user, protocol, Some(owner)).await
+    }
+}
+
+impl PgDirectory {
+    async fn open_checked(
+        &self,
+        user: &str,
+        _protocol: Protocol,
+        device: Option<Option<[String; 2]>>,
+    ) -> Result<Option<<Self as Directory>::Account>> {
         let active = match &self.domain {
             Some(ds) => ds
                 .credential_record(user)
                 .await
                 .map_err(|e| Error::Store(e.to_string()))?
-                .is_some_and(|(account, _)| account.active),
+                .is_some_and(|(account, _)| {
+                    account.active
+                        && device.as_ref().is_none_or(|expected| {
+                            &account.identity.map(|id| id.credential_owner()) == expected
+                        })
+                }),
             None => false,
         };
         if let Some(ds) = &self.domain

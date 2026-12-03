@@ -145,8 +145,8 @@ impl<D: Directory> Directory for Guarded<D> {
             return Err(Error::Refused(locked_text(protocol, verdict)));
         }
         match self.guard.protocol_password(user, password).await {
-            ProtocolCheck::AppPassword(id) => {
-                let opened = self.dir.open(user, protocol).await;
+            ProtocolCheck::AppPassword(id, owner) => {
+                let opened = self.dir.open_for_device(user, protocol, owner).await;
                 if let Ok(Some(_)) = &opened {
                     self.guard.app_succeeded(source, user).await;
                     let mut e = event(Credential::AppPassword, Outcome::Ok);
@@ -340,7 +340,7 @@ mod tests {
     impl LoginGuard for AppGuard {
         async fn protocol_password(&self, _: &str, secret: &str) -> ProtocolCheck {
             match (secret == APP, self.app_only) {
-                (true, _) => ProtocolCheck::AppPassword("k1".into()),
+                (true, _) => ProtocolCheck::AppPassword("k1".into(), None),
                 (false, true) => ProtocolCheck::AppOnly,
                 (false, false) => ProtocolCheck::TryAccountPassword,
             }

@@ -19,6 +19,18 @@ pub trait CredentialStore: Send + Sync {
         require_local: bool,
     ) -> Result<bool, AccountStoreError>;
 
+    /// An independent credential must match its issuing mailbox identity.
+    async fn permits_device(
+        &self,
+        address: &str,
+        owner: Option<[String; 2]>,
+    ) -> Result<bool, AccountStoreError> {
+        if owner.is_some() {
+            return Ok(false);
+        }
+        self.permits_identity(address, true).await
+    }
+
     /// The argon2 hash for `address`, `None` when there is no such account.
     async fn password_hash(&self, address: &str) -> Result<Option<String>, AccountStoreError>;
 
@@ -51,6 +63,19 @@ impl CoreCredentialStore {
 
 #[async_trait::async_trait]
 impl CredentialStore for CoreCredentialStore {
+    async fn permits_device(
+        &self,
+        address: &str,
+        owner: Option<[String; 2]>,
+    ) -> Result<bool, AccountStoreError> {
+        use mailrs_core_api::error::CoreApiError;
+        match self.client.login_principal(address).await {
+            Ok(p) => Ok(p.active && p.identity.map(|id| id.credential_owner()) == owner),
+            Err(CoreApiError::Forbidden | CoreApiError::NotFound(_)) => Ok(false),
+            Err(e) => Err(AccountStoreError::Backend(e.to_string())),
+        }
+    }
+
     async fn permits_identity(
         &self,
         address: &str,

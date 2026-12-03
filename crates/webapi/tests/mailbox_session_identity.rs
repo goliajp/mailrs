@@ -112,6 +112,19 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
     })
     .await
     .expect("the old mailbox subscription closes");
+    let old_device = live
+        .http
+        .get(format!("{}/.well-known/jmap", live.base))
+        .header("x-forwarded-proto", "https")
+        .basic_auth(address, Some(device["password"].as_str().unwrap()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        old_device.status(),
+        401,
+        "the old device also cannot establish a new connection"
+    );
     let new_token = live.login(address, "pw").await;
     assert_eq!(
         live.call(Method::GET, "/api/auth/me", &new_token, None)

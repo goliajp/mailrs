@@ -74,10 +74,10 @@ pub(crate) async fn basic_or_session(
     }
     let event = |credential, result| LoginEvent::new(channel, credential, source, &address, result);
     match guard.protocol_password(&address, &password).await {
-        ProtocolCheck::AppPassword(id) => {
+        ProtocolCheck::AppPassword(id, owner) => {
             let identity = match crate::session::active_principal(&state, &address).await {
-                Ok(identity) => identity,
-                Err(StatusCode::UNAUTHORIZED) => {
+                Ok(identity) if identity.map(|id| id.credential_owner()) == owner => identity,
+                Ok(_) | Err(StatusCode::UNAUTHORIZED) => {
                     guard.failed(source, &address).await;
                     guard
                         .record(event(Credential::AppPassword, Outcome::BadPassword))

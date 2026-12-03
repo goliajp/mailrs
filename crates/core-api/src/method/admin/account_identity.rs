@@ -41,6 +41,14 @@ impl TryFrom<IdentityFields> for AccountIdentity {
 }
 
 impl AccountIdentity {
+    /// Stable principal and mailbox UUIDs recorded by a protocol credential.
+    pub fn credential_owner(self) -> [String; 2] {
+        [
+            self.principal_id.0.to_string(),
+            self.mailbox_id.0.to_string(),
+        ]
+    }
+
     pub fn generate() -> Self {
         Self {
             principal_id: UserPrincipalId(Uuid::new_v4()),

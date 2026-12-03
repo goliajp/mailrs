@@ -64,7 +64,7 @@ impl Default for LoginPolicy {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProtocolCheck {
     /// One of the account's app passwords, by id.
-    AppPassword(String),
+    AppPassword(String, Option<[String; 2]>),
     /// Not an app password; the account password may be tried.
     TryAccountPassword,
     /// Not an app password, and this account takes app passwords only.

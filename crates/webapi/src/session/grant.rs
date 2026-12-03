@@ -156,8 +156,9 @@ impl Held {
                     return false;
                 }
                 let (user, id) = (self.user.clone(), id.clone());
+                let owner = identity.map(|id| id.credential_owner());
                 crate::handlers::kevy_util::with_kevy(move |c| {
-                    mailrs_auth_guard::app_passwords::is_registered(c, &user, &id)
+                    mailrs_auth_guard::app_passwords::is_registered_for(c, &user, &id, owner)
                 })
                 .unwrap_or(false)
             }

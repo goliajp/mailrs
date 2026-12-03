@@ -125,6 +125,26 @@ impl Directory for FastcoreDirectory {
     }
 
     async fn open(&self, user: &str, protocol: Protocol) -> Result<Option<Self::Account>> {
+        self.open_checked(user, protocol, None).await
+    }
+
+    async fn open_for_device(
+        &self,
+        user: &str,
+        protocol: Protocol,
+        owner: Option<[String; 2]>,
+    ) -> Result<Option<Self::Account>> {
+        self.open_checked(user, protocol, Some(owner)).await
+    }
+}
+
+impl FastcoreDirectory {
+    async fn open_checked(
+        &self,
+        user: &str,
+        protocol: Protocol,
+        device: Option<Option<[String; 2]>>,
+    ) -> Result<Option<<Self as Directory>::Account>> {
         // the mock namespace signs in with its own token, never an app password
         use mailrs_core_routes::store::AccountStore;
         if mock_store::is_mock(user)
@@ -147,6 +167,14 @@ impl Directory for FastcoreDirectory {
             .is_some_and(|v| v.as_bool() != Some(true))
         {
             return Ok(None);
+        }
+        if let Some(expected) = device {
+            let identity: Option<mailrs_core_api::method::admin::AccountIdentity> =
+                serde_json::from_value(record.get("identity").cloned().unwrap_or_default())
+                    .map_err(std::io::Error::other)?;
+            if identity.map(|id| id.credential_owner()) != expected {
+                return Ok(None);
+            }
         }
         let account = real::RealAccount {
             state: self.state.clone(),

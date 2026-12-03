@@ -96,6 +96,8 @@ pub fn default_policy() -> Result<Policy, String> {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
+    #[serde(default)]
+    owner: Option<[String; 2]>,
     name: String,
     hash: String,
     created_at: i64,
@@ -169,6 +171,21 @@ pub fn create(
     name: &str,
     now: i64,
 ) -> io::Result<Result<(String, String), Refused>> {
+    create_for(c, account, name, now, None)
+}
+
+/// Issue a password for the identity authenticated by the mailbox session.
+/// A legacy directory with no IDs issues an unbound password.
+///
+/// # Errors
+/// Returns storage and hashing failures.
+pub fn create_for(
+    c: &mut Connection,
+    account: &str,
+    name: &str,
+    now: i64,
+    owner: Option<[String; 2]>,
+) -> io::Result<Result<(String, String), Refused>> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 100 {
         return Ok(Err(Refused::BadName));
@@ -182,6 +199,7 @@ pub fn create(
     rand_core::UnwrapErr(getrandom::SysRng).fill_bytes(&mut idb);
     let id: String = idb.iter().map(|b| format!("{b:02x}")).collect();
     let stored = Stored {
+        owner,
         name: name.to_string(),
         hash,
         created_at: now,
@@ -213,11 +231,24 @@ fn stored(c: &mut Connection, account: &str) -> io::Result<Vec<(String, Stored)>
 /// # Errors
 /// The credential store or the device record could not be read.
 pub fn is_registered(c: &mut Connection, account: &str, id: &str) -> io::Result<bool> {
+    is_registered_for(c, account, id, None)
+}
+
+/// Whether this device row still belongs to the identity that opened a connection.
+///
+/// # Errors
+/// Returns storage or record decoding failures.
+pub fn is_registered_for(
+    c: &mut Connection,
+    account: &str,
+    id: &str,
+    owner: Option<[String; 2]>,
+) -> io::Result<bool> {
     let Some(raw) = c.hget(key(account).as_bytes(), id.as_bytes())? else {
         return Ok(false);
     };
-    let _: Stored = serde_json::from_slice(&raw)?;
-    Ok(true)
+    let stored: Stored = serde_json::from_slice(&raw)?;
+    Ok(stored.owner == owner)
 }
 
 /// `account`'s passwords, newest first.
@@ -282,13 +313,24 @@ pub fn verify(
     input: &str,
     now: i64,
 ) -> io::Result<Option<String>> {
+    Ok(verified_device(c, account, input, now)?
+        .and_then(|(id, owner)| owner.is_none().then_some(id)))
+}
+
+type Device = (String, Option<[String; 2]>);
+
+fn verified_device(
+    c: &mut Connection,
+    account: &str,
+    input: &str,
+    now: i64,
+) -> io::Result<Option<Device>> {
     let Some(input) = normalize(input) else {
         return Ok(None);
     };
-    let Some(id) = stored(c, account)?
+    let Some((id, record)) = stored(c, account)?
         .into_iter()
         .find(|(_, s)| crate::password::matches(&input, &s.hash))
-        .map(|(id, _)| id)
     else {
         return Ok(None);
     };
@@ -303,7 +345,7 @@ pub fn verify(
             &[(id.as_bytes(), now.to_string().as_bytes())],
         )?;
     }
-    Ok(Some(id))
+    Ok(Some((id, record.owner)))
 }
 
 /// `account`'s own setting; `Inherit` when it has none.
@@ -358,8 +400,8 @@ pub fn check(
     default: Policy,
     now: i64,
 ) -> io::Result<Check> {
-    if let Some(id) = verify(c, account, input, now)? {
-        return Ok(Check::AppPassword(id));
+    if let Some((id, owner)) = verified_device(c, account, input, now)? {
+        return Ok(Check::AppPassword(id, owner));
     }
     Ok(if allows_account_password(c, account, default)? {
         Check::TryAccountPassword
@@ -488,7 +530,7 @@ mod tests {
         let (id, _) = (list(&mut c, "a@b.jp").unwrap()[0].id.clone(), ());
         assert_eq!(
             check(&mut c, "a@b.jp", &secret, Policy::AppOnly, 1).unwrap(),
-            Check::AppPassword(id)
+            Check::AppPassword(id, None)
         );
         assert_eq!(
             check(&mut c, "a@b.jp", "pw", Policy::Allow, 1).unwrap(),

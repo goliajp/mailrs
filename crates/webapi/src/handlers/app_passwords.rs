@@ -40,11 +40,20 @@ pub async fn create(
     crate::login_guard::ClientIp(source): crate::login_guard::ClientIp,
     headers: HeaderMap,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Json(req): Json<CreateRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, Json<serde_json::Value>)> {
     let (u, name) = (user.clone(), req.name.clone());
-    let made = with_kevy(move |c| app_passwords::create(c, &u, &name, now()))
-        .map_err(|s| (s, Json(serde_json::json!({ "error": "store_unavailable" }))))?;
+    let made = with_kevy(move |c| {
+        app_passwords::create_for(
+            c,
+            &u,
+            &name,
+            now(),
+            binding.0.map(|id| id.credential_owner()),
+        )
+    })
+    .map_err(|s| (s, Json(serde_json::json!({ "error": "store_unavailable" }))))?;
     let (id, password) = match made {
         Ok(v) => v,
         Err(Refused::TooMany) => {

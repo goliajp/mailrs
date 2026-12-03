@@ -144,8 +144,15 @@ where
         verdict
     };
     let app = match app {
-        ProtocolCheck::AppPassword(_) => {
-            match super::credentials::permits_identity(ctx, &username, true).await {
+        ProtocolCheck::AppPassword(_, ref owner) => {
+            let permitted = match &ctx.credential_store {
+                Some(store) => store.permits_device(&username, owner.clone()).await,
+                None if owner.is_none() => {
+                    super::credentials::permits_identity(ctx, &username, true).await
+                }
+                None => Ok(false),
+            };
+            match permitted {
                 Ok(true) => app,
                 Ok(false) => ProtocolCheck::AppOnly,
                 Err(_) => ProtocolCheck::Unavailable,
@@ -153,7 +160,7 @@ where
         }
         other => other,
     };
-    let resp = if let ProtocolCheck::AppPassword(id) = app {
+    let resp = if let ProtocolCheck::AppPassword(id, _) = app {
         ctx.auth_guard.app_succeeded(source, &username).await;
         let mut e = event(Outcome::Ok);
         e.credential = Credential::AppPassword;

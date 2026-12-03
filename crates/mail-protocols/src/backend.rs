@@ -59,6 +59,21 @@ pub trait Directory: Send + Sync + 'static {
         protocol: Protocol,
     ) -> impl Future<Output = Result<Option<Self::Account>>> + Send;
 
+    /// Open for a device whose issuer recorded this principal and mailbox.
+    fn open_for_device(
+        &self,
+        user: &str,
+        protocol: Protocol,
+        owner: Option<[String; 2]>,
+    ) -> impl Future<Output = Result<Option<Self::Account>>> + Send {
+        async move {
+            if owner.is_some() {
+                return Ok(None);
+            }
+            self.open(user, protocol).await
+        }
+    }
+
     /// Where signed-in connections register, so that ending an account's
     /// sign-ins closes them. `None` keeps no registry.
     fn signins(&self) -> Option<&mailrs_auth_guard::signins::Signins> {
