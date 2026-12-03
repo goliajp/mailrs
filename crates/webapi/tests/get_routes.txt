@@ -170,6 +170,7 @@
 /api/reports/{report_id}	read only
 /api/admin/reports/pending	read only
 /api/management/administrators	registers the internal directory format on first read; preserves roles and users
+/api/management/ownership	reads owner and pending offer; on first access initializes the recorded founder binding and imports the existing directory without changing roles or accepting a transfer
 /api/management/passkeys	read only
 /api/management/services	read only
 /api/management/session	read only; validates the administrator cookie and returns its CSRF proof and identity, without extending the session
