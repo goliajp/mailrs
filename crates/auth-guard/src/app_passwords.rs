@@ -77,7 +77,10 @@ impl Policy {
 /// The variable is set to something else than `allow` or `app-only`.
 pub fn default_policy() -> Result<Policy, String> {
     match std::env::var("MAILRS_PROTOCOL_PASSWORD") {
-        Err(_) => Ok(Policy::Allow),
+        Err(std::env::VarError::NotPresent) => Ok(Policy::Allow),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            Err("MAILRS_PROTOCOL_PASSWORD must be valid UTF-8".into())
+        }
         Ok(v) => match Policy::parse(&v) {
             Some(p @ (Policy::Allow | Policy::AppOnly)) => Ok(p),
             _ => Err(format!(
@@ -292,9 +295,18 @@ pub fn verify(
 /// # Errors
 /// The store could not be read.
 pub fn policy(c: &mut Connection, account: &str) -> io::Result<Policy> {
-    Ok(c.get(policy_key(account).as_bytes())?
-        .and_then(|v| Policy::parse(&String::from_utf8_lossy(&v)))
-        .unwrap_or(Policy::Inherit))
+    let Some(value) = c.get(policy_key(account).as_bytes())? else {
+        return Ok(Policy::Inherit);
+    };
+    std::str::from_utf8(&value)
+        .ok()
+        .and_then(Policy::parse)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid stored protocol password policy",
+            )
+        })
 }
 
 /// Set `account`'s setting.
@@ -408,6 +420,26 @@ mod tests {
         );
         assert_eq!(revoke_all(&mut c, "a@b.jp").unwrap(), MAX_PER_ACCOUNT);
         assert!(list(&mut c, "a@b.jp").unwrap().is_empty());
+    }
+
+    #[test]
+    fn unreadable_policy_does_not_allow_the_account_password() {
+        let mut c = Connection::connect("mem://app-passwords-corrupt-policy").unwrap();
+        let account = "reader@example.test";
+        for value in [b"obsolete".as_slice(), b"", &[0xff]] {
+            c.set(policy_key(account).as_bytes(), value).unwrap();
+            assert_eq!(
+                check(&mut c, account, "password", Policy::Allow, 10)
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::InvalidData
+            );
+        }
+        set_policy(&mut c, account, Policy::Allow).unwrap();
+        assert_eq!(
+            check(&mut c, account, "password", Policy::Allow, 10).unwrap(),
+            Check::TryAccountPassword
+        );
     }
 
     #[test]
