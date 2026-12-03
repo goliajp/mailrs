@@ -30,7 +30,7 @@ import tempfile
 import time
 import zipfile
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 import self_host_recovery_sample as recovery_sample
@@ -159,6 +159,7 @@ class Stack:
     def __init__(self, install, env):
         self.project = "mailrs-install-" + secrets.token_hex(6)
         self.install = install
+        self.audit_credential = None
         files = "compose.yml:compose.pg.yml:test.yml" if env.get("MAILRS_PG_CORE_IMAGE") else "compose.yml:test.yml"
         self.env = dict(env, COMPOSE_PROJECT_NAME=self.project, COMPOSE_FILE=files)
 
@@ -461,6 +462,41 @@ def check_private_replies(stack, accounts, tls):
     print("Both mailboxes saw the shared original and only their own signed reply.", flush=True)
 
 
+def read_installation_audit(stack, mailbox_token, **query):
+    base = f"http://127.0.0.1:{stack.port('web', 3100)}"
+    with urlopen(base + "/api/health", timeout=10) as response:
+        major = int(json.load(response)["version"].split(".", 1)[0])
+    request = Request(base + "/api/admin/audit-log?" + urlencode(query),
+                      headers={"Authorization": f"Bearer {mailbox_token}"})
+    if major == 2:
+        with urlopen(request, timeout=10) as response:
+            return json.load(response)["items"]
+    if major != 3:
+        raise RuntimeError(f"Unknown audit authentication contract for version {major}")
+    try:
+        with urlopen(request, timeout=10):
+            pass
+    except HTTPError as error:
+        if error.code != 401:
+            raise
+    else:
+        raise RuntimeError("V3 accepted mailbox credentials for the installation audit log")
+
+    username = "rehearsal.auditor"
+    data = dict(username=username, auditQuery=query, credential=stack.audit_credential)
+    if stack.audit_credential is None:
+        setup = [sys.executable, stack.install / "setup-admin.py"]
+        run([*setup, "--username", "installation.operator"], env=stack.env)
+        with tempfile.TemporaryDirectory(dir=stack.install) as private:
+            grant = Path(private) / "enroll"
+            run([*setup, "--add-instance-admin", username, "--enrollment-file", grant], env=stack.env)
+            data["grant"] = grant.read_text().strip()
+    result = browser_check(stack, "self-host-management.mjs", data, stdout=subprocess.PIPE)
+    exported = json.loads(result.stdout)
+    stack.audit_credential = exported["credential"]
+    return exported["items"]
+
+
 def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_password):
     origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
     api = origin + "/api/admin/outbound/paused"
@@ -527,10 +563,9 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
             raise RuntimeError("the released mailbox is still paused")
     if copies(released) != 1 or copies(held) != 0:
         raise RuntimeError("the peer mailbox does not match the administrator's release decisions")
-    audit = origin + "/api/admin/audit-log?action=outbound.resume"
-    with urlopen(Request(audit, headers=headers), timeout=5) as response:
-        actions = [item["detail"] for item in json.load(response)["items"]
-                   if item["target"] == MEMBER_ADDRESS and item["actor"] == ADMIN_ADDRESS]
+    rows = read_installation_audit(stack, admin_token, action="outbound.resume")
+    actions = [item["detail"] for item in rows
+               if item["target"] == MEMBER_ADDRESS and item["actor"] == ADMIN_ADDRESS]
     if sorted(actions) != ["sent=0 discarded=1", "sent=1 discarded=0"]:
         raise RuntimeError(f"unexpected outbound release audit: {actions}")
     print("Verified administrator release, delivery, discard and audit of held outbound mail.", flush=True)
@@ -1224,8 +1259,8 @@ def verify_admin_access(stack, reader_token, admin_token, revoked_member_token):
             raise
     else:
         raise RuntimeError("the session revoked by password recovery regained access")
-    audit = get("/api/admin/audit-log?actor=host&action=account.permissions_set", admin_token)
-    grants = [row for row in audit["items"] if row["actor"] == "host"
+    audit = read_installation_audit(stack, admin_token, actor="host", action="account.permissions_set")
+    grants = [row for row in audit if row["actor"] == "host"
               and row["action"] == "account.permissions_set" and row["target"] == ADMIN_ADDRESS]
     if len(grants) != 1:
         raise RuntimeError("expected one administrator setup audit entry")
@@ -1561,6 +1596,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     recovery_host.mkdir()
     shutil.copy2(stack.install.parent / "kevy.toml", recovery_host / "kevy.toml")
     restored.install = shutil.copytree(stack.install, recovery_host / "self-host")
+    restored.audit_credential = stack.audit_credential
     # A backup can be checked on a storage host with no Docker or Compose.
     checker = [sys.executable, ROOT / "deploy/self-host/volume-backup.py", "verify", backup,
                "--images", image_directory]
@@ -1617,6 +1653,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                 verify_sample_dashboard(stack, sample_address, sample_password, samples)
             print("Upgraded mailbox preserved the pre-upgrade sample.", flush=True)
         if check_admin:
+            if verify_admin_access(stack, token, admin_token, revoked_member_token) != grant:
+                raise RuntimeError("upgrade changed the original administrator grant audit entry")
             verify_shared_delivery(stack, accounts, tls, shared_id, shared_before, "upgrade")
         if check_pop3 and pop3_delivery_id(stack, password, tls, delivered) != pop_id:
             raise RuntimeError("upgrade changed the delivered message’s POP3 unique ID")
@@ -1890,7 +1928,10 @@ def main():
         parser.error("--expect-release-version requires --expect-release-commit")
     if args.check_management and args.upgrade_to:
         parser.error("--check-management exercises a fresh V3 installation")
-    if args.check_browser or args.check_web_mail or args.check_management:
+    v3_audit = args.check_admin and any(
+        (version or "").startswith("3.") for version in (args.version, args.upgrade_to, args.expect_release_version)
+    )
+    if args.check_browser or args.check_web_mail or args.check_management or v3_audit:
         if not (shutil.which("caddy") and shutil.which("node") and (ROOT / "web/node_modules/playwright").is_dir()):
             parser.error("browser checks require Caddy, Node.js and Playwright Chromium installed under web/")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):

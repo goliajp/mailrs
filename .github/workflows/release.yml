@@ -298,6 +298,14 @@ jobs:
         with:
           name: digest-${{ matrix.arch }}
           path: digests
+      - name: install HTTPS proxy for the administrator passkey check
+        if: startsWith(github.ref_name, 'v3.')
+        run: |
+          sudo apt-get update -qq
+          cd "$RUNNER_TEMP"
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb caddy-test
+          echo "$RUNNER_TEMP/caddy-test/usr/bin" >> "$GITHUB_PATH"
       - name: install and recover the release kit
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -309,6 +317,10 @@ jobs:
           app=$(<digests/app)
           pg=$(<digests/pg)
           [[ $app =~ ^sha256:[a-f0-9]{64}$ && $pg =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$version" == 3.* ]]; then
+            npm install --prefix "$kit/web" --no-package-lock
+            "$kit/web/node_modules/.bin/playwright" install --with-deps chromium
+          fi
           options=(--check-admin)
           if [[ "${{ matrix.backend }}" == postgres ]]; then
             options+=(--pg-core-image "$REGISTRY/$IMAGE_NAME-pg-core@$pg")

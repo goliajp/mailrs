@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, directory, auditQuery, credential } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -16,17 +16,21 @@ try {
   const page = await browser.newPage()
   const session = await page.context().newCDPSession(page)
   await session.send('WebAuthn.enable')
-  await session.send('WebAuthn.addVirtualAuthenticator', { options: {
+  const { authenticatorId } = await session.send('WebAuthn.addVirtualAuthenticator', { options: {
     protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
   } })
-  await page.goto(`${origin}/admin/enroll`)
-  stage = 'register the first passkey'
-  await page.locator('#admin-username').fill(username)
-  await page.locator('#enrollment-grant').fill(grant)
-  const finished = page.waitForResponse(r => r.url() === `${origin}/api/management/enrollment/finish`)
-  await page.locator('button[type=submit]').click()
-  assert.equal((await finished).status(), 204)
+  if (credential) {
+    await session.send('WebAuthn.addCredential', { authenticatorId, credential })
+  } else {
+    await page.goto(`${origin}/admin/enroll`)
+    stage = 'register the first passkey'
+    await page.locator('#admin-username').fill(username)
+    await page.locator('#enrollment-grant').fill(grant)
+    const finished = page.waitForResponse(r => r.url() === `${origin}/api/management/enrollment/finish`)
+    await page.locator('button[type=submit]').click()
+    assert.equal((await finished).status(), 204)
+  }
 
   stage = 'sign in with the registered passkey'
   await page.goto(`${origin}/admin/domains`)
@@ -40,44 +44,58 @@ try {
   assert.equal(await status('/api/admin/domains'), 200)
   assert.equal(await status('/api/auth/me'), 401)
 
-  stage = 'verify the administrator directory and identity'
-  await page.getByRole('link', {name: 'Instance administrators'}).click()
-  const table = page.getByRole('table', {name: 'Instance administrators'})
-  await table.waitFor()
-  const rows = table.locator('tbody tr')
-  await rows.first().waitFor()
-  assert.deepEqual(await rows.locator('td:first-child').allTextContents(), directory)
-  const me = await page.evaluate(async () => {
-    const response = await fetch('/api/management/session', {cache: 'no-store'})
-    if (!response.ok) throw new Error('Management session unavailable')
-    const {id, username} = await response.json()
-    return {id, username}
-  })
-  assert.equal(me.username, username)
-  assert.ok(me.id)
-  const ownRow = rows.filter({has: page.getByRole('cell', {name: username, exact:true})})
-  assert.equal(await ownRow.getByRole('cell', {name: me.id, exact: true}).innerText(), me.id)
+  if (auditQuery !== undefined) {
+    stage = 'read retained audit records with the reviewer passkey'
+    const items = await page.evaluate(async query => {
+      const response = await fetch('/api/admin/audit-log/export?' + new URLSearchParams(query), { cache: 'no-store' })
+      if (!response.ok) throw new Error('Audit export unavailable')
+      return (await response.json()).items
+    }, auditQuery)
+    const { credentials } = await session.send('WebAuthn.getCredentials', { authenticatorId })
+    assert.equal(credentials.length, 1)
+    // Only the private parent process reads this pipe. Keep the rehearsal
+    // authenticator in memory so it can sign again after restoring the service.
+    process.stdout.write(JSON.stringify({ items, credential: credentials[0] }))
+  } else {
+    stage = 'verify the administrator directory and identity'
+    await page.getByRole('link', {name: 'Instance administrators'}).click()
+    const table = page.getByRole('table', {name: 'Instance administrators'})
+    await table.waitFor()
+    const rows = table.locator('tbody tr')
+    await rows.first().waitFor()
+    assert.deepEqual(await rows.locator('td:first-child').allTextContents(), directory)
+    const me = await page.evaluate(async () => {
+      const response = await fetch('/api/management/session', {cache: 'no-store'})
+      if (!response.ok) throw new Error('Management session unavailable')
+      const {id, username} = await response.json()
+      return {id, username}
+    })
+    assert.equal(me.username, username)
+    assert.ok(me.id)
+    const ownRow = rows.filter({has: page.getByRole('cell', {name: username, exact:true})})
+    assert.equal(await ownRow.getByRole('cell', {name: me.id, exact: true}).innerText(), me.id)
 
-  stage = 'read and export the installation audit log'
-  const audit = await page.evaluate(async () => {
-    const exported = await fetch('/api/admin/audit-log/export', { cache: 'no-store' })
-    if (!exported.ok) throw new Error('Audit export failed')
-    const { items } = await exported.json()
-    const receipt = await fetch('/api/admin/audit-log?action=audit.export&limit=1', { cache: 'no-store' })
-    if (!receipt.ok) throw new Error('Audit receipt unavailable')
-    return { count: items.length, row: (await receipt.json()).items[0] }
-  })
-  assert.equal(audit.row.actor, me.id)
-  assert.equal(audit.row.detail, `rows=${audit.count}`)
+    stage = 'read and export the installation audit log'
+    const audit = await page.evaluate(async () => {
+      const exported = await fetch('/api/admin/audit-log/export', { cache: 'no-store' })
+      if (!exported.ok) throw new Error('Audit export failed')
+      const { items } = await exported.json()
+      const receipt = await fetch('/api/admin/audit-log?action=audit.export&limit=1', { cache: 'no-store' })
+      if (!receipt.ok) throw new Error('Audit receipt unavailable')
+      return { count: items.length, row: (await receipt.json()).items[0] }
+    })
+    assert.equal(audit.row.actor, me.id)
+    assert.equal(audit.row.detail, `rows=${audit.count}`)
 
-  stage = 'revoke all management sessions'
-  await page.goto(`${origin}/admin/login`)
-  const revoked = page.waitForResponse(r => r.url() === `${origin}/api/management/sessions/revoke`)
-  await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
-  assert.equal((await revoked).status(), 204)
-  assert.equal(await status('/api/admin/domains'), 401)
-  assert.equal(await status('/api/admin/audit-log/export'), 401)
-  console.log(JSON.stringify({id: me.id}))
+    stage = 'revoke all management sessions'
+    await page.goto(`${origin}/admin/login`)
+    const revoked = page.waitForResponse(r => r.url() === `${origin}/api/management/sessions/revoke`)
+    await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
+    assert.equal((await revoked).status(), 204)
+    assert.equal(await status('/api/admin/domains'), 401)
+    assert.equal(await status('/api/admin/audit-log/export'), 401)
+    console.log(JSON.stringify({id: me.id}))
+  }
 } catch {
   // Browser action diagnostics can include the enrollment grant.
   throw new Error(`Management installation check failed during: ${stage}`)
