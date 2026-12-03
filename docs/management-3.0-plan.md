@@ -97,6 +97,7 @@
 ### 2026-12-03 实施核对
 
 - [Core RPC 清单](management-3.0-core-routes.tsv)现列出 188 个方法与路径组合及两个后端的挂载情况，含旧账号身份回填与带身份导入。用 `bash scripts/check-core-parity.sh --inventory` 重建，包含共享探针和运维路由。挂载信息尚须与调用方身份和资源约束逐项对应。
+- [邮件协议逐命令清单](management-3.0-mail-commands.tsv)记录 IMAP、POP3、ManageSieve 和 SMTP 的 71 个一级命令及其会话状态、目标资源和处理源码。其中 POP3 的 APOP、AUTH 是显式拒绝路径；IMAP UID 的七种子命令列在对应行。用 `python3 scripts/inventory-mail-commands.py` 对照解析器与分发代码重建。这份清单用于代码审查，各后端的运行验收另行记录。
 - [MCP 清单](management-3.0-mcp-tools.tsv)按入口列出邮箱 MCP 的 86 项和独立管理 MCP 的 49 项，并注明凭据分类和处理函数位置（两个旧审计入口仅提示迁移）。`python3 scripts/inventory-mcp-tools.py` 比对实际组合的工具路由与权限分类表。Mock 类另有按命名空间、读操作和命名空间管理操作的限制，见 scopes.rs 的 scope_allows 与 mock_ns_tool_allowed。
 - 3.0 开发分支已去除管理员的隐式代发，core-api 的 3 项权限测试和 receiver 的 9 项 SMTP 发件检查在 Linux runner 通过。JMAP 已接入有效代发授权，两项连接真实 fastcore 的 JMAP 客户端集成测试在 Linux runner 通过，覆盖普通邮箱的群组、掩码、跨账号和撤销场景。PostgreSQL 后端和升级样本仍待验证。
 

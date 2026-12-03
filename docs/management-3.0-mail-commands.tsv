@@ -1,0 +1,72 @@
+protocol	command	session_context	resource_or_effect	source
+IMAP	APPEND	authenticated	message in named destination folder	crates/mail-protocols/src/imap/append.rs
+IMAP	AUTHENTICATE	login permitted on transport	primary mailbox or bound device credential	crates/mail-protocols/src/imap/commands.rs
+IMAP	CAPABILITY	connection	static capabilities or personal namespace	crates/mail-protocols/src/imap/auth.rs
+IMAP	CLOSE	selected	selection; CLOSE also expunges in writable mode	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	COPY	selected	source messages and destination folder in account	crates/mail-protocols/src/imap/moves.rs
+IMAP	CREATE	authenticated	folder in the account	crates/mail-protocols/src/imap/folders.rs
+IMAP	DELETE	authenticated	folder in the account	crates/mail-protocols/src/imap/folders.rs
+IMAP	ENABLE	connection	connection state and enabled extensions	crates/mail-protocols/src/imap/commands.rs
+IMAP	EXAMINE	authenticated	folder selection and access mode	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	EXPUNGE	selected	message flags or deletion from selected folder	crates/mail-protocols/src/imap/store.rs
+IMAP	FETCH	selected	message content, metadata and implied seen flag	crates/mail-protocols/src/imap/fetch.rs
+IMAP	GETQUOTA	authenticated	account quota or named folder quota root	crates/mail-protocols/src/imap/query.rs
+IMAP	GETQUOTAROOT	authenticated	account quota or named folder quota root	crates/mail-protocols/src/imap/query.rs
+IMAP	IDLE	authenticated	connection; selected folder updates when selected	crates/mail-protocols/src/imap/idle.rs
+IMAP	LIST	authenticated	account folder catalog and subscriptions	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	LOGIN	login permitted on transport	primary mailbox or bound device credential	crates/mail-protocols/src/imap/commands.rs
+IMAP	LOGOUT	connection	connection state and enabled extensions	crates/mail-protocols/src/imap/commands.rs
+IMAP	LSUB	authenticated	account folder catalog and subscriptions	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	MOVE	selected	source messages and destination folder in account	crates/mail-protocols/src/imap/moves.rs
+IMAP	NAMESPACE	connection	static capabilities or personal namespace	crates/mail-protocols/src/imap/auth.rs
+IMAP	NOOP	connection	connection state and enabled extensions	crates/mail-protocols/src/imap/commands.rs
+IMAP	RENAME	authenticated	folder in the account	crates/mail-protocols/src/imap/folders.rs
+IMAP	SEARCH	selected	selected folder message index	crates/mail-protocols/src/imap/query.rs
+IMAP	SELECT	authenticated	folder selection and access mode	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	SORT	selected	selected folder message index	crates/mail-protocols/src/imap/query.rs
+IMAP	STARTTLS	upgradeable connection	TLS transport	crates/mail-protocols/src/imap/auth.rs
+IMAP	STATUS	authenticated	named folder status	crates/mail-protocols/src/imap/status.rs
+IMAP	STORE	selected	message flags or deletion from selected folder	crates/mail-protocols/src/imap/store.rs
+IMAP	SUBSCRIBE	authenticated	account folder subscription	crates/mail-protocols/src/imap/folders.rs
+IMAP	UID	selected	UID form of FETCH STORE SEARCH SORT COPY MOVE EXPUNGE	crates/mail-protocols/src/imap/commands.rs
+IMAP	UNSELECT	selected	selection; CLOSE also expunges in writable mode	crates/mail-protocols/src/imap/mailbox.rs
+IMAP	UNSUBSCRIBE	authenticated	account folder subscription	crates/mail-protocols/src/imap/folders.rs
+POP3	APOP	unsupported	transport refusal before STLS; otherwise unrecognized	crates/mail-protocols/src/pop3/mod.rs
+POP3	AUTH	unsupported	transport refusal before STLS; otherwise unrecognized	crates/mail-protocols/src/pop3/mod.rs
+POP3	CAPA	connection	capabilities or connection liveness	crates/mail-protocols/src/pop3/mod.rs
+POP3	DELE	authenticated	session-local pending deletion of a maildrop message	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	LIST	authenticated	current maildrop count, sizes and identifiers	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	NOOP	connection	capabilities or connection liveness	crates/mail-protocols/src/pop3/mod.rs
+POP3	PASS	login permitted on transport	primary mailbox or bound device credential	crates/mail-protocols/src/pop3/mod.rs
+POP3	QUIT	connection	reset pending deletions or commit them on transaction-state QUIT	crates/mail-protocols/src/pop3/mod.rs
+POP3	RETR	authenticated	selected maildrop message or headers and initial lines	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	RSET	connection	reset pending deletions or commit them on transaction-state QUIT	crates/mail-protocols/src/pop3/mod.rs
+POP3	STAT	authenticated	current maildrop count, sizes and identifiers	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	STLS	upgradeable connection	TLS transport	crates/mail-protocols/src/pop3/mod.rs
+POP3	TOP	authenticated	selected maildrop message or headers and initial lines	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	UIDL	authenticated	current maildrop count, sizes and identifiers	crates/mail-protocols/src/pop3/maildrop.rs
+POP3	USER	login permitted on transport	primary mailbox or bound device credential	crates/mail-protocols/src/pop3/mod.rs
+ManageSieve	AUTHENTICATE	login permitted on transport	SASL PLAIN mailbox credential	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	CAPABILITY	connection	capabilities or connection state	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	CHECKSCRIPT	connection	supplied script syntax or proposed size	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	DELETESCRIPT	authenticated	remove account delivery script	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	GETSCRIPT	authenticated	account delivery script	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	HAVESPACE	connection	supplied script syntax or proposed size	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	LISTSCRIPTS	authenticated	account delivery script	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	LOGOUT	connection	capabilities or connection state	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	NOOP	connection	capabilities or connection state	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	PUTSCRIPT	authenticated	validate and store the account delivery script	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	SETACTIVE	authenticated	acknowledge the current script; empty name clears it	crates/mail-protocols/src/managesieve/mod.rs
+ManageSieve	STARTTLS	upgradeable connection	TLS transport	crates/mail-protocols/src/managesieve/mod.rs
+SMTP	AUTH	greeted; login permitted on transport	submission mailbox or bound device credential	crates/receiver/src/smtp_session/auth.rs
+SMTP	DATA	accepted recipients	message delivery or authorized submission	crates/receiver/src/smtp_session/events/data/mod.rs
+SMTP	EHLO	connection	greeting and transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	HELO	connection	greeting and transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	HELP	connection	protocol response or transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	MAIL	greeted or authenticated	envelope sender and transaction	crates/smtp-proto/src/session/mod.rs
+SMTP	NOOP	connection	protocol response or transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	QUIT	connection	protocol response or transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	RCPT	open transaction	envelope recipient in the current transaction	crates/smtp-proto/src/session/mod.rs
+SMTP	RSET	connection	protocol response or transaction state	crates/smtp-proto/src/session/mod.rs
+SMTP	STARTTLS	upgradeable connection	TLS transport	crates/smtp-proto/src/session/mod.rs
+SMTP	VRFY	connection	protocol response or transaction state	crates/smtp-proto/src/session/mod.rs
