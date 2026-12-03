@@ -10,7 +10,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use mailrs_core_sidestate::installation::{
     administrators, enrollment,
     recovery::{
-        Activation,
+        self, Activation, Redemption,
         handoff::{self, Stage},
     },
 };
@@ -147,4 +147,66 @@ async fn the_recipient_accepts_with_its_own_passkey_and_encrypted_kit_proof() {
     assert_eq!(state["owner"]["id"], next.id);
     assert_eq!(state["revision"], 1);
     assert_eq!(state["offer"], Value::Null);
+
+    // The new owner loses the passkey and uses another proof from its activated kit.
+    let pending = management::pending_assertion(&live, &mut auth, operator::ORIGIN, "next").await;
+    let replacement = URL_SAFE_NO_PAD.encode([19; 32]);
+    let redeem = || Redemption {
+        generation: "1".repeat(32),
+        code: format!("{:064x}", 1),
+        enrollment_grant: replacement.clone(),
+    };
+    recovery::redeem(&mut db, redeem()).unwrap();
+    assert!(recovery::redeem(&mut db, redeem()).is_err());
+    assert_eq!(pending.send().await.unwrap().status(), 401);
+    let prior = management::cookie(&login, "__Host-mailrs_admin");
+    assert_eq!(
+        live.http
+            .get(format!("{}{path}", live.base))
+            .header("cookie", prior)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let mut recovered =
+        management::enroll_named(&live, operator::ORIGIN, "next", &next.id, &replacement).await;
+    let login = management::sign_in(&live, &mut recovered, operator::ORIGIN, "next").await;
+    let cookie = management::cookie(&login, "__Host-mailrs_admin");
+    let session: Value = live
+        .http
+        .get(format!("{}/api/management/session", live.base))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(session["id"], next.id);
+    let recovered = operator::Operator {
+        id: next.id,
+        csrf: session["csrf_token"].as_str().unwrap().into(),
+        cookie,
+    };
+    let (status, offer) = recovered
+        .call(
+            &live,
+            Method::POST,
+            path,
+            Some(json!({"revision":1,"target_id":owner.id,"username":"operator"})),
+        )
+        .await;
+    assert_eq!(status, 200, "{offer}");
+    assert_eq!(offer["from_id"], recovered.id);
+    assert_eq!(offer["to_id"], owner.id);
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", &mailbox, None)
+            .await
+            .0,
+        200
+    );
 }
