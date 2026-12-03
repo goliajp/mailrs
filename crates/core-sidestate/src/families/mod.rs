@@ -32,6 +32,7 @@ pub mod inline_images;
 pub mod junk_corrections;
 pub mod live_events;
 pub mod local_forward;
+pub mod mailbox_overrides;
 pub mod masked_email;
 pub mod mock;
 pub mod notify;

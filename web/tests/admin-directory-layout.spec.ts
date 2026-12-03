@@ -820,3 +820,73 @@ for (const width of [390, 2160]) {
     await expect(page.getByLabel('admin.accounts', { exact: true })).toHaveCount(0)
   })
 }
+
+for (const width of [390, 2160]) {
+  test(`mailbox access controls persist an explicit decision at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const address = 'staff@example.test'
+    let overrides: { permission: string; granted: boolean }[] = []
+    await page.route('**/api/**', (route) => {
+      const req = route.request()
+      const path = decodeURIComponent(new URL(req.url()).pathname)
+      if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (path === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'proof',
+          },
+        })
+      if (path === '/api/admin/accounts')
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                active: true,
+                address,
+                domain: 'example.test',
+                display_name: 'Staff',
+                quota_bytes: 1024,
+              },
+            ],
+          },
+        })
+      if (path.endsWith('/groups')) return route.fulfill({ json: { groups: [] } })
+      if (path.endsWith('/overrides')) {
+        if (req.method() === 'PUT') {
+          expect(req.headers()['x-mailrs-admin-csrf']).toBe('proof')
+          expect(req.postDataJSON()).toEqual({
+            overrides: [{ permission: 'mail.send', granted: false }],
+          })
+          overrides = req.postDataJSON().overrides
+          return route.fulfill({ status: 204 })
+        }
+        return route.fulfill({ json: { overrides } })
+      }
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/accounts')
+    if (width === 390) await page.locator('summary').filter({ hasText: address }).click()
+    await page.getByRole('button', { name: '邮箱权限' }).click()
+    const send = page.getByRole('combobox', { name: '发送邮件', exact: true })
+    const save = page.getByRole('button', { name: '保存', exact: true })
+    await expect(send).toHaveValue('default')
+    await expect(save).toBeDisabled()
+    await send.selectOption('deny')
+    await save.click()
+    await expect(save).toBeDisabled()
+    await expect(send).toHaveValue('deny')
+    await expect(page.getByRole('combobox', { name: '读取邮件', exact: true })).toHaveValue(
+      'default'
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('mailbox-access.png') })
+  })
+}

@@ -86,6 +86,11 @@ pub(crate) async fn basic_or_session(
                 }
                 Err(status) => return status.into_response(),
             };
+            if matches!(channel, Channel::Jmap)
+                && let Err(status) = crate::session::permit_mailbox_action(identity, "mail.read")
+            {
+                return status.into_response();
+            }
             guard.app_succeeded(source, &address).await;
             let mut e = event(Credential::AppPassword, Outcome::Ok);
             e.key_id = Some(id.clone());
@@ -124,6 +129,12 @@ pub(crate) async fn basic_or_session(
     }
     match crate::handlers::auth::password::verify(&state, &address, &password).await {
         Ok(Some(acct)) => {
+            if matches!(channel, Channel::Jmap)
+                && let Err(status) =
+                    crate::session::permit_mailbox_action(acct.public.identity, "mail.read")
+            {
+                return status.into_response();
+            }
             guard.succeeded(source, &address).await;
             guard.record(event(Credential::Password, Outcome::Ok)).await;
             req.extensions_mut().insert(AuthedDisplayName::default());

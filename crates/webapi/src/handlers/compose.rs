@@ -239,9 +239,6 @@ pub(crate) async fn ensure_from_allowed(
     }
     // a display name is the sender's to choose; the address is what is checked
     let from = mailrs_rfc5322::addr_spec(from);
-    if from.eq_ignore_ascii_case(user) {
-        return Ok(());
-    }
     let perms = state
         .core
         .effective_permissions(user)

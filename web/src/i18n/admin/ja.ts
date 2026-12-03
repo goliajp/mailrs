@@ -1,6 +1,13 @@
 import type { AdminKey } from './en'
 
 export const adminJa: Record<AdminKey, string> = {
+  'admin.access.allow': '許可',
+  'admin.access.default': '継承',
+  'admin.access.deny': '拒否',
+  'admin.access.read': 'メールの閲覧',
+  'admin.access.saved': 'メールボックス権限を更新しました',
+  'admin.access.send': 'メールの送信',
+  'admin.access.title': 'メールボックス権限',
   'admin.accounts.add': 'アカウントを追加',
   'admin.accounts.added': 'アカウント「{address}」を追加しました',
   'admin.accounts.addressReserved':

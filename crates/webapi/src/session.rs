@@ -254,10 +254,12 @@ pub async fn resolve_auth_from_headers(
         let auth = resolve_agent_key(token).await;
         if let Some(auth) = &auth {
             check_mailbox_binding(state, &auth.user, auth.identity).await?;
+            permit_mailbox_action(auth.identity, "mail.read")?;
         }
         return Ok(auth);
     }
     let session = authorized_session(state, token.clone()).await?;
+    permit_mailbox_action(session.identity, "mail.read")?;
     Ok(Some(AgentAuth {
         identity: session.identity,
         user: session.address,
@@ -395,6 +397,38 @@ impl SessionBlob {
     }
 }
 
+/// Mail access is checked against the authenticated mailbox incarnation at use time.
+pub(crate) fn permit_mailbox_action(
+    identity: Option<AccountIdentity>,
+    permission: &str,
+) -> Result<(), StatusCode> {
+    let Some(identity) = identity else {
+        return Ok(());
+    };
+    let settings = crate::handlers::kevy_util::with_kevy(|db| {
+        mailrs_core_sidestate::families::mailbox_overrides::load(db, identity)
+    })
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if settings.denies(permission) {
+        Err(StatusCode::FORBIDDEN)
+    } else {
+        Ok(())
+    }
+}
+
+fn permit_mailbox_request(
+    req: &Request,
+    identity: Option<AccountIdentity>,
+) -> Result<(), StatusCode> {
+    let path = req.uri().path();
+    if path.starts_with("/api/auth/") || path == "/dav" || path.starts_with("/dav/") {
+        return Ok(());
+    }
+    let send = req.method() == axum::http::Method::POST
+        && matches!(path, "/api/mail/send" | "/api/mail/send-multipart");
+    permit_mailbox_action(identity, if send { "mail.send" } else { "mail.read" })
+}
+
 async fn check_mailbox_binding(
     state: &WebState,
     address: &str,
@@ -509,6 +543,7 @@ pub async fn session_auth_middleware(
                 source,
             });
         }
+        permit_mailbox_request(&req, auth.identity)?;
         req.extensions_mut().insert(MailboxBinding(auth.identity));
         req.extensions_mut().insert(AuthedUser(auth.user));
         req.extensions_mut().insert(AgentScopes(auth.scopes));
@@ -516,6 +551,7 @@ pub async fn session_auth_middleware(
     }
 
     let session = authorized_session(&state, token.clone()).await?;
+    permit_mailbox_request(&req, session.identity)?;
     let by_cookie = token_source == TokenSource::Cookie;
     // the token cookie is (re)issued whenever it is missing, refusals
     // included, so a session from before CSRF checks gets one on first use

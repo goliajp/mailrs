@@ -72,7 +72,7 @@ export function accountColumns({
       cell: (a) => (
         <div className="flex flex-wrap justify-end gap-3 text-xs">
           <ActionButton onClick={() => onToggle(a.address, 'groups')} type="button" variant="link">
-            {toggleLabel(a.address, 'groups', 'admin.accounts.groups')}
+            {toggleLabel(a.address, 'groups', 'admin.access.title')}
           </ActionButton>
           <ActionButton
             onClick={() => onToggle(a.address, 'forwards')}

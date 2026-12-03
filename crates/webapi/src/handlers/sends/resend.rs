@@ -87,10 +87,11 @@ pub struct ResendResponse {
 /// to `sending` would destroy the record of what happened, and that record
 /// is the reason anyone opened this screen.
 pub async fn resend(
-    State(_state): State<Arc<WebState>>,
+    State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     axum::extract::Path(send_id): axum::extract::Path<String>,
 ) -> Result<Json<ResendResponse>, StatusCode> {
+    crate::handlers::compose::ensure_from_allowed(&state, &user, &user).await?;
     let bytes = envelope_bytes(&user, &send_id).await?;
 
     let user_c = user.clone();

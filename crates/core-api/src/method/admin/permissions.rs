@@ -25,6 +25,9 @@ pub struct GroupWire {
 pub struct EffectivePermissionsResponse {
     pub address: UserAddress,
     pub permissions: Vec<String>,
+    /// An explicit deny overrides ordinary mailbox access, including the primary From address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub denied_permissions: Vec<String>,
     pub groups: Vec<GroupWire>,
     /// True if user is super-admin (member of any builtin "admin" group).
     pub is_super: bool,
@@ -43,7 +46,8 @@ impl EffectivePermissionsResponse {
     /// disagree about who may send as whom.
     pub fn may_send_as(&self, from: &str) -> bool {
         let from = from.trim();
-        !from.is_empty()
+        !self.denied_permissions.iter().any(|p| p == "mail.send")
+            && !from.is_empty()
             && (from.eq_ignore_ascii_case(self.address.trim())
                 || self
                     .send_as
@@ -59,6 +63,7 @@ mod tests {
 
     fn perms(is_super: bool, send_as: &[&str]) -> EffectivePermissionsResponse {
         EffectivePermissionsResponse {
+            denied_permissions: Vec::new(),
             address: "alice@x.test".into(),
             permissions: Vec::new(),
             groups: Vec::new(),

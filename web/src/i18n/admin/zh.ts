@@ -1,6 +1,13 @@
 import type { AdminKey } from './en'
 
 export const adminZh: Record<AdminKey, string> = {
+  'admin.access.allow': '允许',
+  'admin.access.default': '继承',
+  'admin.access.deny': '禁止',
+  'admin.access.read': '读取邮件',
+  'admin.access.saved': '邮箱权限已更新',
+  'admin.access.send': '发送邮件',
+  'admin.access.title': '邮箱权限',
   'admin.accounts.add': '添加账号',
   'admin.accounts.added': '已添加账号“{address}”',
   'admin.accounts.addressReserved': '{address} 已被使用或正在等待删除。请换一个地址。',

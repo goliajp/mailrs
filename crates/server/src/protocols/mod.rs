@@ -69,6 +69,23 @@ impl PgDirectory {
 impl Directory for PgDirectory {
     type Account = TrashView<HeldView<PgAccount>>;
 
+    async fn must_end_session(&self, account: &str) -> bool {
+        let Some(domain) = &self.domain else {
+            return true;
+        };
+        let Ok(Some((account, _))) = domain.credential_record(account).await else {
+            return true;
+        };
+        !account.active
+            || account.password_cleared_at.is_some()
+            || !mailrs_core_sidestate::families::mailbox_overrides::permits_read(
+                self.net_url.clone(),
+                account.identity,
+            )
+            .await
+            .unwrap_or(false)
+    }
+
     async fn password_cleared(&self, account: &str) -> bool {
         let Some(domain) = &self.domain else {
             return false;
@@ -116,29 +133,34 @@ impl PgDirectory {
         _protocol: Protocol,
         device: Option<Option<[String; 2]>>,
     ) -> Result<Option<<Self as Directory>::Account>> {
-        let active = match &self.domain {
-            Some(ds) => ds
-                .credential_record(user)
-                .await
-                .map_err(|e| Error::Store(e.to_string()))?
-                .is_some_and(|(account, _)| {
-                    account.active
-                        && device.as_ref().is_none_or(|expected| {
-                            &account.identity.map(|id| id.credential_owner()) == expected
-                        })
-                }),
-            None => false,
+        let Some(ds) = &self.domain else {
+            return Ok(None);
         };
-        if let Some(ds) = &self.domain
-            && ds
+        let Some((account, _)) = ds
+            .credential_record(user)
+            .await
+            .map_err(|e| Error::Store(e.to_string()))?
+        else {
+            return Ok(None);
+        };
+        if !account.active
+            || device.is_some_and(|expected| {
+                account.identity.map(|id| id.credential_owner()) != expected
+            })
+            || ds
                 .receive_only(user)
                 .await
                 .map_err(|e| Error::Store(e.to_string()))?
         {
             return Ok(None);
         }
-        if !active {
-            return Ok(None);
+        if !mailrs_core_sidestate::families::mailbox_overrides::permits_read(
+            self.net_url.clone(),
+            account.identity,
+        )
+        .await?
+        {
+            return Err(Error::Refused("Mailbox access denied".into()));
         }
         self.mailbox
             .ensure_default_mailboxes(user)

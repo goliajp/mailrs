@@ -66,7 +66,7 @@ describe('<AdminAccounts />', () => {
     expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument()
     for (const name of [
       'Delete',
-      'Groups',
+      'Mailbox access',
       'Local forwards',
       'Send as',
       'Sieve',
@@ -139,10 +139,11 @@ describe('<AdminAccounts />', () => {
     stub({
       'GET /api/admin/accounts': { items: [QA] },
       'GET /api/admin/accounts/qa%40golia.jp/groups': { groups: ['ops'] },
+      'GET /api/admin/accounts/qa%40golia.jp/overrides': { overrides: [] },
       'GET /api/admin/accounts/qa%40golia.jp/sieve': { script: 'keep;' },
     })
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Groups' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mailbox access' }))
     expect(await screen.findByText('ops')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sieve' }))

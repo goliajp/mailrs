@@ -12,8 +12,8 @@ use mailrs_core_sidestate::families::permission_groups;
 
 use crate::WebState;
 use crate::handlers::admin::map_err;
-use crate::handlers::conversations::AuthedUser;
-use crate::handlers::kevy_util::{require_permission, with_kevy};
+use crate::handlers::kevy_util::with_kevy;
+use mailrs_core_sidestate::families::mailbox_overrides;
 
 /// GET /api/admin/accounts
 pub async fn list_accounts(
@@ -296,48 +296,52 @@ pub async fn list_account_groups(
     Ok(Json(serde_json::json!({ "groups": groups })))
 }
 
+async fn override_owner(
+    state: &WebState,
+    address: &str,
+) -> Result<wire::AccountIdentity, StatusCode> {
+    let principal = state.core.login_principal(address).await.map_err(map_err)?;
+    if !principal.active {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    principal.identity.ok_or(StatusCode::CONFLICT)
+}
+
 pub async fn get_account_overrides(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
     Path(address): Path<String>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let key = format!("admin:account:{address}:overrides");
-    let val = with_kevy(move |c| c.get(key.as_bytes()).map_err(std::io::Error::from))?;
-    let parsed: serde_json::Value = val
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    Ok(Json(parsed))
+) -> Result<Json<mailbox_overrides::Overrides>, StatusCode> {
+    let identity = override_owner(&state, &address.to_ascii_lowercase()).await?;
+    Ok(Json(with_kevy(|conn| {
+        mailbox_overrides::load(conn, identity)
+    })?))
 }
 
 pub async fn set_account_overrides(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
-    Json(req): Json<serde_json::Value>,
+    Json(req): Json<mailbox_overrides::Overrides>,
 ) -> Result<StatusCode, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
-    let granted: Vec<String> = req["permissions"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|p| p.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-    crate::handlers::grants::require_may_grant(&state, &actor, &granted).await?;
-    let key = format!("admin:account:{address}:overrides");
-    let payload = serde_json::to_vec(&req).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let payload_c = payload.clone();
-    with_kevy(move |c| {
-        c.set(key.as_bytes(), &payload_c)?;
+    if !req.valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let identity = override_owner(&state, &address.to_ascii_lowercase()).await?;
+    let target = identity.principal_id.0.to_string();
+    let detail = serde_json::to_string(&req).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    super::super::audit::record_required(
+        &operator.id,
+        "overrides.update.requested",
+        &target,
+        &detail,
+    )?;
+    with_kevy(|conn| {
+        mailbox_overrides::replace(conn, identity, &req)?;
+        if req.denies("mail.read") {
+            mailrs_core_sidestate::keys::signout::publish(conn, &address.to_ascii_lowercase())?;
+        }
         Ok(())
     })?;
-    crate::handlers::audit::record(
-        &actor,
-        "overrides.update",
-        &address,
-        &String::from_utf8(payload).unwrap_or_default(),
-    );
+    super::super::audit::record(&operator.id, "overrides.update", &target, &detail);
     Ok(StatusCode::NO_CONTENT)
 }

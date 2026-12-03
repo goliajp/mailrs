@@ -11,6 +11,7 @@ import { AccountAddressListPanel } from '@/components/admin-accounts/account-add
 import { accountColumns } from '@/components/admin-accounts/account-columns'
 import { useAccountDraft } from '@/components/admin-accounts/account-draft'
 import { AddAccountForm } from '@/components/admin-accounts/add-account-form'
+import { MailboxAccessPanel } from '@/components/admin-accounts/mailbox-access-panel'
 import { MobileAccountList } from '@/components/admin-accounts/mobile-account-list'
 import {
   AdminEmptyState,
@@ -102,7 +103,13 @@ export function AdminAccounts() {
           onClose={() => setOpen(null)}
         />
       )
-    if (open.panel === 'groups') return <GroupsPanel address={a.address} />
+    if (open.panel === 'groups')
+      return (
+        <div className="space-y-3">
+          <GroupsPanel address={a.address} />
+          {instance && <MailboxAccessPanel address={a.address} key={a.address} />}
+        </div>
+      )
     return <SievePanel address={a.address} onClose={() => setOpen(null)} />
   }
 

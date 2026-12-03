@@ -146,6 +146,7 @@ fn wire(id: i64) -> GroupWire {
 
 fn own(perms: &[&str], is_super: bool) -> EffectivePermissionsResponse {
     EffectivePermissionsResponse {
+        denied_permissions: Vec::new(),
         address: "a@x.test".into(),
         permissions: perms.iter().map(|p| p.to_string()).collect(),
         groups: Vec::new(),

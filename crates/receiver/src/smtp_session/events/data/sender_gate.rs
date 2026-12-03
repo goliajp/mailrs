@@ -215,6 +215,7 @@ mod tests {
         send_as: &[&str],
     ) -> Result<Option<EffectivePermissionsResponse>, String> {
         Ok(Some(EffectivePermissionsResponse {
+            denied_permissions: Vec::new(),
             address: "xiaxi@golia.jp".into(),
             permissions: Vec::new(),
             groups: Vec::new(),

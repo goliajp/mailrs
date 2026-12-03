@@ -80,6 +80,7 @@ impl CredentialStore for OneMask {
         address: &str,
     ) -> Result<Option<EffectivePermissionsResponse>, AccountStoreError> {
         Ok((address == ME).then(|| EffectivePermissionsResponse {
+            denied_permissions: Vec::new(),
             address: ME.into(),
             permissions: Vec::new(),
             groups: Vec::new(),

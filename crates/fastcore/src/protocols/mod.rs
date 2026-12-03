@@ -89,6 +89,32 @@ impl FastcoreDirectory {
 impl Directory for FastcoreDirectory {
     type Account = TrashView<HeldView<FastcoreAccount>>;
 
+    async fn must_end_session(&self, account: &str) -> bool {
+        if mock_store::is_mock(account) {
+            return false;
+        }
+        let Ok(Some(blob)) = self.state.mailbox.get_account_blob(account) else {
+            return true;
+        };
+        #[derive(serde::Deserialize)]
+        struct Status {
+            identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
+            password_cleared_at: Option<i64>,
+            active: Option<bool>,
+        }
+        let Ok(status) = serde_json::from_str::<Status>(&blob) else {
+            return true;
+        };
+        status.active == Some(false)
+            || status.password_cleared_at.is_some()
+            || !mailrs_core_sidestate::families::mailbox_overrides::permits_read(
+                self.state.net_url.clone(),
+                status.identity,
+            )
+            .await
+            .unwrap_or(false)
+    }
+
     async fn password_cleared(&self, account: &str) -> bool {
         let Ok(Some(blob)) = self.state.mailbox.get_account_blob(account) else {
             return false;
@@ -168,13 +194,21 @@ impl FastcoreDirectory {
         {
             return Ok(None);
         }
-        if let Some(expected) = device {
-            let identity: Option<mailrs_core_api::method::admin::AccountIdentity> =
-                serde_json::from_value(record.get("identity").cloned().unwrap_or_default())
-                    .map_err(std::io::Error::other)?;
-            if identity.map(|id| id.credential_owner()) != expected {
-                return Ok(None);
-            }
+        let identity: Option<mailrs_core_api::method::admin::AccountIdentity> =
+            serde_json::from_value(record.get("identity").cloned().unwrap_or_default())
+                .map_err(std::io::Error::other)?;
+        if device.is_some_and(|expected| identity.map(|id| id.credential_owner()) != expected) {
+            return Ok(None);
+        }
+        if !mailrs_core_sidestate::families::mailbox_overrides::permits_read(
+            self.state.net_url.clone(),
+            identity,
+        )
+        .await?
+        {
+            return Err(mailrs_mail_protocols::backend::Error::Refused(
+                "Mailbox access denied".into(),
+            ));
         }
         let account = real::RealAccount {
             state: self.state.clone(),

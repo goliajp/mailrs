@@ -31,7 +31,7 @@ async fn only_admin_accounts_changes_an_account() {
     let writes = [(Method::PUT, format!("{alice}/overrides"), Some(json!({})))];
     for (method, path, body) in &writes {
         let (status, _) = live.call(method.clone(), path, &queue, body.clone()).await;
-        assert_eq!(status, 403, "queue-only: {method} {path}");
+        assert_eq!(status, 401, "mailbox credentials: {method} {path}");
     }
     let mut mcp = live.mcp(&queue).await;
     let refused = mcp

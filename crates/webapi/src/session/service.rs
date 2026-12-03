@@ -46,6 +46,7 @@ pub(super) async fn authorize(
         return Err(StatusCode::FORBIDDEN);
     }
     check_mailbox_binding(state, &access.address, Some(access.grant.owner)).await?;
+    permit_mailbox_request(req, Some(access.grant.owner))?;
     let caller = ServiceCaller {
         read_content: access.grant.actions.contains(&Action::ReadConversation),
         send_as: access.grant.send_as,

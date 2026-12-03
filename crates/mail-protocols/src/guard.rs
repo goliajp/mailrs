@@ -229,6 +229,10 @@ impl<D: Directory> Directory for Guarded<D> {
         Some(&self.signins)
     }
 
+    fn must_end_session(&self, account: &str) -> impl Future<Output = bool> + Send {
+        self.dir.must_end_session(account)
+    }
+
     fn password_cleared(&self, account: &str) -> impl Future<Output = bool> + Send {
         self.dir.password_cleared(account)
     }
@@ -239,7 +243,7 @@ impl<D: Directory> Directory for Guarded<D> {
 /// published while nobody was listening.
 pub async fn end_cleared<D: Directory>(dir: &Guarded<D>) {
     for account in dir.signins.sweep() {
-        if dir.dir.password_cleared(&account).await {
+        if dir.dir.must_end_session(&account).await {
             let closed = dir.signins.end(&account);
             tracing::info!(
                 account = %mailrs_auth_guard::login::loggable_account(&account),
@@ -261,7 +265,7 @@ pub(crate) async fn register<D: Directory>(
 ) -> Option<mailrs_auth_guard::signins::SignedIn> {
     let signins = dir.signins()?;
     let signed_in = signins.enter_since(account, since);
-    if signed_in.missed_sweep() && dir.password_cleared(account).await {
+    if signed_in.missed_sweep() && dir.must_end_session(account).await {
         signins.end(account);
     }
     Some(signed_in)

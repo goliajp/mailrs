@@ -135,6 +135,7 @@ impl Held {
                     return false;
                 };
                 session.address.eq_ignore_ascii_case(&self.user)
+                    && super::permit_mailbox_action(session.identity, "mail.read").is_ok()
                     && session.check_principal(state).await.is_ok()
             }
             Grant::AgentKey { index, id, scopes } => {
@@ -144,14 +145,16 @@ impl Held {
                 auth.key_id == Some(*id)
                     && auth.user.eq_ignore_ascii_case(&self.user)
                     && auth.scopes == *scopes
+                    && super::permit_mailbox_action(auth.identity, "mail.read").is_ok()
                     && super::check_mailbox_binding(state, &self.user, auth.identity)
                         .await
                         .is_ok()
             }
             Grant::AppPassword { id, identity } => {
-                if super::check_mailbox_binding(state, &self.user, *identity)
-                    .await
-                    .is_err()
+                if super::permit_mailbox_action(*identity, "mail.read").is_err()
+                    || super::check_mailbox_binding(state, &self.user, *identity)
+                        .await
+                        .is_err()
                 {
                     return false;
                 }
@@ -164,6 +167,9 @@ impl Held {
             }
             Grant::Password { hash, identity } => {
                 use mailrs_auth_guard::app_passwords::{allows_account_password, default_policy};
+                if super::permit_mailbox_action(*identity, "mail.read").is_err() {
+                    return false;
+                }
                 let Ok(default) = default_policy() else {
                     return false;
                 };

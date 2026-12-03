@@ -44,7 +44,7 @@ pub(crate) async fn effective_permissions_of(
     net_url: Option<&str>,
     address: &str,
 ) -> Result<wire::EffectivePermissionsResponse, StatusCode> {
-    domain
+    let (account, _) = domain
         .get_account_with_hash(address)
         .await
         .map_err(|e| {
@@ -52,13 +52,24 @@ pub(crate) async fn effective_permissions_of(
             StatusCode::INTERNAL_SERVER_ERROR
         })?
         .ok_or(StatusCode::NOT_FOUND)?;
-    let member = {
+    let (member, overrides) = {
         let (url, addr) = (net_url.map(str::to_string), address.to_string());
         tokio::task::spawn_blocking(move || {
-            mailrs_core_sidestate::families::permission_groups::membership_at(url.as_deref(), &addr)
+            let overrides = mailrs_core_sidestate::families::mailbox_overrides::at(
+                url.as_deref(),
+                account.identity,
+            )?;
+            Ok::<_, std::io::Error>((
+                mailrs_core_sidestate::families::permission_groups::membership_at(
+                    url.as_deref(),
+                    &addr,
+                ),
+                overrides,
+            ))
         })
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     };
     let own = {
         let perms = domain
@@ -69,6 +80,7 @@ pub(crate) async fn effective_permissions_of(
                 StatusCode::INTERNAL_SERVER_ERROR
             })?;
         wire::EffectivePermissionsResponse {
+            denied_permissions: Vec::new(),
             address: address.to_string(),
             permissions: perms.permission_list(),
             groups: Vec::new(),
@@ -78,6 +90,7 @@ pub(crate) async fn effective_permissions_of(
         }
     };
     let mut perms = member.grant_to(own);
+    perms.denied_permissions = overrides.apply(&mut perms.permissions);
     // degrades as the kevy core does: an unreadable alias or group store
     // costs the derived addresses, not the permission check
     perms.send_as = match domain.send_as(address, net_url).await {

@@ -1,5 +1,12 @@
 /** Interface text of the admin pages; spread into the main dictionaries. */
 export const adminEn = {
+  'admin.access.allow': 'Allow',
+  'admin.access.default': 'Inherit',
+  'admin.access.deny': 'Deny',
+  'admin.access.read': 'Read mail',
+  'admin.access.saved': 'Mailbox access updated',
+  'admin.access.send': 'Send mail',
+  'admin.access.title': 'Mailbox access',
   'admin.accounts.add': 'Add account',
   'admin.accounts.added': 'Account "{address}" added',
   'admin.accounts.addressReserved':

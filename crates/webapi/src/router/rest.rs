@@ -10,8 +10,6 @@ use axum::extract::DefaultBodyLimit;
 
 use crate::*;
 
-#[path = "directory.rs"]
-mod directory;
 #[path = "ops.rs"]
 mod ops;
 #[path = "rejudge.rs"]
@@ -94,12 +92,10 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers;
     use axum::routing::get;
 
-    axum::Router::new()
-        .merge(directory::directory_routes())
-        .route(
-            "/api/reset-codes/{address}",
-            get(handlers::reset_code::status).post(handlers::reset_code::issue),
-        )
+    axum::Router::new().route(
+        "/api/reset-codes/{address}",
+        get(handlers::reset_code::status).post(handlers::reset_code::issue),
+    )
 }
 
 /// Reachable without a session: health, login, the OIDC endpoints and
@@ -479,6 +475,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
             get(handlers::shared_inbox::notes::deleted_original),
+        )
+        .route(
+            "/api/admin/accounts/{address}/overrides",
+            get(handlers::admin::get_account_overrides).put(handlers::admin::set_account_overrides),
         )
         .route(
             "/api/admin/groups",

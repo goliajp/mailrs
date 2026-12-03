@@ -13,6 +13,11 @@ use mailrs_core_sidestate::families::{email_groups, send_as};
 
 use crate::*;
 
+#[derive(serde::Deserialize)]
+struct Owner {
+    identity: Option<adm::AccountIdentity>,
+}
+
 /// `GET /v1/admin/accounts/{address}/effective-permissions`.
 ///
 /// `is_super` comes only from the account's own blob; groups add
@@ -21,11 +26,13 @@ pub(crate) async fn effective_permissions(
     State(state): State<Arc<FastcoreState>>,
     Path(address): Path<String>,
 ) -> Result<Json<adm::EffectivePermissionsResponse>, StatusCode> {
-    state
+    let account = state
         .mailbox
         .get_account_blob(&address)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
+    let owner: Owner =
+        serde_json::from_str(&account).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let own = match state.mailbox.get_permissions_blob(&address) {
         Ok(Some(json)) => serde_json::from_str::<adm::EffectivePermissionsResponse>(&json)
             .map_err(|e| {
@@ -38,13 +45,24 @@ pub(crate) async fn effective_permissions(
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    let member = {
+    let (member, overrides) = {
         let (url, addr) = (state.net_url.clone(), address.clone());
-        tokio::task::spawn_blocking(move || permission_groups::membership_at(url.as_deref(), &addr))
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        tokio::task::spawn_blocking(move || {
+            let overrides = mailrs_core_sidestate::families::mailbox_overrides::at(
+                url.as_deref(),
+                owner.identity,
+            )?;
+            Ok::<_, std::io::Error>((
+                permission_groups::membership_at(url.as_deref(), &addr),
+                overrides,
+            ))
+        })
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     };
     let mut perms = member.grant_to(own);
+    perms.denied_permissions = overrides.apply(&mut perms.permissions);
     let derived = derived_send_as(&state, &address).await;
     perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;
@@ -53,6 +71,7 @@ pub(crate) async fn effective_permissions(
 
 fn mailbox_permissions(address: &str) -> adm::EffectivePermissionsResponse {
     adm::EffectivePermissionsResponse {
+        denied_permissions: Vec::new(),
         address: address.to_string(),
         permissions: Vec::new(),
         groups: Vec::new(),
@@ -125,14 +144,19 @@ pub(crate) fn send_as_permissions_blocking(
     state: &FastcoreState,
     user: &str,
 ) -> Option<adm::EffectivePermissionsResponse> {
-    match state.mailbox.get_account_blob(user) {
-        Ok(Some(_)) => {}
+    let owner: Owner = match state.mailbox.get_account_blob(user) {
+        Ok(Some(row)) => serde_json::from_str(&row).ok()?,
         Ok(None) => return None,
         Err(e) => {
             tracing::warn!(error = %e, %user, "could not verify sender mailbox");
             return None;
         }
-    }
+    };
+    let overrides = mailrs_core_sidestate::families::mailbox_overrides::at(
+        state.net_url.as_deref(),
+        owner.identity,
+    )
+    .ok()?;
     let own = match state.mailbox.get_permissions_blob(user) {
         Ok(Some(json)) => serde_json::from_str::<adm::EffectivePermissionsResponse>(&json).ok(),
         Ok(None) => None,
@@ -142,6 +166,7 @@ pub(crate) fn send_as_permissions_blocking(
         }
     };
     let mut perms = own.unwrap_or_else(|| mailbox_permissions(user));
+    perms.denied_permissions = overrides.apply(&mut perms.permissions);
     let derived = match read_derived(state, user) {
         Ok(d) => d,
         Err(e) => {
@@ -218,6 +243,7 @@ fn own_blob(
             StatusCode::INTERNAL_SERVER_ERROR
         }),
         Ok(None) => Ok(adm::EffectivePermissionsResponse {
+            denied_permissions: Vec::new(),
             address: address.to_string(),
             permissions: Vec::new(),
             groups: Vec::new(),

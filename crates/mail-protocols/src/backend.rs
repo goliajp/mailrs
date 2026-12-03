@@ -87,6 +87,11 @@ pub trait Directory: Send + Sync + 'static {
         let _ = account;
         async { false }
     }
+
+    /// Revalidate live readers after a sign-out notification could have been missed.
+    fn must_end_session(&self, account: &str) -> impl Future<Output = bool> + Send {
+        self.password_cleared(account)
+    }
 }
 
 /// One message of a mailbox, as a session sees it.

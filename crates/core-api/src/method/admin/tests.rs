@@ -35,6 +35,7 @@ fn account_serde_with_hash_flatten() {
 #[test]
 fn effective_permissions_roundtrip() {
     let p = EffectivePermissionsResponse {
+        denied_permissions: Vec::new(),
         address: "admin@x.com".into(),
         permissions: vec!["admin.accounts".into(), "internal.rpc".into()],
         groups: vec![],

@@ -3317,15 +3317,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OverrideEntry"
-                  }
+                  "$ref": "#/components/schemas/SetOverridesRequest"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Administrator session required"
+          },
+          "403": {
+            "description": "Instance scope required; writes also require CSRF"
+          },
+          "404": {
+            "description": "Active primary mailbox not found"
+          },
+          "409": {
+            "description": "Mailbox identity requires migration"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "put": {
         "operationId": "setAccountOverrides",
@@ -3356,8 +3370,32 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Administrator session required"
+          },
+          "403": {
+            "description": "Instance scope required; writes also require CSRF"
+          },
+          "404": {
+            "description": "Active primary mailbox not found"
+          },
+          "409": {
+            "description": "Mailbox identity requires migration"
+          },
+          "400": {
+            "description": "Unknown or duplicate permission"
+          },
+          "503": {
+            "description": "Audit intent could not be recorded"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Replaces explicit mail.read and mail.send decisions for the current principal and mailbox. An empty array clears the overrides."
       }
     },
     "/api/admin/aliases": {

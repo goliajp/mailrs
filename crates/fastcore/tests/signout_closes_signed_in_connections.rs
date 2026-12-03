@@ -126,7 +126,9 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
     let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(Arc::new(
         kevy_embedded::Store::open(kevy_embedded::Config::default()).unwrap(),
     ));
-    let state = Arc::new(mailrs_fastcore::FastcoreState::new(mailbox));
+    let mut state = mailrs_fastcore::FastcoreState::new(mailbox);
+    state.net_url = Some(KEVY.into());
+    let state = Arc::new(state);
     let router = mailrs_fastcore::build_router_with_secret(state.clone(), SECRET.into());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let core = format!("http://{}", listener.local_addr().unwrap());
@@ -143,6 +145,8 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
             .await
             .unwrap();
     }
+
+    let bob_identity = client.login_principal(BOB).await.unwrap().identity.unwrap();
 
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
@@ -239,4 +243,34 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
         "a3 OK NOOP completed",
         "another account was signed out"
     );
+    // A listener that missed a revocation must still close an active reader
+    // on reconnect, even when the account password and identity remain valid.
+    use mailrs_core_sidestate::families::mailbox_overrides::{self, Entry, Overrides};
+    mailbox_overrides::replace(
+        &mut kevy_client::Connection::connect(KEVY).unwrap(),
+        bob_identity,
+        &Overrides {
+            overrides: vec![Entry {
+                permission: "mail.read".into(),
+                granted: false,
+            }],
+        },
+    )
+    .unwrap();
+    mailrs_mail_protocols::end_cleared(&guarded).await;
+    assert!(other.line().await.starts_with("* BYE"));
+    let (client, server) = tokio::io::duplex(8192);
+    tokio::spawn(mailrs_mail_protocols::pop3::session(
+        guarded.clone(),
+        server,
+        None,
+    ));
+    let (mut denied, mut writer) = split(client);
+    denied.line().await;
+    writer
+        .write_all(format!("USER {BOB}\r\nPASS {PW}\r\n").as_bytes())
+        .await
+        .unwrap();
+    assert_eq!(denied.line().await, "+OK send PASS");
+    assert!(denied.line().await.starts_with("-ERR"));
 }

@@ -1400,7 +1400,10 @@ export interface paths {
         };
         /** Get per-account permission overrides */
         get: operations["getAccountOverrides"];
-        /** Set per-account permission overrides */
+        /**
+         * Set per-account permission overrides
+         * @description Replaces explicit mail.read and mail.send decisions for the current principal and mailbox. An empty array clears the overrides.
+         */
         put: operations["setAccountOverrides"];
         post?: never;
         delete?: never;
@@ -12698,8 +12701,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OverrideEntry"][];
+                    "application/json": components["schemas"]["SetOverridesRequest"];
                 };
+            };
+            /** @description Administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required; writes also require CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Active primary mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox identity requires migration */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12720,6 +12751,48 @@ export interface operations {
         responses: {
             /** @description Done; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown or duplicate permission */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required; writes also require CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Active primary mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox identity requires migration */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit intent could not be recorded */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
