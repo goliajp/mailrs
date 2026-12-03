@@ -13,6 +13,7 @@ pub struct Administrator {
     pub id: String,
     pub username: String,
     pub scope: ManagementScope,
+    pub revision: u64,
 }
 
 impl From<Installation> for Administrator {
@@ -22,6 +23,7 @@ impl From<Installation> for Administrator {
             id: record.founding_admin_id,
             username: record.founding_username,
             scope: ManagementScope::Instance,
+            revision: 0,
         }
     }
 }
@@ -35,6 +37,8 @@ fn directory(installation: &Installation) -> String {
 
 #[derive(Deserialize, Serialize)]
 struct Binding {
+    #[serde(default)]
+    revision: u64,
     id: String,
     scope: ManagementScope,
 }
@@ -50,6 +54,7 @@ impl Binding {
             Self {
                 id: std::str::from_utf8(raw).map_err(|_| invalid())?.to_owned(),
                 scope: ManagementScope::Instance,
+                revision: 0,
             }
         };
         if URL_SAFE_NO_PAD
@@ -69,6 +74,7 @@ impl Binding {
             username,
             id: self.id,
             scope: self.scope,
+            revision: self.revision,
         }
     }
 }
@@ -169,6 +175,7 @@ fn create_scoped(
     let key = directory(&record);
     let binding = Binding {
         id: new_id()?,
+        revision: 1,
         scope: scope.clone(),
     };
     let raw = serde_json::to_vec(&binding)?;
@@ -193,6 +200,76 @@ fn create_scoped(
         }
         [Reply::Int(0)] => existing(lookup(db, &name)?),
         _ => Err(io::Error::other("could not register administrator")),
+    }
+}
+
+/// Replace only the delegation revision reviewed by the caller.
+pub fn set_domains(
+    db: &mut Connection,
+    name: &str,
+    id: &str,
+    revision: u64,
+    domains: std::collections::BTreeSet<String>,
+    actor: &str,
+) -> io::Result<Administrator> {
+    let name = normalize_username(name)?;
+    let installation = load(db)?;
+    let key = directory(&installation);
+    let conflict = || {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "administrator delegation changed",
+        )
+    };
+    let raw = db
+        .hget(key.as_bytes(), name.as_bytes())?
+        .ok_or_else(conflict)?;
+    let mut binding = Binding::read(&raw)?;
+    if binding.id != id
+        || binding.revision != revision
+        || binding.scope == ManagementScope::Instance
+    {
+        return Err(conflict());
+    }
+    let before = binding.scope;
+    binding.scope = ManagementScope::Domains { domains };
+    binding.revision = revision
+        .checked_add(1)
+        .ok_or_else(|| io::Error::other("administrator revision exhausted"))?;
+    let updated = serde_json::to_vec(&binding)?;
+    const CHANGE: &[u8] = br#"
+if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+return 1
+"#;
+    let replies = db.pipeline(|p| {
+        p.cmd(&[
+            b"EVAL",
+            CHANGE,
+            b"1",
+            key.as_bytes(),
+            name.as_bytes(),
+            &raw,
+            &updated,
+        ]);
+    })?;
+    match replies.as_slice() {
+        [Reply::Int(1)] => {
+            let detail = serde_json::json!({"before":before,"after":binding.scope,"revision":binding.revision});
+            crate::families::audit::append(
+                db,
+                actor,
+                "management.administrator.domains",
+                id,
+                &detail.to_string(),
+                chrono::Utc::now().timestamp(),
+            )?;
+            Ok(binding.administrator(installation.installation_id, name))
+        }
+        [Reply::Int(0)] => Err(conflict()),
+        _ => Err(io::Error::other(
+            "could not update administrator delegation",
+        )),
     }
 }
 

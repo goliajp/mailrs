@@ -56,7 +56,7 @@ try {
   assert.equal(me.username, username)
   assert.ok(me.id)
   const ownRow = rows.filter({has: page.getByRole('cell', {name: username, exact:true})})
-  assert.equal(await ownRow.getByRole('cell').last().innerText(), me.id)
+  assert.equal(await ownRow.getByRole('cell', {name: me.id, exact: true}).innerText(), me.id)
 
   stage = 'revoke all management sessions'
   await page.goto(`${origin}/admin/login`)

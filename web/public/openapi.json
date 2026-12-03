@@ -17975,6 +17975,107 @@
         }
       }
     },
+    "/api/management/administrators/{id}/domains": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Replace a delegated administrator’s hosted domains",
+        "operationId": "setDelegatedAdministratorDomains",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Mailrs-Admin-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "domains",
+                  "revision"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "domains": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Instance authority, recent authentication, origin and CSRF proof required"
+          },
+          "409": {
+            "description": "Directory entry or revision changed"
+          },
+          "422": {
+            "description": "Select one or more currently hosted domains"
+          },
+          "503": {
+            "description": "Directory unavailable"
+          },
+          "400": {
+            "description": "Invalid administrator username"
+          },
+          "200": {
+            "description": "Updated directory entry. An empty domain list revokes every domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementAdministrator"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/management/session": {
       "get": {
         "tags": [
@@ -18174,8 +18275,7 @@
                 "items": {
                   "type": "string"
                 },
-                "uniqueItems": true,
-                "minItems": 1
+                "uniqueItems": true
               }
             }
           }
@@ -18187,7 +18287,8 @@
           "id",
           "username",
           "installation_id",
-          "scope"
+          "scope",
+          "revision"
         ],
         "properties": {
           "id": {
@@ -18201,6 +18302,10 @@
           },
           "scope": {
             "$ref": "#/components/schemas/ManagementScope"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

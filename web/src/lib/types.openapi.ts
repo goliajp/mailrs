@@ -8001,6 +8001,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/management/administrators/{id}/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a delegated administrator’s hosted domains */
+        put: operations["setDelegatedAdministratorDomains"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management/session": {
         parameters: {
             query?: never;
@@ -8149,6 +8166,7 @@ export interface components {
             username: string;
             installation_id: string;
             scope: components["schemas"]["ManagementScope"];
+            revision: number;
         };
         ApiResult: {
             success: boolean;
@@ -20157,6 +20175,81 @@ export interface operations {
                 content?: never;
             };
             /** @description Username already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Select one or more currently hosted domains */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Directory unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setDelegatedAdministratorDomains: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-Mailrs-Admin-CSRF": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username: string;
+                    domains: string[];
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated directory entry. An empty domain list revokes every domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementAdministrator"];
+                };
+            };
+            /** @description Invalid administrator username */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance authority, recent authentication, origin and CSRF proof required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Directory entry or revision changed */
             409: {
                 headers: {
                     [name: string]: unknown;

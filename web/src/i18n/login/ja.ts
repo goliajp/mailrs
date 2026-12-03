@@ -1,11 +1,15 @@
 export const loginJa = {
+  'adminDirectory.changed':
+    '委任が変更されました。フォームを閉じて開き直し、現在のドメインを確認してください。',
   'adminDirectory.delegate': 'ドメインを委任',
   'adminDirectory.description': '管理者と、その管理者が管理できるドメインです。',
+  'adminDirectory.edit': '委任ドメインを編集',
   'adminDirectory.grantHelp':
     '安全な経路で {username} に登録コードを渡してください。コードの有効期間は10分で、/admin/enroll で使用します。',
   'adminDirectory.id': '管理者 ID',
   'adminDirectory.instance': 'インスタンス全体',
   'adminDirectory.nameTaken': 'この管理者ユーザー名は使用中です。',
+  'adminDirectory.noDomains': '委任ドメインなし',
   'adminDirectory.scope': '権限の範囲',
   'adminDirectory.selectHosted': 'ホスト中のドメインを少なくとも1つ選択してください。',
   'adminDirectory.title': 'インスタンス管理者',

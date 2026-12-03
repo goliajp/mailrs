@@ -453,3 +453,38 @@ test('delegated administrators see their domains without instance hosting contro
   await expect(page.getByRole('button',{name:'Add domain',exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Delete',exact:true})).toHaveCount(0)
 })
+
+test('delegating hosted domains permits revocation and rejects a stale editor', async ({ page }) => {
+  let revision = 1
+  let domains = ['east.test']
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'founder',csrf_token:'proof',scope:{kind:'instance'}}}))
+  await page.route('**/api/admin/domains', route => route.fulfill({json:{items:[{name:'east.test'},{name:'west.test'}]}}))
+  const entry = () => ({ id:'regional-id', username:'regional', scope:{kind:'domains',domains}, revision })
+  await page.route('**/api/management/administrators', route => route.fulfill({json:{items:[entry()]}}))
+  await page.route('**/api/management/administrators/regional-id/domains', route => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('proof')
+    const update = route.request().postDataJSON()
+    expect(update.username).toBe('regional')
+    if (revision !== update.revision) return route.fulfill({status:409})
+    domains = update.domains
+    revision++
+    return route.fulfill({json:entry()})
+  })
+  await page.goto('/admin/administrators')
+  const edit = page.getByRole('button',{name:'Edit domains'})
+  await edit.click()
+  await page.getByLabel('east.test',{exact:true}).uncheck()
+  revision++
+  domains = ['west.test']
+  const save = page.getByRole('button',{name:'Save',exact:true})
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('This delegation has changed')
+  await expect(save).toBeDisabled()
+  await page.getByRole('button',{name:'Cancel'}).click()
+  await edit.click()
+  await expect(page.getByLabel('west.test',{exact:true})).toBeChecked()
+  await page.getByLabel('west.test',{exact:true}).uncheck()
+  await save.click()
+  await expect(page.getByRole('cell',{name:'No domains',exact:true})).toBeVisible()
+})

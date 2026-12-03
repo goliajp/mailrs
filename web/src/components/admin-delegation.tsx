@@ -10,18 +10,28 @@ import { http } from '@/lib/http'
 import { managementLoginFor } from '@/lib/management-pages'
 import { adminListGet } from '@/wire/endpoints/admin'
 
+export type EditableDelegation = {
+  domains: string[]
+  id: string
+  revision: number
+  username: string
+}
+
 export function AdminDelegation({
+  editing,
   onClose,
   onCreated,
 }: {
+  editing?: EditableDelegation
   onClose: () => void
   onCreated: () => void
 }) {
   const t = useT()
   const id = useId()
-  const [username, setUsername] = useState('')
-  const [domains, setDomains] = useState<string[]>([])
+  const [username, setUsername] = useState(editing?.username ?? '')
+  const [domains, setDomains] = useState<string[]>(editing?.domains ?? [])
   const [grant, setGrant] = useState('')
+  const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const inventory = useQuery({
@@ -29,32 +39,50 @@ export function AdminDelegation({
     queryFn: ({ signal }) => adminListGet<{ name: string }>('/admin/domains', signal),
   })
 
+  const choices = [
+    ...new Set([...(inventory.data ?? []).map(({ name }) => name), ...(editing?.domains ?? [])]),
+  ].sort()
+  const cannotSubmit = busy || stale || !username.trim() || (!editing && !domains.length)
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (busy || !username.trim() || !domains.length) return
+    if (cannotSubmit) return
     setBusy(true)
     setError('')
     try {
-      const res = await http('/api/management/administrators', {
-        body: JSON.stringify({ domains, username: username.trim() }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      })
+      const res = await http(
+        editing
+          ? `/api/management/administrators/${encodeURIComponent(editing.id)}/domains`
+          : '/api/management/administrators',
+        {
+          body: JSON.stringify({ domains, revision: editing?.revision, username: username.trim() }),
+          headers: { 'Content-Type': 'application/json' },
+          method: editing ? 'PUT' : 'POST',
+        }
+      )
       if (res.status === 401) {
         window.location.assign(managementLoginFor('/admin/administrators'))
         return
       }
       if (res.status === 409) {
-        setError(t('adminDirectory.nameTaken'))
+        if (editing) {
+          setStale(true)
+          onCreated()
+        }
+        setError(t(editing ? 'adminDirectory.changed' : 'adminDirectory.nameTaken'))
         return
       }
       if (res.status === 422) {
-        setDomains([])
         await inventory.refetch()
         setError(t('adminDirectory.selectHosted'))
         return
       }
       if (!res.ok) throw new Error()
+      if (editing) {
+        onCreated()
+        onClose()
+        return
+      }
       const data = await res.json()
       if (typeof data.enrollment_grant !== 'string' || !data.enrollment_grant) throw new Error()
       setGrant(data.enrollment_grant)
@@ -66,7 +94,7 @@ export function AdminDelegation({
     }
   }
   return (
-    <AdminSection title={t('adminDirectory.delegate')}>
+    <AdminSection title={t(editing ? 'adminDirectory.edit' : 'adminDirectory.delegate')}>
       {grant ? (
         <>
           <Alert role="status" variant="success">
@@ -92,8 +120,9 @@ export function AdminDelegation({
               disabled={busy}
               id={id + '-username'}
               maxLength={64}
-              pattern={String.raw`[A-Za-z][A-Za-z0-9._\-]{0,63}`}
               onChange={(event) => setUsername(event.target.value)}
+              pattern={String.raw`[A-Za-z][A-Za-z0-9._\-]{0,63}`}
+              readOnly={!!editing}
               required
               value={username}
             />
@@ -102,10 +131,10 @@ export function AdminDelegation({
             <legend>{t('adminDirectory.scope')}</legend>
             {inventory.isError ? (
               <AdminErrorState error={inventory.error} onRetry={() => inventory.refetch()} />
-            ) : inventory.data?.length === 0 ? (
+            ) : !inventory.isPending && choices.length === 0 ? (
               <p>{t('adminDirectory.selectHosted')}</p>
             ) : (
-              inventory.data?.map(({ name }) => (
+              choices.map((name) => (
                 <Field htmlFor={id + name} key={name} label={name}>
                   <ChoiceField
                     checked={domains.includes(name)}
@@ -127,12 +156,8 @@ export function AdminDelegation({
               {error}
             </Alert>
           )}
-          <ActionButton
-            disabled={busy || !username.trim() || !domains.length}
-            type="submit"
-            variant="primary"
-          >
-            {t('adminDirectory.delegate')}
+          <ActionButton disabled={cannotSubmit} type="submit" variant="primary">
+            {t(editing ? 'admin.save' : 'adminDirectory.delegate')}
           </ActionButton>
           <ActionButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             {t('common.cancel')}

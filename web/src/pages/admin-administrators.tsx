@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { AdminDelegation } from '@/components/admin-delegation'
+import { AdminDelegation, type EditableDelegation } from '@/components/admin-delegation'
 import {
   AdminErrorState,
   AdminPageShell,
@@ -16,13 +16,14 @@ import { managementLoginFor } from '@/lib/management-pages'
 
 type Administrator = {
   id: string
+  revision: number
   scope?: { domains: string[]; kind: 'domains' } | { kind: 'instance' }
   username: string
 }
 
 export function AdminAdministrators() {
   const t = useT()
-  const [adding, setAdding] = useState(false)
+  const [editor, setEditor] = useState<'new' | EditableDelegation | null>(null)
   const title = t('adminDirectory.title')
   const query = useQuery({
     queryKey: ['management', 'administrators'],
@@ -40,15 +41,41 @@ export function AdminAdministrators() {
       header: t('adminDirectory.scope'),
       key: 'scope',
       cell: (row) =>
-        row.scope?.kind === 'domains' ? row.scope.domains.join(', ') : t('adminDirectory.instance'),
+        row.scope?.kind === 'domains'
+          ? row.scope.domains.join(', ') || t('adminDirectory.noDomains')
+          : t('adminDirectory.instance'),
     },
     { header: t('adminDirectory.id'), key: 'id', cell: (row) => row.id },
+    {
+      header: t('admin.col.actions'),
+      hideHeader: true,
+      key: 'actions',
+      cell: (row) => {
+        const scope = row.scope
+        if (scope?.kind !== 'domains') return null
+        return (
+          <ActionButton
+            onClick={() =>
+              setEditor({
+                domains: scope.domains,
+                id: row.id,
+                revision: row.revision,
+                username: row.username,
+              })
+            }
+            variant="link"
+          >
+            {t('adminDirectory.edit')}
+          </ActionButton>
+        )
+      },
+    },
   ]
   return (
     <AdminPageShell
       actions={
-        !adding && (
-          <ActionButton onClick={() => setAdding(true)} variant="primary">
+        !editor && (
+          <ActionButton onClick={() => setEditor('new')} variant="primary">
             {t('adminDirectory.delegate')}
           </ActionButton>
         )
@@ -56,8 +83,13 @@ export function AdminAdministrators() {
       subtitle={t('adminDirectory.description')}
       title={title}
     >
-      {adding && (
-        <AdminDelegation onClose={() => setAdding(false)} onCreated={() => void query.refetch()} />
+      {editor && (
+        <AdminDelegation
+          editing={editor === 'new' ? undefined : editor}
+          key={editor === 'new' ? 'new' : editor.id}
+          onClose={() => setEditor(null)}
+          onCreated={() => void query.refetch()}
+        />
       )}
       {query.isPending ? (
         <AdminTableSkeleton

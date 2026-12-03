@@ -371,6 +371,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
         .route(
+            "/api/management/administrators/{id}/domains",
+            axum::routing::put(management::set_delegated_domains),
+        )
+        .route(
             "/api/management/administrators",
             get(management::list_administrators).post(management::add_delegated_administrator),
         )

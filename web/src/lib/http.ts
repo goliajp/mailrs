@@ -30,16 +30,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const MAX_WAIT_MS = 30_000
 
 export async function http(input: string, init?: RequestInit): Promise<Response> {
+  const directory = /^\/api\/management\/administrators(?:\/[^/?]+\/domains)?$/.test(input)
   // A host enrollment grant is independent of the signed-in mailbox.
-  if (
-    init?.credentials === 'omit' ||
-    (input.startsWith('/api/management/') && input !== '/api/management/administrators')
-  )
+  if (init?.credentials === 'omit' || (input.startsWith('/api/management/') && !directory))
     return fetch(input, init)
-  if (
-    input === '/api/management/administrators' ||
-    /^\/api\/admin\/domains(?:[/?]|$)/.test(input)
-  ) {
+  if (directory || /^\/api\/admin\/domains(?:[/?]|$)/.test(input)) {
     const method = (init?.method ?? 'GET').toUpperCase()
     let request = init
     if (!SAFE_METHODS.has(method)) {

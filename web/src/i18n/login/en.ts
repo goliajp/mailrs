@@ -1,11 +1,15 @@
 export const loginEn = {
+  'adminDirectory.changed':
+    'This delegation has changed. Close the form and reopen it to review the current domains.',
   'adminDirectory.delegate': 'Delegate domains',
   'adminDirectory.description': 'Administrators and the domains they can manage.',
+  'adminDirectory.edit': 'Edit domains',
   'adminDirectory.grantHelp':
     'Give this code to {username} through a private channel. It expires in ten minutes and is used at /admin/enroll.',
   'adminDirectory.id': 'Administrator ID',
   'adminDirectory.instance': 'Entire installation',
   'adminDirectory.nameTaken': 'That administrator username is already in use.',
+  'adminDirectory.noDomains': 'No domains',
   'adminDirectory.scope': 'Access scope',
   'adminDirectory.selectHosted': 'Select at least one currently hosted domain.',
   'adminDirectory.title': 'Instance administrators',

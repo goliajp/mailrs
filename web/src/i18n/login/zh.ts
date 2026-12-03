@@ -1,11 +1,14 @@
 export const loginZh = {
+  'adminDirectory.changed': '授权已变更。请关闭并重新打开表单，查看当前授权域名。',
   'adminDirectory.delegate': '委派域名',
   'adminDirectory.description': '管理员及其可管理的域名。',
+  'adminDirectory.edit': '修改授权域名',
   'adminDirectory.grantHelp':
     '请通过私密渠道将登记码交给 {username}。登记码十分钟后失效，在 /admin/enroll 使用。',
   'adminDirectory.id': '管理员 ID',
   'adminDirectory.instance': '整个实例',
   'adminDirectory.nameTaken': '该管理员用户名已被使用。',
+  'adminDirectory.noDomains': '未授权任何域名',
   'adminDirectory.scope': '授权范围',
   'adminDirectory.selectHosted': '请选择至少一个当前托管的域名。',
   'adminDirectory.title': '实例管理员',

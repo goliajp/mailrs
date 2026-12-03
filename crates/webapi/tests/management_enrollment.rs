@@ -421,6 +421,91 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         403
     );
     assert_eq!(get("/api/auth/me", &cookie).await.unwrap().status(), 401);
+    let change = |cookie: &str, csrf: &str, revision: u64, domains: &[&str]| {
+        live.http
+            .put(format!("{}{directory}/{id}/domains", live.base))
+            .header("cookie", cookie)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", csrf)
+            .json(&json!({"username":"regional","revision":revision,"domains":domains}))
+            .send()
+    };
+    let revision = data["administrator"]["revision"].as_u64().unwrap();
+    assert_eq!(
+        change(&cookie, csrf, revision, &["private.test"])
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        change(owner_cookie, owner_csrf, revision, &["missing.test"])
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    let (east, west) = tokio::join!(
+        change(owner_cookie, owner_csrf, revision, &["east.test"]),
+        change(owner_cookie, owner_csrf, revision, &["west.test"])
+    );
+    let east = east.unwrap();
+    let west = west.unwrap();
+    let statuses = (east.status().as_u16(), west.status().as_u16());
+    assert!(
+        matches!(statuses, (200, 409) | (409, 200)),
+        "concurrent updates: {statuses:?}"
+    );
+    let (saved, kept) = if statuses.0 == 200 {
+        (east, "east.test")
+    } else {
+        (west, "west.test")
+    };
+    let saved: serde_json::Value = saved.json().await.unwrap();
+    let live_domains: serde_json::Value = get("/api/admin/domains", &cookie)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(live_domains["items"].as_array().unwrap().len(), 1);
+    assert_eq!(live_domains["items"][0]["name"], kept);
+    assert_eq!(
+        change(
+            owner_cookie,
+            owner_csrf,
+            revision,
+            &["east.test", "west.test"]
+        )
+        .await
+        .unwrap()
+        .status(),
+        409
+    );
+    let empty = change(
+        owner_cookie,
+        owner_csrf,
+        saved["revision"].as_u64().unwrap(),
+        &[],
+    )
+    .await
+    .unwrap();
+    assert_eq!(empty.status(), 200);
+    let me: serde_json::Value = get("/api/management/session", &cookie)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(me["scope"]["domains"], json!([]));
+    let denied = format!("/api/admin/domains/{kept}/check");
+    assert_eq!(
+        post(&denied, &cookie, csrf, json!({}))
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
     assert_eq!(
         post("/api/management/sessions/revoke", &cookie, csrf, json!({}))
             .await
