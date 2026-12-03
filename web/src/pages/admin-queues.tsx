@@ -11,17 +11,15 @@ import {
   AdminEmptyState,
   AdminErrorState,
   AdminPageShell,
-  AdminTable,
   AdminTableSkeleton,
   ConfirmAction,
 } from '@/components/admin-page'
-import { MobileRecordList } from '@/components/admin-page/mobile-record-list'
+import { ResponsiveAdminTable } from '@/components/admin-page/responsive-admin-table'
 import { PausedSenders } from '@/components/admin-queues/paused-senders'
 import { QueuePager, QueueStatusFilter } from '@/components/admin-queues/queue-controls'
 import { ALL_STATUSES, statusLabels, statusStyles } from '@/components/admin-queues/queue-row'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
-import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
 import { formatDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -42,7 +40,6 @@ const HEADERS: Key[] = [
 
 export function AdminQueues() {
   const t = useT()
-  const mobile = useIsMobile()
   const [searchParams, setSearchParams] = useSearchParams()
   const statusFilter = parseStatus(searchParams.get('status'))
   const currentPage = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1)
@@ -174,34 +171,24 @@ export function AdminQueues() {
     })
     return (
       <>
-        {mobile ? (
-          <MobileRecordList
-            columns={visibleColumns.filter(
-              (column) => !['error', 'id', 'status'].includes(column.key)
-            )}
-            label={t('admin.queue.title')}
-            rowKey={(q) => String(q.id)}
-            rows={pageItems}
-            status={renderStatus}
-            summary={(q) => (
-              <>
-                <span className="block text-sm font-medium">#{q.id}</span>
-                {q.last_error && (
-                  <span className="text-fg-secondary block text-xs wrap-anywhere">
-                    {q.last_error}
-                  </span>
-                )}
-              </>
-            )}
-          />
-        ) : (
-          <AdminTable
-            columns={visibleColumns}
-            label={t('admin.queue.title')}
-            rowKey={(q) => String(q.id)}
-            rows={pageItems}
-          />
-        )}
+        <ResponsiveAdminTable
+          columns={visibleColumns}
+          label={t('admin.queue.title')}
+          rowKey={(q) => String(q.id)}
+          rows={pageItems}
+          status={renderStatus}
+          summary={(q) => (
+            <>
+              <span className="block text-sm font-medium">#{q.id}</span>
+              {q.last_error && (
+                <span className="text-fg-secondary block text-xs wrap-anywhere">
+                  {q.last_error}
+                </span>
+              )}
+            </>
+          )}
+          summaryKeys={['error', 'id', 'status']}
+        />
         <QueuePager
           onPage={setCurrentPage}
           page={safePage}

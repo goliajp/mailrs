@@ -14,6 +14,7 @@ import {
   AdminSection,
   AdminTableSkeleton,
 } from '@/components/admin-page'
+import { AdminFigures } from '@/components/admin-page/admin-figures'
 import { MockSettingsForm } from '@/components/mock/settings-form'
 import { UsageMeter } from '@/components/ui/usage-meter'
 import { useT } from '@/i18n'
@@ -89,16 +90,6 @@ function Body({
   )
 }
 
-function Figure({ detail, label, value }: { detail?: string; label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-fg-muted text-xs">{label}</dt>
-      <dd className="text-fg text-lg font-semibold tabular-nums">{value}</dd>
-      {detail && <dd className="text-fg-muted text-xs">{detail}</dd>}
-    </div>
-  )
-}
-
 function Usage({ data }: { data: MockAdminOverview }) {
   const t = useT()
   const max = data.settings.max_total_mb * 1024 * 1024
@@ -117,20 +108,22 @@ function Usage({ data }: { data: MockAdminOverview }) {
         </div>
         <UsageMeter capacity={max} label={t('admin.mock.storageUsed')} used={u.bytes} />
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-        <Figure
-          detail={t('admin.mock.owners', { n: u.owners })}
-          label={t('admin.mock.namespaces')}
-          value={`${u.namespaces}`}
-        />
-        <Figure
-          detail={t('admin.mock.storedDetail')}
-          label={t('admin.mock.stored')}
-          value={`${u.received}`}
-        />
-        <Figure label={t('admin.mock.dropped')} value={`${u.dropped}`} />
-        <Figure label={t('admin.mock.refused')} value={`${u.rejected_unknown_ns}`} />
-      </dl>
+      <AdminFigures
+        items={[
+          {
+            detail: t('admin.mock.owners', { n: u.owners }),
+            label: t('admin.mock.namespaces'),
+            value: String(u.namespaces),
+          },
+          {
+            detail: t('admin.mock.storedDetail'),
+            label: t('admin.mock.stored'),
+            value: String(u.received),
+          },
+          { label: t('admin.mock.dropped'), value: String(u.dropped) },
+          { label: t('admin.mock.refused'), value: String(u.rejected_unknown_ns) },
+        ]}
+      />
     </div>
   )
 }

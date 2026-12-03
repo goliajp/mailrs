@@ -9,9 +9,10 @@ import {
   AdminEmptyState,
   AdminErrorState,
   AdminPageShell,
-  AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin-page'
+import { AdminFigures } from '@/components/admin-page/admin-figures'
+import { ResponsiveAdminTable } from '@/components/admin-page/responsive-admin-table'
 import { ActionButton } from '@/components/ui/form-controls'
 import { currentLocale, type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -142,14 +143,18 @@ export function AdminDmarc() {
     const rollup = sourcesQuery.data
     return (
       <>
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <SummaryTile label={t('admin.dmarc.reported')} value={String(rollup.total)} />
-          <SummaryTile label={t('admin.dmarc.passingDmarc')} value={String(rollup.passing)} />
-          <SummaryTile
-            label={t('admin.dmarc.passRate')}
-            value={formatRate(passRate(rollup.total, rollup.passing))}
+        <div className="mb-6">
+          <AdminFigures
+            items={[
+              { label: t('admin.dmarc.reported'), value: String(rollup.total) },
+              { label: t('admin.dmarc.passingDmarc'), value: String(rollup.passing) },
+              {
+                label: t('admin.dmarc.passRate'),
+                value: formatRate(passRate(rollup.total, rollup.passing)),
+              },
+              { label: t('admin.dmarc.reports'), value: String(rollup.reports) },
+            ]}
           />
-          <SummaryTile label={t('admin.dmarc.reports')} value={String(rollup.reports)} />
         </div>
         <h3 className="text-fg mb-2 text-sm font-medium">{t('admin.dmarc.sources')}</h3>
         <p className="text-fg-muted mb-3 text-xs">{t('admin.dmarc.sourcesHelp', { days })}</p>
@@ -185,11 +190,14 @@ export function AdminDmarc() {
       )
     }
     return (
-      <AdminTable
+      <ResponsiveAdminTable
         columns={reportColumns(t)}
         label={t('admin.dmarc.reportsLabel')}
         rowKey={(r) => r.sid}
         rows={reports}
+        status={(r) => <PassRate passing={r.passing} total={r.total} />}
+        summary={(r) => <span className="text-sm font-medium break-all">{r.orgName}</span>}
+        summaryKeys={['org', 'rate']}
       />
     )
   }
@@ -256,11 +264,14 @@ function SourcesBody({
   const t = useT()
   if (sources.length > 0) {
     return (
-      <AdminTable
+      <ResponsiveAdminTable
         columns={sourceColumns(t)}
         label={t('admin.dmarc.sources')}
         rowKey={(s) => s.sourceIp}
         rows={sources}
+        status={(s) => <PassRate passing={s.passing} total={s.total} />}
+        summary={(s) => <span className="font-mono text-xs break-all">{s.sourceIp}</span>}
+        summaryKeys={['ip', 'rate']}
       />
     )
   }
@@ -279,14 +290,5 @@ function SourcesBody({
       icon={<ShieldCheck className="h-10 w-10" />}
       title={t('admin.dmarc.noSources')}
     />
-  )
-}
-
-function SummaryTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="border-border bg-bg-secondary/50 rounded-lg border px-4 py-3">
-      <p className="text-fg-muted text-xs">{label}</p>
-      <p className="text-fg mt-1 text-lg font-semibold tabular-nums">{value}</p>
-    </div>
   )
 }

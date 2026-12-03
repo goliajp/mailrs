@@ -533,3 +533,139 @@ for (const width of [390, 2160]) {
     await page.screenshot({ path: testInfo.outputPath('queue.png') })
   })
 }
+
+for (const width of [390, 2160]) {
+  test(`populated Chinese DMARC sources and reports at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const ip = '2001:db8:abcd:1234:5678:9999:aaaa:bbbb'
+    await page.route('**/api/**', (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'fixture',
+          },
+        })
+      if (url.pathname === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (url.pathname === '/api/admin/dmarc/sources') {
+        const total = url.searchParams.get('days') === '7' ? 20 : 40
+        return route.fulfill({
+          json: {
+            items: [{ source_ip: ip, passing: 20, total, domains: ['reports.example.test'] }],
+            total,
+            passing: 20,
+            reports: 1,
+          },
+        })
+      }
+      if (url.pathname === '/api/admin/dmarc/reports')
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                sid: 'example!1',
+                org_name: 'reporter.example.test',
+                email: 'dmarc@example.test',
+                policy_domain: 'reports.example.test',
+                p: 'reject',
+                rows: 1,
+                begin: 1792108800,
+                end: 1792195199,
+                total: 40,
+                passing: 20,
+              },
+            ],
+          },
+        })
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/dmarc')
+    const kind = width < 768 ? 'list' : 'table'
+    const sources = page.getByRole(kind, { name: '发信来源' })
+    const reports = page.getByRole(kind, { name: 'DMARC 报告' })
+    await expect(sources.getByText(ip)).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: '7 天' }).click()
+    await expect(sources.getByText('100.0%')).toBeVisible()
+    if (width < 768) {
+      await sources.getByText(ip).click()
+      await reports.getByText('reporter.example.test').click()
+    }
+    await expect(reports.getByText('reject')).toBeVisible()
+    await expect(sources.getByText('reports.example.test')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('dmarc.png') })
+  })
+}
+
+for (const width of [390, 2160]) {
+  test(`populated Chinese mock storage settings at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1100 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const settings = {
+      create: 'all-users',
+      enabled: true,
+      max_messages: 500,
+      max_namespaces_per_user: 10,
+      max_total_mb: 2048,
+      retention_days: 3,
+    }
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'fixture',
+          },
+        })
+      if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (path === '/api/admin/mock/settings' && route.request().method() === 'PUT') {
+        expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('fixture')
+        Object.assign(settings, route.request().postDataJSON())
+        return route.fulfill({ json: settings })
+      }
+      if (path === '/api/admin/mock')
+        return route.fulfill({
+          json: {
+            domain: 'mock.example.test',
+            settings,
+            usage: {
+              bytes: 877,
+              dropped: 3,
+              namespaces: 2,
+              owners: 2,
+              received: 12,
+              rejected_unknown_ns: 4,
+            },
+          },
+        })
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/mock')
+    const days = page.getByLabel('邮件保留天数')
+    const save = page.getByRole('button', { name: '保存设置' })
+    await expect(days).toHaveValue('3')
+    await days.fill('7')
+    await save.click()
+    await expect.poll(() => settings.retention_days).toBe(7)
+    await expect(save).toBeDisabled()
+    await expect(page.getByText('mock.example.test')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.evaluate(
+      () => document.activeElement instanceof HTMLElement && document.activeElement.blur()
+    )
+    await page.screenshot({ path: testInfo.outputPath('mock.png'), fullPage: true })
+  })
+}
