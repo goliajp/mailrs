@@ -28,9 +28,9 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
         std::env::set_var("MAILRS_DELETED_ACCOUNT_DAYS", "30");
     }
     let live = live::start(kevy).await;
-    let (admin, alice) = people(&live).await;
+    let (_, alice) = people(&live).await;
     let operator = operator::operator(&live, kevy).await;
-    let gid = create_team(&live, &admin, &operator).await;
+    let gid = create_team(&live, &operator).await;
     let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;
@@ -40,7 +40,7 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
     let before = team_keys(&mut net, gid);
     assert!(before.len() >= 7, "{before:?}");
 
-    delete_team(&live, &admin, gid).await;
+    delete_team(&live, &operator, gid).await;
 
     // out of use at once
     let (_, list) = operator
@@ -71,7 +71,7 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
     assert_ne!(status, 200, "no longer assignable");
     let soft = audit_rows(&mut net, group_purge::SOFT_DELETED);
     assert_eq!(soft.len(), 1, "{soft:?}");
-    assert_eq!(soft[0]["actor"], ADMIN);
+    assert_eq!(soft[0]["actor"], operator.id);
 
     // its state kept, pending and not due
     assert_eq!(team_keys(&mut net, gid), before);
@@ -91,11 +91,11 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
         (gid - 1).to_string().as_bytes(),
     )
     .unwrap();
-    let (status, _) = live
+    let (status, _) = operator
         .call(
+            &live,
             Method::POST,
             "/api/admin/email-groups",
-            &admin,
             Some(serde_json::json!({"address":TEAM,"name":"replacement","members":[ALICE]})),
         )
         .await;
@@ -108,7 +108,7 @@ async fn a_deleted_team_is_gone_at_once_and_its_state_waits_for_the_purge() {
     assert_eq!(team_keys(&mut net, gid), before);
 
     // the same group again: a new id, none of the old state
-    let again = create_team(&live, &admin, &operator).await;
+    let again = create_team(&live, &operator).await;
     assert_ne!(again, gid, "a group id is never handed out twice");
     let (status, overview) = live
         .call(

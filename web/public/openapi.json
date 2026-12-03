@@ -4992,8 +4992,17 @@
                   "domain": {
                     "type": "string"
                   },
-                  "display_name": {
+                  "name": {
                     "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -5010,12 +5019,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResult"
+                  "$ref": "#/components/schemas/EmailGroupInfo"
                 }
               }
             }
+          },
+          "409": {
+            "description": "A group already uses this address"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/email-groups/{id}": {
@@ -5039,8 +5065,22 @@
         "responses": {
           "204": {
             "description": "Group deleted; empty body"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/email-groups/{id}/members": {
@@ -5140,8 +5180,22 @@
           },
           "404": {
             "description": "Group does not exist"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/email-groups/{id}/members/{address}": {
@@ -5173,8 +5227,22 @@
         "responses": {
           "204": {
             "description": "Member removed; empty body"
+          },
+          "401": {
+            "description": "Current instance administrator session required"
+          },
+          "403": {
+            "description": "Requires instance scope, recent authentication, origin and session CSRF proof"
+          },
+          "503": {
+            "description": "Request could not be audited"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/audit-log": {
@@ -22323,15 +22391,18 @@
           "domain": {
             "type": "string"
           },
-          "display_name": {
-            "type": "string"
-          },
-          "member_count": {
-            "type": "integer"
-          },
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
           }
         },
         "required": [

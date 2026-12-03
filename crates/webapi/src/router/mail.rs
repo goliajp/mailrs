@@ -463,12 +463,4 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/permissions",
             get(handlers::complete::list_permissions),
         )
-        .route(
-            "/api/admin/email-groups",
-            post(handlers::complete::create_email_group),
-        )
-        .route(
-            "/api/admin/email-groups/{id}",
-            delete(handlers::complete::delete_email_group),
-        )
 }

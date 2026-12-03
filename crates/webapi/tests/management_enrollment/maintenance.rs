@@ -84,6 +84,34 @@ pub(super) async fn check(
     };
     let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
     db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
+    for (method, path) in [
+        (reqwest::Method::POST, "/api/admin/email-groups"),
+        (reqwest::Method::DELETE, "/api/admin/email-groups/999999"),
+        (
+            reqwest::Method::POST,
+            "/api/admin/email-groups/999999/members",
+        ),
+        (
+            reqwest::Method::DELETE,
+            "/api/admin/email-groups/999999/members/test",
+        ),
+    ] {
+        let write = |cookie: &str, csrf: &str| {
+            live.http.request(method.clone(), format!("{}{path}", live.base))
+                .header("cookie", cookie)
+                .header("origin", origin)
+                .header("x-mailrs-admin-csrf", csrf)
+                .json(&serde_json::json!({"address":"group@example.test","name":"Group","domain":"example.test"}))
+                .send()
+        };
+        assert_eq!(
+            write(delegate, delegated_proof).await.unwrap().status(),
+            403,
+            "{path}"
+        );
+        assert_eq!(write(owner, "").await.unwrap().status(), 403, "{path}");
+        assert_eq!(write(owner, proof).await.unwrap().status(), 503, "{path}");
+    }
     assert_eq!(read().await.unwrap().status(), 503);
     db.set(AUDIT_LOG_COUNTER, &counter).unwrap();
     let rows: Value = read()

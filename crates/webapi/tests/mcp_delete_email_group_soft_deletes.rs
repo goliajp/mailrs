@@ -26,7 +26,7 @@ async fn the_mcp_delete_soft_deletes_like_rest() {
     let live = live::start(kevy).await;
     let (admin, alice) = people(&live).await;
     let operator = operator::operator(&live, kevy).await;
-    let gid = create_team(&live, &admin, &operator).await;
+    let gid = create_team(&live, &operator).await;
     let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;

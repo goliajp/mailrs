@@ -15,9 +15,13 @@ import {
   type Column,
   ConfirmAction,
 } from '@/components/admin-page'
+import {
+  DirectoryField,
+  DirectoryFields,
+  DirectoryForm,
+} from '@/components/admin-page/directory-form'
 import { Copyable } from '@/components/copy-button'
 import { ActionButton, SelectField, TextField } from '@/components/ui/form-controls'
-import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -193,50 +197,57 @@ export function AdminEmailGroups() {
       title={t('admin.emailGroups.title')}
     >
       {adding && (
-        <Panel className="mb-4 space-y-2">
-          <div className="flex gap-2">
-            <TextField
-              aria-label={t('admin.emailAddress')}
-              autoFocus
-              className="flex-1"
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              placeholder="team@example.com"
-              value={form.address}
-            />
-            <SelectField
-              aria-label={t('admin.col.domain')}
-              className="flex-1"
-              onChange={(e) => setForm({ ...form, domain: e.target.value })}
-              value={form.domain}
-            >
-              <option value="">{t('admin.selectDomain')}</option>
-              {domains.map((d) => (
-                <option key={d.name} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <div className="flex gap-2">
-            <TextField
-              aria-label={t('admin.groups.name')}
-              className="flex-1"
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder={t('admin.groups.name')}
-              value={form.name}
-            />
-            <TextField
-              aria-label={t('admin.col.description')}
-              className="flex-1"
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder={t('admin.col.description')}
-              value={form.description}
-            />
-          </div>
+        <DirectoryForm
+          onSubmit={(event) => {
+            event.preventDefault()
+            handleAdd()
+          }}
+        >
+          <DirectoryFields>
+            <DirectoryField label={t('admin.emailAddress')}>
+              <TextField
+                autoFocus
+                className="flex-1"
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                placeholder="team@example.com"
+                value={form.address}
+              />
+            </DirectoryField>
+            <DirectoryField label={t('admin.col.domain')}>
+              <SelectField
+                className="flex-1"
+                onChange={(e) => setForm({ ...form, domain: e.target.value })}
+                value={form.domain}
+              >
+                <option value="">{t('admin.selectDomain')}</option>
+                {domains.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </SelectField>
+            </DirectoryField>
+            <DirectoryField label={t('admin.groups.name')}>
+              <TextField
+                className="flex-1"
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder={t('admin.groups.name')}
+                value={form.name}
+              />
+            </DirectoryField>
+            <DirectoryField label={t('admin.col.description')}>
+              <TextField
+                className="flex-1"
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder={t('admin.col.description')}
+                value={form.description}
+              />
+            </DirectoryField>
+          </DirectoryFields>
           <div className="flex gap-2">
             <ActionButton
               disabled={!formValid || addGroup.isPending}
-              onClick={handleAdd}
+              type="submit"
               variant="primary"
             >
               {t(pendingLabel(addGroup.isPending, 'admin.saving', 'admin.save'))}
@@ -246,12 +257,13 @@ export function AdminEmailGroups() {
                 setForm(EMPTY_FORM)
                 setAdding(false)
               }}
+              type="button"
               variant="secondary"
             >
               {t('common.cancel')}
             </ActionButton>
           </div>
-        </Panel>
+        </DirectoryForm>
       )}
 
       {renderList()}

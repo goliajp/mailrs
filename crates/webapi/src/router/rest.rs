@@ -482,11 +482,20 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         )
         .route(
             "/api/admin/email-groups",
-            get(handlers::complete::list_email_groups),
+            get(handlers::complete::list_email_groups).post(handlers::complete::create_email_group),
+        )
+        .route(
+            "/api/admin/email-groups/{id}",
+            axum::routing::delete(handlers::complete::delete_email_group),
         )
         .route(
             "/api/admin/email-groups/{id}/members",
-            get(handlers::admin::list_email_group_members),
+            get(handlers::admin::list_email_group_members)
+                .post(handlers::admin::add_email_group_member),
+        )
+        .route(
+            "/api/admin/email-groups/{id}/members/{address}",
+            axum::routing::delete(handlers::admin::remove_email_group_member),
         )
         .route(
             "/api/admin/email-groups/{id}/shared",

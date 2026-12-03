@@ -7,19 +7,10 @@ use crate::*;
 
 pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers::admin;
-    use axum::routing::{delete, get};
+    use axum::routing::get;
 
-    axum::Router::new()
-        .route(
-            "/api/admin/accounts/{address}/overrides",
-            get(admin::get_account_overrides).put(admin::set_account_overrides),
-        )
-        .route(
-            "/api/admin/email-groups/{id}/members",
-            axum::routing::post(admin::add_email_group_member),
-        )
-        .route(
-            "/api/admin/email-groups/{id}/members/{address}",
-            delete(admin::remove_email_group_member),
-        )
+    axum::Router::new().route(
+        "/api/admin/accounts/{address}/overrides",
+        get(admin::get_account_overrides).put(admin::set_account_overrides),
+    )
 }

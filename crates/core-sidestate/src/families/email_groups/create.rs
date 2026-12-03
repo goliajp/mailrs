@@ -13,7 +13,7 @@ pub fn create(
     description: &str,
     members: &[String],
     now: i64,
-) -> KevyResult<Value> {
+) -> KevyResult<Option<Value>> {
     let id = conn.incr(COUNTER_KEY.as_bytes())?;
     if id <= 0 {
         return Err(KevyError::Protocol("invalid email group counter".into()));
@@ -31,31 +31,55 @@ pub fn create(
     let key = key.as_bytes();
     let refs: Vec<_> = members.iter().map(String::as_bytes).collect();
     let collision = || KevyError::Protocol(format!("email group ID {id} is already in use"));
+    let claims_address = |bytes: &[u8]| {
+        serde_json::from_slice::<Value>(bytes).ok().and_then(|row| {
+            row["address"]
+                .as_str()
+                .map(|current| current.trim().eq_ignore_ascii_case(address.trim()))
+        }) == Some(true)
+    };
     if let Connection::Embedded(store) = conn {
-        store.atomic_all_shards(|ctx| {
+        let created = store.atomic_all_shards(|ctx| {
             if ctx.hget(groups, field)?.is_some()
                 || ctx.hget(deleted, field)?.is_some()
                 || ctx.exists(&[key]) != 0
             {
                 return Err(collision());
             }
+            if ctx
+                .hgetall(groups)?
+                .iter()
+                .any(|(_, bytes)| claims_address(bytes))
+            {
+                return Ok(false);
+            }
             ctx.hset(groups, &[(field, &data)])?;
             if !refs.is_empty() {
                 ctx.sadd(key, &refs)?;
             }
-            Ok(())
+            Ok(true)
         })?;
+        if !created {
+            return Ok(None);
+        }
     } else {
         conn.watch(&[groups, deleted, key])?;
         let available = (|| -> KevyResult<bool> {
-            Ok(conn.hget(groups, field)?.is_none()
-                && conn.hget(deleted, field)?.is_none()
-                && conn.exists(&[key])? == 0)
+            if conn.hget(groups, field)?.is_some()
+                || conn.hget(deleted, field)?.is_some()
+                || conn.exists(&[key])? != 0
+            {
+                return Err(collision());
+            }
+            Ok(!conn
+                .hgetall(groups)?
+                .chunks_exact(2)
+                .any(|pair| claims_address(&pair[1])))
         })();
         if !matches!(available, Ok(true)) {
             conn.unwatch()?;
             available?;
-            return Err(collision());
+            return Ok(None);
         }
         let mut tx = conn.multi()?;
         tx.queue(&[b"HSET", groups, field, &data])?;
@@ -72,7 +96,7 @@ pub fn create(
             replies.next_int()?;
         }
     }
-    Ok(row)
+    Ok(Some(row))
 }
 
 #[cfg(test)]
@@ -91,7 +115,14 @@ mod tests {
             assert!(create(&mut c, "new@x", "x", "new", "", &[], 1).is_err());
         }
         let members = ["reader@x".into()];
-        let row = create(&mut c, "new@x", "x", "new", "", &members, 1).unwrap();
+        let row = create(&mut c, "new@x", "x", "new", "", &members, 1)
+            .unwrap()
+            .unwrap();
+        assert!(
+            create(&mut c, "NEW@x", "x", "duplicate", "", &[], 2)
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(row["id"], 4);
         assert_eq!(
             c.smembers(members_key(4).as_bytes()).unwrap(),

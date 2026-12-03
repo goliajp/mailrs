@@ -7,6 +7,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 pub(crate) const ORIGIN: &str = "https://admin.example.test";
 
 pub(crate) struct Operator {
+    #[allow(dead_code)]
+    pub id: String,
     pub cookie: String,
     pub csrf: String,
 }
@@ -40,6 +42,7 @@ pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
         .await
         .unwrap();
     Operator {
+        id: me["id"].as_str().unwrap().to_owned(),
         cookie,
         csrf: me["csrf_token"].as_str().unwrap().to_owned(),
     }

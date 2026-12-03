@@ -669,3 +669,57 @@ for (const width of [390, 2160]) {
     await page.screenshot({ path: testInfo.outputPath('mock.png'), fullPage: true })
   })
 }
+
+for (const width of [390, 2160]) {
+  test(`instance administrator creates an email group without a mailbox at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const groups: object[] = []
+    await page.route('**/api/**', (route) => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname
+      if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (path === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'proof',
+          },
+        })
+      if (path === '/api/admin/domains')
+        return route.fulfill({ json: { items: [{ name: 'example.test', created_at: 1 }] } })
+      if (path === '/api/admin/email-groups') {
+        if (req.method() === 'POST') {
+          expect(req.headers()['x-mailrs-admin-csrf']).toBe('proof')
+          expect(req.postDataJSON()).toEqual({
+            address: 'support@example.test',
+            domain: 'example.test',
+            name: '客户支持',
+            description: '',
+          })
+          const group = { id: 7, created_at: 1, ...req.postDataJSON() }
+          groups.push(group)
+          return route.fulfill({ json: group })
+        }
+        return route.fulfill({ json: { items: groups } })
+      }
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/email-groups')
+    await page.getByRole('button', { name: '添加邮件组' }).click()
+    await page.getByLabel('邮箱地址', { exact: true }).fill('support@example.test')
+    await page.getByRole('combobox').selectOption('example.test')
+    await page.getByLabel('组名', { exact: true }).fill('客户支持')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('email-group-form.png') })
+    await page.getByLabel('组名', { exact: true }).press('Enter')
+    await expect(page.getByText('support@example.test', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '添加邮件组' })).toBeVisible()
+  })
+}

@@ -10046,10 +10046,11 @@ export interface components {
             id: number;
             address: string;
             domain: string;
-            display_name?: string;
-            member_count?: number;
             /** Format: int64 */
             created_at: number;
+            name?: string;
+            description?: string;
+            shared?: boolean;
         };
         AuditLogEntry: {
             /** Format: int64 */
@@ -14005,7 +14006,9 @@ export interface operations {
                     /** @description Group email address */
                     address: string;
                     domain: string;
-                    display_name?: string;
+                    name?: string;
+                    description?: string;
+                    members?: string[];
                 };
             };
         };
@@ -14016,8 +14019,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResult"];
+                    "application/json": components["schemas"]["EmailGroupInfo"];
                 };
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A group already uses this address */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -14034,6 +14065,27 @@ export interface operations {
         responses: {
             /** @description Group deleted; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14110,8 +14162,29 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Group does not exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14133,6 +14206,27 @@ export interface operations {
         responses: {
             /** @description Member removed; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Current instance administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope, recent authentication, origin and session CSRF proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request could not be audited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

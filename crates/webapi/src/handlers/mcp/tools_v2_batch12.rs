@@ -8,7 +8,6 @@
 //! admin UI can never drift apart.
 
 use axum::Json;
-use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use rmcp::ErrorData as McpError;
 use rmcp::handler::server::wrapper::Parameters;
@@ -18,7 +17,6 @@ use rmcp::{tool, tool_router};
 use super::params::{CreateEmailGroupParams, EmailGroupIdNumParams};
 use super::params_email_groups::EmailGroupMemberParams;
 use super::{MailrsMcpService, ok_result};
-use crate::handlers::conversations::AuthedUser;
 
 fn map_status(code: StatusCode, what: &str) -> McpError {
     if code == StatusCode::NOT_FOUND {
@@ -55,14 +53,9 @@ impl MailrsMcpService {
             description: String::new(),
             members: params.members,
         };
-        // the handler writes the audit row
-        let Json(group) = crate::handlers::complete::create_email_group(
-            self.require_confirmed()?,
-            axum::Extension(AuthedUser(user)),
-            Json(req),
-        )
-        .await
-        .map_err(|c| map_status(c, "create_email_group"))?;
+        self.require_confirmed()?;
+        let Json(group) = crate::handlers::groups::create_distribution_group(&user, req)
+            .map_err(|c| map_status(c, "create_email_group"))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             group.to_string(),
         )]))
@@ -76,15 +69,10 @@ impl MailrsMcpService {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/email-groups/{id}")
             .await?;
-        // the handler writes the audit row
-        crate::handlers::complete::delete_email_group(
-            self.require_confirmed()?,
-            axum::extract::State(self.state.clone()),
-            axum::extract::Extension(crate::handlers::conversations::AuthedUser(user)),
-            Path(params.id),
-        )
-        .await
-        .map_err(|c| map_status(c, "delete_email_group"))?;
+        self.require_confirmed()?;
+        crate::handlers::groups::delete_distribution_group(&self.state, &user, params.id)
+            .await
+            .map_err(|c| map_status(c, "delete_email_group"))?;
         Ok(ok_result())
     }
 
@@ -98,18 +86,9 @@ impl MailrsMcpService {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/email-groups/{id}/members")
             .await?;
-        let req = crate::handlers::admin::AddMemberRequest {
-            address: params.address,
-        };
-        crate::handlers::admin::add_email_group_member(
-            self.require_confirmed()?,
-            State(self.state.clone()),
-            axum::Extension(AuthedUser(user)),
-            Path(params.group_id.to_string()),
-            Json(req),
-        )
-        .await
-        .map_err(|c| map_status(c, "add_email_group_member"))?;
+        self.require_confirmed()?;
+        crate::handlers::admin::add_distribution_member(&user, params.group_id, &params.address)
+            .map_err(|c| map_status(c, "add_email_group_member"))?;
         Ok(ok_result())
     }
 
@@ -121,14 +100,9 @@ impl MailrsMcpService {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/email-groups/{id}/members")
             .await?;
-        crate::handlers::admin::remove_email_group_member(
-            self.require_confirmed()?,
-            State(self.state.clone()),
-            axum::Extension(AuthedUser(user)),
-            Path((params.group_id.to_string(), params.address)),
-        )
-        .await
-        .map_err(|c| map_status(c, "remove_email_group_member"))?;
+        self.require_confirmed()?;
+        crate::handlers::admin::remove_distribution_member(&user, params.group_id, &params.address)
+            .map_err(|c| map_status(c, "remove_email_group_member"))?;
         Ok(ok_result())
     }
 }

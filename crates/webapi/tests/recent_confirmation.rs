@@ -86,22 +86,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             format!("/api/admin/accounts/{OTHER}/overrides"),
             empty.clone(),
         ),
-        (
-            Method::POST,
-            "/api/admin/email-groups".into(),
-            empty.clone(),
-        ),
-        (Method::DELETE, "/api/admin/email-groups/999".into(), None),
-        (
-            Method::POST,
-            "/api/admin/email-groups/999/members".into(),
-            empty.clone(),
-        ),
-        (
-            Method::DELETE,
-            "/api/admin/email-groups/999/members/a%40example.test".into(),
-            None,
-        ),
         (Method::POST, "/api/admin/groups".into(), empty.clone()),
         (Method::DELETE, "/api/admin/groups/999".into(), None),
         (
@@ -184,6 +168,31 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
 
     // 1. without a confirmation every listed operation is refused, saying why
     let admin = live.login(ADMIN, PW).await;
+    let group_writes: Vec<(Method, String, Option<Value>)> = vec![
+        (
+            Method::POST,
+            "/api/admin/email-groups".into(),
+            Some(json!({})),
+        ),
+        (Method::DELETE, "/api/admin/email-groups/999".into(), None),
+        (
+            Method::POST,
+            "/api/admin/email-groups/999/members".into(),
+            Some(json!({})),
+        ),
+        (
+            Method::DELETE,
+            "/api/admin/email-groups/999/members/a%40example.test".into(),
+            None,
+        ),
+    ];
+    for (method, path, body) in group_writes {
+        assert_eq!(
+            live.call(method, &path, &admin, body).await.0,
+            401,
+            "{path}"
+        );
+    }
     for (method, path, body) in guarded() {
         let (status, got) = call(admin.clone(), method.clone(), path.clone(), body).await;
         assert_eq!(

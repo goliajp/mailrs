@@ -30,12 +30,12 @@ pub async fn people(live: &Live) -> (String, String) {
 }
 
 /// Create the team inbox `TEAM` with alice in it; its id.
-pub async fn create_team(live: &Live, admin: &str, operator: &crate::operator::Operator) -> i64 {
-    let (status, g) = live
+pub async fn create_team(live: &Live, operator: &crate::operator::Operator) -> i64 {
+    let (status, g) = operator
         .call(
+            live,
             Method::POST,
             "/api/admin/email-groups",
-            admin,
             Some(serde_json::json!({
                 "address": TEAM, "domain": "example.test", "name": "Support",
                 "members": [ALICE],
@@ -56,12 +56,12 @@ pub async fn create_team(live: &Live, admin: &str, operator: &crate::operator::O
     gid
 }
 
-pub async fn delete_team(live: &Live, admin: &str, gid: i64) {
-    let (status, body) = live
+pub async fn delete_team(live: &Live, operator: &crate::operator::Operator, gid: i64) {
+    let (status, body) = operator
         .call(
+            live,
             Method::DELETE,
             &format!("/api/admin/email-groups/{gid}"),
-            admin,
             None,
         )
         .await;

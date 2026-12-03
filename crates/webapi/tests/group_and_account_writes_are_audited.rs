@@ -27,26 +27,26 @@ fn rows() -> Vec<Value> {
 
 /// The one row for `action` on `target` with `detail`, which must be by
 /// the admin.
-fn one(action: &str, target: &str, detail: &str) {
+fn one_by(actor: &str, action: &str, target: &str, detail: &str) {
     let all = rows();
     let got: Vec<&Value> = all
         .iter()
         .filter(|r| r["action"] == action && r["target"] == target && r["detail"] == detail)
         .collect();
     assert_eq!(got.len(), 1, "{action} {target} {detail}: {all:#?}");
-    assert_eq!(got[0]["actor"], ADMIN, "{action} {target}");
+    assert_eq!(got[0]["actor"], actor, "{action} {target}");
 }
 
 /// The one row for `action` on `target`, whatever its detail, which must be
 /// by the admin. A soft delete records the group it removed as its detail.
-fn one_on(action: &str, target: &str) {
+fn one_on(actor: &str, action: &str, target: &str) {
     let all = rows();
     let got: Vec<&Value> = all
         .iter()
         .filter(|r| r["action"] == action && r["target"] == target)
         .collect();
     assert_eq!(got.len(), 1, "{action} {target}: {all:#?}");
-    assert_eq!(got[0]["actor"], ADMIN, "{action} {target}");
+    assert_eq!(got[0]["actor"], actor, "{action} {target}");
 }
 
 /// How many rows `action` has in all, so a second row with another detail
@@ -75,8 +75,12 @@ async fn group_and_account_writes_leave_one_row_each() {
         async move { live.call(method, &path, &token, body).await }
     };
 
+    let op = |method: Method, path: String, body: Option<Value>| {
+        let (live, operator) = (&live, &operator);
+        async move { operator.call(live, method, &path, body).await }
+    };
     // email groups over REST
-    let (status, g) = call(
+    let (status, g) = op(
         Method::POST,
         "/api/admin/email-groups".into(),
         Some(json!({ "address": "team@example.test", "domain": "example.test", "name": "Team" })),
@@ -84,31 +88,41 @@ async fn group_and_account_writes_leave_one_row_each() {
     .await;
     assert_eq!(status, 200, "{g}");
     let id = g["id"].as_i64().unwrap().to_string();
-    let (status, _) = call(
+    let (status, _) = op(
         Method::POST,
         format!("/api/admin/email-groups/{id}/members"),
         Some(json!({ "address": "a@example.test" })),
     )
     .await;
     assert_eq!(status, 204);
-    let (status, _) = call(
+    let (status, _) = op(
         Method::DELETE,
         format!("/api/admin/email-groups/{id}/members/a%40example.test"),
         None,
     )
     .await;
     assert_eq!(status, 204);
-    let (status, _) = call(
+    let (status, _) = op(
         Method::DELETE,
         format!("/api/admin/email-groups/{id}"),
         None,
     )
     .await;
     assert_eq!(status, 204);
-    one("email_group.create", &id, "team@example.test");
-    one("email_group.member_add", &id, "a@example.test");
-    one("email_group.member_remove", &id, "a@example.test");
-    one_on("email_group.soft_deleted", &id);
+    one_by(&operator.id, "email_group.create", &id, "team@example.test");
+    one_by(
+        &operator.id,
+        "email_group.member_add",
+        &id,
+        "a@example.test",
+    );
+    one_by(
+        &operator.id,
+        "email_group.member_remove",
+        &id,
+        "a@example.test",
+    );
+    one_on(&operator.id, "email_group.soft_deleted", &id);
 
     // email groups over MCP
     let mut mcp = live.mcp(&token).await;
@@ -131,10 +145,10 @@ async fn group_and_account_writes_leave_one_row_each() {
         .await
         .expect("delete");
     let mid = mid.to_string();
-    one("email_group.create", &mid, "desk@example.test");
-    one("email_group.member_add", &mid, "b@example.test");
-    one("email_group.member_remove", &mid, "b@example.test");
-    one_on("email_group.soft_deleted", &mid);
+    one_by(ADMIN, "email_group.create", &mid, "desk@example.test");
+    one_by(ADMIN, "email_group.member_add", &mid, "b@example.test");
+    one_by(ADMIN, "email_group.member_remove", &mid, "b@example.test");
+    one_on(ADMIN, "email_group.soft_deleted", &mid);
 
     // permission groups over REST
     let (status, pg) = call(
@@ -176,13 +190,18 @@ async fn group_and_account_writes_leave_one_row_each() {
         .expect("remove from group");
     let (status, _) = call(Method::DELETE, format!("/api/admin/groups/{pid}"), None).await;
     assert_eq!(status, 204);
-    one("group.create", &pid, "ops");
-    one("group.permissions_set", &pid, "admin.queue,admin.sieve");
-    one("group.member_add", &pid, "c@example.test");
-    one("group.member_remove", &pid, "c@example.test");
-    one("group.member_add", &pid, "d@example.test");
-    one("group.member_remove", &pid, "d@example.test");
-    one("group.delete", &pid, "");
+    one_by(ADMIN, "group.create", &pid, "ops");
+    one_by(
+        ADMIN,
+        "group.permissions_set",
+        &pid,
+        "admin.queue,admin.sieve",
+    );
+    one_by(ADMIN, "group.member_add", &pid, "c@example.test");
+    one_by(ADMIN, "group.member_remove", &pid, "c@example.test");
+    one_by(ADMIN, "group.member_add", &pid, "d@example.test");
+    one_by(ADMIN, "group.member_remove", &pid, "d@example.test");
+    one_by(ADMIN, "group.delete", &pid, "");
 
     // accounts over REST, then over MCP
     let created = operator.request(&live, Method::POST, "/api/admin/accounts").json(&json!({
@@ -226,8 +245,8 @@ async fn group_and_account_writes_leave_one_row_each() {
     mcp.tool("remove_account", json!({ "address": "eve@example.test" }))
         .await
         .expect("remove account");
-    one("account.create", "eve@example.test", "");
-    one("account.delete", "eve@example.test", "");
+    one_by(ADMIN, "account.create", "eve@example.test", "");
+    one_by(ADMIN, "account.delete", "eve@example.test", "");
 
     // the admin's own account was made by the core directly, as `system`
     let totals = [

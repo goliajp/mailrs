@@ -68,8 +68,12 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
         assert_eq!(call(Method::GET, path.into(), None).await.0, 401, "{path}");
     }
 
+    let op = |method: Method, path: String, body: Option<serde_json::Value>| {
+        let (live, operator) = (&live, &operator);
+        async move { operator.call(live, method, &path, body).await }
+    };
     // an email group's initial members land in the member set
-    let (status, g) = call(
+    let (status, g) = op(
         Method::POST,
         "/api/admin/email-groups".into(),
         Some(serde_json::json!({
@@ -79,6 +83,10 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     )
     .await;
     assert_eq!(status, 200, "{g}");
+    let duplicate = op(Method::POST, "/api/admin/email-groups".into(), Some(serde_json::json!({
+        "address": "TEAM@EXAMPLE.TEST", "name": "Other", "domain": "example.test", "members": ["other@example.test"]
+    }))).await;
+    assert_eq!(duplicate.0, 409);
     let id = g["id"].as_i64().expect("id");
     assert!(
         g.get("members").is_none(),
@@ -89,7 +97,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
         serde_json::json!(["a@example.test"])
     );
 
-    let (status, _) = call(
+    let (status, _) = op(
         Method::POST,
         format!("/api/admin/email-groups/{id}/members"),
         Some(serde_json::json!({ "address": "b@example.test" })),
@@ -103,7 +111,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
 
     // deleting the group deletes its members, so a later group with the
     // same id cannot inherit them
-    let (status, _) = call(
+    let (status, _) = op(
         Method::DELETE,
         format!("/api/admin/email-groups/{id}"),
         None,
@@ -112,7 +120,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     assert!((200..300).contains(&status), "delete: {status}");
     assert_eq!(members(id).await.1["items"], serde_json::json!([]));
 
-    let (status, _) = call(
+    let (status, _) = op(
         Method::POST,
         format!("/api/admin/email-groups/{id}/members"),
         Some(serde_json::json!({"address":"late@example.test"})),

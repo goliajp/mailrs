@@ -157,14 +157,20 @@ pub fn is_team_member(conn: &mut Connection, id: i64, user: &str) -> std::io::Re
 /// with its members as stored.
 pub fn find_by_address(conn: &mut Connection, addr: &str) -> std::io::Result<Option<Group>> {
     let flat = conn.hgetall(GROUPS_KEY.as_bytes())?;
-    let row = rows(&flat).find(|j| {
-        j.get("address")
-            .and_then(|a| a.as_str())
-            .is_some_and(|a| a.trim().eq_ignore_ascii_case(addr))
+    let mut matches = rows(&flat).filter(|row| {
+        row["address"]
+            .as_str()
+            .is_some_and(|a| a.trim().eq_ignore_ascii_case(addr.trim()))
     });
-    let Some(row) = row else {
+    let Some(row) = matches.next() else {
         return Ok(None);
     };
+    if matches.next().is_some() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "multiple email groups claim the same address",
+        ));
+    }
     let Some(id) = row.get("id").and_then(|x| x.as_i64()) else {
         return Ok(None);
     };
@@ -186,7 +192,7 @@ pub fn find_by_address(conn: &mut Connection, addr: &str) -> std::io::Result<Opt
 /// case-insensitively), sorted.
 pub fn addresses_with_member(conn: &mut Connection, member: &str) -> std::io::Result<Vec<String>> {
     let flat = conn.hgetall(GROUPS_KEY.as_bytes())?;
-    let mut out = Vec::new();
+    let mut addresses = std::collections::BTreeMap::new();
     for row in rows(&flat) {
         let (Some(id), Some(address)) = (
             row.get("id").and_then(|x| x.as_i64()),
@@ -194,12 +200,20 @@ pub fn addresses_with_member(conn: &mut Connection, member: &str) -> std::io::Re
         ) else {
             continue;
         };
+        let key = address.trim().to_ascii_lowercase();
+        addresses
+            .entry(key)
+            .and_modify(|entry| *entry = None)
+            .or_insert_with(|| Some((id, address.trim().to_owned())));
+    }
+    let mut out = Vec::new();
+    for (id, address) in addresses.into_values().flatten() {
         let members = conn.smembers(members_key(id).as_bytes())?;
         if members
             .iter()
             .any(|m| std::str::from_utf8(m).is_ok_and(|m| m.trim().eq_ignore_ascii_case(member)))
         {
-            out.push(address.trim().to_string());
+            out.push(address);
         }
     }
     out.sort();
@@ -222,6 +236,30 @@ mod tests {
         if !refs.is_empty() {
             conn.sadd(members_key(id).as_bytes(), &refs).unwrap();
         }
+    }
+
+    #[test]
+    fn duplicate_directory_addresses_cannot_route_or_grant_a_sender() {
+        let mut c = Connection::connect("mem://duplicate-live-directory-address").unwrap();
+        put(&mut c, 1, "support@example.test", &["alice@example.test"]);
+        put(&mut c, 2, " Support@example.TEST ", &["bob@example.test"]);
+        put(&mut c, 3, "other@example.test", &["alice@example.test"]);
+        assert_eq!(
+            find_by_address(&mut c, "support@example.test")
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            addresses_with_member(&mut c, "alice@example.test").unwrap(),
+            ["other@example.test"]
+        );
+        assert!(
+            addresses_with_member(&mut c, "bob@example.test")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(list(&mut c).unwrap().len(), 3);
     }
 
     #[test]

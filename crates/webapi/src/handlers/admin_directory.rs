@@ -11,7 +11,6 @@ use axum::{
 
 use crate::WebState;
 use crate::handlers::admin::*;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 use crate::handlers::management_login::ManagementAdministrator;
 
@@ -293,33 +292,51 @@ pub struct AddMemberRequest {
 }
 
 pub async fn add_email_group_member(
-    _: crate::session::confirm::Confirmed,
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    Path(id): Path<String>,
+    Extension(operator): Extension<ManagementAdministrator>,
+    Path(id): Path<i64>,
     Json(req): Json<AddMemberRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    let gid = id.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
-    let addr = req.address;
-    if !with_kevy(|c| mailrs_core_sidestate::families::email_groups::add_member(c, gid, &addr))? {
+    add_distribution_member(&operator.id, id, &req.address)
+}
+
+pub(crate) fn add_distribution_member(
+    actor: &str,
+    id: i64,
+    address: &str,
+) -> Result<StatusCode, StatusCode> {
+    let target = id.to_string();
+    super::audit::record_required(actor, "email_group.member_add.requested", &target, address)?;
+    if !with_kevy(|c| mailrs_core_sidestate::families::email_groups::add_member(c, id, address))? {
         return Err(StatusCode::NOT_FOUND);
     }
-    super::audit::record(&actor, "email_group.member_add", &id, &addr);
+    super::audit::record(actor, "email_group.member_add", &target, address);
     Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn remove_email_group_member(
-    _: crate::session::confirm::Confirmed,
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    Path((id, address)): Path<(String, String)>,
+    Extension(operator): Extension<ManagementAdministrator>,
+    Path((id, address)): Path<(i64, String)>,
 ) -> Result<StatusCode, StatusCode> {
-    let key = mailrs_core_sidestate::families::email_groups::members_key(&id);
-    let address_c = address.clone();
-    with_kevy(move |c| {
-        c.srem(key.as_bytes(), &[address_c.as_bytes()])?;
+    remove_distribution_member(&operator.id, id, &address)
+}
+
+pub(crate) fn remove_distribution_member(
+    actor: &str,
+    id: i64,
+    address: &str,
+) -> Result<StatusCode, StatusCode> {
+    let target = id.to_string();
+    super::audit::record_required(
+        actor,
+        "email_group.member_remove.requested",
+        &target,
+        address,
+    )?;
+    let key = mailrs_core_sidestate::families::email_groups::members_key(id);
+    with_kevy(|c| {
+        c.srem(key.as_bytes(), &[address.as_bytes()])?;
         Ok(())
     })?;
-    super::audit::record(&actor, "email_group.member_remove", &id, &address);
+    super::audit::record(actor, "email_group.member_remove", &target, address);
     Ok(StatusCode::NO_CONTENT)
 }

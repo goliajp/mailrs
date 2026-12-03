@@ -25,9 +25,9 @@ async fn deleting_a_team_under_zero_days_purges_its_working_state() {
         std::env::set_var("MAILRS_DELETED_ACCOUNT_DAYS", "0");
     }
     let live = live::start(kevy).await;
-    let (admin, _) = people(&live).await;
+    people(&live).await;
     let operator = operator::operator(&live, kevy).await;
-    let gid = create_team(&live, &admin, &operator).await;
+    let gid = create_team(&live, &operator).await;
     let mut net = kevy_client::Connection::connect(kevy).expect("kevy");
     let r = work(&mut net, gid);
     claim_reply(&live, r).await;
@@ -39,7 +39,7 @@ async fn deleting_a_team_under_zero_days_purges_its_working_state() {
     assert!(before.len() >= 7, "{before:?}");
     assert_eq!(claim_groups(&mut net), [gid, other]);
 
-    delete_team(&live, &admin, gid).await;
+    delete_team(&live, &operator, gid).await;
 
     assert_eq!(team_keys(&mut net, gid), Vec::<String>::new());
     assert_eq!(

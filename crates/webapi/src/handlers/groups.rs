@@ -179,13 +179,19 @@ pub struct CreateEmailGroupRequest {
     pub members: Vec<String>,
 }
 
-/// The one writer of `email_group.create`: the MCP tool comes through here.
 pub async fn create_email_group(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Json(req): Json<CreateEmailGroupRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    create_distribution_group(&operator.id, req)
+}
+
+pub(crate) fn create_distribution_group(
+    actor: &str,
+    req: CreateEmailGroupRequest,
+) -> Result<Json<serde_json::Value>, StatusCode> {
     crate::handlers::masked_email::refuse_if_masked(&req.address)?;
+    super::audit::record_required(actor, "email_group.create.requested", &req.address, "")?;
     let g = with_kevy(|c| {
         mailrs_core_sidestate::families::email_groups::create(
             c,
@@ -197,9 +203,10 @@ pub async fn create_email_group(
             now_secs(),
         )
         .map_err(std::io::Error::from)
-    })?;
+    })?
+    .ok_or(StatusCode::CONFLICT)?;
     record(
-        &actor,
+        actor,
         "email_group.create",
         &g["id"].to_string(),
         &req.address,
@@ -214,14 +221,20 @@ pub async fn create_email_group(
 /// days and finds nothing due otherwise. The one writer of the delete's
 /// audit line (`email_group.soft_deleted`): the MCP tool comes through here.
 pub async fn delete_email_group(
-    _: crate::session::confirm::Confirmed,
     axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
-    axum::extract::Extension(crate::handlers::conversations::AuthedUser(actor)): axum::extract::Extension<
-        crate::handlers::conversations::AuthedUser,
-    >,
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
-    let deleted = with_kevy(move |c| group_purge::soft_delete(c, id, &actor, now_secs()))?;
+    delete_distribution_group(&state, &operator.id, id).await
+}
+
+pub(crate) async fn delete_distribution_group(
+    state: &crate::WebState,
+    actor: &str,
+    id: i64,
+) -> Result<StatusCode, StatusCode> {
+    super::audit::record_required(actor, "email_group.delete.requested", &id.to_string(), "")?;
+    let deleted = with_kevy(move |c| group_purge::soft_delete(c, id, actor, now_secs()))?;
     if deleted && let Err(e) = state.core.group_purge(false, Some(id)).await {
         tracing::error!(error = %e, gid = id, "purging the deleted group failed; the core's retention task retries");
     }

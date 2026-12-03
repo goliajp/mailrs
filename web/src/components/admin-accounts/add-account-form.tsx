@@ -1,5 +1,10 @@
 import { useId } from 'react'
 
+import {
+  DirectoryField,
+  DirectoryFields,
+  DirectoryForm,
+} from '@/components/admin-page/directory-form'
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { type Key, useT } from '@/i18n'
 
@@ -21,16 +26,14 @@ export function AddAccountForm() {
     setForm,
   } = useAccountDraft()
   return (
-    <form
-      className="border-border mb-4 space-y-3 rounded-lg border p-4"
+    <DirectoryForm
       onSubmit={(event) => {
         event.preventDefault()
         handleAdd()
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
-          {t('admin.username')}
+      <DirectoryFields>
+        <DirectoryField label={t('admin.username')}>
           <TextField
             aria-describedby={
               invalidUsername ? `${addressErrorId}-username` : conflict ? addressErrorId : undefined
@@ -51,9 +54,8 @@ export function AddAccountForm() {
             spellCheck={false}
             value={form.address}
           />
-        </label>
-        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
-          {t('admin.col.domain')}
+        </DirectoryField>
+        <DirectoryField label={t('admin.col.domain')}>
           <TextField
             aria-describedby={
               invalidDomain ? `${addressErrorId}-domain` : conflict ? addressErrorId : undefined
@@ -66,7 +68,7 @@ export function AddAccountForm() {
             spellCheck={false}
             value={form.domain}
           />
-        </label>
+        </DirectoryField>
         {invalidUsername && (
           <p className="text-fg-secondary text-sm sm:col-span-2" id={`${addressErrorId}-username`}>
             {t('admin.accounts.usernameHint')}
@@ -86,16 +88,14 @@ export function AddAccountForm() {
             {t('admin.accounts.addressReserved', { address })}
           </p>
         )}
-        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
-          {t('admin.displayName')}
+        <DirectoryField label={t('admin.displayName')}>
           <TextField
             className="min-w-0"
             onChange={(e) => setForm({ ...form, displayName: e.target.value })}
             value={form.displayName}
           />
-        </label>
-        <label className="text-fg-secondary grid min-w-0 gap-1 text-sm">
-          {t('admin.password')}
+        </DirectoryField>
+        <DirectoryField label={t('admin.password')}>
           <TextField
             autoComplete="new-password"
             className="min-w-0"
@@ -103,8 +103,8 @@ export function AddAccountForm() {
             type="password"
             value={form.password}
           />
-        </label>
-      </div>
+        </DirectoryField>
+      </DirectoryFields>
       <div className="flex gap-2">
         <ActionButton disabled={incomplete || pending} type="submit" variant="primary">
           {t(saveLabel(pending))}
@@ -113,7 +113,7 @@ export function AddAccountForm() {
           {t('common.cancel')}
         </ActionButton>
       </div>
-    </form>
+    </DirectoryForm>
   )
 }
 
