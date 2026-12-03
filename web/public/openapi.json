@@ -18142,7 +18142,7 @@
       "get": {
         "operationId": "readDeletedSharedNote",
         "summary": "What a deleted internal note said",
-        "description": "Super administrators only. Each read is recorded in the audit log before the text is returned.",
+        "description": "Requires a recently authenticated instance administrator. Each disclosure is recorded before returning the note.",
         "tags": [
           "Team Inbox"
         ],
@@ -18190,15 +18190,23 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance scope and recent passkey authentication required"
           },
           "404": {
             "description": "No such deleted note"
           },
           "503": {
             "description": "The read could not be recorded, so nothing is returned"
+          },
+          "401": {
+            "description": "Current management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/email-groups/{id}/shared": {

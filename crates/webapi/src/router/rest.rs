@@ -478,6 +478,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             axum::routing::put(crate::handlers::mock::admin::save_settings),
         )
         .route(
+            "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
+            get(handlers::shared_inbox::notes::deleted_original),
+        )
+        .route(
             "/api/admin/masked-submissions",
             get(handlers::masked_email::list_submissions),
         )

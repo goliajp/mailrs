@@ -893,6 +893,9 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
+    let missing_note = "/api/admin/shared/1/1/deleted-notes/1";
+    assert_eq!(get(missing_note, owner_cookie).await.unwrap().status(), 404);
+    assert_eq!(get(missing_note, &cookie).await.unwrap().status(), 403);
     let refused = live
         .http
         .delete(format!("{}/api/admin/ownerless-threads/sample", live.base))
@@ -1386,6 +1389,7 @@ async fn management_session(
         "/api/admin/accounts/quota%40east.test/agent-keys",
         "/api/admin/audit-log/export",
         "/api/admin/masked-submissions",
+        "/api/admin/shared/1/1/deleted-notes/1",
         "/api/admin/fraud/rules/burner-domain-outreach/triggers",
     ] {
         let response = get(path, &both).await.unwrap();

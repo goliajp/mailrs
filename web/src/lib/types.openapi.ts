@@ -8122,7 +8122,7 @@ export interface paths {
         };
         /**
          * What a deleted internal note said
-         * @description Super administrators only. Each read is recorded in the audit log before the text is returned.
+         * @description Requires a recently authenticated instance administrator. Each disclosure is recorded before returning the note.
          */
         get: operations["readDeletedSharedNote"];
         put?: never;
@@ -21569,7 +21569,14 @@ export interface operations {
                     "application/json": components["schemas"]["SharedDeletedNote"];
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Current management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope and recent passkey authentication required */
             403: {
                 headers: {
                     [name: string]: unknown;

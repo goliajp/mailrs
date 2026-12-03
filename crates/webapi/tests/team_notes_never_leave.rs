@@ -8,6 +8,10 @@
 //! only one goes out unless the second insists.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use mailrs_core_sidestate::families::{email_groups, shared_inbox, webhooks};
 use reqwest::Method;
@@ -125,6 +129,7 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
         std::env::set_var("MAILRS_MAILDIR", tmp.path());
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
     }
     let live = live::start(&kevy).await;
     live.mailbox.ensure_thread_table();
@@ -305,9 +310,22 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
         .await;
     assert_eq!(notes, json!([]));
     let deleted = format!("/api/admin/shared/{GID}/{}/deleted-notes/{id}", conv.conv);
-    let (status, _) = live.call(Method::GET, &deleted, &alice, None).await;
-    assert_eq!(status, 403);
-    let (status, original) = live.call(Method::GET, &deleted, &admin, None).await;
+    for mailbox in [&alice, &admin] {
+        assert_eq!(live.call(Method::GET, &deleted, mailbox, None).await.0, 401);
+    }
+    let operator = operator::operator(&live, &kevy).await;
+    let (_, session) = operator
+        .call(&live, Method::GET, "/api/management/session", None)
+        .await;
+    let actor = session["id"].as_str().expect("administrator ID");
+    let counter = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let saved = net.get(counter).unwrap().unwrap();
+    net.set(counter, b"unavailable").unwrap();
+    let (status, withheld) = operator.call(&live, Method::GET, &deleted, None).await;
+    assert_eq!(status, 503);
+    assert!(!withheld.to_string().contains(CANARY));
+    net.set(counter, &saved).unwrap();
+    let (status, original) = operator.call(&live, Method::GET, &deleted, None).await;
     assert_eq!(status, 200, "{original}");
     assert_eq!(original["versions"][0], CANARY);
     let audit: Vec<mailrs_core_sidestate::families::audit::AuditFact> = net
@@ -319,7 +337,7 @@ async fn a_note_stays_with_the_team_and_two_replies_need_a_second_thought() {
     assert!(
         audit
             .iter()
-            .any(|f| f.action == "shared_note.read_deleted" && f.actor == ADMIN)
+            .any(|f| f.action == "shared_note.read_deleted" && f.actor == actor)
     );
     assert!(audit.iter().all(|f| !f.detail.contains(CANARY)));
 

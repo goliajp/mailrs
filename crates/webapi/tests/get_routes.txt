@@ -166,7 +166,7 @@
 /api/shared/{gid}/{conv}	read only
 /api/shared/{gid}/{conv}/draft	read only
 /api/shared/{gid}/{conv}/notes	read only
-/api/admin/shared/{gid}/{conv}/deleted-notes/{id}	writes one audit row recording the read, before answering; super administrators only
+/api/admin/shared/{gid}/{conv}/deleted-notes/{id}	writes one audit row recording the read, before answering; requires recent instance authentication
 /api/reports/{report_id}	read only
 /api/admin/reports/pending	read only
 /api/management/administrators	registers the internal directory format on first read; preserves roles and users

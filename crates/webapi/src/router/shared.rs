@@ -34,10 +34,6 @@ pub(super) fn shared_routes() -> axum::Router<Arc<WebState>> {
             post(drafts::take_over),
         )
         .route(
-            "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
-            get(notes::deleted_original),
-        )
-        .route(
             "/api/admin/email-groups/{id}/shared",
             put(t::set_group_shared),
         )

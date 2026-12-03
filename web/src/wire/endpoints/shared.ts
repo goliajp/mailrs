@@ -89,7 +89,7 @@ export function wireListNotes(c: TeamConv, signal?: AbortSignal): Promise<WireNo
   return wireFetch(notesSchema, { path: `/shared/${c.gid}/${c.conv}/notes`, signal })
 }
 
-/** What a deleted note said: super administrators only, and each read is audited. */
+/** What a deleted note said: recent instance administrator authentication, and each read is audited. */
 export function wireReadDeletedNote(c: TeamConv, id: number): Promise<WireDeletedNote> {
   return wireFetch(deletedNoteSchema, {
     path: `/admin/shared/${c.gid}/${c.conv}/deleted-notes/${id}`,

@@ -45,6 +45,7 @@
   "GET /api/admin/reports/pending",
   "GET /api/admin/reputation",
   "GET /api/admin/screening/observations",
+  "GET /api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
   "GET /api/admin/spam-feedback-stats",
   "GET /api/admin/suppressions",
   "GET /api/admin/system-config",

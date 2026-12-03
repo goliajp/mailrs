@@ -95,7 +95,7 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - GET/POST /api/admin/aliases, DELETE /api/admin/aliases/{source} — routes in the installation administrator’s delegated domains; writes require management CSRF and recent sign-in
 - GET/POST/DELETE /api/admin/email-groups — email group CRUD + /members
 - PUT /api/admin/email-groups/{id}/shared — make a group a team inbox (`{"shared": true}`) or a plain list again
-- GET /api/admin/shared/{gid}/{conv}/deleted-notes/{id} — what a deleted team note said; super administrators only, each read written to the audit log
+- GET /api/admin/shared/{gid}/{conv}/deleted-notes/{id} — returns a deleted team note after recent instance passkey verification. Records each disclosure before returning the text.
 - GET/POST/DELETE /api/admin/groups — group CRUD + /permissions + /members
 - GET /api/admin/permissions — list all permissions
 - GET /api/admin/dmarc/reports — inbound DMARC aggregate reports, newest first (?limit=) (instance administrator session)

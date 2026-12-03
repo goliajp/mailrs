@@ -6,7 +6,7 @@
 //! quote, export, JMAP / IMAP / POP3 read, webhook payload or model input
 //! can carry one. The audit log records who added, changed or deleted
 //! which note, by id, never the text. The single exception is the
-//! super-administrator view of a deleted note's text, and each read of it
+//! instance administrator view of a deleted note's text, and each read of it
 //! is itself recorded before the text is returned.
 
 use axum::Json;
@@ -118,20 +118,19 @@ pub async fn delete(
 }
 
 /// `GET /api/admin/shared/{gid}/{conv}/deleted-notes/{id}` — what a deleted
-/// note said, for a super administrator only. The read is recorded before
+/// note said, after recent instance administrator authentication. The read is recorded before
 /// the text is returned, and a read that cannot be recorded returns
 /// nothing.
-pub async fn deleted_original(
-    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
-    Extension(AuthedUser(user)): Extension<AuthedUser>,
+pub(crate) async fn deleted_original(
+    _: crate::handlers::management_login::RecentManagement,
+    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
     Path((gid, conv, id)): Path<(i64, i64, i64)>,
 ) -> Result<Json<DeletedNote>, StatusCode> {
-    crate::handlers::kevy_util::require_super(&state, &user).await?;
     let r = ConvRef { gid, conv };
     let found =
         with_kevy(move |c| notes::deleted_original(c, r, id))?.ok_or(StatusCode::NOT_FOUND)?;
     crate::handlers::audit::record_required(
-        &user,
+        &operator.id,
         "shared_note.read_deleted",
         &r.tag(),
         &format!("note {id}"),
