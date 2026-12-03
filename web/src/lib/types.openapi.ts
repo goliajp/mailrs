@@ -12309,6 +12309,27 @@ export interface operations {
                     "application/json": components["schemas"]["SieveResponse"];
                 };
             };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Insufficient authority or invalid management request proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setSieve: {
@@ -12333,6 +12354,38 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Insufficient authority or invalid management request proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid Sieve script or unverified forwarding destination */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                    };
+                };
+            };
         };
     };
     deleteSieve: {
@@ -12348,6 +12401,27 @@ export interface operations {
         responses: {
             /** @description Done; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Insufficient authority or invalid management request proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

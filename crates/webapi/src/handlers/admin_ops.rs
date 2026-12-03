@@ -116,18 +116,29 @@ pub async fn delete_webhook(
     }
 }
 
-/// GET /api/admin/accounts/{address}/sieve — read the user's sieve
-/// script. Sieve is stored in `sieve:<addr>` string. Empty = no script.
+// Confirm the directory entry before touching address-keyed rules. Disabled
+// mailboxes may need repair before reactivation; aliases have no script.
+async fn sieve_account(state: &WebState, address: String) -> Result<String, StatusCode> {
+    let address = address.to_ascii_lowercase();
+    state
+        .core
+        .login_principal(&address)
+        .await
+        .map_err(map_err)?;
+    Ok(address)
+}
+
 pub async fn get_account_sieve(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
+    Extension(_operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    let address = sieve_account(&state, address).await?;
     let key = mailrs_core_sidestate::sieve_key(&address);
-    let val = with_kevy(move |c| c.get(key.as_bytes()).map_err(std::io::Error::from))?;
-    Ok(Json(serde_json::json!({
-        "script": val.and_then(|v| String::from_utf8(v).ok()).unwrap_or_default(),
-    })))
+    let val = with_kevy(|c| c.get(key.as_bytes()).map_err(std::io::Error::from))?;
+    let script = String::from_utf8(val.unwrap_or_default())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(serde_json::json!({ "script": script })))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -136,33 +147,60 @@ pub struct SetSieveRequest {
 }
 
 pub async fn set_account_sieve(
-    _: crate::session::confirm::Confirmed,
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<SetSieveRequest>,
-) -> Result<StatusCode, StatusCode> {
-    let key = mailrs_core_sidestate::sieve_key(&address);
-    super::audit::record(&actor, "sieve.update", &address, "");
-    with_kevy(move |c| {
-        c.set(key.as_bytes(), req.script.as_bytes())?;
-        Ok(())
+) -> Result<axum::response::Response, StatusCode> {
+    use axum::response::IntoResponse;
+    use mailrs_intake::sieve_policy::{Stored, store_script};
+    let address = sieve_account(&state, address).await?;
+    let domains = state
+        .core
+        .list_domains()
+        .await
+        .map_err(map_err)?
+        .items
+        .into_iter()
+        .map(|d| d.name)
+        .collect::<Vec<_>>();
+    super::audit::record_required(&operator.id, "sieve.update.requested", &address, "")?;
+    let stored = with_kevy(|db| {
+        store_script(
+            db,
+            &address,
+            &req.script,
+            &domains,
+            "management",
+            chrono::Utc::now().timestamp(),
+        )
     })?;
-    Ok(StatusCode::NO_CONTENT)
+    match stored {
+        Stored::Stored => {
+            super::audit::record(&operator.id, "sieve.update", &address, "");
+            Ok(StatusCode::NO_CONTENT.into_response())
+        }
+        Stored::Refused(reason) => Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({ "message": reason })),
+        )
+            .into_response()),
+    }
 }
 
 pub async fn delete_account_sieve(
-    _: crate::session::confirm::Confirmed,
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    let address = sieve_account(&state, address).await?;
     let key = mailrs_core_sidestate::sieve_key(&address);
-    with_kevy(move |c| {
+    super::audit::record_required(&operator.id, "sieve.delete.requested", &address, "")?;
+    with_kevy(|c| {
         c.del(&[key.as_bytes()])?;
         Ok(())
     })?;
-    super::audit::record(&actor, "sieve.delete", &address, "");
+    super::audit::record(&operator.id, "sieve.delete", &address, "");
     Ok(StatusCode::NO_CONTENT)
 }
 

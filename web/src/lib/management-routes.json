@@ -1,4 +1,5 @@
 [
+  "DELETE /api/admin/accounts/{address}/sieve",
   "DELETE /api/admin/aliases/{id}",
   "DELETE /api/admin/domains/{name}",
   "DELETE /api/admin/oauth-clients/{client_id}",
@@ -6,6 +7,7 @@
   "DELETE /api/admin/webhook-subscriptions/{id}",
   "DELETE /api/management/passkeys/{id}",
   "DELETE /api/management/services/{id}",
+  "GET /api/admin/accounts/{address}/sieve",
   "GET /api/admin/accounts/{address}/webhook-subscriptions",
   "GET /api/admin/aliases",
   "GET /api/admin/audit-log",
@@ -36,6 +38,7 @@
   "GET /api/management/services",
   "GET /api/management/session",
   "GET /api/queue",
+  "POST /api/admin/accounts/{address}/sieve",
   "POST /api/admin/aliases",
   "POST /api/admin/domains",
   "POST /api/admin/domains/{name}/check",

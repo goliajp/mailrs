@@ -108,16 +108,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
         ),
         (
             Method::POST,
-            format!("/api/admin/accounts/{OTHER}/sieve"),
-            empty.clone(),
-        ),
-        (
-            Method::DELETE,
-            format!("/api/admin/accounts/{OTHER}/sieve"),
-            None,
-        ),
-        (
-            Method::POST,
             "/api/admin/email-groups".into(),
             empty.clone(),
         ),

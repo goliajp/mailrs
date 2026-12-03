@@ -34,14 +34,12 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     let admin = live.login(ADMIN, "pw").await;
     let root = live.login(SUPER, "pw").await;
 
-    for path in ["/api/admin/accounts/admin%40example.test/sieve"] {
-        let (status, _) = live.call(Method::GET, path, &admin, None).await;
-        assert_eq!(status, 403, "{path} for an administrator");
-        let (status, body) = live.call(Method::GET, path, &root, None).await;
-        assert_ne!(status, 403, "{path} for a super administrator: {body}");
-    }
-
     for token in [&admin, &root] {
+        let path = "/api/admin/accounts/admin%40example.test/sieve";
+        for method in [Method::GET, Method::POST, Method::DELETE] {
+            let body = (method == Method::POST).then(|| serde_json::json!({"script":"keep;"}));
+            assert_eq!(live.call(method, path, token, body).await.0, 401);
+        }
         for method in [Method::GET, Method::DELETE] {
             assert_eq!(
                 live.call(method, "/api/admin/suppressions", token, None)
@@ -76,15 +74,6 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
         (status, body["error"].as_str()),
         (403, Some("confirm_required"))
     );
-
-    // nor may an administrator change someone's sieve script
-    let sieve = "/api/admin/accounts/admin%40example.test/sieve";
-    live.confirm(&admin, "pw").await;
-    let script = serde_json::json!({ "script": "keep;" });
-    let (status, _) = live.call(Method::POST, sieve, &admin, Some(script)).await;
-    assert_eq!(status, 403, "writing a sieve script");
-    let (status, _) = live.call(Method::DELETE, sieve, &admin, None).await;
-    assert_eq!(status, 403, "deleting a sieve script");
 
     let (status, _) = live
         .call(Method::GET, "/api/admin/domains", &root, None)

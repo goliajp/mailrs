@@ -2991,8 +2991,22 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Insufficient authority or invalid management request proof"
+          },
+          "404": {
+            "description": "Mailbox not found"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "setSieve",
@@ -3023,8 +3037,36 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Insufficient authority or invalid management request proof"
+          },
+          "404": {
+            "description": "Mailbox not found"
+          },
+          "422": {
+            "description": "Invalid Sieve script or unverified forwarding destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["message"],
+                  "properties": {
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "delete": {
         "operationId": "deleteSieve",
@@ -3045,8 +3087,22 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Insufficient authority or invalid management request proof"
+          },
+          "404": {
+            "description": "Mailbox not found"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/groups": {

@@ -5661,6 +5661,7 @@ dependencies = [
  "mailrs-ical",
  "mailrs-imap-codec",
  "mailrs-inbound",
+ "mailrs-intake",
  "mailrs-intelligence",
  "mailrs-jmap",
  "mailrs-mail-builder",

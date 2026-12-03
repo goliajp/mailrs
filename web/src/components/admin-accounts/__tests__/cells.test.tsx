@@ -110,8 +110,7 @@ describe('admin account cells', () => {
   })
 
   it('shows a stored quota and a dash for an unknown one', async () => {
-    stub({ 'GET /api/admin/accounts/qa%40golia.jp/quota': { quota_bytes: 10737418240 } })
-    renderIn(<QuotaCell address="qa@golia.jp" />)
+    renderIn(<QuotaCell bytes={ACCOUNT.quota_bytes} />)
     expect(await screen.findByText('10.00 GB')).toBeInTheDocument()
 
     expect(quotaLabel(null, 'Unlimited')).toBe('—')
@@ -121,8 +120,7 @@ describe('admin account cells', () => {
   })
 
   it('shows a dash when the account has no quota to read', async () => {
-    stub({})
-    renderIn(<QuotaCell address="gone@golia.jp" />)
+    renderIn(<QuotaCell bytes={undefined} />)
     expect(await screen.findByText('—')).toBeInTheDocument()
   })
 

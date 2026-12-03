@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
-import { ConfirmAction } from '@/components/admin-page'
+import { AdminErrorState, ConfirmAction } from '@/components/admin-page'
 import { ActionButton, TextAreaField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
@@ -16,20 +16,17 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
 
   const sieveKey = [...adminKeys.accounts(), 'sieve', address]
 
-  const { data, isPending } = useQuery({
+  const query = useQuery({
     queryKey: sieveKey,
     queryFn: async ({ signal }) => {
-      try {
-        const result = await adminObjectGet<{ script: string }>(
-          `/admin/accounts/${encodeURIComponent(address)}/sieve`,
-          signal
-        )
-        return result.script ?? ''
-      } catch {
-        return ''
-      }
+      const result = await adminObjectGet<{ script: string }>(
+        `/admin/accounts/${encodeURIComponent(address)}/sieve`,
+        signal
+      )
+      return result.script
     },
   })
+  const { data } = query
 
   useEffect(() => {
     if (data !== undefined) setScript(data)
@@ -58,7 +55,16 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
     })
   }
 
-  if (isPending) {
+  if (query.isError) {
+    return (
+      <AdminErrorState
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        what={t('admin.sieve.script')}
+      />
+    )
+  }
+  if (query.isPending) {
     return <span className="text-fg-muted text-xs">{t('admin.loading')}</span>
   }
 
@@ -80,7 +86,7 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
       )}
       <div className="flex gap-3 text-xs">
         <ActionButton
-          disabled={saveScript.isPending}
+          disabled={busy}
           onClick={() => saveScript.mutate(script)}
           type="button"
           variant="link"
@@ -88,7 +94,7 @@ export function SievePanel({ address, onClose }: { address: string; onClose: () 
           {t(pendingLabel(saveScript.isPending, 'admin.saving', 'admin.sieve.save'))}
         </ActionButton>
         <ActionButton
-          disabled={deleteScript.isPending}
+          disabled={busy}
           onClick={() => setConfirming(true)}
           type="button"
           variant="destructiveLink"

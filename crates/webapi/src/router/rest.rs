@@ -97,12 +97,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     axum::Router::new()
         .merge(directory::directory_routes())
         .route(
-            "/api/admin/accounts/{address}/sieve",
-            get(handlers::admin::get_account_sieve)
-                .post(handlers::admin::set_account_sieve)
-                .delete(handlers::admin::delete_account_sieve),
-        )
-        .route(
             "/api/admin/reconcile-maildir",
             post(handlers::admin::reconcile_maildir),
         )
@@ -418,6 +412,12 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/accounts/{address}/webhook-subscriptions",
             get(handlers::admin::list_webhooks),
+        )
+        .route(
+            "/api/admin/accounts/{address}/sieve",
+            get(handlers::admin::get_account_sieve)
+                .post(handlers::admin::set_account_sieve)
+                .delete(handlers::admin::delete_account_sieve),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

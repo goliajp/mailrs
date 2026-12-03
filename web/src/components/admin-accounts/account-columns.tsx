@@ -49,7 +49,7 @@ export function accountColumns({
       align: 'end',
       header: t('admin.col.quota'),
       key: 'quota',
-      cell: (a) => <QuotaCell address={a.address} />,
+      cell: (a) => <QuotaCell bytes={a.quota_bytes} />,
     },
     {
       header: t('admin.col.status'),

@@ -14,6 +14,8 @@ mod recall;
 mod screening;
 #[path = "management_enrollment/services.rs"]
 mod services;
+#[path = "management_enrollment/sieve.rs"]
+mod sieve;
 #[path = "management_enrollment/suppressions.rs"]
 mod suppressions;
 #[path = "management_enrollment/webhooks.rs"]
@@ -591,6 +593,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         csrf,
     )
     .await;
+    sieve::check(live, origin, owner_cookie, owner_csrf, &cookie).await;
     webhooks::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     oauth_clients::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     suppressions::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;

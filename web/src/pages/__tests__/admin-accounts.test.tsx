@@ -60,10 +60,11 @@ describe('<AdminAccounts />', () => {
     const calls = stub({
       'DELETE /api/admin/accounts/qa%40golia.jp': null,
       'GET /api/admin/accounts': { items: [QA] },
-      'GET /api/admin/accounts/qa%40golia.jp/quota': { quota_bytes: 10_737_418_240 },
     })
     renderPage()
     expect(await screen.findByText('qa@golia.jp')).toBeInTheDocument()
+    expect(screen.getByText('10.00 GB')).toBeInTheDocument()
+    expect(calls.some((c) => c.path.endsWith('/quota'))).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(
@@ -80,7 +81,6 @@ describe('<AdminAccounts />', () => {
     stub({
       'GET /api/admin/accounts': { items: [QA] },
       'GET /api/admin/accounts/qa%40golia.jp/groups': { groups: ['ops'] },
-      'GET /api/admin/accounts/qa%40golia.jp/quota': { quota_bytes: null },
       'GET /api/admin/accounts/qa%40golia.jp/sieve': { script: 'keep;' },
     })
     renderPage()
@@ -92,12 +92,22 @@ describe('<AdminAccounts />', () => {
     expect(screen.queryByText('ops')).toBeNull()
   })
 
+  it('allows retry without showing an empty editor when reading Sieve fails', async () => {
+    stub({
+      'GET /api/admin/accounts': { items: [QA] },
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sieve' }))
+    expect(await screen.findByRole('button', { name: /try again/i })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Sieve script')).toBeNull()
+  })
+
   it('confirms before deleting a sieve script', async () => {
     const calls = stub({
       'DELETE /api/admin/accounts/qa%40golia.jp/sieve': null,
       'GET /api/admin/accounts': { items: [QA] },
-      'GET /api/admin/accounts/qa%40golia.jp/quota': { quota_bytes: null },
       'GET /api/admin/accounts/qa%40golia.jp/sieve': { script: 'keep;' },
+      'GET /api/management/session': { csrf_token: 'operator-proof' },
     })
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Sieve' }))
