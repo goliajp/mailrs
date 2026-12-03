@@ -160,13 +160,14 @@ where
         }
         other => other,
     };
-    let resp = if let ProtocolCheck::AppPassword(id, _) = app {
+    let resp = if let ProtocolCheck::AppPassword(id, owner) = app {
         ctx.auth_guard.app_succeeded(source, &username).await;
         let mut e = event(Outcome::Ok);
         e.credential = Credential::AppPassword;
-        e.key_id = Some(id);
+        e.key_id = Some(id.clone());
         ctx.auth_guard.record(e).await;
         session.set_authenticated(username.clone());
+        session.device_credential = Some((id, owner));
         ctx.event_bus.emit(SmtpEvent::Authenticated {
             id: conn_id,
             username,

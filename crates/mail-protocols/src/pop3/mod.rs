@@ -81,15 +81,17 @@ where
     let mut reader = BufReader::new(rx);
     tx.write_all(b"+OK mailrs POP3 ready\r\n").await?;
     let Some(tls) = tls else {
-        return serve(&*dir, &mut reader, &mut tx, false).await.map(drop);
+        return crate::guard::device_session(serve(&*dir, &mut reader, &mut tx, false))
+            .await
+            .map(drop);
     };
-    if !serve(&*dir, &mut reader, &mut tx, true).await? {
+    if !crate::guard::device_session(serve(&*dir, &mut reader, &mut tx, true)).await? {
         return Ok(());
     }
     let sock = reader.into_inner().unsplit(tx);
     let stream = tls.acceptor().accept(sock).await?;
     let (rx, mut tx) = tokio::io::split(stream);
-    serve(&*dir, &mut BufReader::new(rx), &mut tx, false)
+    crate::guard::device_session(serve(&*dir, &mut BufReader::new(rx), &mut tx, false))
         .await
         .map(drop)
 }

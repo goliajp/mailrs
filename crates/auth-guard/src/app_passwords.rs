@@ -23,6 +23,8 @@ pub const MAX_PER_ACCOUNT: usize = 20;
 /// The letters a password is made of: no `l` or `o`, read as `1` and `0`.
 const ALPHABET: &[u8] = b"abcdefghijkmnpqrstuvwxyz";
 const LEN: usize = 16;
+/// Re-read the surviving device grants for this mailbox on every protocol server.
+pub const DEVICE_CHANGE_CHANNEL: &[u8] = b"notify:device-grants";
 /// A sign-in records its time at most this often.
 const USED_EVERY_SECS: i64 = 600;
 
@@ -300,7 +302,9 @@ pub fn list_for(
 /// The store could not be written.
 pub fn revoke(c: &mut Connection, account: &str, id: &str) -> io::Result<bool> {
     c.hdel(used_key(account).as_bytes(), &[id.as_bytes()])?;
-    Ok(c.hdel(key(account).as_bytes(), &[id.as_bytes()])? > 0)
+    let removed = c.hdel(key(account).as_bytes(), &[id.as_bytes()])?;
+    c.publish(DEVICE_CHANGE_CHANNEL, account.as_bytes())?;
+    Ok(removed > 0)
 }
 
 /// Revoke this owner's devices while preserving rows belonging to another generation.
@@ -322,7 +326,9 @@ pub fn revoke_all_for(
     }
     let fields: Vec<_> = ids.iter().map(String::as_bytes).collect();
     c.hdel(used_key(account).as_bytes(), &fields)?;
-    Ok(c.hdel(key(account).as_bytes(), &fields)?)
+    let removed = c.hdel(key(account).as_bytes(), &fields)?;
+    c.publish(DEVICE_CHANGE_CHANNEL, account.as_bytes())?;
+    Ok(removed)
 }
 
 /// Revoke every one. How many there were.
@@ -332,6 +338,7 @@ pub fn revoke_all_for(
 pub fn revoke_all(c: &mut Connection, account: &str) -> io::Result<usize> {
     let n = c.hlen(key(account).as_bytes())?;
     c.del(&[key(account).as_bytes(), used_key(account).as_bytes()])?;
+    c.publish(DEVICE_CHANGE_CHANNEL, account.as_bytes())?;
     Ok(n)
 }
 

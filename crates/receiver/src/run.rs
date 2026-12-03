@@ -246,10 +246,23 @@ async fn wait_for_shutdown() {
 fn listen_for_signouts(kevy_url: &str, ctx: Arc<ConnectionContext>) {
     let ended = ctx.signins.clone();
     let runtime = tokio::runtime::Handle::current();
+    ctx.signins.start_device_checks(ctx.auth_guard.clone());
+    let devices = ctx.clone();
+    let device_runtime = runtime.clone();
     mailrs_core_sidestate::keys::signout::listen(
         kevy_url.to_string(),
         move |account| {
             ended.end(account);
+        },
+        move |account| {
+            let account = account.to_owned();
+            let devices = devices.clone();
+            device_runtime.spawn(async move {
+                devices
+                    .signins
+                    .check_devices(&account, devices.auth_guard.as_ref())
+                    .await
+            });
         },
         move || {
             let ctx = ctx.clone();

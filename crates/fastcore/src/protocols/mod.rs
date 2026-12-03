@@ -57,10 +57,18 @@ pub fn listen_for_signouts(
 ) {
     let signins = guarded.signed_in();
     let runtime = tokio::runtime::Handle::current();
+    guarded.start_device_checks();
+    let devices = guarded.clone();
+    let device_runtime = runtime.clone();
     mailrs_core_sidestate::keys::signout::listen(
         kevy_url,
         move |account| {
             signins.end(account);
+        },
+        move |account| {
+            let account = account.to_owned();
+            let devices = devices.clone();
+            device_runtime.spawn(async move { devices.check_devices(&account).await });
         },
         move || {
             let dir = guarded.clone();

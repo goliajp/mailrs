@@ -1,11 +1,14 @@
 //! Every IMAP, POP3 and ManageSieve sign-in goes through the shared login
 //! guard: a locked attempt is refused before the password is looked at.
 
+use std::cell::Cell;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 
 use mailrs_auth_guard::events::{Channel, Credential, LoginEvent, Outcome};
 use mailrs_auth_guard::login::{LoginGuard, ProtocolCheck, Verdict};
+
+use mailrs_auth_guard::signins::Device;
 
 use crate::backend::{Directory, Error, Protocol, Result};
 
@@ -13,11 +16,18 @@ tokio::task_local! {
     /// The client of the connection this task serves; set by the accept
     /// loop for the life of the connection.
     static PEER: IpAddr;
+    static AUTH_DEVICE: Cell<Option<(Device, Arc<dyn LoginGuard>)>>;
 }
 
 /// Run `f` as the task serving a connection from `peer`.
 pub(crate) async fn serving<F: std::future::Future>(peer: IpAddr, f: F) -> F::Output {
     PEER.scope(peer.to_canonical(), f).await
+}
+
+/// Isolate the authenticated device even when a protocol session is driven
+/// directly or starts afresh after negotiating TLS.
+pub(crate) async fn device_session<F: std::future::Future>(f: F) -> F::Output {
+    AUTH_DEVICE.scope(Cell::new(None), f).await
 }
 
 /// The client of the current connection; unspecified outside one (a
@@ -42,6 +52,17 @@ impl<D> Guarded<D> {
             guard,
             signins: mailrs_auth_guard::signins::Signins::default(),
         }
+    }
+
+    pub fn start_device_checks(&self) {
+        self.signins.start_device_checks(self.guard.clone());
+    }
+
+    /// Reconcile the affected account when a device grant changes.
+    pub async fn check_devices(&self, account: &str) {
+        self.signins
+            .check_devices(account, self.guard.as_ref())
+            .await;
     }
 
     /// The connections signed in through this directory, for whoever ends
@@ -127,6 +148,7 @@ impl<D: Directory> Directory for Guarded<D> {
         password: &str,
         protocol: Protocol,
     ) -> Result<Option<Self::Account>> {
+        let _ = AUTH_DEVICE.try_with(|slot| slot.set(None));
         let source = peer();
         let event = |credential, result| {
             LoginEvent::new(channel(protocol), credential, source, user, result)
@@ -146,9 +168,18 @@ impl<D: Directory> Directory for Guarded<D> {
         }
         match self.guard.protocol_password(user, password).await {
             ProtocolCheck::AppPassword(id, owner) => {
-                let opened = self.dir.open_for_device(user, protocol, owner).await;
+                let opened = self
+                    .dir
+                    .open_for_device(user, protocol, owner.clone())
+                    .await;
                 let outcome = match &opened {
                     Ok(Some(_)) => {
+                        let device = Device {
+                            id: id.clone(),
+                            owner,
+                        };
+                        let _ = AUTH_DEVICE
+                            .try_with(|slot| slot.set(Some((device, self.guard.clone()))));
                         self.guard.app_succeeded(source, user).await;
                         Outcome::Ok
                     }
@@ -243,6 +274,7 @@ impl<D: Directory> Directory for Guarded<D> {
 /// published while nobody was listening.
 pub async fn end_cleared<D: Directory>(dir: &Guarded<D>) {
     for account in dir.signins.sweep() {
+        dir.check_devices(&account).await;
         if dir.dir.must_end_session(&account).await {
             let closed = dir.signins.end(&account);
             tracing::info!(
@@ -264,7 +296,14 @@ pub(crate) async fn register<D: Directory>(
     since: std::time::Instant,
 ) -> Option<mailrs_auth_guard::signins::SignedIn> {
     let signins = dir.signins()?;
-    let signed_in = signins.enter_since(account, since);
+    let signed_in = match AUTH_DEVICE.try_with(Cell::take).ok().flatten() {
+        Some((device, guard)) => {
+            signins
+                .enter_device(account, device, since, guard.as_ref())
+                .await
+        }
+        None => signins.enter_since(account, since),
+    };
     if signed_in.missed_sweep() && dir.must_end_session(account).await {
         signins.end(account);
     }
@@ -359,6 +398,9 @@ mod tests {
 
     #[async_trait::async_trait]
     impl LoginGuard for AppGuard {
+        async fn device_registered(&self, _: &str, id: &str, owner: Option<[String; 2]>) -> bool {
+            id == "k1" && owner.is_none()
+        }
         async fn protocol_password(&self, _: &str, secret: &str) -> ProtocolCheck {
             if secret == "old-device-secret" {
                 return ProtocolCheck::AppPassword(

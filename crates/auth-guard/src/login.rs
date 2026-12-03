@@ -70,6 +70,17 @@ pub trait LoginGuard: Send + Sync {
         ProtocolCheck::TryAccountPassword
     }
 
+    /// Whether an already authenticated device is still registered for this owner.
+    /// A storage error cannot establish continued access.
+    async fn device_registered(
+        &self,
+        _account: &str,
+        _id: &str,
+        _owner: Option<[String; 2]>,
+    ) -> bool {
+        false
+    }
+
     /// Before verifying credentials. Records nothing.
     async fn check(&self, source: IpAddr, account: &str) -> Verdict;
 

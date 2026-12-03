@@ -63,7 +63,7 @@ fn split(client: DuplexStream) -> Side {
     )
 }
 
-async fn imap_signed_in<D>(dir: &Arc<D>, user: &str) -> Side
+async fn imap_signed_in<D>(dir: &Arc<D>, user: &str, password: &str) -> Side
 where
     D: mailrs_mail_protocols::backend::Directory,
 {
@@ -71,11 +71,66 @@ where
     tokio::spawn(mailrs_mail_protocols::imap::run(dir.clone(), server));
     let (mut r, mut w) = split(client);
     r.line().await;
-    w.write_all(format!("a1 LOGIN {user} \"{PW}\"\r\n").as_bytes())
+    w.write_all(format!("a1 LOGIN {user} \"{password}\"\r\n").as_bytes())
         .await
         .unwrap();
     assert_eq!(r.line().await, "a1 OK LOGIN completed");
     (r, w)
+}
+
+async fn pop_signed_in<D: mailrs_mail_protocols::backend::Directory>(
+    guarded: &Arc<D>,
+    user: &str,
+    password: &str,
+) -> Side {
+    let (client, server) = tokio::io::duplex(1 << 16);
+    tokio::spawn(mailrs_mail_protocols::pop3::session(
+        guarded.clone(),
+        server,
+        None,
+    ));
+    let (mut pop, mut pop_w) = split(client);
+    pop.line().await;
+    pop_w
+        .write_all(format!("USER {user}\r\nPASS {password}\r\n").as_bytes())
+        .await
+        .unwrap();
+    assert_eq!(pop.line().await, "+OK send PASS");
+    let reply = pop.line().await;
+    assert!(reply.starts_with("+OK"), "pop3 sign-in: {reply}");
+
+    (pop, pop_w)
+}
+
+async fn sieve_signed_in<D: mailrs_mail_protocols::backend::Directory>(
+    guarded: &Arc<D>,
+    user: &str,
+    password: &str,
+) -> Side {
+    let (client, server) = tokio::io::duplex(1 << 16);
+    tokio::spawn(mailrs_mail_protocols::managesieve::session(
+        guarded.clone(),
+        server,
+        None,
+    ));
+    let (mut reader, mut writer) = split(client);
+    loop {
+        let line = reader.line().await;
+        if line == "OK" {
+            break;
+        }
+        assert!(
+            line.starts_with('"'),
+            "unexpected ManageSieve greeting: {line}"
+        );
+    }
+    let plain = base64::engine::general_purpose::STANDARD.encode(format!("\0{user}\0{password}"));
+    writer
+        .write_all(format!("AUTHENTICATE \"PLAIN\" \"{plain}\"\r\n").as_bytes())
+        .await
+        .unwrap();
+    assert!(reader.line().await.starts_with("OK"));
+    (reader, writer)
 }
 
 type Smtp = (
@@ -83,7 +138,7 @@ type Smtp = (
     tokio::net::tcp::OwnedWriteHalf,
 );
 
-async fn smtp_signed_in(port: u16, user: &str) -> Smtp {
+async fn smtp_signed_in(port: u16, user: &str, password: &str) -> Smtp {
     let (r, mut w) = TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap()
@@ -94,7 +149,7 @@ async fn smtp_signed_in(port: u16, user: &str) -> Smtp {
     r.line().await;
     w.write_all(b"EHLO sender.example.org\r\n").await.unwrap();
     while !r.line().await.starts_with("250 ") {}
-    let plain = base64::engine::general_purpose::STANDARD.encode(format!("\0{user}\0{PW}"));
+    let plain = base64::engine::general_purpose::STANDARD.encode(format!("\0{user}\0{password}"));
     w.write_all(format!("AUTH PLAIN {plain}\r\n").as_bytes())
         .await
         .unwrap();
@@ -172,10 +227,10 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
     let receiver = mailrs_receiver::start().await;
 
     // carol and dave are cleared with nobody told: no sign-out is published
-    let (mut carol, mut carol_w) = imap_signed_in(&guarded, CAROL).await;
+    let (mut carol, mut carol_w) = imap_signed_in(&guarded, CAROL, PW).await;
     carol_w.write_all(b"c1 IDLE\r\n").await.unwrap();
     assert_eq!(carol.line().await, "+ idling");
-    let (mut dave, _dave_w) = smtp_signed_in(receiver.submission.port(), DAVE).await;
+    let (mut dave, _dave_w) = smtp_signed_in(receiver.submission.port(), DAVE, PW).await;
     let cleared = mailrs_core_api::method::admin::ClearPasswordRequest {
         by: "root@golia.example".into(),
     };
@@ -198,28 +253,37 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
         "receiver after a missed sign-out: {r}"
     );
 
-    let (mut idle, mut idle_w) = imap_signed_in(&guarded, ALICE).await;
+    // Both devices use the same mailbox and source address. Only the
+    // connections whose credential was deleted should receive a sign-out.
+    let mut registry = kevy_client::Connection::connect(KEVY).unwrap();
+    let owner = Some(bob_identity.credential_owner());
+    let issue = |db: &mut kevy_client::Connection, name| {
+        mailrs_auth_guard::app_passwords::create_for(db, BOB, name, 1, owner.clone())
+            .unwrap()
+            .unwrap()
+    };
+    let (lost_id, lost) = issue(&mut registry, "lost");
+    let (_, retained) = issue(&mut registry, "retained");
+    let (mut lost_imap, _iw) = imap_signed_in(&guarded, BOB, &lost).await;
+    let (mut lost_smtp, _sw) = smtp_signed_in(receiver.submission.port(), BOB, &lost).await;
+    let (mut lost_pop, _pw) = pop_signed_in(&guarded, BOB, &lost).await;
+    let (mut lost_sieve, _vw) = sieve_signed_in(&guarded, BOB, &lost).await;
+    let (mut retained_imap, mut rw) = imap_signed_in(&guarded, BOB, &retained).await;
+    assert!(mailrs_auth_guard::app_passwords::revoke(&mut registry, BOB, &lost_id).unwrap());
+    assert!(lost_imap.line().await.starts_with("* BYE"));
+    assert!(lost_smtp.line().await.starts_with("421"));
+    assert!(lost_pop.line().await.starts_with("-ERR Signed out"));
+    assert!(lost_sieve.line().await.starts_with("BYE"));
+    rw.write_all(b"k2 NOOP\r\n").await.unwrap();
+    assert_eq!(retained_imap.line().await, "k2 OK NOOP completed");
+
+    let (mut idle, mut idle_w) = imap_signed_in(&guarded, ALICE, PW).await;
     idle_w.write_all(b"a2 IDLE\r\n").await.unwrap();
     assert_eq!(idle.line().await, "+ idling");
-    let (mut other, mut other_w) = imap_signed_in(&guarded, BOB).await;
+    let (mut other, mut other_w) = imap_signed_in(&guarded, BOB, PW).await;
 
-    let (client, server) = tokio::io::duplex(1 << 16);
-    tokio::spawn(mailrs_mail_protocols::pop3::session(
-        guarded.clone(),
-        server,
-        None,
-    ));
-    let (mut pop, mut pop_w) = split(client);
-    pop.line().await;
-    pop_w
-        .write_all(format!("USER {ALICE}\r\nPASS {PW}\r\n").as_bytes())
-        .await
-        .unwrap();
-    assert_eq!(pop.line().await, "+OK send PASS");
-    let reply = pop.line().await;
-    assert!(reply.starts_with("+OK"), "pop3 sign-in: {reply}");
-
-    let (mut smtp_r, _smtp_w) = smtp_signed_in(receiver.submission.port(), ALICE).await;
+    let (mut pop, _pw) = pop_signed_in(&guarded, ALICE, PW).await;
+    let (mut smtp_r, _smtp_w) = smtp_signed_in(receiver.submission.port(), ALICE, PW).await;
 
     tokio::task::spawn_blocking(|| sign_out(ALICE, 2))
         .await

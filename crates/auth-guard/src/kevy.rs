@@ -257,6 +257,15 @@ impl LoginGuard for Arc<KevyLoginGuard> {
         .unwrap_or(crate::login::ProtocolCheck::Unavailable)
     }
 
+    async fn device_registered(&self, account: &str, id: &str, owner: Option<[String; 2]>) -> bool {
+        let (account, id) = (account.to_owned(), id.to_owned());
+        self.run("device_registered", move |c, _, _| {
+            crate::app_passwords::is_registered_for(c, &account, &id, owner)
+        })
+        .await
+        .unwrap_or(false)
+    }
+
     async fn check(&self, source: IpAddr, account: &str) -> Verdict {
         let account = account.to_string();
         self.run("check", move |o, p, now| check(o, p, source, &account, now))

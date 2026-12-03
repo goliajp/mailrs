@@ -3,7 +3,7 @@
 //! sitting in IDLE would otherwise keep reading mail for as long as it
 //! stays connected.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
@@ -14,8 +14,18 @@ use tokio::sync::Notify;
 /// goes into protocol responses.
 pub const ENDED: &str = "Signed out: an administrator ended this account's sign-ins";
 
+/// Non-secret identity of the application password that opened a connection.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Device {
+    /// Public identifier issued when the device was registered.
+    pub id: String,
+    /// Stable user and mailbox identifiers, absent for legacy unbound records.
+    pub owner: Option<[String; 2]>,
+}
+
 #[derive(Default)]
 struct Flag {
+    device: Option<Device>,
     ended: AtomicBool,
     notify: Notify,
 }
@@ -40,8 +50,11 @@ pub struct SignedIn {
 }
 
 impl Signins {
-    fn enter(&self, account: &str) -> SignedIn {
-        let flag = Arc::new(Flag::default());
+    fn enter(&self, account: &str, device: Option<Device>) -> SignedIn {
+        let flag = Arc::new(Flag {
+            device,
+            ..Flag::default()
+        });
         let mut map = self.by_account.lock().expect("signins lock");
         let list = map.entry(account.to_ascii_lowercase()).or_default();
         // connections that have closed since leave dead entries behind
@@ -64,7 +77,18 @@ impl Signins {
     /// learns it from [`SignedIn::missed_sweep`] and has to ask, as the
     /// sweep would have, whether the account's password is cleared.
     pub fn enter_since(&self, account: &str, since: Instant) -> SignedIn {
-        let mut signed_in = self.enter(account);
+        self.enter_device_since(account, None, since)
+    }
+
+    /// Register before checking the device in durable storage. A withdrawal
+    /// racing that check will either find this flag or have removed the row.
+    fn enter_device_since(
+        &self,
+        account: &str,
+        device: Option<Device>,
+        since: Instant,
+    ) -> SignedIn {
+        let mut signed_in = self.enter(account, device);
         let ended = self.last_ended.lock().expect("signins lock");
         if ended
             .get(&account.to_ascii_lowercase())
@@ -99,6 +123,77 @@ impl Signins {
             !list.is_empty()
         });
         map.keys().cloned().collect()
+    }
+
+    /// Distinct device credentials with a live connection, for reconciliation.
+    fn devices(&self, account: &str) -> HashSet<Device> {
+        let map = self.by_account.lock().expect("signins lock");
+        map.get(&account.to_ascii_lowercase())
+            .into_iter()
+            .flatten()
+            .filter_map(Weak::upgrade)
+            .filter_map(|f| f.device.clone())
+            .collect()
+    }
+
+    /// Re-read durable grants after a revocation notice or pub/sub reconnect.
+    pub async fn check_devices(&self, account: &str, guard: &dyn crate::login::LoginGuard) {
+        for device in self.devices(account) {
+            if !guard
+                .device_registered(account, &device.id, device.owner.clone())
+                .await
+            {
+                self.end_device(account, &device);
+            }
+        }
+    }
+
+    /// Closing the race requires registering before checking the durable row.
+    pub async fn enter_device(
+        &self,
+        account: &str,
+        device: Device,
+        since: Instant,
+        guard: &dyn crate::login::LoginGuard,
+    ) -> SignedIn {
+        let signed_in = self.enter_device_since(account, Some(device.clone()), since);
+        if !guard
+            .device_registered(account, &device.id, device.owner.clone())
+            .await
+        {
+            self.end_device(account, &device);
+        }
+        signed_in
+    }
+
+    /// Recover if a writer lost its connection between deleting a grant and
+    /// publishing the change. Only credentials with open sockets are looked up.
+    pub fn start_device_checks(&self, guard: Arc<dyn crate::login::LoginGuard>) {
+        let signins = self.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                for account in signins.accounts() {
+                    signins.check_devices(&account, guard.as_ref()).await;
+                }
+            }
+        });
+    }
+
+    /// End connections for this device without disturbing other credentials.
+    pub fn end_device(&self, account: &str, device: &Device) {
+        let map = self.by_account.lock().expect("signins lock");
+        for flag in map
+            .get(&account.to_ascii_lowercase())
+            .into_iter()
+            .flatten()
+            .filter_map(Weak::upgrade)
+        {
+            if flag.device.as_ref() == Some(device) {
+                flag.ended.store(true, Ordering::SeqCst);
+                flag.notify.notify_waiters();
+            }
+        }
     }
 
     /// End every open connection signed in as `account`. Returns how many
@@ -162,9 +257,9 @@ mod tests {
     async fn ending_an_account_ends_its_connections_and_no_others() {
         let signins = Signins::default();
         let (a1, a2, b) = (
-            signins.enter("A@x.test"),
-            signins.enter("a@x.test"),
-            signins.enter("b@x.test"),
+            signins.enter("A@x.test", None),
+            signins.enter("a@x.test", None),
+            signins.enter("b@x.test", None),
         );
         assert_eq!(signins.end("a@x.test"), 2);
         tokio::time::timeout(Duration::from_secs(1), a1.ended())
@@ -184,7 +279,7 @@ mod tests {
     #[tokio::test]
     async fn a_connection_waiting_when_it_ends_wakes() {
         let signins = Signins::default();
-        let a = signins.enter("a@x.test");
+        let a = signins.enter("a@x.test", None);
         let waiting = tokio::spawn(async move { a.ended().await });
         tokio::time::sleep(Duration::from_millis(20)).await;
         signins.end("a@x.test");
@@ -239,15 +334,15 @@ mod tests {
     #[test]
     fn only_accounts_with_an_open_connection_are_listed() {
         let signins = Signins::default();
-        let _a = signins.enter("A@x.test");
-        drop(signins.enter("b@x.test"));
+        let _a = signins.enter("A@x.test", None);
+        drop(signins.enter("b@x.test", None));
         assert_eq!(signins.sweep(), vec!["a@x.test".to_string()]);
     }
 
     #[test]
     fn a_closed_connection_is_not_counted() {
         let signins = Signins::default();
-        drop(signins.enter("a@x.test"));
+        drop(signins.enter("a@x.test", None));
         assert_eq!(signins.end("a@x.test"), 0);
     }
 }

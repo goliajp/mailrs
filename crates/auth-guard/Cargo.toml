@@ -36,7 +36,7 @@ tokio = { version = "1", features = ["rt"], optional = true }
 # The login guard over a shared kevy server.
 kevy = ["dep:kevy-client", "dep:tokio"]
 # Connections signed in, by account, so ending an account's sign-ins closes them.
-signins = ["dep:tokio", "tokio/sync"]
+signins = ["dep:tokio", "tokio/sync", "tokio/time"]
 
 [dev-dependencies]
 criterion = { workspace = true }

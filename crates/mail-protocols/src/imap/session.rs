@@ -68,7 +68,7 @@ where
 {
     let mut framed = Framed::new(io, codec());
     if greet(&*dir, &mut framed, false).await {
-        serve(&*dir, &mut framed, false).await;
+        crate::guard::device_session(serve(&*dir, &mut framed, false)).await;
     }
 }
 
@@ -81,13 +81,16 @@ where
     S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {
     let mut framed = Framed::new(io, codec());
-    if !greet(&*dir, &mut framed, true).await || !serve(&*dir, &mut framed, true).await {
+    if !greet(&*dir, &mut framed, true).await
+        || !crate::guard::device_session(serve(&*dir, &mut framed, true)).await
+    {
         return;
     }
     // into_inner drops whatever the client pipelined after STARTTLS
     match tls.acceptor().accept(framed.into_inner()).await {
         Ok(stream) => {
-            serve(&*dir, &mut Framed::new(stream, codec()), false).await;
+            crate::guard::device_session(serve(&*dir, &mut Framed::new(stream, codec()), false))
+                .await;
         }
         Err(e) => tracing::debug!(error = %e, "imap: STARTTLS handshake failed"),
     }

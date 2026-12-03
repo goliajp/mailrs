@@ -60,6 +60,8 @@ pub struct Session {
     /// Current transaction state. Read-only by convention — mutate via
     /// `handle_*` methods.
     pub state: State,
+    /// Non-secret identifier and owner of the active submission device credential.
+    pub device_credential: Option<(String, Option<[String; 2]>)>,
     /// Server hostname used in the greeting and EHLO responses.
     pub hostname: String,
     /// Session policy.
@@ -71,6 +73,7 @@ impl Session {
     pub fn new(hostname: impl Into<String>, config: SessionConfig) -> Self {
         Self {
             state: State::Connected,
+            device_credential: None,
             hostname: hostname.into(),
             config,
         }
@@ -104,6 +107,7 @@ impl Session {
     /// and returns the session to [`State::Connected`] so the client must
     /// re-issue EHLO.
     pub fn reset_after_tls(&mut self) {
+        self.device_credential = None;
         self.config.tls_active = true;
         self.state = State::Connected;
     }
@@ -111,6 +115,7 @@ impl Session {
     /// Move the session to [`State::Authenticated`] after the caller has
     /// verified credentials returned by [`Event::NeedAuth`].
     pub fn set_authenticated(&mut self, username: String) {
+        self.device_credential = None;
         let domain = self.extract_domain();
         self.state = State::Authenticated { domain, username };
     }

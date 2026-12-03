@@ -21,7 +21,19 @@ pub(super) async fn note_signin(
     let State::Authenticated { username, .. } = &session.state else {
         return;
     };
-    let entered = ctx.signins.enter_since(username, since);
+    let entered = match session.device_credential.clone() {
+        Some((id, owner)) => {
+            ctx.signins
+                .enter_device(
+                    username,
+                    mailrs_auth_guard::signins::Device { id, owner },
+                    since,
+                    ctx.auth_guard.as_ref(),
+                )
+                .await
+        }
+        None => ctx.signins.enter_since(username, since),
+    };
     if entered.missed_sweep() && cleared(ctx, username).await {
         ctx.signins.end(username);
     }
@@ -34,6 +46,9 @@ pub(super) async fn note_signin(
 /// down.
 pub async fn end_cleared(ctx: &ConnectionContext) {
     for account in ctx.signins.sweep() {
+        ctx.signins
+            .check_devices(&account, ctx.auth_guard.as_ref())
+            .await;
         if cleared(ctx, &account).await {
             let closed = ctx.signins.end(&account);
             tracing::info!(

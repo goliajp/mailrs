@@ -23,24 +23,33 @@ pub fn publish(c: &mut Connection, address: &str) -> std::io::Result<()> {
 /// `subscribed` runs each time the subscription is (re)made, for the
 /// caller to look over the connections it holds itself and close those
 /// whose account has been signed out meanwhile.
-pub fn listen<F, G>(kevy_url: String, end: F, subscribed: G)
+pub fn listen<F, D, G>(kevy_url: String, end: F, device_change: D, subscribed: G)
 where
     F: Fn(&str) + Send + 'static,
+    D: Fn(&str) + Send + 'static,
     G: Fn() + Send + 'static,
 {
+    use mailrs_auth_guard::app_passwords::DEVICE_CHANGE_CHANNEL;
     std::thread::Builder::new()
         .name("account-signout".into())
         .spawn(move || {
             loop {
-                match kevy_client::Subscriber::connect_channels(&kevy_url, &[CHANNEL]) {
+                match kevy_client::Subscriber::connect_channels(
+                    &kevy_url,
+                    &[CHANNEL, DEVICE_CHANGE_CHANNEL],
+                ) {
                     Ok(mut sub) => {
                         tracing::info!(
                             "signed-in connections close when an account's sign-ins end"
                         );
                         subscribed();
-                        while let Ok((_, payload)) = sub.recv_message() {
+                        while let Ok((channel, payload)) = sub.recv_message() {
                             if let Ok(address) = std::str::from_utf8(&payload) {
-                                end(address.trim());
+                                if channel == DEVICE_CHANGE_CHANNEL {
+                                    device_change(address.trim());
+                                } else {
+                                    end(address.trim());
+                                }
                             }
                         }
                     }
