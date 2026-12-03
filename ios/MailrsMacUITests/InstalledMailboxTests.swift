@@ -11,12 +11,16 @@ final class InstalledMailboxTests: XCTestCase {
         XCTAssertEqual(url.host, "127.0.0.1")
         let password = try XCTUnwrap(env["MAILRS_INSTALL_PASSWORD"])
         let app = XCUIApplication()
-        app.launchArguments = ["-mailrsBaseURL", origin, "-mailrsSignedOut", "-mailrsFreshCache",
+        app.launchArguments = ["-mailrsBaseURL", "http://localhost:9", "-mailrsSignedOut", "-mailrsFreshCache",
                                "-mailrs.language", "en"]
         app.launch()
         defer { app.terminate() }
         let address = app.textFields["mac.signin.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 15))
+        let server = app.textFields["mac.signin.server"]
+        server.click()
+        server.typeKey("a", modifierFlags: .command)
+        server.typeText(origin)
         address.click()
         address.typeKey("a", modifierFlags: .command)
         address.typeText("reader@example.test")
@@ -27,7 +31,7 @@ final class InstalledMailboxTests: XCTestCase {
         let delivered = app.staticTexts["Delivery check"].firstMatch
         XCTAssertTrue(delivered.waitForExistence(timeout: 30))
         app.terminate()
-        app.launchArguments = ["-mailrsBaseURL", origin, "-mailrsKeepServers", "-mailrs.language", "en"]
+        app.launchArguments = ["-mailrsBaseURL", "http://localhost:9", "-mailrsKeepServers", "-mailrs.language", "en"]
         app.launch()
         XCTAssertTrue(delivered.waitForExistence(timeout: 30))
         delivered.click()

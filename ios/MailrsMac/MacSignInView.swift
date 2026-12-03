@@ -17,6 +17,11 @@ struct MacSignInView: View {
     @State private var address = ""
     @State private var password = ""
     @State private var totpCode = ""
+    @State private var typedServer: String?
+
+    private var selectedServer: URL? {
+        ServerAddress.normalise(typedServer ?? session.baseURL.absoluteString).flatMap(URL.init(string:))
+    }
     /// The password field appears unless Touch ID can answer for it.
     @State private var showsPassword = true
 
@@ -27,11 +32,10 @@ struct MacSignInView: View {
     }
 
     private var canSubmit: Bool {
-        !address.isEmpty && !password.isEmpty && (!session.needsTotp || submittedTotp != nil) && session.state != .signingIn
+        selectedServer != nil && !address.isEmpty && !password.isEmpty && (!session.needsTotp || submittedTotp != nil) && session.state != .signingIn
     }
 
     var body: some View {
-        @Bindable var session = session
         VStack(spacing: 22) {
             VStack(spacing: 8) {
                 BrandMark(size: 64)
@@ -75,8 +79,8 @@ struct MacSignInView: View {
                 // server".
                 field("Server") {
                     TextField("", text: Binding(
-                        get: { session.baseURL.absoluteString },
-                        set: { if let url = URL(string: $0) { session.baseURL = url } }),
+                        get: { typedServer ?? session.baseURL.absoluteString },
+                        set: { typedServer = $0 }),
                         prompt: Text(verbatim: "https://mail.example.com"))
                         .disabled(session.state == .signingIn)
                         .accessibilityIdentifier("mac.signin.server")
@@ -93,6 +97,8 @@ struct MacSignInView: View {
 
             VStack(spacing: 10) {
                 Button {
+                    guard let server = selectedServer else { return }
+                    session.baseURL = server
                     Task {
                         await session.signIn(address: address, password: password,
                                              totpCode: submittedTotp)
@@ -145,7 +151,7 @@ struct MacSignInView: View {
                 session.state = .signedOut
             }
         }
-        .onChange(of: session.baseURL) {
+        .onChange(of: typedServer) {
             password = ""
             totpCode = ""
             showsPassword = true
@@ -187,7 +193,8 @@ struct MacSignInView: View {
     /// stored — the last one also forgets it, because a password that
     /// has changed will not start working again.
     private func signInWithBiometrics() async {
-        let server = session.baseURL
+        guard let server = selectedServer else { return }
+        session.baseURL = server
         let account = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.isEmpty,
               let stored = CredentialStore.password(
