@@ -28,14 +28,14 @@ async fn management_second_factor_is_bound_and_single_use() {
     )
     .unwrap();
     let now = chrono::Utc::now().timestamp() as u64;
-    let previous = totp.generate(now - 30).to_string();
-    let current = totp.generate(now).to_string();
+    let enrollment_code = totp.generate(now).to_string();
+    let next_code = totp.generate(now + 30).to_string();
     let (status, reply) = admin
         .call(
             &live,
             Method::POST,
             &format!("{base}/finish"),
-            Some(json!({"flow":setup["flow"],"code":previous})),
+            Some(json!({"flow":setup["flow"],"code":enrollment_code})),
         )
         .await;
     assert_eq!(status, 200, "{status}");
@@ -50,8 +50,8 @@ async fn management_second_factor_is_bound_and_single_use() {
     );
     for (proof, status) in [
         (None, 401),
-        (Some(current.as_str()), 204),
-        (Some(current.as_str()), 401),
+        (Some(next_code.as_str()), 204),
+        (Some(next_code.as_str()), 401),
         (codes[0].as_str(), 204),
         (codes[0].as_str(), 401),
     ] {
