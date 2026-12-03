@@ -18,6 +18,18 @@ struct ApiClientTests {
         }
     }
 
+    @Test("authenticated redirects stay on the selected secure host and port")
+    func redirectOrigin() throws {
+        let server = try #require(MailServer("https://example.test:8443"))
+        let redirects = MailServerRedirects(server: server)
+        #expect(redirects.accepts(URL(string: "https://EXAMPLE.test:8443/api/mail")))
+        for address in ["https://example.test/api/mail", "https://other.test:8443/api/mail",
+                        "http://example.test:8443/api/mail", "https://user@example.test:8443/api/mail"] {
+            #expect(!redirects.accepts(URL(string: address)))
+        }
+        #expect(MailServerRedirects(server: .hosted).accepts(URL(string: "https://mail.golia.ai:443/api/me")))
+    }
+
     @Test("injects bearer token on every request")
     func bearerInjection() async throws {
         let recorder = RequestRecorder()

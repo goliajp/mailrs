@@ -23,7 +23,7 @@ final class AppModel {
     init(server: MailServer = .selected()) {
         self.server = server
         let store = AuthStore(server: server)
-        let session = URLSession(configuration: .ephemeral)
+        let session = URLSession(configuration: .ephemeral, delegate: MailServerRedirects(server: server), delegateQueue: nil)
         let api = ApiClient(baseURL: server.origin, session: session, tokenProvider: store)
         let convService = ConversationService(api: api)
         let thrService = ThreadService(api: api)

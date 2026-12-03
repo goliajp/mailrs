@@ -39,3 +39,25 @@ struct MailServer: Equatable {
         defaults.string(forKey: AppConfig.serverPreference).flatMap(Self.init) ?? .hosted
     }
 }
+
+/// A redirected login or upload can carry its original request body.
+final class MailServerRedirects: NSObject, URLSessionTaskDelegate {
+    let server: MailServer
+
+    init(server: MailServer) { self.server = server }
+
+    func accepts(_ target: URL?) -> Bool {
+        guard let target,
+              let scheme = target.scheme?.lowercased(),
+              scheme == "https" || scheme == "wss",
+              target.user == nil, target.password == nil,
+              target.host?.lowercased() == server.origin.host?.lowercased() else { return false }
+        return (target.port ?? 443) == (server.origin.port ?? 443)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(accepts(request.url) ? request : nil)
+    }
+}
