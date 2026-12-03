@@ -114,6 +114,68 @@ pub(super) async fn check(live: &Live, origin: &str, owner: &str) {
     let row = rows.iter().find(|k| k["label"] == "Backup").unwrap();
     assert_eq!(row["current"], true);
     let id = row["id"].as_str().unwrap();
+    let start = call(Method::POST, "/start")
+        .json(&json!({"label":"Spare"}))
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    let options = serde_json::from_value(start["options"].clone()).unwrap();
+    let other = SoftPasskey::new(true)
+        .do_registration(Url::parse(origin).unwrap(), options)
+        .unwrap();
+    let pending = json!({"flow":start["flow"],"credential":other});
+    let second_session = live
+        .http
+        .get(&session_url)
+        .header("cookie", &second_cookie)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    let other_finish = live
+        .http
+        .post(format!("{root}/finish"))
+        .header("cookie", &second_cookie)
+        .header("origin", origin)
+        .header(
+            "x-mailrs-admin-csrf",
+            second_session["csrf_token"].as_str().unwrap(),
+        )
+        .json(&pending)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(other_finish.status(), 401);
+
+    use mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let mut db =
+        kevy_client::Connection::connect(&std::env::var("MAILRS_KEVY_URL").unwrap()).unwrap();
+    let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
+    db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
+    assert_eq!(
+        call(Method::DELETE, &format!("/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        503
+    );
+    db.set(AUDIT_LOG_COUNTER, &counter).unwrap();
+    assert_eq!(
+        live.http
+            .get(&session_url)
+            .header("cookie", &second_cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     assert_eq!(
         call(Method::DELETE, &format!("/{id}"))
             .send()
@@ -121,6 +183,15 @@ pub(super) async fn check(live: &Live, origin: &str, owner: &str) {
             .unwrap()
             .status(),
         204
+    );
+    assert_eq!(
+        call(Method::POST, "/finish")
+            .json(&pending)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
     );
     assert_eq!(
         live.http
