@@ -1,5 +1,6 @@
 import type { DomainCheckReport, DomainInfo } from '@/lib/types'
 
+import { toast } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { Globe } from 'lucide-react'
 import { useState } from 'react'
@@ -18,6 +19,7 @@ import { DomainHealthCard } from '@/components/domain-health-card'
 import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { currentLocale, type Key, useT } from '@/i18n'
+import { errorText } from '@/lib/error-text'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminObjectGet, adminPost } from '@/wire/endpoints/admin'
 
@@ -81,8 +83,8 @@ export function AdminDomains() {
         `/admin/domains/${encodeURIComponent(name)}/check`
       )
       setReports((prev) => ({ ...prev, [name]: report }))
-    } catch {
-      // keep any previous report
+    } catch (error) {
+      toast.error(errorText(error, t('admin.opFailed')))
     } finally {
       setChecking(null)
     }

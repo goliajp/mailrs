@@ -373,3 +373,31 @@ for (const status of [401, 403]) {
     await expect(page.getByText('Sign in again, then confirm sign-out on all devices.')).toBeVisible()
   })
 }
+
+test('opening Domains with an expired management session starts passkey reauthentication', async ({ page }) => {
+  await page.route('**/api/management/session', route => route.fulfill({ status: 401 }))
+  await page.goto('/admin/domains')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth$/)
+  await expect(page.locator('#management-login-name')).toBeVisible()
+})
+
+test('an expired domain write returns to passkey reauthentication without submitting the write', async ({ page }) => {
+  let expired = false
+  let writes = 0
+  await page.route('**/api/management/session', route => route.fulfill(expired
+    ? { status: 401 }
+    : { json: { username: 'operator', csrf_token: 'current' } }))
+  await page.route('**/api/admin/domains', route => {
+    if (route.request().method() !== 'GET') writes++
+    return route.fulfill({ json: { items: [] } })
+  })
+  await page.goto('/admin/domains')
+  const pane = page.getByRole('region', { name: 'Domains', exact: true })
+  await pane.getByRole('button', { name: 'Add domain', exact: true }).click()
+  await pane.getByRole('textbox').fill('expired.example.test')
+  expired = true
+  await pane.getByRole('textbox').press('Enter')
+  await expect(page).toHaveURL(/\/admin\/login\?reauth$/)
+  await expect(page.locator('#management-login-name')).toBeVisible()
+  expect(writes).toBe(0)
+})

@@ -110,7 +110,7 @@ const router = createBrowserRouter([
                 cache: 'no-store',
                 signal: request.signal,
               })
-              if (res.status === 401) return redirect('/admin/login')
+              if (res.status === 401) return redirect('/admin/login?reauth')
               if (!res.ok) throw res
               return null
             },

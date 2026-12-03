@@ -79,7 +79,7 @@ export async function wireFetch<T>(schema: z.ZodType<T>, req: WireRequest): Prom
 
   if (res.status === 401 && req.onUnauthorized) return req.onUnauthorized()
   if (res.status === 401 && /^\/admin\/domains(?:[/?]|$)/.test(req.path)) {
-    if (window.location.pathname === '/admin/domains') window.location.assign('/admin/login')
+    if (window.location.pathname === '/admin/domains') window.location.assign('/admin/login?reauth')
     throw new WireErrorException({ kind: 'auth' })
   }
   return handleResponse(schema, res, Boolean(req.allowEmpty))

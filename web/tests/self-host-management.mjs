@@ -29,16 +29,19 @@ try {
   assert.equal((await finished).status(), 204)
 
   stage = 'sign in with the registered passkey'
-  await page.goto(`${origin}/admin/login`)
+  await page.goto(`${origin}/admin/domains`)
+  await page.waitForURL(`${origin}/admin/login?reauth`)
   await page.locator('#management-login-name').fill(username)
   const signedIn = page.waitForResponse(r => r.url() === `${origin}/api/management/login/finish`)
   await page.locator('button[type=submit]').click()
   assert.equal((await signedIn).status(), 204)
+  await page.waitForURL(`${origin}/admin/domains`)
   const status = path => page.evaluate(async url => (await fetch(url, { cache: 'no-store' })).status, path)
   assert.equal(await status('/api/admin/domains'), 200)
   assert.equal(await status('/api/auth/me'), 401)
 
   stage = 'revoke all management sessions'
+  await page.goto(`${origin}/admin/login`)
   const revoked = page.waitForResponse(r => r.url() === `${origin}/api/management/sessions/revoke`)
   await page.getByRole('button', { name: 'Sign out of administration on all devices' }).click()
   assert.equal((await revoked).status(), 204)
