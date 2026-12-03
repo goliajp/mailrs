@@ -63,22 +63,14 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
 }
 
 /// The MCP tools behind the same operations.
-const GUARDED_TOOLS: [(&str, &str); 4] = [
+const GUARDED_TOOLS: [(&str, &str); 2] = [
     (
         "create_email_group",
         r#"{"address":"g@example.test","name":"G","members":[]}"#,
     ),
     (
-        "add_alias",
-        r#"{"source_address":"a@example.test","target_address":"b@example.test"}"#,
-    ),
-    (
         "set_account_password",
         r#"{"address":"x@example.test","password":"a long new passphrase"}"#,
-    ),
-    (
-        "audit_list_conversations",
-        r#"{"target_user":"x@example.test"}"#,
     ),
 ];
 
@@ -230,6 +222,19 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
         );
     }
     let mut mcp = live.mcp(&admin).await;
+    // Installation tools also reject confirmed mailbox administrators.
+    for (tool, args) in [
+        (
+            "audit_list_conversations",
+            json!({"target_user":"x@example.test"}),
+        ),
+        (
+            "add_alias",
+            json!({"source_address":"a@example.test","target_address":"b@example.test"}),
+        ),
+    ] {
+        assert!(mcp.tool(tool, args).await.is_err());
+    }
     for (tool, args) in GUARDED_TOOLS {
         let answer = mcp.tool(tool, serde_json::from_str(args).unwrap()).await;
         assert!(

@@ -21,21 +21,6 @@ use super::params::*;
 
 #[tool_router(router = tool_router_v1_write, vis = "pub")]
 impl MailrsMcpService {
-    #[tool(description = "List all managed domains (requires an admin permission).")]
-    async fn list_domains(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/domains").await?;
-        let directory = self
-            .state
-            .core
-            .list_domains()
-            .await
-            .map_err(|_| McpError::internal_error("domains read failed", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "domains": directory.items }).to_string(),
-        )]))
-    }
-
     #[tool(description = "Create a new account (requires an admin permission).")]
     async fn create_account(
         &self,
@@ -120,100 +105,6 @@ impl MailrsMcpService {
                 "returned_as_drafts": back.returned_as_drafts })
             .to_string(),
         )]))
-    }
-
-    #[tool(
-        description = "Add an email alias on an existing hosted domain (requires an admin permission). Mail to `source_address` is delivered to `target_address`; an existing alias with the same source is replaced. Returns the alias id, which is its source address."
-    )]
-    async fn add_alias(
-        &self,
-        Parameters(params): Parameters<AddAliasParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_confirmed()?;
-        self.require_route(&user, "/api/admin/aliases").await?;
-        crate::handlers::admin_directory::store_alias(
-            &self.state,
-            &params.source_address,
-            &params.target_address,
-        )
-        .await
-        .map_err(|code| match code {
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY => {
-                McpError::invalid_params("the alias source must belong to a hosted domain", None)
-            }
-            axum::http::StatusCode::BAD_REQUEST => {
-                McpError::invalid_params("invalid alias source address", None)
-            }
-            _ => McpError::internal_error(format!("add_alias: {code}"), None),
-        })?;
-        crate::handlers::audit::record(
-            &user,
-            "alias.create",
-            &params.source_address,
-            &format!("-> {} via mcp", params.target_address),
-        );
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "id": params.source_address }).to_string(),
-        )]))
-    }
-
-    #[tool(
-        description = "Remove the alias whose source is `source_address` (requires an admin permission). Fails when no such alias exists."
-    )]
-    async fn remove_alias(
-        &self,
-        Parameters(params): Parameters<RemoveAliasParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_confirmed()?;
-        self.require_route(&user, "/api/admin/aliases/{id}").await?;
-        crate::handlers::admin_directory::delete_alias(&self.state, &params.source_address)
-            .await
-            .map_err(|code| match code {
-                axum::http::StatusCode::NOT_FOUND => McpError::invalid_params(
-                    format!("remove_alias: no alias {}", params.source_address),
-                    None,
-                ),
-                _ => McpError::internal_error(format!("remove_alias: {code}"), None),
-            })?;
-        crate::handlers::audit::record(&user, "alias.delete", &params.source_address, "via mcp");
-        Ok(ok_result())
-    }
-
-    #[tool(description = "Add a managed domain (requires an admin permission).")]
-    async fn add_domain(
-        &self,
-        Parameters(params): Parameters<DomainNameParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/domains").await?;
-        self.state
-            .core
-            .add_domain(&params.name)
-            .await
-            .map_err(|e| McpError::internal_error(format!("add_domain: {e}"), None))?;
-        crate::handlers::audit::record(&user, "domain.create", &params.name, "via mcp");
-        Ok(ok_result())
-    }
-
-    #[tool(
-        description = "Remove a domain from the hosted directory while keeping accounts, aliases and mail (requires an admin permission)."
-    )]
-    async fn remove_domain(
-        &self,
-        Parameters(params): Parameters<DomainNameParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/domains/{name}")
-            .await?;
-        self.state
-            .core
-            .remove_domain(&params.name)
-            .await
-            .map_err(|e| McpError::internal_error(format!("remove_domain: {e}"), None))?;
-        crate::handlers::audit::record(&user, "domain.delete", &params.name, "via mcp");
-        Ok(ok_result())
     }
 
     #[tool(

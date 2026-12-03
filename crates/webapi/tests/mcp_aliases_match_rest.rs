@@ -55,8 +55,33 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     live.confirm(&token, "pw").await;
     let mut mcp = live.mcp(&token).await;
 
-    let empty = mcp
-        .tool("list_aliases_admin", serde_json::json!({}))
+    for (name, args) in [
+        ("list_aliases_admin", serde_json::json!({})),
+        ("list_domains", serde_json::json!({})),
+        (
+            "add_alias",
+            serde_json::json!({"source_address":"a@boot.example.test","target_address":ADMIN}),
+        ),
+        (
+            "remove_alias",
+            serde_json::json!({"source_address":"a@boot.example.test"}),
+        ),
+        (
+            "add_domain",
+            serde_json::json!({"name":"mailbox-denied.test"}),
+        ),
+        (
+            "remove_domain",
+            serde_json::json!({"name":"mailbox-denied.test"}),
+        ),
+    ] {
+        assert!(
+            mcp.tool(name, args).await.is_err(),
+            "{name} accepted a mailbox session"
+        );
+    }
+    let empty = operator
+        .mcp_tool(&live, "list_aliases_admin", serde_json::json!({}))
         .await
         .expect("list");
     assert_eq!(empty, serde_json::json!({ "items": [] }));
@@ -72,7 +97,12 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     .await;
     assert_eq!(status, 422);
     assert_eq!(error["code"], "alias_domain_not_hosted");
-    assert!(mcp.tool("add_alias", unknown).await.is_err());
+    assert!(
+        operator
+            .mcp_tool(&live, "add_alias", unknown)
+            .await
+            .is_err()
+    );
     assert_eq!(rest_rows(&live, &operator).await, empty);
     assert!(
         !live
@@ -112,16 +142,22 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
             .iter()
             .any(|row| row.name == "boot.example.test")
     );
-    mcp.tool(
-        "remove_alias",
-        serde_json::json!({"source_address":"@boot.example.test"}),
-    )
-    .await
-    .expect("remove catch-all");
-    live.core.add_domain("shop.test").await.unwrap();
+    operator
+        .mcp_tool(
+            &live,
+            "remove_alias",
+            serde_json::json!({"source_address":"@boot.example.test"}),
+        )
+        .await
+        .expect("remove catch-all");
+    operator
+        .mcp_tool(&live, "add_domain", serde_json::json!({"name":"shop.test"}))
+        .await
+        .unwrap();
     // written over MCP, listed by REST
-    let added = mcp
-        .tool(
+    let added = operator
+        .mcp_tool(
+            &live,
             "add_alias",
             serde_json::json!({
                 "source_address": "sales@shop.test",
@@ -155,8 +191,8 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     )
     .await;
     assert_eq!(status, 200);
-    let mut via_mcp = mcp
-        .tool("list_aliases_admin", serde_json::json!({}))
+    let mut via_mcp = operator
+        .mcp_tool(&live, "list_aliases_admin", serde_json::json!({}))
         .await
         .expect("list");
     let mut via_rest = rest_rows(&live, &operator).await;
@@ -175,8 +211,8 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     let domains = live.core.list_domains().await.unwrap();
     assert!(domains.items.iter().any(|row| row.name == "shop.test"));
 
-    let listed = mcp
-        .tool("list_domains", serde_json::json!({}))
+    let listed = operator
+        .mcp_tool(&live, "list_domains", serde_json::json!({}))
         .await
         .expect("domain list");
     assert!(
@@ -188,19 +224,22 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     );
 
     // removed by source address over MCP; REST no longer lists it
-    mcp.tool(
-        "remove_alias",
-        serde_json::json!({ "source_address": "sales@shop.test" }),
-    )
-    .await
-    .expect("remove");
+    operator
+        .mcp_tool(
+            &live,
+            "remove_alias",
+            serde_json::json!({ "source_address": "sales@shop.test" }),
+        )
+        .await
+        .expect("remove");
     let left = rest_rows(&live, &operator).await;
     assert_eq!(left["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(left["items"][0]["source_address"], "help@shop.test");
 
     // an absent source is an error on both sides
-    let missing = mcp
-        .tool(
+    let missing = operator
+        .mcp_tool(
+            &live,
             "remove_alias",
             serde_json::json!({ "source_address": "sales@shop.test" }),
         )
@@ -217,8 +256,26 @@ async fn mcp_alias_tools_read_and_write_what_rest_does() {
     assert_eq!(status, 404);
 
     // the old numeric id is not a parameter any more
-    let by_id = mcp
-        .tool("remove_alias", serde_json::json!({ "id": 7 }))
+    let by_id = operator
+        .mcp_tool(&live, "remove_alias", serde_json::json!({ "id": 7 }))
         .await;
     assert!(by_id.is_err(), "numeric id refused: {by_id:?}");
+    operator
+        .mcp_tool(
+            &live,
+            "remove_domain",
+            serde_json::json!({"name":"shop.test"}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !live
+            .core
+            .list_domains()
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .any(|row| row.name == "shop.test")
+    );
 }

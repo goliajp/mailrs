@@ -22,9 +22,10 @@ impl MailrsMcpService {
     async fn list_groups(&self) -> Result<CallToolResult, McpError> {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/groups").await?;
-        let items =
-            with_kevy(|db| Ok(mailrs_core_sidestate::families::permission_groups::directory_rows(db)?))
-                .map_err(|_| McpError::internal_error("kevy read", None))?;
+        let items = with_kevy(|db| {
+            Ok(mailrs_core_sidestate::families::permission_groups::directory_rows(db)?)
+        })
+        .map_err(|_| McpError::internal_error("kevy read", None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "items": items }).to_string(),
         )]))
@@ -50,22 +51,6 @@ impl MailrsMcpService {
         // in the vocabulary the page and the delete tool use
         let items = with_kevy(crate::handlers::complete::greylist::list_entries)
             .map_err(|_| McpError::internal_error("greylist: kevy read failed", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "items": items }).to_string(),
-        )]))
-    }
-
-    #[tool(
-        description = "List every alias (admin-gated): `id` (the source address), `source_address`, `target_address`, `domain`. The same rows as the admin Aliases page."
-    )]
-    async fn list_aliases_admin(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/aliases").await?;
-        let items = crate::handlers::admin_directory::alias_rows(&self.state)
-            .await
-            .map_err(|code| {
-                McpError::internal_error(format!("list_aliases_admin: {code}"), None)
-            })?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "items": items }).to_string(),
         )]))

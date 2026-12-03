@@ -94,19 +94,23 @@ Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery qu
 
 ### Domain Management
 
+These tools use `POST /api/management/mcp` with the administrator session, Origin and CSRF header.
+
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| list_domains | any authenticated | List all managed domains (name, creation date) |
-| add_domain | admin.domains | Add a new domain |
-| remove_domain | admin.domains | Remove a domain from the hosted directory, preserving its accounts, aliases and mail |
+| list_domains | recent instance administrator | List all managed domains (name, creation date) |
+| add_domain | recent instance administrator | Add a new domain |
+| remove_domain | recent instance administrator | Remove a domain from the hosted directory, preserving its accounts, aliases and mail |
 
 ### Alias Management
 
+These tools use `POST /api/management/mcp` with the administrator session, Origin and CSRF header.
+
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| list_aliases_admin | admin.aliases | List every alias: `id` (the source address), `source_address`, `target_address`, `domain` — the same rows as `GET /api/admin/aliases` |
-| add_alias | admin.aliases | Deliver mail for `source_address` to `target_address`; replaces an existing alias with the same source |
-| remove_alias | admin.aliases | Remove the alias whose source is `source_address`; an error when there is none |
+| list_aliases_admin | recent instance administrator | List every alias: `id` (the source address), `source_address`, `target_address`, `domain` — the same rows as `GET /api/admin/aliases` |
+| add_alias | recent instance administrator | Deliver mail for `source_address` to `target_address`; replaces an existing alias with the same source |
+| remove_alias | recent instance administrator | Remove the alias whose source is `source_address`; an error when there is none |
 
 ### Email Group Management (Distribution Lists)
 
@@ -1180,12 +1184,16 @@ GET /api/admin/auth-events lists sign-in attempts for an instance administrator.
 
 ### Domain Management
 
+These tools use `POST /api/management/mcp` with the administrator session, Origin and CSRF header.
+
 GET /api/admin/domains lists domains visible to the signed-in administrator.
 POST /api/admin/domains accepts {"name":"example.org"}. DELETE
 /api/admin/domains/{name} removes hosting for the specified domain.
 Both changes require an instance administrator.
 
 ### Alias Management
+
+These tools use `POST /api/management/mcp` with the administrator session, Origin and CSRF header.
 
 GET /api/admin/aliases returns {"items":[...]} within the administrator's
 source domains. Each row contains id, source_address, target_address and

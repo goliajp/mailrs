@@ -25,8 +25,6 @@ use ToolCategory::{Admin, Read, Write};
 const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("accept_senders", Write),
     ("add_account_to_group", Admin),
-    ("add_alias", Admin),
-    ("add_domain", Admin),
     ("add_email_group_member", Admin),
     ("apply_rule", Write),
     ("archive_thread", Write),
@@ -67,10 +65,8 @@ const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("label_thread", Write),
     ("list_account_agent_keys", Admin),
     ("list_accounts", Admin),
-    ("list_aliases_admin", Admin),
     ("list_callback_numbers", Read),
     ("list_conversations", Read),
-    ("list_domains", Admin),
     ("list_drafts", Read),
     ("list_email_groups", Admin),
     ("list_greylist_local", Admin),
@@ -98,8 +94,6 @@ const TOOL_CATEGORIES: &[(&str, ToolCategory)] = &[
     ("release_quarantined", Write),
     ("remove_account", Admin),
     ("remove_account_from_group", Admin),
-    ("remove_alias", Admin),
-    ("remove_domain", Admin),
     ("remove_email_group_member", Admin),
     ("reply_email", Write),
     ("reschedule_scheduled", Write),
@@ -396,8 +390,6 @@ mod tests {
         // The three personal webhook tools have separate mailbox-ownership tests.
         let expected = std::collections::BTreeMap::from([
             ("add_account_to_group", "/api/admin/groups/{id}/members"),
-            ("add_alias", "/api/admin/aliases"),
-            ("add_domain", "/api/admin/domains"),
             (
                 "add_email_group_member",
                 "/api/admin/email-groups/{id}/members",
@@ -419,8 +411,6 @@ mod tests {
                 "/api/admin/greylist/local-lists/{id}",
             ),
             ("list_accounts", "/api/admin/accounts"),
-            ("list_aliases_admin", "/api/admin/aliases"),
-            ("list_domains", "/api/admin/domains"),
             ("list_email_groups", "/api/admin/email-groups"),
             ("list_greylist_local", "/api/admin/greylist/local-lists"),
             ("list_groups", "/api/admin/groups"),
@@ -429,8 +419,6 @@ mod tests {
                 "remove_account_from_group",
                 "/api/admin/groups/{id}/members",
             ),
-            ("remove_alias", "/api/admin/aliases/{id}"),
-            ("remove_domain", "/api/admin/domains/{name}"),
             (
                 "remove_email_group_member",
                 "/api/admin/email-groups/{id}/members",

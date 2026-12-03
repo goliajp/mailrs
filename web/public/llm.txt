@@ -26,8 +26,6 @@ Use tools/list to discover the tools on each transport.
 **Drafts & Templates:** list_drafts, save_draft, delete_draft, list_templates, save_template, delete_template, list_signatures, save_signature, delete_signature
 **Accounts:** list_accounts, create_account, remove_account, restore_account, set_account_password, list_account_agent_keys, get_account_send_as, set_account_send_as, get_account_forwards, set_account_forwards
 **Permissions:** list_groups, get_account_permissions, get_my_permissions, add_account_to_group, remove_account_from_group
-**Domains:** list_domains, add_domain, remove_domain
-**Aliases:** list_aliases_admin, add_alias, remove_alias
 **Email Groups:** list_email_groups, create_email_group, delete_email_group, get_email_group_members, add_email_group_member, remove_email_group_member
 **Webhooks:** list_webhooks, create_webhook, delete_webhook
 **Mailbox scheduling:** list_own_scheduled, cancel_scheduled, reschedule_scheduled
@@ -35,8 +33,10 @@ Use tools/list to discover the tools on each transport.
 **Greylist:** list_greylist_local, greylist_local_add, greylist_local_remove
 **Mock mail (disposable test mailboxes):** mock_create_namespace, mock_list_namespaces, mock_delete_namespace, mock_new_address, mock_list_messages, mock_wait_for_message, mock_read_message, mock_delete_messages, mock_send
 **System:** get_system_config, set_system_config, reset_system_config, get_server_info, reconcile_maildir
-Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery queues and the ops daemon. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
+Use POST /api/management/mcp for hosted domains, aliases, audit and sign-in logs, mail audit, delivery queues and the ops daemon. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
 
+**Domains:** list_domains, add_domain, remove_domain
+**Aliases:** list_aliases_admin, add_alias, remove_alias
 **Management delivery queue:** get_queue, list_admin_queue, list_failed_outbound, list_scheduled_outbound, list_outbound_paused, resume_outbound_paused, retry_queue_message
 **Management logs:** get_audit_log, list_auth_events
 **Management mail audit:** audit_list_conversations, audit_read_thread
