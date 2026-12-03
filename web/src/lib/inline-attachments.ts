@@ -24,6 +24,21 @@ import type { AttachmentInfo } from '@/lib/types'
  * otherwise, and a file the reader cannot get to is the worse failure.
  */
 
+/** Resolve only parts carried by this message, keeping the wire array index. */
+export function inlineImageUrls(uid: number, attachments: readonly AttachmentInfo[]) {
+  const urls = new Map<string, string>()
+  attachments.forEach((attachment, index) => {
+    const key = normalizeCid(attachment.content_id ?? '')
+    if (key) urls.set(key, `/api/mail/messages/${uid}/attachments/${index}`)
+  })
+  return urls
+}
+
+/** `<abc@d.com>` and `ABC@D.com` are the same content-id. */
+export function normalizeCid(raw: string): string {
+  return raw.replace(/^<|>$/g, '').trim().toLowerCase()
+}
+
 /** Every `cid:` target in `html`, lowercased and unbracketed. */
 export function referencedCids(html: string): Set<string> {
   const found = new Set<string>()
@@ -58,9 +73,4 @@ export function visibleAttachments(
       if (!cid) return true
       return !cids.has(cid)
     })
-}
-
-/** `<abc@d.com>` and `ABC@D.com` are the same content-id. */
-function normalizeCid(raw: string): string {
-  return raw.replace(/^<|>$/g, '').trim().toLowerCase()
 }

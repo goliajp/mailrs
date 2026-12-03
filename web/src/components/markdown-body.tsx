@@ -1,4 +1,5 @@
 import type { LinkWarning } from '@/lib/link-warnings'
+import type { AttachmentInfo } from '@/lib/types'
 import type { ReactNode } from 'react'
 
 import { lazy, Suspense, useMemo, useState } from 'react'
@@ -11,29 +12,46 @@ const MarkdownViewer = lazy(() => import('@/components/markdown-viewer'))
 const modes = ['rendered', 'split', 'original'] as const
 
 export function MarkdownBody({
+  attachments,
   body,
   children,
   isOwn,
   linkWarnings,
+  uid,
 }: {
+  attachments?: readonly AttachmentInfo[]
   body: string
   children: ReactNode
   isOwn?: boolean
   linkWarnings?: readonly LinkWarning[]
+  uid?: number
 }) {
   const detected = useMemo(() => hasMailMarkdown(body), [body])
   if (!detected) return children
-  return <MarkdownViews body={body} isOwn={isOwn} key={body} linkWarnings={linkWarnings} />
+  return (
+    <MarkdownViews
+      attachments={attachments}
+      body={body}
+      isOwn={isOwn}
+      key={body}
+      linkWarnings={linkWarnings}
+      uid={uid}
+    />
+  )
 }
 
 function MarkdownViews({
+  attachments,
   body,
   isOwn,
   linkWarnings,
+  uid,
 }: {
+  attachments?: readonly AttachmentInfo[]
   body: string
   isOwn?: boolean
   linkWarnings?: readonly LinkWarning[]
+  uid?: number
 }) {
   const [mode, setMode] = useState<(typeof modes)[number]>('rendered')
   const t = useT()
@@ -65,7 +83,12 @@ function MarkdownViews({
             className={`prose prose-sm max-w-none min-w-0 overflow-x-auto wrap-anywhere ${isOwn ? 'text-white' : 'text-fg'}`}
           >
             <Suspense fallback={source}>
-              <MarkdownViewer body={body} linkWarnings={linkWarnings} />
+              <MarkdownViewer
+                attachments={attachments}
+                body={body}
+                linkWarnings={linkWarnings}
+                uid={uid}
+              />
             </Suspense>
           </div>
         )}

@@ -24,6 +24,7 @@ export const MessageBubble = memo(function MessageBubble({
   imagesOf,
   isOwn,
   linkWarnings,
+  showAttachments = true,
   textBody,
   uid,
 }: {
@@ -36,11 +37,12 @@ export const MessageBubble = memo(function MessageBubble({
   isOwn: boolean
   /** Links the server flagged, marked where they appear in the html. */
   linkWarnings?: readonly LinkWarning[]
+  showAttachments?: boolean
   textBody: null | string
   uid: number
 }) {
   const t = useT()
-  const hasAttachments = attachments.length > 0
+  const hasAttachments = showAttachments && attachments.length > 0
   const [showQuoted, setShowQuoted] = useState(false)
   // Defer the body inputs through `useDeferredValue` so that clicking a new
   // conversation commits the shell (header, attachments row) at user-input
@@ -63,7 +65,12 @@ export const MessageBubble = memo(function MessageBubble({
     <div>
       {markdown ? (
         <div className="px-4 py-3 select-text">
-          <MarkdownBody body={markdown} linkWarnings={linkWarnings}>
+          <MarkdownBody
+            attachments={attachments}
+            body={markdown}
+            linkWarnings={linkWarnings}
+            uid={uid}
+          >
             {markdown}
           </MarkdownBody>
         </div>
@@ -92,7 +99,13 @@ export const MessageBubble = memo(function MessageBubble({
             isOwn ? 'bg-accent text-accent-fg' : 'bg-surface text-fg'
           }`}
         >
-          <TextContent body={parts.body} isOwn={isOwn} linkWarnings={linkWarnings} />
+          <TextContent
+            attachments={attachments}
+            body={parts.body}
+            isOwn={isOwn}
+            linkWarnings={linkWarnings}
+            uid={uid}
+          />
         </div>
       )}
 
@@ -126,7 +139,12 @@ export const MessageBubble = memo(function MessageBubble({
               </div>
             ) : (
               <div className="bg-surface text-fg-muted mt-1 px-4 py-2.5 select-text">
-                <TextContent body={parts.quoted} isOwn={false} />
+                <TextContent
+                  attachments={attachments}
+                  body={parts.quoted}
+                  isOwn={false}
+                  uid={uid}
+                />
               </div>
             ))}
         </div>
@@ -266,16 +284,26 @@ function quotedLabel(shown: boolean): Key {
 }
 
 function TextContent({
+  attachments,
   body,
   isOwn,
   linkWarnings,
+  uid,
 }: {
+  attachments: AttachmentInfo[]
   body: string
   isOwn: boolean
   linkWarnings?: readonly LinkWarning[]
+  uid: number
 }) {
   return (
-    <MarkdownBody body={body} isOwn={isOwn} linkWarnings={linkWarnings}>
+    <MarkdownBody
+      attachments={attachments}
+      body={body}
+      isOwn={isOwn}
+      linkWarnings={linkWarnings}
+      uid={uid}
+    >
       <PlainPre body={body} isOwn={isOwn} />
     </MarkdownBody>
   )

@@ -1,3 +1,4 @@
+import type { AttachmentInfo } from '../src/lib/types'
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
@@ -14,7 +15,7 @@ import { expect, test } from '@playwright/test'
 
 const MESSAGES = [
   {
-    attachments: [],
+    attachments: [] as AttachmentInfo[],
     html_body: '',
     internal_date: 1754400000,
     recipients: 'a@golia.jp',
@@ -41,6 +42,11 @@ const THREADS = [
 async function openConversation(page: Page, lang: string, messages = MESSAGES) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === '/api/mail/messages/1/attachments/1')
+      return route.fulfill({
+        contentType: 'image/gif',
+        body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+      })
     let json: unknown = {}
     if (/categories/.test(path)) json = []
     else if (/conversations\/t1$/.test(path)) json = messages
@@ -157,6 +163,31 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   await expect(reader.getByRole('table')).toHaveCount(0)
   await expect(raw).toBeVisible()
 })
+
+for (const format of ['HTML', 'Markdown']) {
+  test(`the reading pane shows an attached CID image in ${format}`, async ({ page }) => {
+    const contact = 'https://images.example.test/read.gif'
+    const requests: string[] = []
+    await page.route(contact, async route => {
+      requests.push(route.request().url())
+      await route.abort()
+    })
+    const parts = [
+      { filename: 'notes.txt', size: 12, content_type: 'text/plain' },
+      { filename: 'plot.gif', size: 34, content_type: 'image/gif', content_id: '<Chart@example.test>' },
+    ]
+    const html = '<p>Figures</p><img src="cid:chart@example.test" alt="Attached chart">'
+    const markdown = `**Figures**\n\n![Attached chart](cid:chart@example.test)\n\n![Remote chart](${contact})`
+    await openConversation(page, 'en', [{
+      ...MESSAGES[0], attachments: parts,
+      html_body: format === 'HTML' ? html : '', text_body: format === 'Markdown' ? markdown : '',
+    }])
+    const chart = page.getByRole('img', { name: 'Attached chart' })
+    await expect(chart).toHaveAttribute('src', '/api/mail/messages/1/attachments/1')
+    await expect.poll(() => chart.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1)
+    expect(requests).toEqual([])
+  })
+}
 
 test('Markdown heading and footnote links stay in their own message', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })

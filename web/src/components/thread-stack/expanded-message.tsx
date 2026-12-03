@@ -33,8 +33,6 @@ import { downloadEml, printMessage } from '@/lib/message-export'
 import { ownName } from '@/lib/own-name'
 import { isOwnMessage, isSpoofSuspected, verifiedSender } from '@/lib/sender-identity'
 
-const EMPTY_ATTACHMENTS: never[] = []
-
 type Props = {
   /** Every message of the conversation, this one among them. */
   conversation: readonly ThreadMessage[]
@@ -141,12 +139,13 @@ export function ExpandedMessage({
       {showHtml && (
         <div>
           <MessageBubble
-            attachments={EMPTY_ATTACHMENTS}
+            attachments={m.attachments}
             htmlBody={m.html_body}
             imagesFrom={verifiedSender(m)}
             imagesOf={threadId}
             isOwn={false}
             linkWarnings={m.link_warnings}
+            showAttachments={false}
             textBody={m.text_body}
             uid={m.uid}
           />
@@ -154,7 +153,12 @@ export function ExpandedMessage({
       )}
       {!showHtml && (
         <div className="px-4 py-3 select-text">
-          <MarkdownBody body={text} linkWarnings={m.link_warnings}>
+          <MarkdownBody
+            attachments={m.attachments}
+            body={text}
+            linkWarnings={m.link_warnings}
+            uid={m.uid}
+          >
             <PlainTextLines
               className="text-fg text-mid font-sans break-words"
               renderLine={(line) => linkifyNodes(highlightMentions(line, myEmail, myName))}

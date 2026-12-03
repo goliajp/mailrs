@@ -13,6 +13,7 @@ import {
 import { useRemoteImages } from '@/components/use-remote-images'
 import { cjkFonts, cjkLang, injectCjkFonts } from '@/lib/cjk-fonts'
 import { fitHeight, fitScale, shouldReflowTable } from '@/lib/fit-to-width'
+import { inlineImageUrls, normalizeCid } from '@/lib/inline-attachments'
 import { type LinkWarning, useLinkWarningMarks } from '@/lib/link-warnings'
 import { markRemoteImage } from '@/lib/remote-images'
 import {
@@ -71,23 +72,13 @@ function proxyLinks(html: string): string {
 // `ALLOW_UNKNOWN_PROTOCOLS: false` strips it — the previous behavior.
 function rewriteCidImages(html: string, uid: number, attachments: AttachmentInfo[]): string {
   if (!/cid:/i.test(html)) return html
-  // Build the cid → attachment-index map once. cid comparison is
-  // case-insensitive per RFC 2392 and reads without angle brackets
-  // (the wire type already strips them; strip again defensively).
-  const cidToIndex = new Map<string, number>()
-  attachments.forEach((att, idx) => {
-    if (!att.content_id) return
-    const key = att.content_id.replace(/^<|>$/g, '').trim().toLowerCase()
-    if (key) cidToIndex.set(key, idx)
-  })
-  if (cidToIndex.size === 0) return html
+  const urls = inlineImageUrls(uid, attachments)
+  if (!urls.size) return html
   return html.replace(
     /(<img\b[^>]*\bsrc\s*=\s*["'])cid:([^"']+)(["'])/gi,
     (match, before, rawCid, after) => {
-      const key = rawCid.replace(/^<|>$/g, '').trim().toLowerCase()
-      const idx = cidToIndex.get(key)
-      if (idx === undefined) return match
-      return `${before}/api/mail/messages/${uid}/attachments/${idx}${after}`
+      const url = urls.get(normalizeCid(rawCid))
+      return url ? `${before}${url}${after}` : match
     }
   )
 }

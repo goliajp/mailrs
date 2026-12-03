@@ -1,10 +1,11 @@
 import 'highlight.js/styles/github-dark.css'
 
+import type { AttachmentInfo } from '@/lib/types'
 import type { Components, ExtraProps } from 'react-markdown'
 
 import { useAtomValue } from 'jotai'
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
+import Markdown, { defaultUrlTransform } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeSlug from 'rehype-slug'
 import remarkBreaks from 'remark-breaks'
@@ -12,6 +13,7 @@ import remarkGfm from 'remark-gfm'
 
 import { ActionButton, ActionLink } from '@/components/ui/form-controls'
 import { either, langAtom, useT } from '@/i18n'
+import { inlineImageUrls, normalizeCid } from '@/lib/inline-attachments'
 import { type LinkWarning, markLinkWarnings } from '@/lib/link-warnings'
 import { scopeMarkdownAnchors } from '@/lib/markdown-anchors'
 import { reasonText } from '@/lib/reasons'
@@ -111,16 +113,25 @@ const markdownComponents: Components = {
     ) : (
       <>{children}</>
     ),
-  img: ({ alt }) => <span>{alt}</span>,
+  img: ({ alt, src }) =>
+    src ? <img alt={alt ?? ''} loading="lazy" src={src} /> : <span>{alt}</span>,
 }
 
 export function MarkdownViewer({
+  attachments,
   body,
   linkWarnings,
+  uid,
 }: {
+  attachments?: readonly AttachmentInfo[]
   body: string
   linkWarnings?: readonly LinkWarning[]
+  uid?: number
 }) {
+  const images = useMemo(
+    () => (uid !== undefined && attachments ? inlineImageUrls(uid, attachments) : undefined),
+    [uid, attachments]
+  )
   const prefix = 'mail-markdown-' + useId() + '-'
   const root = useRef<HTMLDivElement>(null)
   const t = useT()
@@ -144,6 +155,12 @@ export function MarkdownViewer({
           [rehypeHighlight, { plainText: ['mermaid'] }],
         ]}
         remarkPlugins={[remarkGfm, remarkBreaks]}
+        urlTransform={(url, key, node) => {
+          if (node.tagName === 'img' && key === 'src') {
+            return /^cid:/i.test(url) ? (images?.get(normalizeCid(url.slice(4))) ?? '') : ''
+          }
+          return defaultUrlTransform(url)
+        }}
       >
         {body}
       </Markdown>
