@@ -322,3 +322,31 @@ async fn a_failed_source_delete_rolls_back_the_destination_copy_and_uid_reservat
         dst.uidnext
     );
 }
+
+#[tokio::test]
+async fn listing_a_uid_window_preserves_offset_limit_and_order() {
+    let (_container, pool) = setup_pg().await;
+    seed_domain_account(&pool, USER).await;
+    let store = PgMailboxStore::new(pool);
+    let folder = store.create_mailbox(USER, "Receipts").await.unwrap();
+    let mut uids = Vec::new();
+    for name in ["first", "second", "third"] {
+        uids.push(
+            store
+                .index_message(
+                    USER, "Receipts", name, USER, USER, name, 12, 123, name, "", name,
+                )
+                .await
+                .unwrap(),
+        );
+    }
+    for (offset, limit, expected) in [
+        (0, 0, &uids[0..0]),
+        (1, 1, &uids[1..2]),
+        (1, u32::MAX, &uids[1..]),
+        (3, u32::MAX, &uids[3..]),
+    ] {
+        let messages = store.list_messages(folder.id, offset, limit).await.unwrap();
+        assert_eq!(messages.iter().map(|m| m.uid).collect::<Vec<_>>(), expected);
+    }
+}

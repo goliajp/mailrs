@@ -13,15 +13,22 @@ impl PgMailboxStore {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<MessageMeta>, sqlx::Error> {
-        let rows = sqlx::query_as::<_, (i64, i64, i32, String, String, String, String, i64, i32, i32, i64, String, String, String, i64)>(
-            "SELECT id, mailbox_id, uid, maildir_id, sender, recipients, subject, date_epoch, size, flags, internal_date, message_id, in_reply_to, thread_id, modseq
-             FROM messages WHERE mailbox_id = $1 ORDER BY uid LIMIT $2 OFFSET $3",
-        )
-        .bind(mailbox_id)
-        .bind(limit as i64)
-        .bind(offset as i64)
-        .fetch_all(&self.pool)
-        .await?;
+        const ORDERED: &str = "SELECT id, mailbox_id, uid, maildir_id, sender, recipients, subject, date_epoch, size, flags, internal_date, message_id, in_reply_to, thread_id, modseq
+             FROM messages WHERE mailbox_id = $1 ORDER BY uid";
+        // SELECT/STATUS reads every message. Passing the entire UID range as a
+        // numeric LIMIT makes embedded SQL reserve space for that many rows.
+        let sql = if limit == u32::MAX {
+            format!("{ORDERED} OFFSET $2")
+        } else {
+            format!("{ORDERED} LIMIT $3 OFFSET $2")
+        };
+        let mut query = sqlx::query_as(&sql)
+            .bind(mailbox_id)
+            .bind(i64::from(offset));
+        if limit != u32::MAX {
+            query = query.bind(i64::from(limit));
+        }
+        let rows = query.fetch_all(&self.pool).await?;
 
         Ok(rows.into_iter().map(row_to_message_meta).collect())
     }
