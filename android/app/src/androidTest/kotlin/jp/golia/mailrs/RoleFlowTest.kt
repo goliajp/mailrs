@@ -89,10 +89,8 @@ class RoleFlowTest : MailrsUiTest() {
             compose.waitUntil(TIMEOUT_MS) { automation.rootInActiveWindow?.packageName == browser }
         } finally {
             instrumentation.removeMonitor(monitor)
-            val context = instrumentation.targetContext
-            context.startActivity(Intent(context, MainActivity::class.java).addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            ))
+            val back = automation.executeShellCommand("input keyevent KEYCODE_BACK")
+            ParcelFileDescriptor.AutoCloseInputStream(back).use { it.readBytes() }
         }
         waitForTag("button.closeSettings", "settings did not reopen after visiting the browser")
         assertFalse("mailbox offered the operator directory", offered("admin.Accounts"))
