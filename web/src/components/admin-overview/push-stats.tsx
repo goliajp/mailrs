@@ -80,12 +80,7 @@ function Body({ error, stats }: { error: Error | null; stats: AdminPushStats | n
               </ActionButton>
             ),
           },
-          ...COLUMNS.map((col) => ({
-            align: 'end' as const,
-            header: t(col.label),
-            key: col.key,
-            cell: (row: { total: ChannelTotals }) => count(row.total[col.key]),
-          })),
+          ...totalColumns(t),
         ]}
         detail={(row) =>
           expanded === row.key ? (
@@ -112,38 +107,21 @@ function ChannelTable({
   const t = useT()
 
   return (
-    <table className="border-border w-full overflow-hidden rounded-lg border text-sm">
-      <caption className="sr-only">{label}</caption>
-      <thead className="bg-surface text-fg-muted text-xs">
-        <tr>
-          <th className="px-3 py-1.5 text-left font-normal" scope="col">
-            {t('admin.push.day')}
-          </th>
-          {COLUMNS.map((col) => (
-            <th className="px-3 py-1.5 text-right font-normal" key={col.key} scope="col">
-              {t(col.label)}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="divide-border divide-y">
-        {stats.days.map((d) => (
-          <tr key={d.day}>
-            <th
-              className="text-fg-secondary px-3 py-1 text-left font-normal whitespace-nowrap"
-              scope="row"
-            >
-              {dayLabel(d.day)}
-            </th>
-            {COLUMNS.map((col) => (
-              <td className="px-3 py-1 text-right tabular-nums" key={col.key}>
-                {count(d[channel][col.key])}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <AdminTable
+      columns={[
+        {
+          header: t('admin.push.day'),
+          key: 'day',
+          rowHeader: true,
+          cell: (row) => dayLabel(row.day),
+        },
+        ...totalColumns(t),
+      ]}
+      embedded
+      label={label}
+      rowKey={(row) => row.day}
+      rows={stats.days.map((d) => ({ day: d.day, total: d[channel] }))}
+    />
   )
 }
 
@@ -161,4 +139,13 @@ function sum(rows: ChannelTotals[]): ChannelTotals {
     out.suppressed_quiet += r.suppressed_quiet
   }
   return out
+}
+
+function totalColumns(t: ReturnType<typeof useT>) {
+  return COLUMNS.map((col) => ({
+    align: 'end' as const,
+    header: t(col.label),
+    key: col.key,
+    cell: (row: { total: ChannelTotals }) => count(row.total[col.key]),
+  }))
 }

@@ -500,6 +500,14 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .send()
     };
     for path in [
+        "/api/admin/flow",
+        "/api/admin/push-stats?days=1",
+        "/api/queue",
+    ] {
+        assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
+        assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
+    }
+    for path in [
         "/api/admin/audit-log",
         "/api/admin/audit-log/export",
         "/api/admin/auth-events",
@@ -631,6 +639,26 @@ async fn management_session(
     live.add_account("owner@example.test", "pw").await;
     let token = live.login("owner@example.test", "pw").await;
     let mailbox = format!("mailrs_session={token}");
+    assert_eq!(get("/api/queue", &mailbox).await.unwrap().status(), 401);
+    {
+        use mailrs_core_sidestate::families::outbound::{
+            INFLIGHT, PENDING_IDX, RETRY_IDX, SUPPRESSION,
+        };
+        db.lpush(PENDING_IDX, &[b"1"]).unwrap();
+        db.zadd(RETRY_IDX, &[(5.0, b"2".as_slice())]).unwrap();
+        db.lpush(INFLIGHT, &[b"3"]).unwrap();
+        db.sadd(SUPPRESSION, &[b"one@example.test"]).unwrap();
+        let counts = get("/api/queue", &management).await.unwrap();
+        assert_eq!(counts.status(), 200);
+        assert_eq!(
+            counts.json::<serde_json::Value>().await.unwrap(),
+            json!({"pending":2,"inflight":1,"suppression":1})
+        );
+        db.set(INFLIGHT, b"wrong store type").unwrap();
+        assert_eq!(get("/api/queue", &management).await.unwrap().status(), 500);
+        db.del(&[PENDING_IDX, RETRY_IDX, INFLIGHT, SUPPRESSION])
+            .unwrap();
+    }
     assert_eq!(
         get("/api/management/session", &mailbox)
             .await

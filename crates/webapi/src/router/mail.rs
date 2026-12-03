@@ -206,7 +206,6 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             "/api/mail/send-multipart",
             post(handlers::prefs::send_message_multipart),
         )
-        .route("/api/queue", get(handlers::prefs::get_queue_stats))
         .route("/api/contacts", get(handlers::prefs::get_contacts))
         .route("/api/mail/feedback", post(handlers::prefs::submit_feedback))
         .route(

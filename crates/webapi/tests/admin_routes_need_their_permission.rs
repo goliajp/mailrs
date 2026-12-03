@@ -186,6 +186,8 @@ async fn each_admin_route_lets_in_only_whom_it_names() {
                         | "/api/admin/aliases"
                         | "/api/admin/aliases/{id}"
                         | "/api/admin/auth-events"
+                        | "/api/admin/flow"
+                        | "/api/admin/push-stats"
                         | "/api/admin/queues"
                         | "/api/admin/outbound/paused"
                         | "/api/admin/outbound/paused/{address}/resume"

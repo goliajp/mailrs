@@ -1,5 +1,5 @@
 //! The odds and ends that shared `prefs.rs` with drafts and signatures:
-//! BIMI logos, the image and link proxies, queue stats, contacts, and the
+//! BIMI logos, the image and link proxies, contacts, and the
 //! sender-feedback submission.
 
 use std::sync::Arc;
@@ -12,7 +12,6 @@ use crate::WebState;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 use crate::handlers::prefs::now_secs;
-use mailrs_core_sidestate::families::outbound::{PENDING_IDX, RETRY_IDX};
 
 #[derive(Debug, serde::Deserialize)]
 pub struct FeedbackRequest {
@@ -106,31 +105,6 @@ pub(crate) async fn proxy_link(
         .body(axum::body::Body::empty())
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(r)
-}
-
-/// GET /api/queue — placeholder stats reading from kevy outbound
-/// pending list. Returns `{ pending, inflight, suppression }`.
-pub(crate) async fn get_queue_stats(
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(_user)): Extension<AuthedUser>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let out = with_kevy(|c| {
-        // queued plus waiting between attempts
-        let pending =
-            c.llen(PENDING_IDX).unwrap_or(0) as i64 + c.zcard(RETRY_IDX).unwrap_or(0) as i64;
-        let inflight = c
-            .llen(mailrs_core_sidestate::families::outbound::INFLIGHT)
-            .unwrap_or(0) as i64;
-        let suppression = c
-            .scard(mailrs_core_sidestate::families::outbound::SUPPRESSION)
-            .unwrap_or(0) as i64;
-        Ok(serde_json::json!({
-            "pending": pending,
-            "inflight": inflight,
-            "suppression": suppression,
-        }))
-    })?;
-    Ok(Json(out))
 }
 
 #[derive(Debug, serde::Deserialize)]

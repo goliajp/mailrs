@@ -417,6 +417,25 @@ test('the instance administrator directory uses the server menu without a mailbo
   await expect(page.getByRole('link', {name:'Domains', exact:true})).toBeVisible()
 })
 
+test('the instance overview loads mail flow without a mailbox', async ({ page }) => {
+  const totals = {sent:3,failed:0,suppressed_policy:0,suppressed_quiet:0}
+  await page.route('**/api/health', route => route.fulfill({json:{kevy:true}}))
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:'instance'}}}))
+  await page.route('**/api/admin/flow', route => route.fulfill({json:{receiving:null,spool_backlog:0,outbound:null,mock:null}}))
+  await page.route('**/api/admin/push-stats?*', route => route.fulfill({json:{accounts:1,days:[{day:'20261203',apns:totals,web:totals,unifiedpush:totals}]}}))
+  await page.route('**/api/admin/audit-log?*', route => route.fulfill({json:{items:[]}}))
+  await page.goto('/admin/overview')
+  await expect(page.getByRole('region',{name:'Overview',exact:true}).getByRole('group',{name:'Mail flow'})).toBeVisible()
+  await expect(page.getByRole('link',{name:'Instance administrators'})).toBeVisible()
+  await page.setViewportSize({width:390,height:844})
+  await page.getByRole('button',{name:'Browsers (Web Push)'}).click()
+  const daily = page.getByRole('table',{name:'Browsers (Web Push)'})
+  const day = daily.getByRole('rowheader',{name:'12-03'})
+  await expect(day).toBeVisible()
+  expect(await day.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
 test('delegating hosted domains reveals one enrollment code and updates the administrator directory', async ({ page }) => {
   await page.route('**/api/management/session', route => route.fulfill({json: {
     username:'founder', csrf_token:'owner-proof', scope:{kind:'instance'}

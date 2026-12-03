@@ -90,9 +90,9 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - JMAP: GET /.well-known/jmap, POST /jmap/api/, WebSocket /jmap/ws/ (subprotocol jmap) — mail, submission (held sends up to 30 days, cancel while held), vacation reply, search snippets, masked addresses
 
 ### Admin (requires permissions)
-- GET/POST/DELETE /api/admin/domains — domain CRUD
+- GET/POST /api/admin/domains, DELETE /api/admin/domains/{name} — scoped domain listing with an installation administrator session; hosting changes require instance scope
 - GET/POST/DELETE /api/admin/accounts — account CRUD
-- GET/POST/DELETE /api/admin/aliases — alias CRUD
+- GET/POST /api/admin/aliases, DELETE /api/admin/aliases/{source} — routes in the installation administrator’s delegated domains; writes require management CSRF and recent sign-in
 - GET/POST/DELETE /api/admin/email-groups — email group CRUD + /members
 - PUT /api/admin/email-groups/{id}/shared — make a group a team inbox (`{"shared": true}`) or a plain list again
 - GET /api/admin/shared/{gid}/{conv}/deleted-notes/{id} — what a deleted team note said; super administrators only, each read written to the audit log
@@ -101,18 +101,18 @@ Streamable HTTP endpoint: https://mail.example.org/mcp
 - GET /api/admin/dmarc/reports — inbound DMARC aggregate reports, newest first (?limit=) (admin.domains)
 - GET /api/admin/dmarc/sources — per-source-IP rollup with alignment rate (?domain=, ?days=) (admin.domains)
 - GET/POST /api/admin/greylist/local-lists, DELETE /api/admin/greylist/local-lists/{id} — local greylist white/black CRUD (admin.greylist)
-- GET /api/admin/flow — where mail is right now: receiving, spool backlog, outbound queue (queued / retrying / scheduled / failed), mock mail
-- GET /api/admin/push-stats?days=14 — pushes per channel (apns / web / unifiedpush) per UTC day, summed over every account: sent, failed, suppressed_policy (held by push settings), suppressed_quiet (held in quiet hours); any admin permission
+- GET /api/admin/flow — instance administrator session; where mail is right now: receiving, spool backlog, outbound queue (queued / retrying / scheduled / failed), mock mail
+- GET /api/admin/push-stats?days=14 — pushes per channel (apns / web / unifiedpush) per UTC day, summed over every account: sent, failed, suppressed_policy (held by push settings), suppressed_quiet (held in quiet hours); instance administrator session
 - GET /api/admin/mock, PUT /api/admin/mock/settings — mock mail usage and settings (on/off, retention days, per-namespace and total limits, namespaces per person, who may create); an admin lists everyone's namespaces with GET /api/mock/namespaces?all=true
 - POST /api/admin/accounts/{address}/password — a new password, the account's sessions signed out; with `{"compromised":{"revoke_key_ids":[...]}}` (every key id the list below shows) all its agent keys are revoked too (admin.accounts, recent confirmation)
 - POST /api/admin/accounts/{address}/restore — a deleted account back, before its purge, with its mail, settings and group memberships; body `{"parked": "<delete time>"}` only for an address deleted more than once (super administrator, recent confirmation; 200 `{rescheduled, returned_as_drafts}`: withheld sends back to their time, or back as unsent drafts when their time passed; 409 `{refused, parked}`)
 - GET /api/admin/accounts/{address}/agent-keys — an account's agent keys with created and last-used times (admin.accounts, recent confirmation)
-- GET /api/admin/outbound/paused, POST /api/admin/outbound/paused/{address}/resume — accounts whose outbound mail is paused after unusual sending, and releasing one with its held mail sent or discarded (super administrator)
+- GET /api/admin/outbound/paused, POST /api/admin/outbound/paused/{address}/resume — accounts whose outbound mail is paused after unusual sending, and releasing one with its held mail sent or discarded (instance administrator session)
 - GET /api/admin/ops/state, GET /api/admin/ops/history, POST /api/admin/ops/silences, POST /api/admin/ops/silences/{id}/end, POST /api/admin/ops/maintenance — the ops daemon as webapi sees it (`reach` says whether it was reached), its last day of changes, and silences and maintenance, which need an end and a reason (super administrator; changes need a recent confirmation)
 - A send from a paused account answers 423 `outbound_paused`; SMTP submission answers 550 5.7.1 at MAIL FROM
 - GET/PUT /api/admin/accounts/{address}/forwards — other accounts here that get a copy of everything delivered to an account, written straight into their mailboxes (admin.accounts)
 - GET/PUT /api/admin/accounts/{address}/send-as — the addresses an account was granted to send as, besides its own and its email groups (admin.accounts)
-- GET /api/admin/auth-events — sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first; filter with account, source, result, channel, since, until, limit (admin.accounts)
+- GET /api/admin/auth-events — sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first; filter with account, source, result, channel, since, until, limit (instance administrator session)
 - POST /api/admin/reconcile-maildir — count mailboxes and message files under the maildir root; read-only (admin)
 
 ### Mock mail (disposable test mailboxes)

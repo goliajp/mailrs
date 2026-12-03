@@ -11,6 +11,7 @@ export type Column<T> = {
   header: string
   hideHeader?: boolean
   key: string
+  rowHeader?: boolean
 }
 
 /**
@@ -20,6 +21,7 @@ export type Column<T> = {
 export function AdminTable<T>({
   columns,
   detail,
+  embedded = false,
   label,
   rowKey,
   rows,
@@ -27,47 +29,59 @@ export function AdminTable<T>({
   columns: Column<T>[]
   /** a full-width row under a row, e.g. its check report; null for none */
   detail?: (row: T) => React.ReactNode
+  /** Inside a detail row the parent already provides a scrolling container. */
+  embedded?: boolean
   /** what the table lists, for screen readers */
   label: string
   rowKey: (row: T) => string
   rows: readonly T[]
 }) {
-  return (
-    <ScrollableTable>
-      <table aria-label={label} className="w-full text-left text-sm">
-        <thead className="border-border bg-bg-secondary border-b">
-          <tr>
-            {columns.map((c) => (
-              <th
-                className={cn(
-                  'text-fg-secondary px-2.5 py-2 text-xs font-medium whitespace-nowrap @3xl:px-4',
-                  alignClass(c.align)
-                )}
-                key={c.key}
-                scope="col"
-              >
-                <HeaderText column={c} />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <Fragment key={rowKey(row)}>
-              <tr className="border-border hover:bg-bg-secondary/60 border-b last:border-0">
-                {columns.map((c) => (
-                  <td className={cn('px-2.5 py-2.5 @3xl:px-4', alignClass(c.align))} key={c.key}>
-                    {c.cell(row)}
-                  </td>
-                ))}
-              </tr>
-              <DetailRow content={detail?.(row)} span={columns.length} />
-            </Fragment>
+  const table = (
+    <table aria-label={label} className="w-full text-left text-sm">
+      <thead className="border-border bg-bg-secondary border-b">
+        <tr>
+          {columns.map((c) => (
+            <th
+              className={cn(
+                'text-fg-secondary px-2.5 py-2 text-xs font-medium whitespace-nowrap @3xl:px-4',
+                alignClass(c.align)
+              )}
+              key={c.key}
+              scope="col"
+            >
+              <HeaderText column={c} />
+            </th>
           ))}
-        </tbody>
-      </table>
-    </ScrollableTable>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <Fragment key={rowKey(row)}>
+            <tr className="border-border hover:bg-bg-secondary/60 border-b last:border-0">
+              {columns.map((c) => {
+                const Cell = c.rowHeader ? 'th' : 'td'
+                return (
+                  <Cell
+                    className={cn(
+                      'px-2.5 py-2.5 @3xl:px-4',
+                      alignClass(c.align),
+                      c.rowHeader && 'font-normal whitespace-nowrap'
+                    )}
+                    key={c.key}
+                    scope={c.rowHeader ? 'row' : undefined}
+                  >
+                    {c.cell(row)}
+                  </Cell>
+                )
+              })}
+            </tr>
+            <DetailRow content={detail?.(row)} span={columns.length} />
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   )
+  return embedded ? table : <ScrollableTable>{table}</ScrollableTable>
 }
 
 function alignClass(align: Column<unknown>['align']): string {

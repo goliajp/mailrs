@@ -106,6 +106,18 @@ fn failed_rows(c: &mut kevy_client::Connection) -> std::io::Result<Vec<serde_jso
     Ok(rows)
 }
 
+/// Installation-wide counters. A storage error makes the snapshot unavailable.
+pub async fn get_queue_stats() -> Result<Json<serde_json::Value>, StatusCode> {
+    with_kevy(|c| {
+        Ok(serde_json::json!({
+            "pending": c.llen(PENDING_IDX)? + c.zcard(RETRY_IDX)?,
+            "inflight": c.llen(INFLIGHT)?,
+            "suppression": c.scard(mailrs_core_sidestate::families::outbound::SUPPRESSION)?,
+        }))
+    })
+    .map(Json)
+}
+
 pub async fn list_admin_queue() -> Result<Json<serde_json::Value>, StatusCode> {
     let items = with_kevy(queue_rows)?;
     Ok(Json(serde_json::json!({ "items": items })))

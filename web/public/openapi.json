@@ -2216,20 +2216,24 @@
     },
     "/api/queue": {
       "get": {
+        "security": [{ "adminSession": [] }],
         "operationId": "getQueue",
-        "summary": "List recent outbound queue entries",
-        "tags": [
-          "Queue"
-        ],
+        "summary": "Installation-wide outbound queue counters",
+        "tags": ["Queue"],
         "responses": {
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
-            "description": "List of queue entries",
+            "description": "Current queue counters",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/QueueEntry"
+                  "type": "object",
+                  "required": ["pending", "inflight", "suppression"],
+                  "properties": {
+                    "pending": { "type": "integer", "description": "Queued plus waiting for retry" },
+                    "inflight": { "type": "integer" },
+                    "suppression": { "type": "integer" }
                   }
                 }
               }
@@ -7740,21 +7744,26 @@
     },
     "/api/admin/flow": {
       "get": {
+        "security": [{ "adminSession": [] }],
         "operationId": "adminFlow",
         "summary": "Where mail is in the server right now; a stage is null when its owner could not be read",
         "tags": [
           "Admin"
         ],
         "responses": {
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
             "description": "Flow",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": ["receiving", "spool_backlog", "outbound", "mock"],
                   "properties": {
                     "receiving": {
-                      "type": "object",
+                      "type": ["object", "null"],
+                      "required": ["active_connections", "connections", "spooled", "uptime_secs"],
                       "properties": {
                         "active_connections": {
                           "type": "integer"
@@ -7768,15 +7777,14 @@
                         "uptime_secs": {
                           "type": "integer"
                         }
-                      },
-                      "nullable": true
+                      }
                     },
                     "spool_backlog": {
-                      "type": "integer",
-                      "nullable": true
+                      "type": ["integer", "null"]
                     },
                     "outbound": {
-                      "type": "object",
+                      "type": ["object", "null"],
+                      "required": ["queued", "retrying", "scheduled", "failed", "failed_recent"],
                       "properties": {
                         "queued": {
                           "type": "integer"
@@ -7795,12 +7803,15 @@
                           "type": "integer",
                           "description": "Of those, the ones that failed in the last 7 days"
                         }
-                      },
-                      "nullable": true
+                      }
                     },
                     "mock": {
-                      "type": "object",
+                      "type": ["object", "null"],
+                      "required": ["stored", "received", "bytes", "max_bytes"],
                       "properties": {
+                        "stored": {
+                          "type": "integer"
+                        },
                         "received": {
                           "type": "integer"
                         },
@@ -7810,8 +7821,7 @@
                         "max_bytes": {
                           "type": "integer"
                         }
-                      },
-                      "nullable": true
+                      }
                     }
                   }
                 }
@@ -7823,8 +7833,9 @@
     },
     "/api/admin/push-stats": {
       "get": {
+        "security": [{ "adminSession": [] }],
         "operationId": "adminPushStats",
-        "summary": "Pushes sent, failed and held back per channel per day, summed over every account; any admin permission",
+        "summary": "Pushes sent, failed and held back per channel per day, summed over every account in the installation",
         "tags": [
           "Admin"
         ],
@@ -7843,6 +7854,8 @@
           }
         ],
         "responses": {
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
             "description": "PushStats",
             "content": {
@@ -7889,9 +7902,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "Not an administrator"
           }
         }
       }

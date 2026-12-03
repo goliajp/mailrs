@@ -869,7 +869,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List recent outbound queue entries */
+        /** Installation-wide outbound queue counters */
         get: operations["getQueue"];
         put?: never;
         post?: never;
@@ -4429,7 +4429,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pushes sent, failed and held back per channel per day, summed over every account; any admin permission */
+        /** Pushes sent, failed and held back per channel per day, summed over every account in the installation */
         get: operations["adminPushStats"];
         put?: never;
         post?: never;
@@ -10882,14 +10882,33 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of queue entries */
+            /** @description Current queue counters */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QueueEntry"][];
+                    "application/json": {
+                        /** @description Queued plus waiting for retry */
+                        pending: number;
+                        inflight: number;
+                        suppression: number;
+                    };
                 };
+            };
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13871,29 +13890,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        receiving?: {
-                            active_connections?: number;
-                            connections?: number;
-                            spooled?: number;
-                            uptime_secs?: number;
+                        receiving: {
+                            active_connections: number;
+                            connections: number;
+                            spooled: number;
+                            uptime_secs: number;
                         } | null;
-                        spool_backlog?: number | null;
-                        outbound?: {
-                            queued?: number;
-                            retrying?: number;
-                            scheduled?: number;
+                        spool_backlog: number | null;
+                        outbound: {
+                            queued: number;
+                            retrying: number;
+                            scheduled: number;
                             /** @description Jobs that failed for good, since records began */
-                            failed?: number;
+                            failed: number;
                             /** @description Of those, the ones that failed in the last 7 days */
-                            failed_recent?: number;
+                            failed_recent: number;
                         } | null;
-                        mock?: {
-                            received?: number;
-                            bytes?: number;
-                            max_bytes?: number;
+                        mock: {
+                            stored: number;
+                            received: number;
+                            bytes: number;
+                            max_bytes: number;
                         } | null;
                     };
                 };
+            };
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13928,7 +13962,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not an administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required. */
             403: {
                 headers: {
                     [name: string]: unknown;

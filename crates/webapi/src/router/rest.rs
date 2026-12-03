@@ -353,6 +353,12 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route("/api/queue", get(handlers::complete::get_queue_stats))
+        .route("/api/admin/flow", get(crate::handlers::admin_flow::flow))
+        .route(
+            "/api/admin/push-stats",
+            get(crate::handlers::admin_push_stats::push_stats),
+        )
         .route(
             "/api/admin/queues",
             get(handlers::complete::list_admin_queue),

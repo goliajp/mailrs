@@ -1,6 +1,6 @@
 //! `GET /api/admin/push-stats?days=14`: pushes sent, failed and held back,
 //! per channel per day, summed over every account that exists now. Counts
-//! only, no per-person rows, so any administrator may read it.
+//! only, across the installation. Requires an instance administrator.
 
 use std::sync::Arc;
 
