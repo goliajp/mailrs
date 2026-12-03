@@ -26,7 +26,7 @@ try {
   page.setDefaultTimeout(30_000)
   page.on('response', response => {
     const url = new URL(response.url())
-    if (url.origin === origin && /^\/api\/management\/(enrollment|login)\/(start|finish)$/.test(url.pathname))
+    if (url.origin === origin && /^\/api\/management\/(?:(enrollment|login)\/(start|finish)|session|administrators|ownership)$/.test(url.pathname))
       lastManagementResponse = url.pathname + ' HTTP ' + response.status()
   })
   const session = await page.context().newCDPSession(page)
@@ -100,11 +100,32 @@ try {
     stage = 'open the ownership page'
     await page.goto(origin + '/admin/administrators', {waitUntil:'domcontentloaded'})
     if (ownership.recipient) {
-      stage = 'offer ownership to the enrolled successor'
+      stage = 'read the eligible administrators and current owner'
+      const eligibility = await page.evaluate(async recipient => {
+        const [directory, ownership] = await Promise.all(
+          ['/api/management/administrators', '/api/management/ownership'].map(path =>
+            fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+          )
+        )
+        if (!directory.ok || !ownership.ok) return { directory: directory.status, ownership: ownership.status }
+        const { items } = await directory.json()
+        const state = await ownership.json()
+        return {
+          viewerIsOwner: state.viewer_id === state.owner?.id,
+          hasPendingOffer: Boolean(state.offer),
+          eligible: items.some(row => row.username === recipient && row.scope?.kind === 'instance'),
+        }
+      }, ownership.recipient)
+      stage = 'verify ownership and successor eligibility ' + JSON.stringify(eligibility)
+      assert.deepEqual(eligibility, {viewerIsOwner: true, hasPendingOffer: false, eligible: true})
+      stage = 'select the enrolled successor'
       await page.getByLabel('Receiving administrator').selectOption({ label: ownership.recipient })
-      const offered = page.waitForResponse(r => r.url() === origin + '/api/management/ownership' && r.request().method() === 'POST')
-      await page.getByRole('button', {name: 'Offer ownership'}).click()
-      const response = await offered
+      stage = 'submit the ownership offer and receive its response'
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.url() === origin + '/api/management/ownership' && r.request().method() === 'POST', {timeout: 30000}),
+        page.getByRole('button', {name: 'Offer ownership'}).click(),
+      ])
+      stage = 'validate the submitted offer (HTTP ' + response.status() + ')'
       assert.equal(response.status(), 200)
       const offer = await response.json()
       assert.equal(offer.to_username, ownership.recipient)
@@ -216,7 +237,7 @@ try {
   }
 } catch {
   // Browser action diagnostics can include the enrollment grant.
-  throw new Error(`Management installation check failed during: ${stage} (last authentication response: ${lastManagementResponse})`)
+  throw new Error(`Management installation check failed during: ${stage} (last management response: ${lastManagementResponse})`)
 } finally {
   clearInterval(stalled)
   await browser.close()
