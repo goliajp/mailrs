@@ -41,7 +41,7 @@ get_thread_summary	Read	crates/webapi/src/handlers/mcp/tools_v2_batch8.rs	/mcp
 greylist_local_add	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 greylist_local_remove	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
-list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+list_account_agent_keys	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
 list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_aliases_admin	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/directory.rs	/api/management/mcp
 list_callback_numbers	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
@@ -99,7 +99,7 @@ search_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 send_email	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 send_scheduled_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
 set_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
-set_account_password	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+set_account_password	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/accounts.rs	/api/management/mcp
 set_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 set_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
 set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp

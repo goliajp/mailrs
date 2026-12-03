@@ -145,7 +145,8 @@ pub(crate) async fn set_account_password(
         .map(|c| c.revoke_key_ids.as_slice());
     match super::reset_password(
         &state,
-        super::ResetActor::Management(&operator),
+        &operator,
+        "via management",
         &address,
         &req.password,
         named,

@@ -90,34 +90,22 @@ impl From<StatusCode> for ResetRefused {
     }
 }
 
-pub(crate) enum ResetActor<'a> {
-    Management(&'a super::ManagementAdministrator),
-    MailboxMcp(&'a str),
-}
-
 /// Set `address`'s password to `password`, sign its sessions out, and,
 /// when `compromised` names the keys the administrator was shown, revoke
 /// every agent key it has. Record the authenticated actor and request surface.
 pub(crate) async fn reset_password(
     state: &Arc<WebState>,
-    actor: ResetActor<'_>,
+    operator: &super::ManagementAdministrator,
+    via: &'static str,
     address: &str,
     password: &str,
     compromised: Option<&[i64]>,
 ) -> Result<ResetDone, ResetRefused> {
     use argon2::{Argon2, password_hash::PasswordHasher};
-    let (actor, via) = match actor {
-        ResetActor::MailboxMcp(mailbox) => {
-            crate::handlers::grants::require_may_touch(state, mailbox, address).await?;
-            (mailbox, "via mcp")
-        }
-        ResetActor::Management(operator) => {
-            if operator.scope != mailrs_core_api::management::ManagementScope::Instance {
-                return Err(StatusCode::FORBIDDEN.into());
-            }
-            (operator.id.as_str(), "via management")
-        }
-    };
+    if operator.scope != mailrs_core_api::management::ManagementScope::Instance {
+        return Err(StatusCode::FORBIDDEN.into());
+    }
+    let actor = operator.id.as_str();
     if let Err(weak) = mailrs_auth_guard::password::check_new(password) {
         return Err(ResetRefused::Weak(
             crate::handlers::auth::password::refused(weak),

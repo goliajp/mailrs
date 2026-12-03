@@ -43,9 +43,10 @@ pub use scopes::McpIdentity;
 
 mod params;
 pub(super) use params::{
-    AddAliasParams, AuditListConversationsParams, AuditReadThreadParams, CreateEmailGroupParams,
-    DomainNameParams, EmailGroupIdNumParams, GreylistLocalAddParams, GreylistLocalRemoveParams,
-    RemoveAliasParams, SetSystemConfigParams, SystemConfigKeyParams,
+    AddAliasParams, AddressParams, AuditListConversationsParams, AuditReadThreadParams,
+    CreateEmailGroupParams, DomainNameParams, EmailGroupIdNumParams, GreylistLocalAddParams,
+    GreylistLocalRemoveParams, RemoveAliasParams, SetAccountPasswordParams, SetSystemConfigParams,
+    SystemConfigKeyParams,
 };
 pub(super) use params_email_groups::{EmailGroupIdParams, EmailGroupMemberParams};
 mod params_email_groups;

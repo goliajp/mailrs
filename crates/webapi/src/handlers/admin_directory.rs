@@ -23,7 +23,7 @@ pub use account_restore::*;
 pub use accounts::*;
 pub use forwards::*;
 pub use password_reset::{KeyRow, LAST_USE_RECORDED_SINCE};
-pub(crate) use password_reset::{ResetActor, ResetRefused, key_rows, reset_password};
+pub(crate) use password_reset::{ResetRefused, key_rows, reset_password};
 pub use send_as::*;
 
 /// One alias as the store holds it: a source address and its target.

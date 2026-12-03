@@ -33,19 +33,18 @@ async fn only_admin_accounts_changes_an_account() {
         let (status, _) = live.call(method.clone(), path, &queue, body.clone()).await;
         assert_eq!(status, 401, "mailbox credentials: {method} {path}");
     }
-    let mut mcp = live.mcp(&queue).await;
-    let refused = mcp
-        .tool(
-            "set_account_password",
-            json!({ "address": ALICE, "password": "a long new passphrase" }),
-        )
-        .await;
-    assert!(
-        refused
-            .as_ref()
-            .is_err_and(|e| e.to_string().contains("admin.accounts")),
-        "{refused:?}"
-    );
+    for token in [&accounts, &queue] {
+        let mut mailbox = live.mcp(token).await;
+        assert!(
+            mailbox
+                .tool(
+                    "set_account_password",
+                    json!({"address":ALICE,"password":"a long new passphrase"})
+                )
+                .await
+                .is_err()
+        );
+    }
 
     for cookie in [&accounts, &queue] {
         for method in [Method::GET, Method::POST] {

@@ -64,8 +64,8 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
 
 /// The MCP tools behind the same operations.
 const GUARDED_TOOLS: [(&str, &str); 1] = [(
-    "set_account_password",
-    r#"{"address":"x@example.test","password":"a long new passphrase"}"#,
+    "delete_thread_forever",
+    r#"{"thread_id":"nonexistent-confirmation-fixture"}"#,
 )];
 
 fn error_of(body: &Value) -> &str {

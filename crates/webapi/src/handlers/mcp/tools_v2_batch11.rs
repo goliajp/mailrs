@@ -14,7 +14,7 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::{tool, tool_router};
 
-use super::params::{AccountGroupParams, AddressParams, SetAccountPasswordParams};
+use super::params::{AccountGroupParams, AddressParams};
 use super::{MailrsMcpService, ok_result};
 use crate::handlers::kevy_util::with_kevy;
 
@@ -22,71 +22,6 @@ use mailrs_core_sidestate::families::permission_groups;
 
 #[tool_router(router = tool_router_v2_batch11, vis = "pub")]
 impl MailrsMcpService {
-    #[tool(
-        description = "Reset an account's password and sign its sessions out. The plaintext is Argon2-hashed here and only the hash reaches the mail store. Agent keys stay, unless `compromised_revoke_key_ids` is given: then every agent key is revoked, and it must list the ids of all of them as `list_account_agent_keys` shows them (otherwise `key_list_changed` with the current keys). Needs admin.accounts and a recent confirmation."
-    )]
-    async fn set_account_password(
-        &self,
-        Parameters(params): Parameters<SetAccountPasswordParams>,
-    ) -> Result<CallToolResult, McpError> {
-        use crate::handlers::admin_directory::ResetRefused;
-        let user = self.require_user()?.to_string();
-        self.require_confirmed()?;
-        crate::handlers::kevy_util::require_permission(&self.state, &user, "admin.accounts")
-            .await
-            .map_err(|_| McpError::invalid_request("admin.accounts permission required", None))?;
-        let named = params.compromised_revoke_key_ids.as_deref();
-        let done = crate::handlers::admin_directory::reset_password(
-            &self.state,
-            crate::handlers::admin_directory::ResetActor::MailboxMcp(&user),
-            &params.address,
-            &params.password,
-            named,
-        )
-        .await;
-        match done {
-            Ok(done) => Ok(CallToolResult::success(vec![ContentBlock::text(
-                serde_json::json!({ "ok": true, "sessions_revoked": done.sessions_revoked, "agent_keys_revoked": done.agent_keys_revoked, "app_passwords_revoked": done.app_passwords_revoked }).to_string(),
-            )])),
-            Err(ResetRefused::Weak(_)) => Err(McpError::invalid_params(
-                "the new password does not meet the password rules",
-                None,
-            )),
-            Err(ResetRefused::KeyListChanged(keys)) => Err(McpError::invalid_request(
-                "key_list_changed",
-                Some(serde_json::json!({ "keys": keys })),
-            )),
-            Err(ResetRefused::Status(s)) => Err(McpError::internal_error(
-                format!("set_account_password: {s}"),
-                None,
-            )),
-        }
-    }
-
-    #[tool(
-        description = "List an account's agent keys with when each was created and last used (to the hour; null when not recorded, which is every key before last-use recording began). These are the keys a compromise reset revokes. Needs admin.accounts and a recent confirmation."
-    )]
-    async fn list_account_agent_keys(
-        &self,
-        Parameters(params): Parameters<AddressParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_confirmed()?;
-        crate::handlers::kevy_util::require_permission(&self.state, &user, "admin.accounts")
-            .await
-            .map_err(|_| McpError::invalid_request("admin.accounts permission required", None))?;
-        let address = params.address.clone();
-        let items = with_kevy(move |c| crate::handlers::admin_directory::key_rows(c, &address))
-            .map_err(|s| McpError::internal_error(format!("list_account_agent_keys: {s}"), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({
-                "items": items,
-                "last_use_recorded_since": crate::handlers::admin_directory::LAST_USE_RECORDED_SINCE,
-            })
-            .to_string(),
-        )]))
-    }
-
     #[tool(
         description = "List the permission groups an account belongs to. Scans `list_groups` and reports which ones carry the address. Admin-gated."
     )]

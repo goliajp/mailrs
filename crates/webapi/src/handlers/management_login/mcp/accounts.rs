@@ -1,0 +1,69 @@
+//! Installation administrator operations on mailbox accounts.
+use super::{ManagementTools, refused, result};
+use crate::handlers::{
+    admin_directory,
+    mcp::{AddressParams, SetAccountPasswordParams},
+};
+use axum::extract::{Path, State};
+use rmcp::{
+    ErrorData as McpError, handler::server::wrapper::Parameters, model::CallToolResult, tool,
+    tool_router,
+};
+
+#[tool_router(router = accounts_router, vis = "pub(super)")]
+impl ManagementTools {
+    #[tool(
+        description = "Reset an account's password and sign its sessions out. The plaintext is Argon2-hashed here and only the hash reaches the mail store. Agent keys stay, unless `compromised_revoke_key_ids` is given: then every agent key is revoked, and it must list the ids of all of them as `list_account_agent_keys` shows them (otherwise `key_list_changed` with the current keys). Requires recent instance administrator authentication."
+    )]
+    async fn set_account_password(
+        &self,
+        Parameters(params): Parameters<SetAccountPasswordParams>,
+    ) -> Result<CallToolResult, McpError> {
+        use crate::handlers::admin_directory::ResetRefused;
+        let named = params.compromised_revoke_key_ids.as_deref();
+        let done = crate::handlers::admin_directory::reset_password(
+            &self.state,
+            &self.operator,
+            "via management mcp",
+            &params.address.to_ascii_lowercase(),
+            &params.password,
+            named,
+        )
+        .await;
+        match done {
+            Ok(done) => Ok(result(serde_json::json!({
+                "ok": true, "sessions_revoked": done.sessions_revoked,
+                "agent_keys_revoked": done.agent_keys_revoked, "app_passwords_revoked": done.app_passwords_revoked
+            }))),
+            Err(ResetRefused::Weak(_)) => Err(McpError::invalid_params(
+                "the new password does not meet the password rules",
+                None,
+            )),
+            Err(ResetRefused::KeyListChanged(keys)) => Err(McpError::invalid_request(
+                "key_list_changed",
+                Some(serde_json::json!({ "keys": keys })),
+            )),
+            Err(ResetRefused::Status(s)) => Err(McpError::internal_error(
+                format!("set_account_password: {s}"),
+                None,
+            )),
+        }
+    }
+
+    #[tool(
+        description = "List the account's agent key IDs and recorded use times before a compromise reset."
+    )]
+    async fn list_account_agent_keys(
+        &self,
+        Parameters(p): Parameters<AddressParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let rows = admin_directory::list_account_agent_keys(
+            self.recent,
+            State(self.state.clone()),
+            Path(p.address),
+        )
+        .await
+        .map_err(refused)?;
+        Ok(result(rows.0))
+    }
+}

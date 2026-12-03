@@ -1,5 +1,6 @@
 //! Stateless MCP for a recently verified instance operator. Each JSON-RPC
 //! request passes the same cookie, origin and CSRF checks as a management write.
+mod accounts;
 mod config;
 mod directory;
 mod distribution;
@@ -32,6 +33,7 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 struct ManagementTools {
+    recent: RecentManagement,
     state: Arc<WebState>,
     operator: ManagementAdministrator,
     headers: HeaderMap,
@@ -194,6 +196,7 @@ impl ManagementTools {
             + Self::directory_router()
             + Self::distribution_router()
             + Self::config_router()
+            + Self::accounts_router()
     }
 }
 
@@ -207,12 +210,13 @@ impl ServerHandler for ManagementTools {
 }
 
 pub(crate) async fn handle(
-    _: RecentManagement,
+    recent: RecentManagement,
     State(state): State<Arc<WebState>>,
     Extension(operator): Extension<ManagementAdministrator>,
     req: Request,
 ) -> Response {
     let tools = ManagementTools {
+        recent,
         state,
         operator,
         headers: req.headers().clone(),

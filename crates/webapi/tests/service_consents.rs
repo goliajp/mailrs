@@ -7,7 +7,7 @@ mod management;
 #[path = "live/operator.rs"]
 mod operator;
 use kevy_client::Connection;
-use mailrs_core_sidestate::installation::{self, administrators::Administrator, services};
+use mailrs_core_sidestate::installation::{self, administrators::current_owner, services};
 use reqwest::Method;
 use serde_json::json;
 
@@ -22,7 +22,8 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
     }
     let live = live::start(&url).await;
     let mut db = Connection::connect(&url).unwrap();
-    let admin = Administrator::from(installation::initialize(&mut db, "operator").unwrap());
+    installation::initialize(&mut db, "operator").unwrap();
+    let admin = current_owner(&mut db).unwrap();
     let service = uuid::Uuid::new_v4().to_string();
     services::create(&mut db, &admin, &service, "Mail helper").unwrap();
     let address = "owner@example.test";

@@ -74,8 +74,8 @@ Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery qu
 | create_account | admin.accounts | Create account (onboarding). Auto-joins domain's default user group |
 | remove_account | admin.accounts | Remove account (offboarding). It can no longer sign in, its sessions and agent keys stop working, and new mail to the address is refused unless an alias or catch-all takes it. Everything else it owned (mail, settings, aliases to it, group memberships) is kept for the retention period, 30 days unless the server sets another, and then purged |
 | restore_account | super administrator | Undo `remove_account` before the purge: the account comes back with its mail, settings and memberships. `parked` names which deletion to restore when the address was deleted more than once |
-| set_account_password | admin.accounts | Reset an account's password (argon2 hashed) and sign its sessions out; with `compromised_revoke_key_ids` (all of the account's key ids) every agent key is revoked too |
-| list_account_agent_keys | admin.accounts | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
+| set_account_password | recent instance administrator at /api/management/mcp | Reset an account's password (argon2 hashed) and sign its sessions out; with `compromised_revoke_key_ids` (all of the account's key ids) every agent key is revoked too |
+| list_account_agent_keys | recent instance administrator at /api/management/mcp | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
 | list_outbound_paused | recent instance administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
 | resume_outbound_paused | recent instance administrator | Lift a pause: `held` is `send` or `discard` |
 | get_account_send_as | admin.accounts | The addresses an account was granted to send as. Its own address and its email groups need no grant and are not listed |

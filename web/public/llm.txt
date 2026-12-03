@@ -24,7 +24,7 @@ Use tools/list to discover the tools on each transport.
 **Senders and pushes:** reclassify_sender, undo_sender_correction, list_sender_rules, list_callback_numbers, set_sender_rule, delete_sender_rule, get_notify_settings, set_notify_settings, set_sender_notify, set_thread_notify, notify_stats, list_important_contacts, set_important_contact, accept_senders
 **Labels:** list_labels, create_label, update_label, delete_label, label_thread, unlabel_thread
 **Drafts & Templates:** list_drafts, save_draft, delete_draft, list_templates, save_template, delete_template, list_signatures, save_signature, delete_signature
-**Accounts:** list_accounts, create_account, remove_account, restore_account, set_account_password, list_account_agent_keys, get_account_send_as, set_account_send_as, get_account_forwards, set_account_forwards
+**Accounts:** list_accounts, create_account, remove_account, restore_account, get_account_send_as, set_account_send_as, get_account_forwards, set_account_forwards
 **Permissions:** list_groups, get_account_permissions, get_my_permissions, add_account_to_group, remove_account_from_group
 **Webhooks:** list_webhooks, create_webhook, delete_webhook
 **Mailbox scheduling:** list_own_scheduled, cancel_scheduled, reschedule_scheduled
@@ -36,6 +36,7 @@ Use POST /api/management/mcp for installation settings, greylist rules, distribu
 **Domains:** list_domains, add_domain, remove_domain
 **Aliases:** list_aliases_admin, add_alias, remove_alias
 **Email Groups:** list_email_groups, create_email_group, delete_email_group, get_email_group_members, add_email_group_member, remove_email_group_member
+**Account credentials:** set_account_password, list_account_agent_keys
 **Installation settings:** get_system_config, set_system_config, reset_system_config
 **Greylist:** list_greylist_local, greylist_local_add, greylist_local_remove
 **Management delivery queue:** get_queue, list_admin_queue, list_failed_outbound, list_scheduled_outbound, list_outbound_paused, resume_outbound_paused, retry_queue_message
