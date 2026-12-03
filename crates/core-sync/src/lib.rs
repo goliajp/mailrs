@@ -98,10 +98,10 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     let mut report = SyncReport::default();
 
     // ── 1. accounts (address + display_name + password hash) ─────────
-    let accounts = src.list_accounts().await?;
-    let dst_accounts = dst.list_accounts().await?;
-    identities::check_transfer(&accounts.items, &dst_accounts.items)?;
-    for a in &accounts.items {
+    let accounts = src.migration_inventory().await?.accounts;
+    let dst_accounts = dst.migration_inventory().await?.accounts;
+    identities::check_transfer(&accounts, &dst_accounts)?;
+    for a in &accounts {
         sync_account(src, dst, a, opts).await?;
         report.accounts += 1;
     }
@@ -124,7 +124,7 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     }
 
     // ── 3. per-user threads + messages ───────────────────────────────
-    for a in &accounts.items {
+    for a in &accounts {
         sync_user_threads(src, dst, &a.address, opts, &mut report).await?;
     }
 
@@ -136,9 +136,12 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     // because a real run is being told to make the destination match and this
     // would be noise.
     if opts.dry_run {
-        let on_src: HashSet<&str> = accounts.items.iter().map(|a| a.address.as_str()).collect();
+        let on_src: HashSet<&str> = accounts
+            .accounts
+            .iter()
+            .map(|a| a.address.as_str())
+            .collect();
         report.accounts_only_on_dst = dst_accounts
-            .items
             .iter()
             .filter(|a| !on_src.contains(a.address.as_str()))
             .count() as u64;

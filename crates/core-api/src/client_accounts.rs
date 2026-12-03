@@ -311,6 +311,14 @@ impl Client {
             .await
     }
 
+    pub async fn migration_inventory(&self) -> ApiResult<method::admin::MigrationInventory> {
+        self.get_authed(
+            "/v1/admin/accounts?migration_inventory=true".into(),
+            "migration_inventory",
+        )
+        .await
+    }
+
     /// GET /v1/admin/domains — list all
     pub async fn list_domains(&self) -> ApiResult<method::admin::DomainListResponse> {
         self.get_authed("/v1/admin/domains".to_string(), "list_domains")

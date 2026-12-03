@@ -70,8 +70,23 @@ pub async fn account_with_hash<S: AccountStore>(
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct DirectoryQuery {
+    #[serde(default)]
+    migration_inventory: bool,
+}
+
 /// GET /v1/admin/accounts
-pub async fn list_accounts<S: AccountStore>(State(state): State<Arc<S>>) -> Response {
+pub async fn list_accounts<S: AccountStore>(
+    State(state): State<Arc<S>>,
+    Query(query): Query<DirectoryQuery>,
+) -> Response {
+    if query.migration_inventory {
+        return match state.migration_accounts().await {
+            Ok(accounts) => Json(adm::MigrationInventory { accounts }).into_response(),
+            Err(error) => failed(error, ""),
+        };
+    }
     match state.accounts().await {
         Ok(items) => Json(adm::AccountListResponse { items }).into_response(),
         Err(e) => failed(e, ""),
@@ -151,7 +166,7 @@ pub async fn import_account<S: AccountStore>(
         Err(e) => failed(e, &req.address),
         Ok(None) => {
             // A restored directory may predate the reverse identity index.
-            match state.accounts().await {
+            match state.migration_accounts().await {
                 Err(e) => return failed(e, &req.address),
                 Ok(rows)
                     if rows.iter().any(|row| {

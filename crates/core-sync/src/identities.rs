@@ -4,10 +4,10 @@ use std::collections::HashSet;
 
 pub async fn backfill_identities(client: &Client, dry_run: bool) -> Result<String, String> {
     let rows = client
-        .list_accounts()
+        .migration_inventory()
         .await
         .map_err(|e| e.to_string())?
-        .items;
+        .accounts;
     let mut principals = HashSet::new();
     let mut mailboxes = HashSet::new();
     let mut record = |identity: AccountIdentity| {

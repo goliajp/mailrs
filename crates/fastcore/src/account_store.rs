@@ -61,6 +61,48 @@ impl AccountStore for FastcoreState {
         Ok(items)
     }
 
+    async fn migration_accounts(&self) -> StoreResult<Vec<AccountWire>> {
+        use mailrs_mailbox_kevy::keys::ACCOUNT_PREFIX;
+        use std::collections::BTreeSet;
+        let indexed: BTreeSet<_> = self.mailbox.list_account_addresses()?.into_iter().collect();
+        let mut actual = BTreeSet::new();
+        let mut items = Vec::new();
+        let keys = self
+            .mailbox
+            .store_ref()
+            .keys_iter(Some(b"mailrs:account:*"));
+        for key in keys {
+            let address = std::str::from_utf8(
+                key.strip_prefix(ACCOUNT_PREFIX)
+                    .ok_or_else(|| StoreError("unexpected account key".into()))?,
+            )
+            .map_err(|_| StoreError("non-UTF8 account key".into()))?;
+            if let Some(owner) = address.strip_suffix(":perms") {
+                if !indexed.contains(owner) {
+                    return Err(StoreError(format!(
+                        "permissions without indexed account at {owner}"
+                    )));
+                }
+                continue;
+            }
+            let row = self
+                .account(address)
+                .await?
+                .ok_or_else(|| StoreError(format!("missing account blob at {address}")))?;
+            if row.public.address != address || !actual.insert(address.to_owned()) {
+                return Err(StoreError(format!("inconsistent account at {address}")));
+            }
+            items.push(row.public);
+        }
+        if actual != indexed {
+            return Err(StoreError(
+                "account index and mailbox directory disagree".into(),
+            ));
+        }
+        items.sort_unstable_by(|a, b| a.address.cmp(&b.address));
+        Ok(items)
+    }
+
     async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<bool> {
         let blob = serde_json::json!({
             "identity": new.identity,
@@ -264,6 +306,40 @@ fn apply(obj: &mut Map<String, Value>, patch: AccountPatch<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn migration_inventory_fails_on_damaged_or_unindexed_accounts() {
+        let state = crate::tests::fresh_state();
+        let address = "migration@example.test";
+        let row = NewAccount {
+            identity: mailrs_core_api::method::admin::AccountIdentity::generate(),
+            address,
+            domain: "example.test",
+            display_name: "Migration",
+            password_hash: "",
+            created_at: 1,
+            quota_bytes: 1024,
+        };
+        assert!(state.insert_account(&row).await.unwrap());
+        assert_eq!(state.migration_accounts().await.unwrap().len(), 1);
+        let store = state.mailbox.store_ref();
+        let key = mailrs_mailbox_kevy::keys::account(address);
+        let original = state.mailbox.get_account_blob(address).unwrap().unwrap();
+        store
+            .hset(
+                key.as_bytes(),
+                &[(b"blob".as_slice(), b"broken".as_slice())],
+            )
+            .unwrap();
+        assert!(state.accounts().await.unwrap().is_empty());
+        assert!(state.migration_accounts().await.is_err());
+        state.mailbox.delete_account(address).unwrap();
+        store
+            .hset(key.as_bytes(), &[(b"blob".as_slice(), original.as_bytes())])
+            .unwrap();
+        assert!(state.accounts().await.unwrap().is_empty());
+        assert!(state.migration_accounts().await.is_err());
+    }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn independent_edits_to_the_same_account_survive() {

@@ -51,6 +51,11 @@ pub trait AccountStore: NetKevy {
 
     fn accounts(&self) -> impl Future<Output = StoreResult<Vec<AccountWire>>> + Send;
 
+    /// Enumerate authoritative records for an offline migration, failing on any unreadable row.
+    fn migration_accounts(&self) -> impl Future<Output = StoreResult<Vec<AccountWire>>> + Send {
+        self.accounts()
+    }
+
     /// Make the account, its domain if the store keeps domains, and an empty
     /// permission set if it keeps those beside the account. Return false if
     /// another account already occupies this address.

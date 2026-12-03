@@ -80,6 +80,12 @@ pub struct LoginPrincipal {
 
 pub const PATH_ENSURE_ACCOUNT_IDENTITY: &str = "/v1/admin/accounts/{address}/identity";
 
+/// The distinct response field makes an older core ignoring the inventory query fail closed.
+#[derive(Serialize, Deserialize)]
+pub struct MigrationInventory {
+    pub accounts: Vec<super::AccountWire>,
+}
+
 pub const PATH_IMPORT_ACCOUNT: &str = "/v1/admin/accounts:import";
 
 #[derive(Serialize, Deserialize)]
