@@ -66,6 +66,7 @@ final class MacFlowTests: XCTestCase {
         app.launch()
         let address = app.textFields["mac.signin.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 15))
+        attachWindow("Mac sign in")
         address.click()
         address.typeKey("a", modifierFlags: .command)
         address.typeText(mailbox)
