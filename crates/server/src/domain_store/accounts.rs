@@ -55,7 +55,8 @@ impl DomainStore {
             .collect()
     }
 
-    pub async fn add_account(
+    #[cfg(test)]
+    pub(crate) async fn add_account(
         &self,
         address: &str,
         domain: &str,
