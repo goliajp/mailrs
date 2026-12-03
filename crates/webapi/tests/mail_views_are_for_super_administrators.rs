@@ -109,13 +109,13 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
             .unwrap(),
         expected
     );
-    let latest = as_root
-        .tool("get_audit_log", serde_json::json!({"limit":1}))
+    let latest = operator
+        .mcp_tool(&live, "get_audit_log", serde_json::json!({"limit":1}))
         .await
         .unwrap();
     assert_eq!(latest["entries"].as_array().unwrap().len(), 1);
-    let empty = as_root
-        .tool("get_audit_log", serde_json::json!({"limit":0}))
+    let empty = operator
+        .mcp_tool(&live, "get_audit_log", serde_json::json!({"limit":0}))
         .await
         .unwrap();
     assert_eq!(empty["entries"], serde_json::json!([]));
@@ -139,6 +139,8 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     for (name, args) in [
         ("list_admin_queue", &empty),
         ("get_queue", &empty),
+        ("get_audit_log", &empty),
+        ("list_auth_events", &empty),
         ("retry_queue_message", &serde_json::json!({"id":"995"})),
         ("list_failed_outbound", &empty),
         ("list_scheduled_outbound", &empty),
@@ -167,6 +169,32 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
             .await
             .unwrap()["pending"],
         1
+    );
+    let events = operator
+        .mcp_tool(
+            &live,
+            "list_auth_events",
+            serde_json::json!({"account":SUPER,"channel":"web"}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        events["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["account"] == SUPER),
+        "{events}"
+    );
+    assert!(
+        operator
+            .mcp_tool(
+                &live,
+                "list_auth_events",
+                serde_json::json!({"source":"not-an-ip"})
+            )
+            .await
+            .is_err()
     );
     let retry = |id: &str| serde_json::json!({"id":id});
     let terminal = operator

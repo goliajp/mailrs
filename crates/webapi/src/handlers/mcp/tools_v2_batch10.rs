@@ -8,8 +8,7 @@ use rmcp::{tool, tool_router};
 
 use super::MailrsMcpService;
 use super::params::{
-    AccountForwardsParams, AccountSendAsParams, AuthEventsParams, SetAccountForwardsParams,
-    SetAccountSendAsParams,
+    AccountForwardsParams, AccountSendAsParams, SetAccountForwardsParams, SetAccountSendAsParams,
 };
 
 #[tool_router(router = tool_router_v2_batch10, vis = "pub")]
@@ -142,26 +141,6 @@ impl MailrsMcpService {
             })?;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "ok": true }).to_string(),
-        )]))
-    }
-
-    #[tool(
-        description = "Sign-in attempts on every way in (web, verify, IMAP, POP3, SMTP, ManageSieve, DAV, API keys), newest first, filtered by account, source address, outcome, channel and time (super administrators only). Each fact has occurred_at, account, source_ip, channel, credential, result and, for keys, key_id."
-    )]
-    async fn list_auth_events(
-        &self,
-        Parameters(params): Parameters<AuthEventsParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        let query: mailrs_auth_guard::events::Query = serde_json::to_value(&params)
-            .and_then(serde_json::from_value)
-            .map_err(|e| McpError::invalid_params(format!("list_auth_events: {e}"), None))?;
-        self.require_super(&user).await?;
-        let items = crate::handlers::admin_auth_events::auth_events(query)
-            .await
-            .map_err(|code| McpError::internal_error(format!("list_auth_events: {code}"), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "items": items }).to_string(),
         )]))
     }
 }

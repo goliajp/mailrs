@@ -28,7 +28,7 @@ Config for Claude Code or any MCP client:
 }
 ```
 
-Use POST /api/management/mcp for mail audit, delivery queue and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant. Use tools/list on each transport to discover its current tools.
+Use POST /api/management/mcp for audit and sign-in logs, mail audit, delivery queues and the ops daemon. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant. Use tools/list on each transport to discover its current tools.
 
 ### Email Operations
 
@@ -148,8 +148,8 @@ Use POST /api/management/mcp for mail audit, delivery queue and ops daemon tools
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| get_audit_log | super administrator | Retrieve recent audit log entries with optional limit |
-| list_auth_events | super administrator | Sign-in attempts on every way in, newest first, filtered by account, source, result (ok, bad-password, locked, mfa-required, mfa-failed, …), channel (web, verify, imap, pop3, smtp, managesieve, dav, api-key) and time; kept 90 days |
+| get_audit_log | recent instance administrator | Retrieve recent audit log entries with optional limit |
+| list_auth_events | recent instance administrator | Sign-in attempts on every way in, newest first, filtered by account, source, result (ok, bad-password, locked, mfa-required, mfa-failed, …), channel (web, verify, imap, pop3, smtp, managesieve, dav, api-key) and time; kept 90 days |
 | audit_list_conversations | recent instance administrator | List conversations for any account (admin read across user mailboxes) |
 | audit_read_thread | recent instance administrator with a thread grant | Read the authorized thread in the specified mailbox |
 

@@ -1,5 +1,6 @@
 //! Stateless MCP for a recently verified instance operator. Each JSON-RPC
 //! request passes the same cookie, origin and CSRF checks as a management write.
+mod logs;
 mod queue;
 
 use super::mcp_ops_params::{
@@ -184,7 +185,7 @@ impl ManagementTools {
 
 impl ManagementTools {
     fn tools() -> rmcp::handler::server::router::tool::ToolRouter<Self> {
-        Self::audit_ops_router() + Self::queue_router()
+        Self::audit_ops_router() + Self::queue_router() + Self::logs_router()
     }
 }
 

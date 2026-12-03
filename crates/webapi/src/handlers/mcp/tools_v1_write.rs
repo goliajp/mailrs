@@ -363,26 +363,4 @@ impl MailrsMcpService {
         );
         Ok(ok_result())
     }
-
-    #[tool(description = "Read the admin audit log, newest first (super administrator only).")]
-    async fn get_audit_log(
-        &self,
-        Parameters(params): Parameters<AuditQueryParams>,
-    ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_super(&user).await?;
-        let rows = crate::handlers::admin_audit::newest_rows(params.limit)
-            .map_err(|_| McpError::internal_error("audit read failed", None))?;
-        let items: Vec<serde_json::Value> = rows
-            .into_iter()
-            .filter_map(|v| serde_json::from_slice(&v).ok())
-            .map(|mut row| {
-                crate::handlers::admin_audit::mask_json_row(&mut row);
-                row
-            })
-            .collect();
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "entries": items }).to_string(),
-        )]))
-    }
 }

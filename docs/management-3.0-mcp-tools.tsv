@@ -28,7 +28,6 @@ delete_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 get_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_account_permissions	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
 get_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
-get_audit_log	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 get_categories	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 get_email_group_members	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs	/mcp
 get_fraud_verdict	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
@@ -45,7 +44,6 @@ label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
 list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
 list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_aliases_admin	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
-list_auth_events	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 list_callback_numbers	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 list_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_domains	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
@@ -127,6 +125,8 @@ get_ops_history	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/
 set_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 end_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 set_ops_maintenance	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+get_audit_log	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/logs.rs	/api/management/mcp
+list_auth_events	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/logs.rs	/api/management/mcp
 get_queue	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
 retry_queue_message	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
 list_admin_queue	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
