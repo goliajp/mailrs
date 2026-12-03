@@ -3562,9 +3562,17 @@
             }
           },
           "403": {
-            "description": "admin.greylist required"
+            "description": "Instance administrator scope required"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "addGreylistLocal",
@@ -3597,12 +3605,30 @@
             "description": "Invalid kind/list/value (non-canonical CIDR, malformed email, etc.)"
           },
           "403": {
-            "description": "admin.greylist required"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "409": {
             "description": "(kind, value) already exists on the other list — delete first to move"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/greylist/local-lists/{id}": {
@@ -3621,6 +3647,14 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3628,12 +3662,20 @@
             "description": "Removed"
           },
           "403": {
-            "description": "admin.greylist required"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "404": {
             "description": "Entry not found"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/groups": {

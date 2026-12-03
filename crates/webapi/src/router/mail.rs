@@ -484,13 +484,4 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/email-groups/{id}",
             delete(handlers::complete::delete_email_group),
         )
-        .route(
-            "/api/admin/greylist/local-lists",
-            get(handlers::complete::list_greylist_local)
-                .post(handlers::complete::create_greylist_entry),
-        )
-        .route(
-            "/api/admin/greylist/local-lists/{id}",
-            delete(handlers::complete::delete_greylist_entry),
-        )
 }

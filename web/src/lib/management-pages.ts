@@ -43,6 +43,7 @@ export const managementPages = [
   '/admin/protocol-sign-ins',
   '/admin/overview',
   '/admin/monitor',
+  '/admin/greylist',
   '/admin/screening',
   '/admin/recall-batches',
   '/admin/dmarc',

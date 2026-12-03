@@ -97,9 +97,12 @@ impl MailrsMcpService {
         let user = self.require_user()?.to_string();
         self.require_route(&user, "/api/admin/greylist/local-lists/{id}")
             .await?;
-        crate::handlers::complete::delete_greylist_entry(Path(params.id.to_string()))
-            .await
-            .map_err(|c| map_status(c, "greylist_local_remove"))?;
+        let deleted =
+            with_kevy(|c| crate::handlers::complete::delete_entry(c, &params.id.to_string()))
+                .map_err(|c| map_status(c, "greylist_local_remove"))?;
+        if !deleted {
+            return Err(map_status(StatusCode::NOT_FOUND, "greylist_local_remove"));
+        }
         crate::handlers::audit::record(&user, "greylist.remove", &params.id.to_string(), "via mcp");
         Ok(ok_result())
     }

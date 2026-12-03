@@ -439,6 +439,15 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/accounts/{address}/groups",
             get(handlers::admin::list_account_groups),
         )
+        .route(
+            "/api/admin/greylist/local-lists",
+            get(handlers::complete::list_greylist_local)
+                .post(handlers::complete::create_greylist_entry),
+        )
+        .route(
+            "/api/admin/greylist/local-lists/{id}",
+            delete(handlers::complete::delete_greylist_entry),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

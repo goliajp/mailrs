@@ -585,6 +585,64 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         .status(),
         404
     );
+    let lists = "/api/admin/greylist/local-lists";
+    let rule = json!({"kind":"domain","list":"black","value":"grey-test.invalid"});
+    assert_eq!(get(lists, &cookie).await.unwrap().status(), 403);
+    assert_eq!(
+        post(lists, &cookie, csrf, rule.clone())
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        post(lists, owner_cookie, "", rule.clone())
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    let row = post(lists, owner_cookie, owner_csrf, rule)
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert_eq!(row["created_by"], owner["id"]);
+    let entries = get(lists, owner_cookie)
+        .await
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert!(entries["items"].as_array().unwrap().contains(&row));
+    let remove_url = format!("{}{lists}/{}", live.base, row["id"].as_i64().unwrap());
+    for (session, proof, status) in [
+        (&cookie[..], csrf, 403),
+        (owner_cookie, "", 403),
+        (owner_cookie, owner_csrf, 204),
+        (owner_cookie, owner_csrf, 404),
+    ] {
+        assert_eq!(
+            live.http
+                .delete(&remove_url)
+                .header("origin", origin)
+                .header("cookie", session)
+                .header("x-mailrs-admin-csrf", proof)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            status
+        );
+    }
+    assert!(
+        live.audit_facts("greylist.add")
+            .iter()
+            .any(|r| r["actor"] == owner["id"] && r["target"] == "grey-test.invalid")
+    );
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await

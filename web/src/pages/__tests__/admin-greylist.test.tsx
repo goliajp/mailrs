@@ -72,6 +72,7 @@ describe('<AdminGreylist />', () => {
     const calls = stub({
       'DELETE /api/admin/greylist/local-lists/not-junk%3Aa%40b.c': null,
       'GET /api/admin/greylist/local-lists': ENTRIES,
+      'GET /api/management/session': { csrf_token: 'management-proof' },
     })
     renderAt()
     const row = (await screen.findByText('a@b.c')).closest('tr') as HTMLElement
@@ -125,6 +126,7 @@ describe('<AdminGreylist />', () => {
   it('adds an entry with the same body as before', async () => {
     const calls = stub({
       'GET /api/admin/greylist/local-lists': ENTRIES,
+      'GET /api/management/session': { csrf_token: 'management-proof' },
       'POST /api/admin/greylist/local-lists': { id: 8 },
     })
     renderAt()

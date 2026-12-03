@@ -16,7 +16,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/dmarc': 'management-session',
   '/admin/domains': 'admin.domains',
   '/admin/email-groups': 'admin.accounts',
-  '/admin/greylist': 'admin.greylist',
+  '/admin/greylist': 'management-session',
   '/admin/groups': 'admin.groups',
   '/admin/mail-audit': 'super',
   '/admin/mock': 'admin.system_config',

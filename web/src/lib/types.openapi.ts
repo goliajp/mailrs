@@ -12808,7 +12808,14 @@ export interface operations {
                     "application/json": components["schemas"]["GreylistLocalEntry"][];
                 };
             };
-            /** @description admin.greylist required */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance administrator scope required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12820,7 +12827,9 @@ export interface operations {
     addGreylistLocal: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12846,7 +12855,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description admin.greylist required */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12865,7 +12881,9 @@ export interface operations {
     removeGreylistLocal: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 id: number;
             };
@@ -12880,7 +12898,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description admin.greylist required */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

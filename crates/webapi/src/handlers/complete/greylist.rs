@@ -17,8 +17,8 @@ use axum::{
 };
 
 use super::{next_id, now_secs};
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 use mailrs_core_sidestate::keys::admin::{
     GREYLIST_LOCAL_LISTS as GL_KEY, GREYLIST_LOCAL_LISTS_COUNTER as GL_CTR,
@@ -154,7 +154,7 @@ pub async fn list_greylist_local() -> Result<Json<serde_json::Value>, StatusCode
 }
 
 pub async fn create_greylist_entry(
-    Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<CreateGreylistRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let kind = normalise_kind(&req.kind).ok_or(StatusCode::BAD_REQUEST)?;
@@ -163,6 +163,7 @@ pub async fn create_greylist_entry(
     if value.is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
+    audit::record_required(&operator.id, "greylist.add.requested", value, list)?;
     let row = with_kevy(|c| {
         insert_entry(
             c,
@@ -171,10 +172,11 @@ pub async fn create_greylist_entry(
                 list,
                 value,
                 note: req.note.as_deref(),
-                created_by: &user,
+                created_by: &operator.id,
             },
         )
     })?;
+    audit::record(&operator.id, "greylist.add", value, list);
     Ok(Json(row))
 }
 
@@ -184,10 +186,15 @@ pub(crate) fn delete_entry(c: &mut kevy_client::Connection, id: &str) -> std::io
 }
 
 /// `id` is the hash field the list returned, numeric or not.
-pub async fn delete_greylist_entry(Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    if !with_kevy(move |c| delete_entry(c, &id))? {
+pub async fn delete_greylist_entry(
+    Extension(operator): Extension<ManagementAdministrator>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    audit::record_required(&operator.id, "greylist.remove.requested", &id, "")?;
+    if !with_kevy(|c| delete_entry(c, &id))? {
         return Err(StatusCode::NOT_FOUND);
     }
+    audit::record(&operator.id, "greylist.remove", &id, "");
     Ok(StatusCode::NO_CONTENT)
 }
 
