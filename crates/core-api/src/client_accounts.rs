@@ -326,6 +326,16 @@ impl Client {
         self.get_authed(path, "login_active").await
     }
 
+    /// Credential binding for a mailbox session. Requesting status_only also
+    /// ensures an older core can only return its boolean status response.
+    pub async fn login_principal(&self, address: &str) -> ApiResult<method::admin::LoginPrincipal> {
+        let path = format!(
+            "/v1/admin/accounts/{}/credentials?status_only=true&include_identity=true",
+            Self::enc(address)
+        );
+        self.get_authed(path, "login_principal").await
+    }
+
     /// GET /v1/admin/aliases:local — every alias currently in fastcore.
     pub async fn list_local_aliases(&self) -> ApiResult<serde_json::Value> {
         self.get_authed("/v1/admin/aliases:local".to_string(), "list_local_aliases")

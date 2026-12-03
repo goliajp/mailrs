@@ -42,6 +42,8 @@ fn on_net<S: AccountStore, T>(
 pub struct CredentialQuery {
     #[serde(default)]
     status_only: bool,
+    #[serde(default)]
+    include_identity: bool,
 }
 
 /// GET /v1/admin/accounts/{address}/credentials — sign-in and principal checks.
@@ -56,6 +58,11 @@ pub async fn account_with_hash<S: AccountStore>(
         Ok(false) => {}
     }
     match state.account(&address).await {
+        Ok(Some(a)) if query.status_only && query.include_identity => Json(adm::LoginPrincipal {
+            active: a.public.active,
+            identity: a.public.identity,
+        })
+        .into_response(),
         Ok(Some(a)) if query.status_only => Json(a.public.active).into_response(),
         Ok(Some(a)) => Json(a).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),

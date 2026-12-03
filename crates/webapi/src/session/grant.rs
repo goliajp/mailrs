@@ -112,7 +112,9 @@ impl Held {
 
     /// Whether this connection may stay open.
     pub async fn still_valid(&self, state: &WebState) -> bool {
-        if super::active_principal(state, &self.user).await.is_err() {
+        if !matches!(self.grant, Grant::Session(_))
+            && super::active_principal(state, &self.user).await.is_err()
+        {
             return false;
         }
         match &self.grant {
@@ -125,9 +127,13 @@ impl Held {
                 .ok()
                 .and_then(Result::ok)
                 .flatten();
-                current
-                    .and_then(|raw| serde_json::from_slice::<super::SessionBlob>(&raw).ok())
-                    .is_some_and(|s| s.address.eq_ignore_ascii_case(&self.user))
+                let Some(session) =
+                    current.and_then(|raw| serde_json::from_slice::<super::SessionBlob>(&raw).ok())
+                else {
+                    return false;
+                };
+                session.address.eq_ignore_ascii_case(&self.user)
+                    && session.check_principal(state).await.is_ok()
             }
             Grant::AgentKey { index, id, scopes } => {
                 super::resolve_agent_index(index.clone(), false)

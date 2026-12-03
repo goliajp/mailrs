@@ -292,6 +292,7 @@ pub(crate) async fn issue_session(
         "address": acct.public.address,
         "display_name": acct.public.display_name,
         "permissions": perms_obj,
+        "identity": acct.public.identity,
         "created_at_unix": now,
         "last_seen_unix": now,
         "ip": origin.ip,

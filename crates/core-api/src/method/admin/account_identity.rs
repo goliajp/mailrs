@@ -45,3 +45,10 @@ impl AccountIdentity {
         }
     }
 }
+
+/// Public credential binding returned to an edge revalidating a mailbox session.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LoginPrincipal {
+    pub active: bool,
+    pub identity: Option<AccountIdentity>,
+}

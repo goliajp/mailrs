@@ -42,6 +42,8 @@ pub use scopes::{
 /// display_name here; permissions are re-fetched via core_client.
 #[derive(Debug, Deserialize)]
 struct SessionBlob {
+    #[serde(default)]
+    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
     address: String,
     #[serde(default)]
     display_name: String,
@@ -179,6 +181,7 @@ async fn resolve_agent_index(index_key: String, record_use: bool) -> Option<Agen
 /// not count: what asks this (linking a sign-in method) would turn a key
 /// into a way to sign in as its owner.
 pub async fn resolve_session_user_from_headers(
+    state: &WebState,
     headers: &HeaderMap,
 ) -> Option<(String, confirm::SessionRef)> {
     let token = extract_token(headers)?;
@@ -186,19 +189,27 @@ pub async fn resolve_session_user_from_headers(
         return None;
     }
     let session = confirm::SessionRef(mailrs_core_sidestate::keys::session::session_ref(&token));
-    resolve_session(token).await.map(|s| (s.address, session))
+    authorized_session(state, token)
+        .await
+        .ok()
+        .map(|s| (s.address, session))
 }
 
 /// The signed-in browser session behind a request that the auth middleware
 /// does not cover, such as a WebSocket upgrade. Same token sources as the
 /// middleware; a browser sends the session cookie on a same-origin upgrade,
 /// so nothing has to be put in the URL. Agent keys do not count.
-pub async fn resolve_session_user(headers: &HeaderMap) -> Option<(String, TokenSource)> {
-    let (token, source) = extract_token_with_source(headers)?;
+pub async fn resolve_session_user(
+    state: &WebState,
+    headers: &HeaderMap,
+) -> Result<(String, TokenSource), StatusCode> {
+    let (token, source) = extract_token_with_source(headers).ok_or(StatusCode::UNAUTHORIZED)?;
     if token.starts_with(AGENT_KEY_PREFIX) {
-        return None;
+        return Err(StatusCode::UNAUTHORIZED);
     }
-    resolve_session(token).await.map(|s| (s.address, source))
+    authorized_session(state, token)
+        .await
+        .map(|s| (s.address, source))
 }
 
 /// The check every WebSocket upgrade makes. An upgrade is a GET, so the
@@ -217,23 +228,32 @@ pub fn websocket_origin_ok(headers: &HeaderMap, source: TokenSource) -> bool {
 /// the MCP handler uses it to populate its per-session task-local. Only an
 /// `Authorization` header counts: no browser page uses MCP, and a cookie
 /// would let any page the user visits call it.
-pub async fn resolve_auth_from_headers(headers: &HeaderMap) -> Option<AgentAuth> {
-    let (token, source) = extract_token_with_source(headers)?;
+pub async fn resolve_auth_from_headers(
+    state: &WebState,
+    headers: &HeaderMap,
+) -> Result<Option<AgentAuth>, StatusCode> {
+    let Some((token, source)) = extract_token_with_source(headers) else {
+        return Ok(None);
+    };
     if source != TokenSource::Header {
-        return None;
+        return Ok(None);
     }
     if token.starts_with(AGENT_KEY_PREFIX) {
-        return resolve_agent_key(token).await;
+        let auth = resolve_agent_key(token).await;
+        if let Some(auth) = &auth {
+            active_principal(state, &auth.user).await?;
+        }
+        return Ok(auth);
     }
-    let session = resolve_session(token.clone()).await?;
-    Some(AgentAuth {
+    let session = authorized_session(state, token.clone()).await?;
+    Ok(Some(AgentAuth {
         user: session.address,
         scopes: Vec::new(),
         key_id: None,
         session: Some(confirm::SessionRef(
             mailrs_core_sidestate::keys::session::session_ref(&token),
         )),
-    })
+    }))
 }
 
 /// Where a request's credential came from. Only the cookie needs CSRF
@@ -348,6 +368,27 @@ fn renew_session(
     }
 }
 
+async fn authorized_session(state: &WebState, token: String) -> Result<SessionBlob, StatusCode> {
+    let session = resolve_session(token)
+        .await
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    session.check_principal(state).await?;
+    Ok(session)
+}
+
+impl SessionBlob {
+    async fn check_principal(&self, state: &WebState) -> Result<(), StatusCode> {
+        use mailrs_core_api::error::CoreApiError;
+        match state.core.login_principal(&self.address).await {
+            Ok(principal) if principal.active && principal.identity == self.identity => Ok(()),
+            Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
+                Err(StatusCode::UNAUTHORIZED)
+            }
+            Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+        }
+    }
+}
+
 /// A persisted token can outlive its account or an old address migration.
 pub(crate) async fn active_principal(state: &WebState, address: &str) -> Result<(), StatusCode> {
     use mailrs_core_api::error::CoreApiError;
@@ -438,15 +479,7 @@ pub async fn session_auth_middleware(
         return Ok(next.run(req).await);
     }
 
-    let session = match resolve_session(token.clone()).await {
-        Some(s) => s,
-        None => {
-            tracing::debug!(reason = "session_miss", path = %req.uri().path(), "request rejected");
-            return Err(StatusCode::UNAUTHORIZED);
-        }
-    };
-
-    active_principal(&state, &session.address).await?;
+    let session = authorized_session(&state, token.clone()).await?;
     let by_cookie = token_source == TokenSource::Cookie;
     // the token cookie is (re)issued whenever it is missing, refusals
     // included, so a session from before CSRF checks gets one on first use

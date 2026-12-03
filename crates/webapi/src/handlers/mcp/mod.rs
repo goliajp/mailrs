@@ -226,18 +226,16 @@ pub async fn mcp_auth_middleware(
     mut req: axum::http::Request<axum::body::Body>,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    let auth = crate::session::resolve_auth_from_headers(req.headers()).await;
+    let auth = match crate::session::resolve_auth_from_headers(&state, req.headers()).await {
+        Ok(auth) => auth,
+        Err(status) => return status.into_response(),
+    };
     if auth.is_none()
         && req
             .headers()
             .contains_key(axum::http::header::AUTHORIZATION)
     {
         return axum::http::StatusCode::UNAUTHORIZED.into_response();
-    }
-    if let Some(auth) = &auth
-        && let Err(status) = crate::session::active_principal(&state, &auth.user).await
-    {
-        return axum::response::IntoResponse::into_response(status);
     }
     // a send-only key has no tool it may call
     if auth

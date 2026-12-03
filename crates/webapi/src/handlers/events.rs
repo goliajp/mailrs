@@ -42,10 +42,7 @@ pub async fn ws_events(
     headers: axum::http::HeaderMap,
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let (address, source) = crate::session::resolve_session_user(&headers)
-        .await
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-    crate::session::active_principal(&state, &address).await?;
+    let (address, source) = crate::session::resolve_session_user(&state, &headers).await?;
     if !crate::session::websocket_origin_ok(&headers, source) {
         return Err(StatusCode::FORBIDDEN);
     }

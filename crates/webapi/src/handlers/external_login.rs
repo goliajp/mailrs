@@ -194,16 +194,7 @@ pub async fn settle(
     key: &str,
     identity: mailrs_oauth_client::ExternalIdentity,
 ) -> axum::response::Response {
-    let signed_in = match crate::session::resolve_session_user_from_headers(headers).await {
-        Some((address, session))
-            if crate::session::active_principal(state, &address)
-                .await
-                .is_ok() =>
-        {
-            Some((address, session))
-        }
-        _ => None,
-    };
+    let signed_in = crate::session::resolve_session_user_from_headers(state, headers).await;
     let (iss, sub) = (identity.issuer.clone(), identity.subject.clone());
     let linked = with_kevy(move |c| {
         mailrs_core_sidestate::families::identity_link::account_for(c, &iss, &sub)
