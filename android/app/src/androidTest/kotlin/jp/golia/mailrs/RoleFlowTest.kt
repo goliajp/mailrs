@@ -1,11 +1,18 @@
 package jp.golia.mailrs
 
+import android.app.Instrumentation
+import android.content.ComponentName
+import android.content.Intent
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,9 +62,36 @@ class RoleFlowTest : MailrsUiTest() {
         signedInAs("managed")
         openSettings()
         scrollToTag("management.console", "the independent console was not offered")
-        expectBrowserDestination("https://operator.example.test/admin/login") {
-            compose.onNodeWithTag("management.console").performClick()
+        val console = "https://operator.example.test/admin/login"
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val resolved = automation.executeShellCommand(
+            "cmd package resolve-activity --brief -a android.intent.action.VIEW -d $console"
+        )
+        val component = ParcelFileDescriptor.AutoCloseInputStream(resolved).bufferedReader().use {
+            ComponentName.unflattenFromString(it.readLines().last().trim())
         }
+        val browser = requireNotNull(component) { "No browser resolves the management URL" }.packageName
+        val destination = AtomicReference<String>()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action == Intent.ACTION_VIEW) destination.set(intent.dataString)
+                return null
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            compose.onNodeWithTag("management.console").performClick()
+            assertEquals(console, destination.get())
+            compose.waitUntil(TIMEOUT_MS) { automation.rootInActiveWindow?.packageName == browser }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            val context = instrumentation.targetContext
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            ))
+        }
+        waitForTag("button.closeSettings", "settings did not reopen after visiting the browser")
         assertFalse("mailbox offered the operator directory", offered("admin.Accounts"))
         assertFalse("mailbox offered the operator queue", offered("admin.Queue"))
         scrollToTag("admin.Allowed", "the mailbox sender list was not offered")
