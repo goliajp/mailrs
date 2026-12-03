@@ -1,16 +1,13 @@
 # mailrs-auth-guard performance budgets
 
 Regression budgets in `tests/perf_gate.rs`. Run
-`cargo test -p mailrs-auth-guard --test perf_gate` to check.
+`cargo test --release -p mailrs-auth-guard --test perf_gate` to check.
 Run `cargo bench -p mailrs-auth-guard --bench guard` for the full
 criterion baseline.
 
 ## Path taxonomy
 
-`check` is a **per-auth-attempt warm** path. Every legitimate login
-+ every brute-force probe runs through `check` exactly once before
-the actual password verification. Sub-microsecond budgets reflect
-this: the guard should never be the bottleneck.
+These timings cover the in-memory `AuthGuard` operation before password verification. Measuring a complete sign-in also requires the shared login guard, credential verification and any second factor enabled for the account.
 
 ## Measured (criterion, M-series Mac, release, 100-sample median)
 
@@ -25,20 +22,14 @@ this: the guard should never be the bottleneck.
 
 ## Regression budgets
 
-15-30× headroom over observed P95.
+| Operation | Maximum median |
+|---|---:|
+| `check` with an empty map | 5 µs |
+| `check` for a locked source | 5 µs |
+| `record_failure` for a previously seen key | 10 µs |
+| `cleanup_stale` with 1,024 active entries | 5 ms |
 
-| Path | Budget | Observed P95 (dev) | Headroom |
-|---|---:|---:|---:|
-| `check` — empty map | 1 µs | ~50-200 ns | ~10× |
-| `check` — locked out | 2 µs | ~100-300 ns | ~10× |
-| `record_failure` — repeat | 10 µs | ~200-500 ns | ~20× |
-| `cleanup_stale` — 1k entries | 5 ms | ~100-500 µs | ~10× |
-
-## Methodology
-
-- Each test runs the path 100 times under criterion's harness.
-- Median sample asserted under the budget, not mean.
-- Budgets are wall-clock, not CPU time.
+Each release test measures elapsed wall time for 200 calls and requires the median to be strictly below the listed limit. The Criterion benchmark above produces the separate historical measurements.
 
 ## When to re-measure
 
