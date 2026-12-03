@@ -24,6 +24,9 @@ const AdminAliases = lazy(() =>
 const AdminAuditLog = lazy(() =>
   import('@/pages/admin-audit-log').then((m) => ({ default: m.AdminAuditLog }))
 )
+const AdminPasskeys = lazy(() =>
+  import('@/pages/admin-passkeys').then((m) => ({ default: m.AdminPasskeys }))
+)
 const AdminPasswordClear = lazy(() =>
   import('@/pages/admin-password-clear').then((m) => ({ default: m.AdminPasswordClear }))
 )
@@ -93,6 +96,7 @@ const pages = new Map<string, ComponentType>([
   ['/admin/mock', AdminMock],
   ['/admin/monitor', AdminMonitor],
   ['/admin/overview', AdminOverview],
+  ['/admin/passkeys', AdminPasskeys],
   ['/admin/password-clear', AdminPasswordClear],
   ['/admin/protocol-sign-ins', AdminProtocolLogins],
   ['/admin/queues', AdminQueues],

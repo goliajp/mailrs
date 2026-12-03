@@ -220,6 +220,13 @@ export const adminEn = {
   'admin.noSubject': '(no subject)',
   'admin.nShown': '{n} shown',
   'admin.open': 'Open',
+  'admin.passkeys.add': 'Add passkey',
+  'admin.passkeys.consequence': 'Sessions signed in with this passkey will end.',
+  'admin.passkeys.current': 'This session',
+  'admin.passkeys.first': 'First passkey',
+  'admin.passkeys.name': 'Passkey name',
+  'admin.passkeys.remove': 'Remove {name}?',
+  'admin.passkeys.title': 'Administrator passkeys',
   'admin.password': 'Password',
   'admin.paused.bounceLimit':
     'Mail to {count} of {total} recipients bounced today (limit {limit}%)',

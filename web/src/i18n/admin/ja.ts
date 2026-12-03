@@ -224,6 +224,13 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.noSubject': '（件名なし）',
   'admin.nShown': '{n} 件を表示',
   'admin.open': '開く',
+  'admin.passkeys.add': 'パスキーを追加',
+  'admin.passkeys.consequence': 'このパスキーでログインしたセッションは終了します。',
+  'admin.passkeys.current': 'このセッション',
+  'admin.passkeys.first': '最初のパスキー',
+  'admin.passkeys.name': 'パスキー名',
+  'admin.passkeys.remove': '{name} を削除しますか？',
+  'admin.passkeys.title': '管理者のパスキー',
   'admin.password': 'パスワード',
   'admin.paused.bounceLimit':
     '本日の宛先 {total} 件のうち {count} 件が宛先側に拒否されました（上限 {limit}%）',

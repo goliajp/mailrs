@@ -18385,6 +18385,236 @@
         }
       }
     },
+    "/api/management/passkeys": {
+      "get": {
+        "summary": "List the signed-in administrator’s passkeys",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "enrolled_at": {
+                            "type": "integer"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "enrolled_at",
+                          "current"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication or ceremony rejected."
+          },
+          "403": {
+            "description": "Required origin, CSRF or recent authentication proof is missing."
+          },
+          "503": {
+            "description": "The management store is unavailable."
+          }
+        }
+      }
+    },
+    "/api/management/passkeys/start": {
+      "post": {
+        "summary": "Begin enrolling another passkey for the signed-in administrator",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "flow": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object",
+                      "properties": {
+                        "publicKey": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "publicKey"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "flow",
+                    "options"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication or ceremony rejected."
+          },
+          "403": {
+            "description": "Required origin, CSRF or recent authentication proof is missing."
+          },
+          "503": {
+            "description": "The management store is unavailable."
+          },
+          "400": {
+            "description": "Invalid label or ceremony identifier."
+          },
+          "409": {
+            "description": "The administrator already has eight passkeys."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/management/passkeys/finish": {
+      "post": {
+        "summary": "Verify and enroll another passkey",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Authentication or ceremony rejected."
+          },
+          "403": {
+            "description": "Required origin, CSRF or recent authentication proof is missing."
+          },
+          "503": {
+            "description": "The management store is unavailable."
+          },
+          "400": {
+            "description": "Invalid label or ceremony identifier."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "flow": {
+                    "type": "string"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "flow",
+                  "credential"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/management/passkeys/{id}": {
+      "delete": {
+        "summary": "Remove one of the signed-in administrator’s passkeys",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Authentication or ceremony rejected."
+          },
+          "403": {
+            "description": "Required origin, CSRF or recent authentication proof is missing."
+          },
+          "503": {
+            "description": "The management store is unavailable."
+          },
+          "409": {
+            "description": "Removing the last passkey requires host recovery."
+          },
+          "404": {
+            "description": "This passkey is not enrolled."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/management/session": {
       "get": {
         "tags": [

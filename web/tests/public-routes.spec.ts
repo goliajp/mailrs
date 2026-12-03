@@ -771,3 +771,27 @@ test('outbound suppression removal names the address and keeps the second recipi
   await expect(row).toHaveCount(0)
   await expect(page.getByRole('row').filter({hasText: second})).toBeVisible()
 })
+
+test('a delegated operator retires their backup passkey and keeps the last key', async ({page}) => {
+  let backup = true
+  await page.route('**/api/management/session', route => route.fulfill({json:{
+    id:'regional-id', username:'regional',scope:{kind:'domains',domains:['east.test']},csrf_token:'device-proof',
+  }}))
+  const first = {id:'first',label:'',current:true,enrolled_at:42}
+  await page.route('**/api/management/passkeys', route => route.fulfill({json:{
+    items:backup ? [first,{id:'backup',label:'Office key',current:false,enrolled_at:44}] : [first],
+  }}))
+  await page.route('**/api/management/passkeys/backup', route => {
+    expect(route.request().method()).toBe('DELETE')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('device-proof')
+    backup=false
+    return route.fulfill({status:204})
+  })
+  await page.goto('/admin/passkeys')
+  await page.getByRole('row').filter({hasText:'Office key'}).getByRole('button',{name:'Delete'}).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Office key')
+  await confirm.getByRole('button',{name:'Delete'}).click()
+  await expect(page.getByRole('row').filter({hasText:'Office key'})).toHaveCount(0)
+  await expect(page.getByRole('row').filter({hasText:'First passkey'}).getByRole('button',{name:'Delete'})).toBeDisabled()
+})

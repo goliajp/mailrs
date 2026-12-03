@@ -22,6 +22,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/mock': 'admin.system_config',
   '/admin/monitor': 'super',
   '/admin/overview': 'any-admin',
+  '/admin/passkeys': 'management-session',
   '/admin/password-clear': 'super',
   '/admin/protocol-sign-ins': 'super',
   '/admin/queues': 'super',

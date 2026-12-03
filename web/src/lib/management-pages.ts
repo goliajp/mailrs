@@ -44,13 +44,14 @@ export const managementPages = [
   '/admin/monitor',
   '/admin/screening',
   '/admin/dmarc',
+  '/admin/passkeys',
   '/admin/queues',
   '/admin/suppressions',
   '/protocol',
 ] as const
 
 export function isDelegatedManagementPage(path: string) {
-  return path === '/admin/domains' || path === '/admin/aliases'
+  return path === '/admin/domains' || path === '/admin/aliases' || path === '/admin/passkeys'
 }
 
 export function isManagementPage(path: string) {

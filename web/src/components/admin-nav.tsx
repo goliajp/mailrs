@@ -118,6 +118,11 @@ export const navGroups: { items: NavItem[]; label: Key }[] = [
   {
     items: [
       {
+        icon: <KeyRound className="h-4 w-4" />,
+        label: 'admin.passkeys.title',
+        to: '/admin/passkeys',
+      },
+      {
         icon: <Settings className="h-4 w-4" />,
         label: 'admin.nav.systemConfig',
         to: '/admin/system-config',
