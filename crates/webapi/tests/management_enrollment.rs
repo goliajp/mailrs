@@ -948,12 +948,17 @@ async fn management_session(
         get("/api/admin/audit-log", &both).await.unwrap().status(),
         200
     );
-    let export = get("/api/admin/audit-log/export", &both).await.unwrap();
-    assert_eq!(export.status(), 403);
-    assert_eq!(
-        export.json::<serde_json::Value>().await.unwrap()["error"],
-        "management_reauthentication_required"
-    );
+    for path in [
+        "/api/admin/audit-log/export",
+        "/api/admin/fraud/rules/burner-domain-outreach/triggers",
+    ] {
+        let response = get(path, &both).await.unwrap();
+        assert_eq!(response.status(), 403);
+        assert_eq!(
+            response.json::<serde_json::Value>().await.unwrap()["error"],
+            "management_reauthentication_required"
+        );
+    }
     let control = live
         .http
         .post(format!("{}/api/admin/ops/maintenance", live.base))
