@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -306,6 +307,7 @@ class MailrsClient(private val store: TokenStore) {
             when {
                 response.isSuccessful -> Outcome.Ok(text)
                 response.code == 401 -> confirmRefusal(text) ?: passwordCleared(text)
+                    ?: managementRefusal(request)
                     ?: refusal(request, text)?.let { Outcome.Err(it) }
                     ?: run {
                         rejected(request)
@@ -331,6 +333,15 @@ class MailrsClient(private val store: TokenStore) {
         // the app down rather than showing a message. Found by a test
         // that built a view model with no server set.
         Outcome.Err(Texts.get(R.string.error_bad_server))
+    }
+
+    // A v3 administrator signs in independently. A refusal from that API
+    // cannot establish that the mailbox bearer has expired.
+    private fun managementRefusal(request: Request): Outcome.Err? {
+        val owner = request.tag(RequestSession::class.java)?.session ?: return null
+        val base = owner.server.toHttpUrl().encodedPath.trimEnd('/')
+        if (!request.url.encodedPath.startsWith("$base/api/admin/")) return null
+        return Outcome.Err(Texts.get(R.string.error_management_signin))
     }
 
     /**

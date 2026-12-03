@@ -334,6 +334,7 @@
     <string name="widget_nothing_unread">未読はありません</string>
     <string name="widget_sign_in">Mailrs にサインイン</string>
     <string name="error_login_shape">サインインに対するサーバーの応答をこのアプリで読み取れませんでした</string>
+    <string name="error_management_signin">続けるには管理コンソールにログインしてください。</string>
     <string name="error_signed_out">サインアウトしました。サーバーがこのセッションを拒否しました</string>
     <string name="error_confirm_required">続けるにはパスワードを入力してください</string>
     <string name="error_status">サーバーの応答：%1$s</string>

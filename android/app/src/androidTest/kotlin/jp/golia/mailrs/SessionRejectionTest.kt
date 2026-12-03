@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import jp.golia.mailrs.wire.MailList
 import jp.golia.mailrs.wire.MailrsClient
+import jp.golia.mailrs.wire.Texts
 import jp.golia.mailrs.wire.TokenStore
 import jp.golia.mailrs.wire.withSession
 import kotlinx.coroutines.CoroutineStart
@@ -91,6 +92,28 @@ class SessionRejectionTest {
             assertEquals("new@example.test", store.read()?.address)
         } finally {
             resume.countDown()
+            store.clear()
+        }
+    }
+
+    @Test
+    fun management_refusal_preserves_mailbox_until_a_mailbox_request_is_rejected() = runBlocking {
+        fixture("reset")
+        try {
+            val current = TokenStore.Session(server, "fixture", "owner@example.test")
+            store.write(current)
+            val app = MailrsClient(store)
+            var signedOut = false
+            app.onSessionRejected = { signedOut = true }
+            fixture("reject-session")
+            val failure = app.get("/api/admin/accounts") as MailrsClient.Outcome.Err
+            assertEquals(Texts.get(R.string.error_management_signin), failure.message)
+            assertFalse(signedOut)
+            assertEquals(current, store.read())
+            assertTrue(app.conversations(MailList.Inbox) is MailrsClient.Outcome.Err)
+            assertTrue(signedOut)
+        } finally {
+            fixture("reset")
             store.clear()
         }
     }
