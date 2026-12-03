@@ -127,7 +127,12 @@ export function AdminEmailGroups() {
       key: 'actions',
       cell: (g) => (
         <div className="flex justify-end gap-3 text-xs">
-          <ActionButton onClick={() => toggle(g.id)} type="button" variant="link">
+          <ActionButton
+            aria-expanded={expandedId === g.id}
+            onClick={() => toggle(g.id)}
+            type="button"
+            variant="link"
+          >
             {t(membersLabel(expandedId === g.id))}
           </ActionButton>
           <ActionButton onClick={() => setDeleteTarget(g)} type="button" variant="destructiveLink">

@@ -3,8 +3,10 @@ import { expect, test } from '@playwright/test'
 // Switch pages inside the mounted console: fresh loads alone miss scroll offsets
 // carried over from the previous list. Populated tables also exercise hidden
 // action headers, whose positioning used to widen the entire page in WebKit.
-for (const width of [390, 1024, 1530]) {
-  test(`directory navigation keeps the title and list aligned at ${width}px`, async ({ page }) => {
+for (const width of [390, 1024, 2160]) {
+  test(`directory navigation keeps the title and list aligned at ${width}px`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     const profile = {
       accessible_domains: ['example.test'],
@@ -33,6 +35,19 @@ for (const width of [390, 1024, 1530]) {
         },
       ],
       domains: [{ name: 'example.test', created_at: 1780000000 }],
+      'email-groups': [
+        {
+          id: 7,
+          address: 'support@example.test',
+          domain: 'example.test',
+          name: '客户支持',
+          description: '处理客户来信',
+          shared: true,
+        },
+      ],
+      groups: [
+        { id: 8, name: '客服组', description: '处理客户来信', is_builtin: false, domain: null },
+      ],
     }
     await page.addInitScript((auth) => {
       localStorage.setItem('mailrs_auth', JSON.stringify(auth))
@@ -42,10 +57,23 @@ for (const width of [390, 1024, 1530]) {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/me') return route.fulfill({ json: profile })
       if (path === '/api/management/session')
-        return route.fulfill({ json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'test-management' } })
+        return route.fulfill({
+          json: {
+            id: 'operator-id',
+            scope: { kind: 'instance' },
+            username: 'operator',
+            csrf_token: 'test-management',
+          },
+        })
       if (path === '/api/conversations/unseen-count')
         return route.fulfill({ json: { count: 0, inbox: 0, np: 0 } })
       if (path === '/api/mail/templates') return route.fulfill({ json: [] })
+      if (path === '/api/admin/email-groups/7/members')
+        return route.fulfill({ json: { items: ['customer-support-team@example.test'] } })
+      if (path === '/api/admin/groups/8/members')
+        return route.fulfill({ json: { members: ['customer-support-team@example.test'] } })
+      if (path === '/api/admin/permissions' || path === '/api/admin/groups/8/permissions')
+        return route.fulfill({ json: { permissions: ['mail.read'] } })
       const name = path.split('/').at(-1) as keyof typeof lists
       return route.fulfill({ json: { items: lists[name] ?? [] } })
     })
@@ -55,6 +83,8 @@ for (const width of [390, 1024, 1530]) {
       ['domains', '域名', 'example.test'],
       ['accounts', '账号', profile.address],
       ['aliases', '别名', 'team@example.test'],
+      ['email-groups', '邮件组', 'support@example.test'],
+      ['groups', '权限组', '客服组'],
       ['domains', '域名', 'example.test'],
     ]) {
       await page.locator(`a[href="/admin/${path}"]:visible`).click()
@@ -81,6 +111,18 @@ for (const width of [390, 1024, 1530]) {
           }
         }
       }
+      if (path === 'groups' || path === 'email-groups') {
+        await pane
+          .getByRole('button', { name: path === 'groups' ? '管理' : '成员', exact: true })
+          .click()
+        const members = pane.getByRole('region', { name: '成员', exact: true })
+        await expect(members.getByText('customer-support-team@example.test')).toBeInViewport({
+          ratio: 1,
+        })
+        if (width >= 768)
+          await expect(members.getByRole('button', { name: '添加成员' })).toBeDisabled()
+      }
+      await page.screenshot({ path: testInfo.outputPath(path + '.png') })
       expect(geometry).toEqual(baseline ?? geometry)
       baseline = geometry
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -140,15 +182,41 @@ for (const width of [390, 1024, 2160]) {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/me') return route.fulfill({ json: profile })
       if (path === '/api/management/session')
-        return route.fulfill({ json: { id:'operator-id',scope:{kind:'instance'},username: 'operator', csrf_token: 'test-management' } })
+        return route.fulfill({
+          json: {
+            id: 'operator-id',
+            scope: { kind: 'instance' },
+            username: 'operator',
+            csrf_token: 'test-management',
+          },
+        })
       if (path === '/api/admin/reports/pending') {
         const subject = 'long-subject-'.repeat(22)
-        return route.fulfill({ json: { items: [{
-          subject, from: 'sender@example.test', sender_domain: 'example.test',
-          reporter: profile.address, samples: [{ user: profile.address, subject, from: 'sender@example.test' }],
-          outcome: { at: 1780000000, decided_at: 0, grounds: [], inboxes: 1, message_id: 'message',
-            report_id: 'report', state: 'waiting', taken_back: 0, thread_id: 'thread', waits: ['no_ground'] },
-        }] } })
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                subject,
+                from: 'sender@example.test',
+                sender_domain: 'example.test',
+                reporter: profile.address,
+                samples: [{ user: profile.address, subject, from: 'sender@example.test' }],
+                outcome: {
+                  at: 1780000000,
+                  decided_at: 0,
+                  grounds: [],
+                  inboxes: 1,
+                  message_id: 'message',
+                  report_id: 'report',
+                  state: 'waiting',
+                  taken_back: 0,
+                  thread_id: 'thread',
+                  waits: ['no_ground'],
+                },
+              },
+            ],
+          },
+        })
       }
       if (path === '/api/admin/queues')
         return route.fulfill({
@@ -184,9 +252,10 @@ for (const width of [390, 1024, 2160]) {
     for (const area of ['admin/domains', 'settings']) {
       await page.goto('/' + area)
       const menu = page.locator('nav.section-menu')
-      const items = area === 'settings'
-        ? menu.getByRole('tab')
-        : menu.locator('a[href]:not([href="/admin/login"])')
+      const items =
+        area === 'settings'
+          ? menu.getByRole('tab')
+          : menu.locator('a[href]:not([href="/admin/login"])')
       const count = area === 'settings' ? 15 : 25
       await expect(items).toHaveCount(count)
       const paths = await items.evaluateAll((menuItems) =>
@@ -218,11 +287,13 @@ for (const width of [390, 1024, 2160]) {
         if (path === '/admin/reports') {
           const sample = body.getByText('long-subject-'.repeat(22), { exact: true })
           await expect(sample).toBeVisible()
-          expect(await sample.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+          expect(
+            await sample.evaluate((el) => el.scrollWidth - el.clientWidth)
+          ).toBeLessThanOrEqual(1)
         }
         // Lazy routes can replace a visible loading page between two separate measurements.
-        const [h, b] = await region.evaluate(el =>
-          [el.firstElementChild!, el.firstElementChild!.nextElementSibling!].map(child => {
+        const [h, b] = await region.evaluate((el) =>
+          [el.firstElementChild!, el.firstElementChild!.nextElementSibling!].map((child) => {
             const { x, y, width } = child.getBoundingClientRect()
             return { x, y, width }
           })
@@ -258,17 +329,33 @@ for (const width of [390, 1024, 2160]) {
 
 test('a delegated account directory opens without signing in to a mailbox', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.route('**/api/**', async route => {
+  await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/auth/me') return route.fulfill({ status: 401 })
-    if (path === '/api/management/session') return route.fulfill({ json: {
-      id: 'delegate', username: 'regional', csrf_token: 'delegate-proof',
-      scope: { kind: 'domains', domains: ['example.test'] },
-    } })
-    if (path === '/api/admin/accounts') return route.fulfill({ json: { items: [{
-      active: true, address: 'reader@example.test', domain: 'example.test',
-      display_name: 'Reader', quota_bytes: 1024, created_at: 1,
-    }] } })
+    if (path === '/api/management/session')
+      return route.fulfill({
+        json: {
+          id: 'delegate',
+          username: 'regional',
+          csrf_token: 'delegate-proof',
+          scope: { kind: 'domains', domains: ['example.test'] },
+        },
+      })
+    if (path === '/api/admin/accounts')
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              active: true,
+              address: 'reader@example.test',
+              domain: 'example.test',
+              display_name: 'Reader',
+              quota_bytes: 1024,
+              created_at: 1,
+            },
+          ],
+        },
+      })
     return route.fulfill({ status: 404 })
   })
   await page.goto('/admin/accounts?delete=reader%40example.test')

@@ -93,8 +93,10 @@ function DetailRow({ content, span }: { content: React.ReactNode; span: number }
   if (content === null || content === undefined) return null
   return (
     <tr className="border-border border-b last:border-0">
-      <td className="px-4 pt-1 pb-4" colSpan={span}>
-        {content}
+      <td className="p-0" colSpan={span}>
+        <div className="sticky left-0 w-[100cqi] max-w-full overflow-x-auto px-4 pt-1 pb-4">
+          {content}
+        </div>
       </td>
     </tr>
   )

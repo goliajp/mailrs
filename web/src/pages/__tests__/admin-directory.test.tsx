@@ -248,6 +248,22 @@ describe('<AdminEmailGroups />', () => {
     expect(await screen.findByText('qa@golia.jp')).toBeInTheDocument()
   })
 
+  it('lets the operator retry a failed member list and then edit it', async () => {
+    const directory = {
+      'GET /api/admin/domains': { items: [] },
+      'GET /api/admin/email-groups': { items: [TEAM] },
+    }
+    stub(directory)
+    renderPage(<AdminEmailGroups />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Members' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add member' })).toBeNull()
+    stub({ ...directory, 'GET /api/admin/email-groups/3/members': { items: ['qa@golia.jp'] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('qa@golia.jp')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeDisabled()
+  })
+
   it('deletes a group after saying its address stops reaching the members', async () => {
     const calls = stub({
       'DELETE /api/admin/email-groups/3': null,

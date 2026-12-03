@@ -15,7 +15,7 @@
  */
 export function ScrollableTable({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border-border relative overflow-x-auto rounded-lg border">
+    <div className="border-border @container relative overflow-x-auto rounded-lg border">
       <div className="min-w-[640px]">{children}</div>
     </div>
   )

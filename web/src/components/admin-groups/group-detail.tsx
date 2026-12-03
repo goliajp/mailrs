@@ -3,8 +3,9 @@ import type { GroupInfo } from './group-info'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { MemberEditor } from '@/components/admin-groups/member-editor'
 import { AdminErrorState, AdminTableSkeleton, ConfirmAction } from '@/components/admin-page'
-import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
+import { ChoiceField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -105,29 +106,15 @@ export function GroupDetail({ group }: { group: GroupInfo }) {
         </div>
       </div>
 
-      <div>
-        <h4 className="text-fg-secondary mb-2 text-xs font-medium">{t('admin.members')}</h4>
-        <div className="mb-2 flex gap-2">
-          <TextField
-            aria-label={t('admin.newMemberAddress')}
-            className="flex-1"
-            onChange={(e) => setNewMember(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAddMember()
-            }}
-            placeholder="user@example.com"
-            value={newMember}
-          />
-          <ActionButton
-            disabled={!newMember.trim() || addMember.isPending}
-            onClick={handleAddMember}
-            variant="primary"
-          >
-            {t(pendingLabel(addMember.isPending, 'admin.adding', 'admin.addMember'))}
-          </ActionButton>
-        </div>
-        <MemberList members={members} onRemove={setRemoveTarget} />
-      </div>
+      <MemberEditor
+        adding={addMember.isPending}
+        draft={newMember}
+        empty={t('admin.groups.noMembers')}
+        members={members}
+        onAdd={handleAddMember}
+        onChange={setNewMember}
+        onRemove={setRemoveTarget}
+      />
 
       {removeTarget && (
         <ConfirmAction
@@ -145,36 +132,6 @@ export function GroupDetail({ group }: { group: GroupInfo }) {
         />
       )}
     </div>
-  )
-}
-
-function MemberList({
-  members,
-  onRemove,
-}: {
-  members: string[]
-  onRemove: (address: string) => void
-}) {
-  const t = useT()
-  if (members.length === 0) {
-    return <span className="text-fg-muted text-xs">{t('admin.groups.noMembers')}</span>
-  }
-  return (
-    <ul className="divide-border divide-y text-sm">
-      {members.map((addr) => (
-        <li className="flex items-center justify-between py-1.5" key={addr}>
-          <span className="text-fg-secondary">{addr}</span>
-          <ActionButton
-            className="text-xs"
-            onClick={() => onRemove(addr)}
-            type="button"
-            variant="destructiveLink"
-          >
-            {t('admin.remove')}
-          </ActionButton>
-        </li>
-      ))}
-    </ul>
   )
 }
 
