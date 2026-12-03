@@ -28,7 +28,7 @@ function stub(state: unknown) {
       calls.push(path)
       let body: unknown = {}
       if (path === '/api/management/session') body = { csrf_token: 'proof' }
-      if (path === '/api/admin/reconcile-maildir') body = { users_scanned: 2, messages_seen: 7 }
+      if (path === '/api/admin/reconcile-maildir') body = { messages_seen: 7, users_scanned: 2 }
       if (path.startsWith(STATE)) body = state
       if (path.startsWith(HISTORY)) body = history
       return new Response(JSON.stringify(body), {

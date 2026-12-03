@@ -1,10 +1,6 @@
 import type { AdminMonitorKey } from './en'
 
 export const adminMonitorZh: Record<AdminMonitorKey, string> = {
-  'admin.monitor.countMaildir': '统计 Maildir 文件',
-  'admin.monitor.countingMaildir': '正在统计文件…',
-  'admin.monitor.maildirCount':
-    'Maildir 共有 {users} 个邮箱，cur 和 new 目录内有 {messages} 个邮件文件。',
   'admin.monitor.accepted250': '被收信服务器接受（250）',
   'admin.monitor.actionFailed': '没有完成：{message}',
   'admin.monitor.alerts': '当前告警',
@@ -17,6 +13,8 @@ export const adminMonitorZh: Record<AdminMonitorKey, string> = {
   'admin.monitor.col.since': '开始时间',
   'admin.monitor.col.state': '状态',
   'admin.monitor.col.value': '当前值',
+  'admin.monitor.countingMaildir': '正在统计文件…',
+  'admin.monitor.countMaildir': '统计 Maildir 文件',
   'admin.monitor.csp.client.androidWebview': 'Android 应用内网页',
   'admin.monitor.csp.client.desktop': '电脑浏览器',
   'admin.monitor.csp.client.mobile': '手机浏览器',
@@ -58,6 +56,8 @@ export const adminMonitorZh: Record<AdminMonitorKey, string> = {
   'admin.monitor.history': '运维记录',
   'admin.monitor.lastCycle': '最近一次完成检查：{at}，用时 {ms} 毫秒',
   'admin.monitor.lastCycleNone': '还没有完成过检查',
+  'admin.monitor.maildirCount':
+    'Maildir 共有 {users} 个邮箱，cur 和 new 目录内有 {messages} 个邮件文件。',
   'admin.monitor.maintenance': '维护状态',
   'admin.monitor.maintenanceHelp': '维护期间每条规则照常检查，通知先压住；数据有危险的照常发',
   'admin.monitor.maintenanceOff': '维护状态没有开启',

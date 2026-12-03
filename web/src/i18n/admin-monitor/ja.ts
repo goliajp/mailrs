@@ -1,10 +1,6 @@
 import type { AdminMonitorKey } from './en'
 
 export const adminMonitorJa: Record<AdminMonitorKey, string> = {
-  'admin.monitor.countMaildir': 'Maildir のファイルを集計',
-  'admin.monitor.countingMaildir': '集計中…',
-  'admin.monitor.maildirCount':
-    'Maildir にメールボックスが {users} 件あり、cur と new にメールファイルが {messages} 件あります。',
   'admin.monitor.accepted250': '受信サーバーが受け付けました（250）',
   'admin.monitor.actionFailed': '実行できませんでした：{message}',
   'admin.monitor.alerts': '現在のアラート',
@@ -17,6 +13,8 @@ export const adminMonitorJa: Record<AdminMonitorKey, string> = {
   'admin.monitor.col.since': '開始',
   'admin.monitor.col.state': '状態',
   'admin.monitor.col.value': '値',
+  'admin.monitor.countingMaildir': '集計中…',
+  'admin.monitor.countMaildir': 'Maildir のファイルを集計',
   'admin.monitor.csp.client.androidWebview': 'Android アプリ内ウェブビュー',
   'admin.monitor.csp.client.desktop': 'デスクトップのブラウザ',
   'admin.monitor.csp.client.mobile': 'モバイルのブラウザ',
@@ -62,6 +60,8 @@ export const adminMonitorJa: Record<AdminMonitorKey, string> = {
   'admin.monitor.history': '運用の履歴',
   'admin.monitor.lastCycle': '最後に完了したチェック：{at}（{ms} ミリ秒）',
   'admin.monitor.lastCycleNone': 'まだチェックは完了していません',
+  'admin.monitor.maildirCount':
+    'Maildir にメールボックスが {users} 件あり、cur と new にメールファイルが {messages} 件あります。',
   'admin.monitor.maintenance': 'メンテナンス',
   'admin.monitor.maintenanceHelp':
     'メンテナンス中もすべてのルールはチェックされますが、通知は保留されます。データが危険な場合は送られます',

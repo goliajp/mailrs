@@ -1,9 +1,5 @@
 /** Interface text of the admin monitoring page (the ops daemon); spread into the main dictionaries. */
 export const adminMonitorEn = {
-  'admin.monitor.countMaildir': 'Count Maildir files',
-  'admin.monitor.countingMaildir': 'Counting files…',
-  'admin.monitor.maildirCount':
-    'Maildir contains {users} mailboxes and {messages} message files in cur and new.',
   'admin.monitor.accepted250': 'Accepted by the receiving server (250)',
   'admin.monitor.actionFailed': 'Not done: {message}',
   'admin.monitor.alerts': 'Current alerts',
@@ -16,6 +12,8 @@ export const adminMonitorEn = {
   'admin.monitor.col.since': 'Since',
   'admin.monitor.col.state': 'State',
   'admin.monitor.col.value': 'Value',
+  'admin.monitor.countingMaildir': 'Counting files…',
+  'admin.monitor.countMaildir': 'Count Maildir files',
   'admin.monitor.csp.client.androidWebview': 'Android in-app web view',
   'admin.monitor.csp.client.desktop': 'Desktop browser',
   'admin.monitor.csp.client.mobile': 'Mobile browser',
@@ -62,6 +60,8 @@ export const adminMonitorEn = {
   'admin.monitor.history': 'the ops history',
   'admin.monitor.lastCycle': 'Last completed check: {at}, took {ms} ms',
   'admin.monitor.lastCycleNone': 'No check completed yet',
+  'admin.monitor.maildirCount':
+    'Maildir contains {users} mailboxes and {messages} message files in cur and new.',
   'admin.monitor.maintenance': 'Maintenance',
   'admin.monitor.maintenanceHelp':
     'While maintenance is on, every rule is still checked but notifications are held, except when data is in danger',

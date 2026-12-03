@@ -60,8 +60,8 @@ export function AdminMonitor() {
       {count.data && (
         <Alert role="status" variant="info">
           {t('admin.monitor.maildirCount', {
-            users: count.data.users_scanned,
             messages: count.data.messages_seen,
+            users: count.data.users_scanned,
           })}
         </Alert>
       )}
