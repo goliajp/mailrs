@@ -21,6 +21,14 @@ use crate::handlers::kevy_util::{require_admin, with_kevy};
 pub(crate) fn queue_rows(
     c: &mut kevy_client::Connection,
 ) -> std::io::Result<Vec<serde_json::Value>> {
+    let mut items = active_queue_rows(c)?;
+    items.extend(failed_rows(c)?);
+    Ok(items)
+}
+
+pub(crate) fn active_queue_rows(
+    c: &mut kevy_client::Connection,
+) -> std::io::Result<Vec<serde_json::Value>> {
     let lists = [
         ("pending", c.lrange(PENDING_IDX, 0, 99)?),
         ("retrying", c.zrange(RETRY_IDX, 0, 99)?),
@@ -37,15 +45,28 @@ pub(crate) fn queue_rows(
             let Some(blob) = c.hget(job_key(&id).as_bytes(), b"blob")? else {
                 continue;
             };
+            let Ok(number) = id.parse::<i64>() else {
+                continue;
+            };
             let Ok(serde_json::Value::Object(mut row)) = serde_json::from_slice(&blob) else {
                 continue;
             };
-            row.remove("message_data_b64");
+            // Only scalar metadata belongs in the administrative view. New
+            // storage fields stay private until explicitly added here.
+            row.retain(|field, value| match field.as_str() {
+                "sender" | "recipient" | "kind" | "account" => value.is_string(),
+                "original_sender" | "last_error" | "send_id" => {
+                    value.is_string() || value.is_null()
+                }
+                "attempts" | "created_at" | "updated_at" | "last_attempt_at" => value.is_i64(),
+                "next_retry" | "scheduled_at" => value.is_i64() || value.is_null(),
+                _ => false,
+            });
+            row.insert("id".into(), number.into());
             row.insert("status".into(), label.into());
             items.push(serde_json::Value::Object(row));
         }
     }
-    items.extend(failed_rows(c)?);
     Ok(items)
 }
 

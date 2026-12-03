@@ -97,6 +97,26 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     let mut db = kevy_client::Connection::connect(KEVY).unwrap();
     mailrs_core_sidestate::families::audit::append(&mut db, SUPER, "test.audit", SUPER, "", 1)
         .unwrap();
+    use mailrs_core_sidestate::families::outbound::{PENDING_IDX, job_key};
+    let job = br#"{"sender":"sender@example.test","message_data_b64":"private","future_payload":"private","last_error":{"body":"private"}}"#;
+    db.hset(job_key("889").as_bytes(), &[(b"blob" as &[u8], &job[..])])
+        .unwrap();
+    db.lpush(PENDING_IDX, &[b"889"]).unwrap();
+    let (status, queue) = live
+        .call(Method::GET, "/api/admin/queues", &root, None)
+        .await;
+    assert_eq!(status, 200);
+    let mut expected =
+        serde_json::json!({"items":[{"id":889,"sender":"sender@example.test","status":"pending"}]});
+    assert_eq!(queue, expected);
+    expected["items"][0]["id"] = "889".into();
+    assert_eq!(
+        as_root
+            .tool("list_admin_queue", serde_json::json!({}))
+            .await
+            .unwrap(),
+        expected
+    );
     let latest = as_root
         .tool("get_audit_log", serde_json::json!({"limit":1}))
         .await
