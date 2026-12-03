@@ -949,3 +949,51 @@ test('the mailbox webhook table keeps the saved sender and thread filters', asyn
   await expect(row.getByRole('cell',{name:'filtered@example.test'})).toBeVisible()
   await expect(row.getByRole('cell',{name:'thread-345'})).toBeVisible()
 })
+
+test('an administrator saves authenticator backup codes and removes the factor after sign-in', async ({ page }) => {
+  const first = { id: 'key', label: 'Desk', current: true, enrolled_at: 42 }
+  const backup = 'a'.repeat(32)
+  const second = 'b'.repeat(32)
+  let enabled = false
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'regional-id', username: 'regional', scope: {kind: 'domains', domains: ['east.test']}, csrf_token: 'admin-proof',
+  }}))
+  await page.route('**/api/management/passkeys', route => route.fulfill({json: {items: [first], totp_enabled: enabled}}))
+  await page.route('**/api/management/authenticator/*', route => {
+    const req = route.request()
+    expect(req.method()).toBe('POST')
+    expect(req.headers()['x-mailrs-admin-csrf']).toBe('admin-proof')
+    expect(req.headers().authorization).toBeUndefined()
+    switch (new URL(req.url()).pathname.split('/').pop()) {
+      case 'start':
+        return route.fulfill({json: {flow: 'test-flow', secret: 'TESTSETUPKEY'}})
+      case 'finish':
+        expect(req.postDataJSON()).toEqual({code: '123456', flow: 'test-flow'})
+        enabled = true
+        return route.fulfill({json: {backup_codes: [backup, second]}})
+      case 'remove':
+        expect(req.postDataJSON()).toEqual({code: backup})
+        enabled = false
+        return route.fulfill({status: 204})
+      default:
+        throw new Error('Unexpected authenticator operation')
+    }
+  })
+  await page.goto('/admin/passkeys')
+  const panel = page.getByRole('region', {name: 'Authenticator app'})
+  await panel.getByRole('button', {name: 'Set up authenticator'}).click()
+  await expect(panel).toContainText('TESTSETUPKEY')
+  await panel.getByLabel('Authenticator or backup code').fill('123456')
+  await panel.getByRole('button', {name: 'Confirm enrollment'}).click()
+  await expect(panel.locator('pre')).toHaveText(backup + '\n' + second)
+  await expect(panel).not.toContainText('TESTSETUPKEY')
+  await panel.getByRole('link', {name: 'Sign in with passkey'}).click()
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&passkeys$/)
+  await expect(page.getByLabel('Authenticator or backup code (if enrolled)')).toBeVisible()
+  await page.goto('/admin/passkeys')
+  await expect(panel.locator('pre')).toHaveCount(0)
+  await panel.getByLabel('Authenticator or backup code').fill(backup)
+  await panel.getByRole('button', {name: 'Disable authenticator'}).click()
+  await expect(page).toHaveURL(/\/admin\/login\?reauth&passkeys$/)
+  expect(enabled).toBe(false)
+})
