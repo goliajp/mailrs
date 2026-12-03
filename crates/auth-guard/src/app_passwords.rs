@@ -349,14 +349,24 @@ pub fn check(
     if let Some(id) = verify(c, account, input, now)? {
         return Ok(Check::AppPassword(id));
     }
+    Ok(if allows_account_password(c, account, default)? {
+        Check::TryAccountPassword
+    } else {
+        Check::AppOnly
+    })
+}
+
+/// Recheck the same per-account rule for an already authenticated protocol connection.
+pub fn allows_account_password(
+    c: &mut Connection,
+    account: &str,
+    default: Policy,
+) -> io::Result<bool> {
     let effective = match policy(c, account)? {
         Policy::Inherit => default,
         p => p,
     };
-    Ok(match effective {
-        Policy::AppOnly => Check::AppOnly,
-        _ => Check::TryAccountPassword,
-    })
+    Ok(effective != Policy::AppOnly)
 }
 
 #[cfg(test)]

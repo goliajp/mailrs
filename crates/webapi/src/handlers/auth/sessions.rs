@@ -34,7 +34,7 @@ struct Stored {
 pub struct SessionView {
     pub id: String,
     pub created_at: i64,
-    /// When it was last used, to ten minutes; its creation when never since.
+    /// When it was last used, or its creation time before the first use.
     pub last_seen: i64,
     pub ip: String,
     pub user_agent: String,
@@ -58,25 +58,45 @@ pub(crate) fn list_id_of_token(token: &str) -> String {
     list_id(&session_ref(token))
 }
 
+/// GETEX on an authenticated request extends the deadline by exactly one
+/// session lifetime. Reading the deadline here leaves the credential untouched.
+fn owner_sessions(
+    c: &mut kevy_client::Connection,
+    user: &str,
+) -> std::io::Result<Vec<(String, Stored)>> {
+    let now = chrono::Utc::now().timestamp();
+    let lifetime = crate::session::SESSION_TTL_SECS as i64;
+    list_sessions(c, user)?
+        .into_iter()
+        .map(|(reference, blob)| {
+            let mut stored: Stored = serde_json::from_slice(&blob).unwrap_or_default();
+            let key = mailrs_core_sidestate::keys::session::session_key_by_ref(&reference);
+            let remaining = c.ttl_ms(key.as_bytes())?;
+            if (0..=lifetime * 1000).contains(&remaining) {
+                let seen = now - (lifetime * 1000 - remaining) / 1000;
+                stored.last_seen_unix = stored.last_seen_unix.max(seen);
+            }
+            Ok((reference, stored))
+        })
+        .collect()
+}
+
 pub async fn list(
     State(_state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<SessionView>>, StatusCode> {
     let current = current_ref(&headers).unwrap_or_default();
-    let rows = with_kevy(move |c| list_sessions(c, &user))?;
+    let rows = with_kevy(move |c| owner_sessions(c, &user))?;
     let mut out: Vec<SessionView> = rows
         .into_iter()
-        .map(|(reference, blob)| {
-            let s: Stored = serde_json::from_slice(&blob).unwrap_or_default();
-            SessionView {
-                id: list_id(&reference),
-                created_at: s.created_at_unix,
-                last_seen: s.last_seen_unix.max(s.created_at_unix),
-                ip: s.ip,
-                user_agent: s.user_agent,
-                current: reference == current,
-            }
+        .map(|(reference, s)| SessionView {
+            id: list_id(&reference),
+            created_at: s.created_at_unix,
+            last_seen: s.last_seen_unix.max(s.created_at_unix),
+            ip: s.ip,
+            user_agent: s.user_agent,
+            current: reference == current,
         })
         .collect();
     out.sort_by_key(|s| std::cmp::Reverse(s.last_seen));
@@ -88,11 +108,11 @@ fn find(
     c: &mut kevy_client::Connection,
     user: &str,
     id: &str,
-) -> std::io::Result<Option<(String, Vec<u8>)>> {
+) -> std::io::Result<Option<(String, Stored)>> {
     if id.len() != ID_LEN {
         return Ok(None);
     }
-    Ok(list_sessions(c, user)?
+    Ok(owner_sessions(c, user)?
         .into_iter()
         .find(|(r, _)| r.starts_with(id)))
 }
@@ -107,8 +127,7 @@ fn ip_prefix(ip: &str) -> String {
 
 /// One audit line's detail for an ended session: which it was and where it
 /// came from, never anything that signs in.
-fn ended_detail(reference: &str, blob: &[u8]) -> String {
-    let s: Stored = serde_json::from_slice(blob).unwrap_or_default();
+fn ended_detail(reference: &str, s: &Stored) -> String {
     let ua: String = s.user_agent.chars().take(120).collect();
     format!(
         "id={} created={} last_used={} ip={} ua={}",
@@ -120,7 +139,7 @@ fn ended_detail(reference: &str, blob: &[u8]) -> String {
     )
 }
 
-fn audit_ended(user: &str, reference: &str, blob: &[u8]) {
+fn audit_ended(user: &str, reference: &str, blob: &Stored) {
     let id = list_id(reference);
     crate::handlers::audit::record(
         user,
@@ -164,7 +183,7 @@ pub async fn end_others(
     let who = user.clone();
     let ended = with_kevy(move |c| {
         let mut gone = Vec::new();
-        for (reference, blob) in list_sessions(c, &who)? {
+        for (reference, blob) in owner_sessions(c, &who)? {
             if reference != current && end_session_by_ref(c, &who, &reference)? {
                 gone.push((reference, blob));
             }
@@ -190,13 +209,12 @@ mod tests {
 
     #[test]
     fn an_ended_session_is_described_without_its_token() {
-        let blob = serde_json::to_vec(&Stored {
+        let blob = Stored {
             created_at_unix: 100,
             last_seen_unix: 200,
             ip: "114.17.3.4".into(),
             user_agent: "curl/8.7.1".into(),
-        })
-        .unwrap();
+        };
         let reference = "0123456789abcdef0123456789abcdef";
         assert_eq!(
             ended_detail(reference, &blob),

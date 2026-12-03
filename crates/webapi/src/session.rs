@@ -31,13 +31,11 @@ pub mod csrf;
 pub mod grant;
 mod legacy;
 mod scopes;
-mod seen;
 use legacy::move_legacy_session;
 use scopes::agent_scopes_allow;
 pub use scopes::{
     AgentScopes, is_known_scope, masked_only, mock_ns_restriction, send_only, validate_agent_scopes,
 };
-use seen::seen_now;
 
 /// `session:<token>` blob — fields webapi reads. `permissions` is
 /// already serialized by the monolith but we only need the address +
@@ -108,12 +106,15 @@ pub struct AgentKey {
 /// prod is diagnosable from logs (`agent_key_miss` /
 /// `agent_key_legacy_index` / `agent_key_revoked`).
 async fn resolve_agent_key(token: String) -> Option<AgentAuth> {
+    resolve_agent_index(crate::agent_key_index::index_key(&token), true).await
+}
+
+async fn resolve_agent_index(index_key: String, record_use: bool) -> Option<AgentAuth> {
     // Pooled: this ran on every request carrying an `mk_` key and opened a
     // TCP connection each time. `crate::kevy_pool` keeps eight and hands one
     // out; the URL lives in the pool, so it is no longer threaded in here.
     tokio::task::spawn_blocking(move || -> std::io::Result<Option<AgentAuth>> {
         crate::kevy_pool::with_conn(move |client| {
-            let index_key = crate::agent_key_index::index_key(&token);
             let Some(raw) = client.get(index_key.as_bytes())? else {
                 tracing::debug!(reason = "agent_key_miss", "agent key rejected");
                 return Ok(None);
@@ -158,7 +159,7 @@ async fn resolve_agent_key(token: String) -> Option<AgentAuth> {
                 tracing::warn!(reason = "agent_key_unscoped", user = %index.user, id = index.id, "agent key rejected");
                 return Ok(None);
             }
-            if let Err(e) = crate::agent_key_usage::note_use(client, &index.user, index.id, now.timestamp()) {
+            if record_use && let Err(e) = crate::agent_key_usage::note_use(client, &index.user, index.id, now.timestamp()) {
                 tracing::warn!(error = %e, user = %index.user, "agent key use not recorded");
             }
             Ok(Some(AgentAuth {
@@ -312,18 +313,8 @@ async fn resolve_session(token: String) -> Option<SessionBlob> {
     let raw = tokio::task::spawn_blocking(move || -> std::io::Result<Option<Vec<u8>>> {
         crate::kevy_pool::with_conn(move |client| {
             let key = session_key(&token);
-            let bytes = client.get(key.as_bytes())?;
-            if let Some(blob) = &bytes {
-                let ttl = std::time::Duration::from_secs(SESSION_TTL_SECS);
-                match seen_now(blob) {
-                    // the owner's list shows when it was last used; written
-                    // at most every ten minutes, renewed every time
-                    Some(updated) => client.set_with_ttl(key.as_bytes(), &updated, ttl)?,
-                    None => {
-                        let _ = client.expire(key.as_bytes(), ttl);
-                    }
-                }
-                return Ok(bytes);
+            if let Some(bytes) = renew_session(client, key.as_bytes())? {
+                return Ok(Some(bytes));
             }
             move_legacy_session(client, &token)
         })
@@ -332,6 +323,29 @@ async fn resolve_session(token: String) -> Option<SessionBlob> {
     .ok()?
     .ok()??;
     serde_json::from_slice::<SessionBlob>(&raw).ok()
+}
+
+/// GETEX renews only a live credential. In particular, refreshing last use
+/// cannot write an old session back after another connection has revoked it.
+fn renew_session(
+    client: &mut kevy_client::Connection,
+    key: &[u8],
+) -> std::io::Result<Option<Vec<u8>>> {
+    use kevy_client::{Connection, Reply};
+    if let Connection::Embedded(store) = client {
+        return Ok(store.getex(key, std::time::Duration::from_secs(SESSION_TTL_SECS))?);
+    }
+    let ttl = SESSION_TTL_SECS.to_string();
+    match client
+        .pipeline(|p| {
+            p.cmd(&[b"GETEX", key, b"EX", ttl.as_bytes()]);
+        })?
+        .pop()
+    {
+        Some(Reply::Bulk(bytes)) => Ok(Some(bytes)),
+        Some(Reply::Nil) => Ok(None),
+        _ => Err(std::io::Error::other("session refresh failed")),
+    }
 }
 
 /// A persisted token can outlive its account or an old address migration.

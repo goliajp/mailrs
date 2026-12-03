@@ -50,7 +50,7 @@ pub async fn ws_events(
         return Err(StatusCode::FORBIDDEN);
     }
     let user = normalized_user(&address).ok_or(StatusCode::UNAUTHORIZED)?;
-    let held = crate::session::grant::Held::from_headers(&user, &headers)
+    let held = crate::session::grant::Held::from_headers(&user, &headers, None)
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let bus = get_or_init_bus(state.clone()).await;
     Ok(ws.on_upgrade(move |socket| handle_ws(socket, bus, user, state, held)))
@@ -99,7 +99,7 @@ async fn handle_ws(
             ev = rx.recv() => match ev {
                 Ok(text) => {
                     if addressed_to(&text, &user)
-                        && sender.send(Message::Text(text.into())).await.is_err()
+                        && (!held.still_valid(&state).await || sender.send(Message::Text(text.into())).await.is_err())
                     {
                         return;
                     }

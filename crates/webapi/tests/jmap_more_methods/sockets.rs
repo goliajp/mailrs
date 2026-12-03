@@ -106,6 +106,30 @@ pub(super) async fn websocket(live: &live::Live, alice: &str) {
     let r = next_json(&mut ws, 10).await.expect("an error");
     assert_eq!(r["@type"], "RequestError", "{r}");
 
+    live.confirm(alice, "pw").await;
+    let (status, key) = live
+        .call(
+            reqwest::Method::POST,
+            "/api/agent/keys",
+            alice,
+            Some(json!({"name":"push reader","scopes":["mail:read"]})),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let reader = format!("Bearer {}", key["secret"].as_str().unwrap());
+    let mut push_only = upgrade(live, ("authorization", &reader), None, true)
+        .await
+        .unwrap();
+    push_only
+        .send(send(json!({"@type":"Request","id":"scope","using":USING,
+        "methodCalls":[["Core/echo",{},"0"]]})))
+        .await
+        .unwrap();
+    let refused = next_json(&mut push_only, 10).await.unwrap();
+    assert_eq!(refused["status"], 403);
+    assert_eq!(refused["requestId"], "scope");
+    push_only.close(None).await.unwrap();
+
     // push: a change made over HTTP arrives on the socket
     ws.send(send(
         json!({ "@type": "WebSocketPushEnable", "dataTypes": null }),

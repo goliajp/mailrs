@@ -133,6 +133,7 @@ pub(super) fn types_of(raw: Option<&str>) -> Vec<&'static str> {
 pub async fn eventsource(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    held: crate::session::grant::Held,
     Query(params): Query<Params>,
 ) -> Response {
     let Some(slot) = Slot::take_push(&user, MAX_CONNECTIONS) else {
@@ -145,7 +146,7 @@ pub async fn eventsource(
     let bus = crate::handlers::events::get_or_init_bus(state.clone())
         .await
         .subscribe();
-    let ctx = Ctx::new(state, user, None);
+    let ctx = Ctx::new(state.clone(), user, None);
     let mut check = tokio::time::interval(CHECK);
     check.set_missed_tick_behavior(MissedTickBehavior::Skip);
     // RFC 8620 §7.3: 0 is no pings; the server may raise a small interval
@@ -171,9 +172,10 @@ pub async fn eventsource(
         let event = c.next().await?;
         Some((Ok::<_, std::convert::Infallible>(event), c))
     });
-    Sse::new(stream)
+    let response = Sse::new(stream)
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
-        .into_response()
+        .into_response();
+    crate::session::grant::guard_stream(response, held, state)
 }
 
 #[cfg(test)]

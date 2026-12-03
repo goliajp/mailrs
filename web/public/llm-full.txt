@@ -11,6 +11,8 @@ Mock mailbox examples use mock.example.org. Use the domain configured by the adm
 Endpoint: https://mail.example.org/mcp
 Transport: Streamable HTTP (MCP protocol 2025-03-26)
 
+An invalid, expired or revoked bearer credential returns HTTP 401. Existing authenticated event streams recheck the credential before forwarding data and every five seconds while idle. A change of credential or scopes requires a new MCP session.
+
 Config for Claude Code or any MCP client:
 ```json
 {
@@ -1501,10 +1503,11 @@ websocket, and Fastmail's maskedemail.
   starts `StateChange` pushes. A browser's cookie upgrade must come from this
   site's page
 - Credentials only in the `Authorization` header or the session cookie,
-  never in the URL. An open socket (this one and `/api/events`) is closed
-  within a minute of its session signing out, the password changing, its app
-  password or agent key being revoked, or the account being removed;
-  reconnect and call `Email/changes` with the state you held
+  never in the URL. Both JMAP transports and the mailbox event socket recheck
+  the credential before sending data and every five seconds while idle. An idle
+  connection does not extend the mailbox session. WebSocket Request frames
+  require permission to call POST /jmap/api/. After signing in again, reconnect
+  and call `Email/changes` with the previous state.
 
 ## 4. Webhooks
 

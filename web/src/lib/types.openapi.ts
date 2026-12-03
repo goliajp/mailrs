@@ -3561,7 +3561,7 @@ export interface paths {
         };
         /**
          * JMAP over WebSocket (RFC 8887)
-         * @description Upgrade with the `jmap` subprotocol (required). Text frames carry `Request` objects, answered with `Response` (or `RequestError`) carrying the same `requestId`; `WebSocketPushEnable` (optional `dataTypes`, `pushState`) starts `StateChange` pushes with `pushState`, `WebSocketPushDisable` stops them. Same login as /jmap/api/; an upgrade the session cookie authenticates must come from one of this site's pages (Origin), and Basic credentials are refused from another site's page. At most 8 push connections per account, shared with /jmap/eventsource/. Credentials come from the Authorization header or the session cookie only, never from the URL. Every 20 seconds the connection checks that what signed it in still works (the session, agent key or app password not revoked, the password unchanged, the account still there) and closes with 1008 when not. A request over maxSizeRequest or maxCallsInRequest gets the same error as over HTTP and the connection is closed with 1009.
+         * @description Upgrade with the `jmap` subprotocol (required). Text frames carry `Request` objects, answered with `Response` (or `RequestError`) carrying the same `requestId`; `WebSocketPushEnable` (optional `dataTypes`, `pushState`) starts `StateChange` pushes with `pushState`, `WebSocketPushDisable` stops them. Same login as /jmap/api/; an upgrade the session cookie authenticates must come from one of this site's pages (Origin), and Basic credentials are refused from another site's page. At most 8 push connections per account, shared with /jmap/eventsource/. Credentials come from the Authorization header or the session cookie only, never from the URL. The server rechecks credentials before processing request frames, before sending data and every five seconds while idle. A key needs the same permission as POST /jmap/api/ to send Request frames. A revoked or expired credential closes the socket with 1008. A request over maxSizeRequest or maxCallsInRequest gets the same error as over HTTP and the connection is closed with 1009.
          */
         get: {
             parameters: {
@@ -18388,7 +18388,7 @@ export interface operations {
                         /** @description First 16 hex characters of a hash of the session's token; names it, cannot sign in */
                         id?: string;
                         created_at?: number;
-                        /** @description Last used, to ten minutes */
+                        /** @description Unix time of the most recent authenticated use */
                         last_seen?: number;
                         ip?: string;
                         user_agent?: string;

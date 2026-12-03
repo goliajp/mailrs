@@ -56,6 +56,16 @@ async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
         assert_eq!(me(t.clone()).await, 200, "works before the delete");
     }
 
+    let mut stream = live.mcp(&alice_key).await.open_stream().await;
+    assert_eq!(stream.status(), 200);
+    let mut jmap_stream = live
+        .http
+        .get(format!("{}/jmap/eventsource/?ping=5", live.base))
+        .bearer_auth(&alice_key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(jmap_stream.status(), 200);
     let (status, _) = live
         .call(
             Method::DELETE,
@@ -66,12 +76,24 @@ async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
         .await;
     assert_eq!(status, 204);
 
+    tokio::time::timeout(std::time::Duration::from_secs(12), async {
+        while stream.chunk().await.unwrap().is_some() {}
+        while jmap_stream.chunk().await.unwrap().is_some() {}
+    })
+    .await
+    .expect("revoking the credential closes MCP and JMAP event streams");
     for t in [&alice, &alice_second, &alice_key] {
         assert_eq!(me(t.clone()).await, 401, "alice's credentials are gone");
     }
-    let mut mcp = live.mcp(&alice_key).await;
-    let refused = mcp.tool("get_my_permissions", serde_json::json!({})).await;
-    assert!(refused.is_err(), "MCP sees no caller: {refused:?}");
+    let refused = live
+        .http
+        .get(format!("{}/mcp", live.base))
+        .bearer_auth(&alice_key)
+        .header("accept", "text/event-stream")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 401);
     for t in [&bob, &bob_key] {
         assert_eq!(me(t.clone()).await, 200, "bob's are untouched");
     }

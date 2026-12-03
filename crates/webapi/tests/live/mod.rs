@@ -221,6 +221,18 @@ impl Mcp<'_> {
         req
     }
 
+    pub async fn open_stream(&self) -> reqwest::Response {
+        self.live
+            .http
+            .get(format!("{}/mcp", self.live.base))
+            .bearer_auth(&self.bearer)
+            .header("accept", "text/event-stream")
+            .header("mcp-session-id", self.session.as_ref().unwrap())
+            .send()
+            .await
+            .expect("open MCP event stream")
+    }
+
     async fn notify(&self, method: &str) {
         let res = self
             .post(serde_json::json!({ "jsonrpc": "2.0", "method": method }))

@@ -227,6 +227,13 @@ pub async fn mcp_auth_middleware(
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let auth = crate::session::resolve_auth_from_headers(req.headers()).await;
+    if auth.is_none()
+        && req
+            .headers()
+            .contains_key(axum::http::header::AUTHORIZATION)
+    {
+        return axum::http::StatusCode::UNAUTHORIZED.into_response();
+    }
     if let Some(auth) = &auth
         && let Err(status) = crate::session::active_principal(&state, &auth.user).await
     {
@@ -247,6 +254,17 @@ pub async fn mcp_auth_middleware(
     if let Err(status) = binding.open(req.headers_mut()) {
         return status.into_response();
     }
+    let observer = match &auth {
+        Some(a) => match crate::session::grant::Held::from_headers(
+            &a.user,
+            req.headers(),
+            a.key_id.map(|id| (id, a.scopes.as_slice())),
+        ) {
+            Some(held) => Some(held),
+            None => return axum::http::StatusCode::UNAUTHORIZED.into_response(),
+        },
+        None => None,
+    };
     let identity = auth
         .map(|a| McpIdentity {
             session: a.session,
@@ -257,6 +275,16 @@ pub async fn mcp_auth_middleware(
     let mut response = MCP_AUTH_USER.scope(identity, next.run(req)).await;
     if let Err(status) = binding.seal(response.headers_mut()) {
         return status.into_response();
+    }
+    if let Some(observer) = observer
+        && response
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(';').next())
+            == Some("text/event-stream")
+    {
+        return crate::session::grant::guard_stream(response, observer, state);
     }
     response
 }

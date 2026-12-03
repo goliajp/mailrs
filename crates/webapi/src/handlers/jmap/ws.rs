@@ -91,18 +91,10 @@ pub async fn websocket(
     scopes: Option<Extension<crate::session::AgentScopes>>,
     key: Option<Extension<crate::session::AgentKey>>,
     session: Option<Extension<crate::session::confirm::SessionRef>>,
-    held: Option<Extension<Held>>,
+    held: Held,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    // what let it in, asked again for as long as it stays open
-    let held = match held {
-        Some(Extension(h)) => Some(h),
-        None => Held::from_headers(&user, &headers),
-    };
-    let Some(held) = held else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
     if !origin_allowed(&headers, &csrf::config().origins) {
         return (StatusCode::FORBIDDEN, "not from this site").into_response();
     }
@@ -200,7 +192,13 @@ impl Conn {
             let pushing = self.push.is_some();
             let out = tokio::select! {
                 msg = stream.next() => match msg {
-                    Some(Ok(Message::Text(t))) => self.answer(t.as_bytes()).await,
+                    Some(Ok(Message::Text(t))) => {
+                        if !self.held.still_valid(&self.state).await {
+                            let _ = sink.send(close(1008, "signed out")).await;
+                            return;
+                        }
+                        self.answer(t.as_bytes()).await
+                    },
                     Some(Ok(Message::Binary(_))) => {
                         let _ = sink.send(close(1003, "JMAP is sent as text")).await;
                         return;
@@ -224,6 +222,10 @@ impl Conn {
                     Err(broadcast::error::RecvError::Closed) => Vec::new(),
                 },
             };
+            if !out.is_empty() && !self.held.still_valid(&self.state).await {
+                let _ = sink.send(close(1008, "signed out")).await;
+                return;
+            }
             let refused = out.iter().any(over_limit);
             for v in out {
                 if sink.send(text(v)).await.is_err() {
@@ -249,6 +251,16 @@ impl Conn {
         };
         let id = v.get("id").cloned().unwrap_or(Value::Null);
         match v.get("@type").and_then(|t| t.as_str()) {
+            Some("Request") if !self.held.allows_jmap_request() => {
+                let mut error = request_error(
+                    &id,
+                    "urn:ietf:params:jmap:error:forbidden",
+                    "credential does not authorize JMAP requests",
+                    None,
+                );
+                error["status"] = json!(403);
+                vec![error]
+            }
             Some("Request") => {
                 // the access log's line for an HTTP request
                 tracing::info!(user = %self.ctx.user, path = "/jmap/ws/", bytes = frame.len(), "jmap ws request");
