@@ -16,6 +16,9 @@ let stage = 'open management enrollment'
 let lastManagementResponse = 'none'
 let documentStatus = 'none'
 let mailboxWrite = 'not requested'
+let enrollmentOptions = 'not read'
+let authenticatorCreatedCredential = false
+let networkError = 'none'
 let failedAssets = 0
 let scriptErrors = 0
 // A WebAuthn or page evaluation can outlive an action timeout. Report the stage
@@ -35,16 +38,27 @@ try {
   page.on('requestfailed', request => {
     if (isAccountCreation(request)) mailboxWrite = 'request failed'
     if (isAsset(request)) failedAssets++
+    if (request.url().startsWith(origin + '/api/')) {
+      const code = request.failure()?.errorText ?? ''
+      networkError = /^net::ERR_[A-Z0-9_]+$/.test(code) ? code : 'request failed'
+    }
   })
   page.on('response', response => {
     if (isAccountCreation(response.request())) mailboxWrite = 'HTTP ' + response.status()
     if (isAsset(response.request()) && response.status() >= 400) failedAssets++
     const url = new URL(response.url())
+    if (url.origin === origin && url.pathname === '/api/management/enrollment/start' && response.ok()) {
+      enrollmentOptions = 'response headers received'
+      void response.json().then(data => {
+        enrollmentOptions = typeof data?.publicKey?.challenge === 'string' ? 'challenge received' : 'missing challenge'
+      }, () => { enrollmentOptions = 'unreadable response body' })
+    }
     if (url.origin === origin && /^\/api\/management\/(?:(enrollment|login)\/(start|finish)|session|administrators|ownership)$/.test(url.pathname))
       lastManagementResponse = url.pathname + ' HTTP ' + response.status()
   })
   const session = await page.context().newCDPSession(page)
-  await session.send('WebAuthn.enable')
+  session.on('WebAuthn.credentialAdded', () => { authenticatorCreatedCredential = true })
+  await session.send('WebAuthn.enable', { enableUI: false })
   const { authenticatorId } = await session.send('WebAuthn.addVirtualAuthenticator', { options: {
     protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
@@ -290,7 +304,7 @@ try {
   }
 } catch {
   // Browser action diagnostics can include the enrollment grant.
-  throw new Error(`Management installation check failed during: ${stage} (last management response: ${lastManagementResponse}, enrollment document: ${documentStatus}, failed assets: ${failedAssets}, script errors: ${scriptErrors}, mailbox write: ${mailboxWrite})`)
+  throw new Error(`Management installation check failed during: ${stage} (last management response: ${lastManagementResponse}, enrollment document: ${documentStatus}, failed assets: ${failedAssets}, script errors: ${scriptErrors}, mailbox write: ${mailboxWrite}, options: ${enrollmentOptions}, authenticator created credential: ${authenticatorCreatedCredential}, API network error: ${networkError})`)
 } finally {
   clearInterval(stalled)
   await browser.close()
