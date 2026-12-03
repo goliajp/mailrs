@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the legacy Mailrs admin HTTP operation inventory as TSV, from the source tree."""
+"""Print the Mailrs admin HTTP operation inventory as TSV, from the source tree."""
 import csv
 import json
 from pathlib import Path
@@ -41,5 +41,10 @@ if __name__ == "__main__":
     differences = documented.symmetric_difference(r[:2] for r in rows)
     if differences:
         sys.exit(f"review OpenAPI/router operation differences: {sorted(differences)}")
-    writer.writerow(["path", "method", "handler", "legacy_route_requirement", "registration"])
-    writer.writerows(rows)
+    writer.writerow(["path", "method", "handler", "legacy_route_requirement", "registration",
+                     "openapi_security"])
+    for path, verb, *details in rows:
+        op = spec["paths"][path][verb.lower()]
+        security = op.get("security", spec.get("security", []))
+        # Preserve OpenAPI alternatives (OR), combined schemes (AND), and scopes.
+        writer.writerow([path, verb, *details, json.dumps(security, separators=(",", ":"))])
