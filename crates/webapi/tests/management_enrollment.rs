@@ -544,6 +544,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/spam-feedback-stats",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
+        "/api/admin/fraud/rules/burner-domain-outreach/triggers?days=1",
         "/api/queue",
     ] {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);

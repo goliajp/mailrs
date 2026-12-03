@@ -13,6 +13,7 @@
   "GET /api/admin/dmarc/sources",
   "GET /api/admin/domains",
   "GET /api/admin/flow",
+  "GET /api/admin/fraud/rules/{rule}/triggers",
   "GET /api/admin/oauth-clients",
   "GET /api/admin/ops/history",
   "GET /api/admin/ops/state",

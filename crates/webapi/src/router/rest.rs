@@ -314,6 +314,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
         .route(
+            "/api/admin/fraud/rules/{rule}/triggers",
+            get(handlers::rejudge::rule_triggers),
+        )
+        .route(
             "/api/admin/oauth-clients",
             get(handlers::oidc::list_oauth_clients).post(handlers::oidc::create_oauth_client),
         )

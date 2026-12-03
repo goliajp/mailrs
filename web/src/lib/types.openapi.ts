@@ -7868,7 +7868,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every delivery a fraud rule under review fired on, one by one, for its review. Super administrators only */
+        /** Every delivery a fraud rule under review fired on, one by one, for its review. Requires recent installation administrator authentication */
         get: operations["listRuleTriggers"];
         put?: never;
         post?: never;
@@ -20821,8 +20821,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description An active management session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recent instance administrator authentication is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not a rule under review */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not read the records */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not persist the read audit */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

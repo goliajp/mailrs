@@ -48,7 +48,7 @@ path	method	handler	legacy_route_requirement	registration	openapi_security
 /api/admin/email-groups/{id}/shared	PUT	t::set_group_shared	admin.accounts	router/shared.rs	"[{""bearerAuth"":[]}]"
 /api/admin/export	GET	handlers::admin::admin_export	Super	router/rest.rs	"[{""bearerAuth"":[]}]"
 /api/admin/flow	GET	crate::handlers::admin_flow::flow	AnyAdmin	router/rest.rs	"[{""adminSession"":[]}]"
-/api/admin/fraud/rules/{rule}/triggers	GET	rejudge::rule_triggers	Super	router/rejudge.rs	"[{""bearerAuth"":[]}]"
+/api/admin/fraud/rules/{rule}/triggers	GET	handlers::rejudge::rule_triggers	Super	router/rest.rs	"[{""adminSession"":[]}]"
 /api/admin/greylist/local-lists	GET	handlers::complete::list_greylist_local	admin.greylist	router/mail.rs	"[{""bearerAuth"":[]}]"
 /api/admin/greylist/local-lists	POST	handlers::complete::create_greylist_entry	admin.greylist	router/mail.rs	"[{""bearerAuth"":[]}]"
 /api/admin/greylist/local-lists/{id}	DELETE	handlers::complete::delete_greylist_entry	admin.greylist	router/mail.rs	"[{""bearerAuth"":[]}]"

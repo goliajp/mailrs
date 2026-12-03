@@ -17754,7 +17754,7 @@
     "/api/admin/fraud/rules/{rule}/triggers": {
       "get": {
         "operationId": "listRuleTriggers",
-        "summary": "Every delivery a fraud rule under review fired on, one by one, for its review. Super administrators only",
+        "summary": "Every delivery a fraud rule under review fired on, one by one, for its review. Requires recent installation administrator authentication",
         "tags": [
           "Admin"
         ],
@@ -17781,7 +17781,12 @@
             "description": "UTC days back, including today"
           }
         ],
+        "security": [{"adminSession": []}],
         "responses": {
+          "401": {"description": "An active management session is required"},
+          "403": {"description": "Recent instance administrator authentication is required"},
+          "500": {"description": "Could not read the records"},
+          "503": {"description": "Could not persist the read audit"},
           "200": {
             "description": "Oldest day first",
             "content": {

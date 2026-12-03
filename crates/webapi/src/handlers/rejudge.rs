@@ -52,7 +52,9 @@ pub async fn batches(
 /// GET /api/admin/fraud/rules/{rule}/triggers — up to 60 days back
 /// (`days`, default 30), oldest first. 404 for a rule not under review,
 /// so an empty list always means the rule did not fire.
-pub async fn rule_triggers(
+pub(crate) async fn rule_triggers(
+    _: super::management_login::RecentManagement,
+    Extension(operator): Extension<super::management_login::ManagementAdministrator>,
     Path(rule): Path<String>,
     axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
@@ -66,7 +68,13 @@ pub async fn rule_triggers(
         .unwrap_or(30)
         .clamp(1, rule_triggers::KEEP_DAYS);
     let now = chrono::Utc::now().timestamp();
-    let items = with_kevy(move |c| rule_triggers::list(c, &rule, now, days))?;
+    let items = with_kevy(|c| rule_triggers::list(c, &rule, now, days))?;
+    super::audit::record_required(
+        &operator.id,
+        "fraud.rule_triggers.read",
+        &rule,
+        &format!("days={days} items={}", items.len()),
+    )?;
     Ok(Json(serde_json::json!({ "days": days, "items": items })))
 }
 
