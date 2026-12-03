@@ -143,6 +143,7 @@ async fn the_recipient_accepts_with_its_own_passkey_and_encrypted_kit_proof() {
     }
     let (status, profile) = live.call(Method::GET, "/api/auth/me", &mailbox, None).await;
     assert_eq!(status, 200);
+    assert_eq!(profile["management_session_required"], true);
     assert_eq!(
         profile["management_console_url"],
         format!("{}/admin/login", operator::ORIGIN)

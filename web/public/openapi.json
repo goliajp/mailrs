@@ -22001,6 +22001,10 @@
               "type": "string"
             }
           },
+          "management_session_required": {
+            "type": "boolean",
+            "description": "Administrative operations require an independent management session, including when no console origin is configured."
+          },
           "management_console_url": {
             "type": "string",
             "format": "uri",

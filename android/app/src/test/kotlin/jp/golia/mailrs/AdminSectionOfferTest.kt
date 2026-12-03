@@ -26,6 +26,11 @@ class AdminSectionOfferTest {
     }
 
     @Test
+    fun a_separate_management_session_is_required_even_without_a_console_url() {
+        assertEquals(own, offered(Role(isAdmin = true, isSuper = true, managementSessionRequired = true)))
+    }
+
+    @Test
     fun a_super_administrator_gets_every_page() {
         assertEquals(AdminSection.entries.toSet(), offered(Role(isAdmin = true, isSuper = true)))
     }

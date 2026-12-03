@@ -51,6 +51,7 @@ export const authMeSchema = z.object({
   is_reset_issuer: z.boolean().default(false),
   is_super: z.boolean().default(false),
   management_console_url: z.string().optional(),
+  management_session_required: z.boolean().optional(),
   mock_mail_enabled: z.boolean().default(true),
   permissions: z.array(z.string()).default([]),
   send_as: z.array(z.string()).default([]),

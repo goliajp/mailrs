@@ -18,6 +18,7 @@ data class Role(
     /** The signed-in address and what else it may send as — the composer's From list. */
     val address: String = "",
     @SerialName("send_as") val sendAs: List<String> = emptyList(),
+    @SerialName("management_session_required") val managementSessionRequired: Boolean = false,
     @SerialName("management_console_url") val managementConsoleUrl: String? = null,
 )
 

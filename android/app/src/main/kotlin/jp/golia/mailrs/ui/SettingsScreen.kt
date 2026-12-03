@@ -183,7 +183,7 @@ fun SettingsScreen(
                 it.isHttps && it.username.isEmpty() && it.password.isEmpty()
             }?.let { console ->
                 val browser = LocalUriHandler.current
-                TextButton(onClick = { browser.openUri(console.toString()) }) {
+                TextButton(onClick = { browser.openUri(console.toString()) }, modifier = Modifier.testTag("management.console")) {
                     Text(Texts.get(R.string.management_console))
                 }
             }

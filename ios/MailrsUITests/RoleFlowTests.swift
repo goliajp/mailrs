@@ -55,6 +55,15 @@ final class RoleFlowTests: MailrsUITestCase {
         for _ in 0..<4 { app.swipeUp() }
     }
 
+    func testSeparateManagementReplacesMailboxOperatorPages() {
+        let app = launched(as: "managed")
+        openSettings(app)
+        scrolledToEnd(app)
+        XCTAssertTrue(app.descendants(matching: .any)["management-console"].exists)
+        XCTAssertFalse(app.buttons["Accounts"].exists)
+        XCTAssertFalse(app.buttons["Queue"].exists)
+    }
+
     func testAPlainAccountIsOfferedNoOperatorPage() {
         let app = launched(as: "plain")
         openSettings(app)

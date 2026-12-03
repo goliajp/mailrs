@@ -51,6 +51,16 @@ class RoleFlowTest : MailrsUiTest() {
     }
 
     @Test
+    fun separate_management_replaces_mailbox_operator_pages() {
+        signedInAs("managed")
+        openSettings()
+        scrollToTag("management.console", "the independent console was not offered")
+        assertFalse("mailbox offered the operator directory", offered("admin.Accounts"))
+        assertFalse("mailbox offered the operator queue", offered("admin.Queue"))
+        scrollToTag("admin.Allowed", "the mailbox sender list was not offered")
+    }
+
+    @Test
     fun a_plain_account_is_offered_only_its_own_pages() {
         signedInAs("plain")
         openSettings()

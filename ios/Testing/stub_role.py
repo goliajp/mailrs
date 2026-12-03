@@ -31,7 +31,7 @@ SUPER_ONLY = (
 def handle(handler):
     """Answer `/api/auth/me` and the debug routes; True when this was one."""
     path = handler.path.split("?")[0]
-    m = re.match(r"^/debug/role/(plain|admin|super)$", path)
+    m = re.match(r"^/debug/role/(plain|admin|super|managed)$", path)
     if m:
         ROLE[0] = m.group(1)
         handler._send({"ok": True})
@@ -53,11 +53,14 @@ def handle(handler):
         handler._send({
             "address": "me@golia.jp",
             "display_name": "Test",
-            "permissions": {"plain": [], "admin": ["admin.accounts"], "super": ["*"]}[role],
+            "permissions": {"plain": [], "admin": ["admin.accounts"], "super": ["*"], "managed": ["*"]}[role],
             "accessible_domains": ["golia.jp"],
             "send_as": list(SEND_AS),
             "is_admin": role != "plain",
-            "is_super": role == "super",
+            "is_super": role in ("super", "managed"),
+            **({"management_session_required": True,
+                "management_console_url": "https://operator.example.test/admin/login"}
+               if role == "managed" else {}),
         })
         return True
     return False

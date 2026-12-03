@@ -10284,6 +10284,8 @@ export interface components {
             permissions: string[];
             accessible_domains: string[];
             send_as: string[];
+            /** @description Administrative operations require an independent management session, including when no console origin is configured. */
+            management_session_required?: boolean;
             /**
              * Format: uri
              * @description HTTPS sign-in URL for the independent management console, when configured.

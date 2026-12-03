@@ -237,8 +237,8 @@ enum class AdminSection(
      */
     fun offeredTo(role: jp.golia.mailrs.wire.Role?): Boolean = when (this) {
         AgentKeys, Allowed, Blocked -> true
-        Queue, Audit, Suppressed -> role?.isSuper == true
-        else -> role?.isAdmin == true
+        Queue, Audit, Suppressed -> role?.isSuper == true && !role.managementSessionRequired
+        else -> role?.isAdmin == true && !role.managementSessionRequired
     }
 
     fun rows(state: UiState): List<jp.golia.mailrs.ui.AdminRow> = when (this) {
