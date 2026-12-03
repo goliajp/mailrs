@@ -104,6 +104,13 @@ pub trait AccountStore: NetKevy {
     fn drop_account(&self, address: &str, now: i64)
     -> impl Future<Output = StoreResult<()>> + Send;
 
+    /// Stable owner of the deleted record, before making it available to sign in.
+    fn deleted_identity(
+        &self,
+        address: &str,
+        kept: Option<&str>,
+    ) -> impl Future<Output = StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>>> + Send;
+
     /// Put back the account a delete dropped, from `kept` (what
     /// [`Self::record_for_restore`] gave, if anything). `false` when there
     /// is nothing to put back.

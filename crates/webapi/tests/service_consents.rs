@@ -241,7 +241,7 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
         ("service.consent.revoke", 1),
         ("service.credential.rotate", 7),
         ("mail.send.service", 1),
-        ("service.consent.reset", 1),
+        ("service.consent.reset", 2),
     ] {
         assert_eq!(
             facts.iter().filter(|f| f["action"] == action).count(),

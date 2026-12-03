@@ -1,4 +1,5 @@
 [
+  "DELETE /api/admin/accounts/{address}",
   "DELETE /api/admin/accounts/{address}/sieve",
   "DELETE /api/admin/aliases/{id}",
   "DELETE /api/admin/domains/{name}",
@@ -44,6 +45,7 @@
   "POST /api/admin/accounts",
   "POST /api/admin/accounts/{address}/password",
   "POST /api/admin/accounts/{address}/quota",
+  "POST /api/admin/accounts/{address}/restore",
   "POST /api/admin/accounts/{address}/sieve",
   "POST /api/admin/aliases",
   "POST /api/admin/domains",

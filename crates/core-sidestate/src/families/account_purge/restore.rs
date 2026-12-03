@@ -68,6 +68,31 @@ fn live_dir(root: &Path, address: &str) -> io::Result<PathBuf> {
     Ok(root.join(domain).join(local))
 }
 
+/// A restored mailbox must not reactivate old sessions, tokens or reset codes.
+pub fn revoke_before_restore(
+    c: &mut Connection,
+    address: &str,
+    by: &str,
+    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
+) -> io::Result<()> {
+    use crate::keys::{credentials, reset, session};
+    session::revoke_sessions(c, address)?;
+    super::custom::agent_key_index(c, address, false)?;
+    super::custom::password_reset_token(c, address, false)?;
+    super::custom::oidc_grants(c, address, false)?;
+    c.del(&[
+        credentials::agent_keys_key(address).as_bytes(),
+        credentials::agent_keys_last_used_key(address).as_bytes(),
+        credentials::pwreset_by_addr_key(address).as_bytes(),
+        reset::code_key(address).as_bytes(),
+    ])?;
+    mailrs_auth_guard::app_passwords::revoke_all(c, address)?;
+    if let Some(owner) = identity {
+        crate::installation::service_grants::invalidate_for_mailbox(c, by, owner)?;
+    }
+    Ok(())
+}
+
 /// With the core's account record back: move `dir` back to where delivery
 /// finds it, give back the mail the delete withheld (a send whose time is
 /// still ahead waits for it again, one whose time passed is a draft, not

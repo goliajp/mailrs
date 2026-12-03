@@ -3,10 +3,13 @@
 //! else's do.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 
-const KEVY: &str = "mem://webapi-account-delete-revokes";
 const ADMIN: &str = "admin@example.test";
 const ALICE: &str = "alice@example.test";
 const BOB: &str = "bob@example.test";
@@ -14,8 +17,15 @@ const BOB: &str = "bob@example.test";
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    let (_store, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let maildir = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+        std::env::set_var("MAILRS_MAILDIR", maildir.path());
+    }
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
     for who in [ADMIN, ALICE, BOB] {
         live.add_account(who, "pw").await;
     }
@@ -66,11 +76,11 @@ async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
         .await
         .unwrap();
     assert_eq!(jmap_stream.status(), 200);
-    let (status, _) = live
+    let (status, _) = operator
         .call(
+            &live,
             Method::DELETE,
             "/api/admin/accounts/alice%40example.test",
-            &admin,
             None,
         )
         .await;
@@ -98,6 +108,34 @@ async fn a_deleted_account_keeps_no_session_and_no_agent_key() {
         assert_eq!(me(t.clone()).await, 200, "bob's are untouched");
     }
 
+    let path = "/api/admin/accounts/alice%40example.test/restore";
+    assert_eq!(live.call(Method::POST, path, &admin, None).await.0, 401);
+    let (status, body) = operator.call(&live, Method::POST, path, None).await;
+    assert_eq!(status, 200, "{body}");
+    let facts = live.audit_facts("account.delete");
+    let actor = &facts.iter().find(|r| r["target"] == ALICE).unwrap()["actor"];
+    let mut db = kevy_client::Connection::connect(&url).unwrap();
+    assert_eq!(
+        actor,
+        &mailrs_core_sidestate::installation::load(&mut db)
+            .unwrap()
+            .founding_admin_id
+    );
+    assert!(
+        live.audit_facts("account.restore")
+            .iter()
+            .any(|r| r["target"] == ALICE && &r["actor"] == actor)
+    );
+    for token in [&alice, &alice_second, &alice_key] {
+        assert_eq!(me(token.clone()).await, 401);
+    }
+    let new_session = live.login(ALICE, "pw").await;
+    assert_eq!(operator.call(&live, Method::POST, path, None).await.0, 409);
+    assert_eq!(
+        me(new_session).await,
+        200,
+        "refused restore revoked the live session"
+    );
     // the MCP tool revokes the same way
     let mut mcp = live.mcp(&admin).await;
     mcp.tool("remove_account", serde_json::json!({ "address": BOB }))

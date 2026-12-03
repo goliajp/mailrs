@@ -28,10 +28,7 @@ async fn only_admin_accounts_changes_an_account() {
     live.confirm(&accounts, "pw").await;
 
     let alice = "/api/admin/accounts/alice%40example.test";
-    let writes = [
-        (Method::PUT, format!("{alice}/overrides"), Some(json!({}))),
-        (Method::DELETE, alice.to_string(), None),
-    ];
+    let writes = [(Method::PUT, format!("{alice}/overrides"), Some(json!({})))];
     for (method, path, body) in &writes {
         let (status, _) = live.call(method.clone(), path, &queue, body.clone()).await;
         assert_eq!(status, 403, "queue-only: {method} {path}");

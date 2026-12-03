@@ -90,16 +90,21 @@ pub async fn add_account(
 /// DELETE /api/admin/accounts/{address} — remove the account in fastcore,
 /// then end every session and agent key the address holds.
 pub async fn remove_account(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
+    let address = address.to_ascii_lowercase();
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "account.delete.requested",
+        &address,
+        "",
+    )?;
     // the core writes the audit row
     state
         .core
-        .remove_account_by(&address, &actor)
+        .remove_account_by(&address, &operator.id)
         .await
         .map_err(map_err)?;
     // after the account is gone, so no sign-in can slip in behind it

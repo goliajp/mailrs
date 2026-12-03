@@ -149,6 +149,14 @@ impl AccountStore for CoreRpcState {
             .map_err(failed)
     }
 
+    async fn deleted_identity(
+        &self,
+        address: &str,
+        _kept: Option<&str>,
+    ) -> StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>> {
+        self.domain.deleted_identity(address).await.map_err(failed)
+    }
+
     async fn bring_back(&self, address: &str, _kept: Option<String>) -> StoreResult<bool> {
         self.domain.restore_account(address).await.map_err(failed)
     }

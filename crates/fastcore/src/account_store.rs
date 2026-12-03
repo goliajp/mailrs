@@ -265,6 +265,18 @@ impl AccountStore for FastcoreState {
             .map_err(|e| StoreError(format!("account {address}: {e}")))
     }
 
+    async fn deleted_identity(
+        &self,
+        address: &str,
+        kept: Option<&str>,
+    ) -> StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>> {
+        let Some(raw) = kept else {
+            return Ok(None);
+        };
+        let record: Record = serde_json::from_str(raw).map_err(|e| StoreError(e.to_string()))?;
+        Ok(parsed(address, &record.account)?.public.identity)
+    }
+
     async fn bring_back(&self, address: &str, kept: Option<String>) -> StoreResult<bool> {
         let Some(record) = kept
             .as_deref()

@@ -2880,14 +2880,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Account removed; empty body"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
         },
-        "description": "The account can no longer sign in, and every session and agent key it holds is revoked. Aliases pointing at the address and its group memberships are kept."
+        "description": "Requires recent instance administrator authentication. The account can no longer sign in, and every session and agent key it holds is revoked. Aliases pointing at the address and its group memberships are kept.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "put": {
         "operationId": "updateAccount",
@@ -8855,7 +8874,7 @@
     "/api/admin/accounts/{address}/restore": {
       "post": {
         "operationId": "restoreAccount",
-        "summary": "Restore a deleted account before its purge, with its mail, settings and group memberships (super administrator, recent confirmation)",
+        "summary": "Restore a deleted account before its purge, with its mail, settings and group memberships",
         "tags": [
           "Admin"
         ],
@@ -8863,6 +8882,14 @@
           {
             "name": "address",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -8909,7 +8936,7 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "409": {
             "description": "Refused: the address is an account, is not waiting for a purge, or the deletion to restore is not clear",
@@ -8943,8 +8970,17 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Requires recent instance administrator authentication. "
       }
     },
     "/api/conversations/mark-all-read": {

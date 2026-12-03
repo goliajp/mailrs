@@ -220,6 +220,17 @@ impl DomainStore {
         Ok(res.rows_affected() > 0)
     }
 
+    pub async fn deleted_identity(&self, address: &str) -> Result<Option<AccountIdentity>> {
+        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT principal_id, mailbox_resource_id FROM accounts WHERE address=$1 AND deleted_at IS NOT NULL",
+        ).bind(address).fetch_optional(self.pg()?).await?;
+        let Some((principal, mailbox)) = row else {
+            return Ok(None);
+        };
+        AccountIdentity::from_columns(principal.as_deref(), mailbox.as_deref())
+            .map_err(super::StoreError::AccountIdentity)
+    }
+
     /// Bring a deleted account's row back. `false` when there is no
     /// deleted row for `address`.
     pub async fn restore_account(&self, address: &str) -> Result<bool> {

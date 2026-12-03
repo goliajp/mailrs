@@ -60,6 +60,7 @@ describe('<AdminAccounts />', () => {
     const calls = stub({
       'DELETE /api/admin/accounts/qa%40golia.jp': null,
       'GET /api/admin/accounts': { items: [QA] },
+      'GET /api/management/session': { csrf_token: 'operator-proof' },
     })
     renderPage()
     expect(await screen.findByText('qa@golia.jp')).toBeInTheDocument()

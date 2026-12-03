@@ -189,12 +189,14 @@ async fn group_and_account_writes_leave_one_row_each() {
         "address":"dan@example.test","display_name":"Dan","password":"a long enough passphrase 1"
     })).send().await.unwrap();
     assert_eq!(created.status(), 204);
-    let (status, _) = call(
-        Method::DELETE,
-        "/api/admin/accounts/dan%40example.test".into(),
-        None,
-    )
-    .await;
+    let (status, _) = operator
+        .call(
+            &live,
+            Method::DELETE,
+            "/api/admin/accounts/dan%40example.test",
+            None,
+        )
+        .await;
     assert_eq!(status, 204);
     let me: Value = operator
         .request(&live, Method::GET, "/api/management/session")
@@ -211,7 +213,9 @@ async fn group_and_account_writes_leave_one_row_each() {
         .collect::<Vec<_>>();
     assert_eq!(created.len(), 1);
     assert_eq!(created[0]["actor"], me["id"]);
-    one("account.delete", "dan@example.test", "");
+    assert!(events.iter().any(|e| e["target"] == "dan@example.test"
+        && e["action"] == "account.delete"
+        && e["actor"] == me["id"]));
     mcp.tool(
         "create_account",
         json!({ "address": "eve@example.test", "display_name": "Eve",

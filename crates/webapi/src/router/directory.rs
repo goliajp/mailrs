@@ -7,17 +7,9 @@ use crate::*;
 
 pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers::admin;
-    use axum::routing::{delete, get, post};
+    use axum::routing::{delete, get};
 
     axum::Router::new()
-        .route(
-            "/api/admin/accounts/{address}",
-            delete(admin::remove_account),
-        )
-        .route(
-            "/api/admin/accounts/{address}/restore",
-            post(admin::restore_account),
-        )
         .route(
             "/api/admin/accounts/{address}/forwards",
             get(admin::get_account_forwards).put(admin::set_account_forwards),

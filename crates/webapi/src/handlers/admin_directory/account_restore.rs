@@ -11,9 +11,9 @@ use axum::{
 use mailrs_core_api::error::CoreApiError;
 use mailrs_core_api::method::admin as wire;
 
+use super::ManagementAdministrator;
 use crate::WebState;
 use crate::handlers::admin::map_err;
-use crate::handlers::conversations::AuthedUser;
 
 #[derive(Debug, Default, serde::Deserialize)]
 pub struct RestoreAccountBody {
@@ -35,21 +35,25 @@ fn refusal(message: &str) -> axum::response::Response {
 }
 
 /// POST /api/admin/accounts/{address}/restore — a deleted account whose
-/// purge has not run, back with its mail, settings and memberships. Super
-/// administrator (declared in `route_permissions`) with a recent password
-/// confirmation. The core writes the `account.restore` audit row, naming
+/// purge has not run, back with its mail, settings and memberships. Requires recent instance administrator authentication. The core writes the `account.restore` audit row, naming
 /// the caller; 409 says why it refused and lists the parked maildirs. 200
 /// counts the withheld sends put back: `rescheduled` still to go at their
 /// time, `returned_as_drafts` whose time passed, back as drafts, unsent.
 pub async fn restore_account(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
     body: Option<Json<RestoreAccountBody>>,
 ) -> Result<axum::response::Response, StatusCode> {
+    let address = address.to_ascii_lowercase();
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "account.restore.requested",
+        &address,
+        "",
+    )?;
     let req = wire::RestoreAccountRequest {
-        by: actor,
+        by: operator.id,
         parked: body.and_then(|Json(b)| b.parked),
     };
     match state.core.restore_account(&address, &req).await {

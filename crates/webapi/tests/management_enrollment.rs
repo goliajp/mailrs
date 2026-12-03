@@ -541,6 +541,29 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .status(),
         403
     );
+    for (method, path) in [
+        (
+            reqwest::Method::DELETE,
+            "/api/admin/accounts/quota%40east.test",
+        ),
+        (
+            reqwest::Method::POST,
+            "/api/admin/accounts/quota%40east.test/restore",
+        ),
+    ] {
+        assert_eq!(
+            live.http
+                .request(method, format!("{}{path}", live.base))
+                .header("cookie", &cookie)
+                .header("origin", origin)
+                .header("x-mailrs-admin-csrf", csrf)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+    }
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await

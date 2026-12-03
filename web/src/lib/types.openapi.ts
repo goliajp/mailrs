@@ -1324,7 +1324,7 @@ export interface paths {
         post?: never;
         /**
          * Remove an account
-         * @description The account can no longer sign in, and every session and agent key it holds is revoked. Aliases pointing at the address and its group memberships are kept.
+         * @description Requires recent instance administrator authentication. The account can no longer sign in, and every session and agent key it holds is revoked. Aliases pointing at the address and its group memberships are kept.
          */
         delete: operations["removeAccount"];
         options?: never;
@@ -5017,7 +5017,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore a deleted account before its purge, with its mail, settings and group memberships (super administrator, recent confirmation) */
+        /**
+         * Restore a deleted account before its purge, with its mail, settings and group memberships
+         * @description Requires recent instance administrator authentication.
+         */
         post: operations["restoreAccount"];
         delete?: never;
         options?: never;
@@ -12283,7 +12286,9 @@ export interface operations {
     removeAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -12293,6 +12298,20 @@ export interface operations {
         responses: {
             /** @description Account removed; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15506,7 +15525,9 @@ export interface operations {
     restoreAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -15533,7 +15554,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

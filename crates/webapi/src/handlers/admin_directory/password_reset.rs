@@ -156,7 +156,9 @@ pub(crate) async fn reset_password(
     let (sessions, revoked, app_passwords) = with_kevy(move |c| {
         let sessions = crate::handlers::auth::revoke_sessions(c, &addr)?;
         if let Some(owner) = service_owner {
-            mailrs_core_sidestate::installation::service_grants::after_compromise(c, actor, owner)?;
+            mailrs_core_sidestate::installation::service_grants::invalidate_for_mailbox(
+                c, actor, owner,
+            )?;
         }
         let (revoked, app_passwords) = match revoke_keys {
             true => (

@@ -92,6 +92,31 @@ async fn delete_and_restore(c: &Cores, d: &mut Diffs, held: &[Queued]) {
         c.pg_core.remove_account(DAVE).await,
         &[],
     );
+    // Includes credentials left by an older server, or by a delete interrupted
+    // before webapi finished revocation. A restore must clean both backends.
+    use mailrs_core_sidestate::keys::{credentials, reset};
+    let dormant = [
+        credentials::pwreset_by_addr_key(DAVE),
+        credentials::pwreset_key("old-dave-reset"),
+        reset::code_key(DAVE),
+        "oidc:refresh:old-dave-grant".into(),
+    ];
+    for url in [FASTCORE_KEVY, PG_CORE_KEVY] {
+        let mut db = kevy_client::Connection::connect(url).unwrap();
+        db.set(dormant[0].as_bytes(), b"old-dave-reset").unwrap();
+        db.set(dormant[1].as_bytes(), DAVE.as_bytes()).unwrap();
+        db.set(dormant[2].as_bytes(), b"old").unwrap();
+        db.hset(
+            dormant[3].as_bytes(),
+            &[(b"user".as_slice(), DAVE.as_bytes())],
+        )
+        .unwrap();
+        db.hset(
+            b"oidc:refresh:unrelated-grant",
+            &[(b"user".as_slice(), ALICE.as_bytes())],
+        )
+        .unwrap();
+    }
     held.iter().for_each(lapse);
     let restore = RestoreAccountRequest {
         by: "admin@example.test".into(),
@@ -109,6 +134,13 @@ async fn delete_and_restore(c: &Cores, d: &mut Diffs, held: &[Queued]) {
         returned_as_drafts: 1,
     };
     assert_eq!(back, Some((counts, counts)));
+    for url in [FASTCORE_KEVY, PG_CORE_KEVY] {
+        let mut db = kevy_client::Connection::connect(url).unwrap();
+        for key in &dormant {
+            assert_eq!(db.exists(&[key.as_bytes()]).unwrap(), 0, "{url} {key}");
+        }
+        assert_eq!(db.exists(&[b"oidc:refresh:unrelated-grant"]).unwrap(), 1);
+    }
     let after = [answers(&c.fastcore).await, answers(&c.pg_core).await];
     for (core, (b, a)) in ["fastcore", "pg-core"]
         .iter()

@@ -67,7 +67,7 @@ fn owner_epoch(
 
 /// Invalidate all previous service consents for just this mailbox, including
 /// consents for which a credential has not been issued yet.
-pub fn after_compromise(
+pub fn invalidate_for_mailbox(
     db: &mut Connection,
     actor: &str,
     owner: AccountIdentity,

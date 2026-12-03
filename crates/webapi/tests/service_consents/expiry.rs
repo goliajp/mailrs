@@ -66,5 +66,17 @@ pub(super) async fn check(live: &Live, service: &str, operator: &crate::operator
         .await;
     assert_eq!(response.0, 200, "{}", response.1);
     assert_eq!(check(lasting).await, 401);
-    assert_eq!(check(peer_secret).await, 200);
+    assert_eq!(check(peer_secret.clone()).await, 200);
+    let path = "/api/admin/accounts/manager%40example.test";
+    assert_eq!(operator.call(live, Method::DELETE, path, None).await.0, 204);
+    assert_eq!(check(peer_secret.clone()).await, 401);
+    assert_eq!(
+        operator
+            .call(live, Method::POST, &format!("{path}/restore"), None)
+            .await
+            .0,
+        200
+    );
+    assert_eq!(check(peer_secret).await, 401);
+    live.login(peer, "pw").await;
 }

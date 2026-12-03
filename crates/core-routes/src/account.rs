@@ -488,6 +488,18 @@ pub async fn restore_account<S: AccountStore>(
         Ok(k) => k,
         Err(e) => return io_failed(e, "reading the kept record"),
     };
+    match state.receive_only(&address).await {
+        Ok(true) => return StatusCode::FORBIDDEN.into_response(),
+        Err(e) => return failed(e, &address),
+        Ok(false) => {}
+    }
+    let owner = match state.deleted_identity(&address, kept.as_deref()).await {
+        Ok(owner) => owner,
+        Err(e) => return failed(e, &address),
+    };
+    if let Err(e) = restore::revoke_before_restore(&mut net, &address, &req.by, owner) {
+        return io_failed(e, "revoking old mailbox credentials");
+    }
     match state.bring_back(&address, kept).await {
         Ok(true) => {}
         Ok(false) => {
