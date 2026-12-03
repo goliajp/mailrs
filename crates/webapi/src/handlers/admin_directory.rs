@@ -247,6 +247,7 @@ pub(crate) async fn add_domain(
     >,
     Json(req): Json<AddDomainBody>,
 ) -> Result<StatusCode, StatusCode> {
+    super::audit::record_required(&actor, "domain.create.requested", &req.name, "")?;
     state.core.add_domain(&req.name).await.map_err(map_err)?;
     super::audit::record(&actor, "domain.create", &req.name, "");
     Ok(StatusCode::NO_CONTENT)
@@ -260,6 +261,7 @@ pub(crate) async fn remove_domain(
     >,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    super::audit::record_required(&actor, "domain.delete.requested", &name, "")?;
     state.core.remove_domain(&name).await.map_err(map_err)?;
     super::audit::record(&actor, "domain.delete", &name, "");
     Ok(StatusCode::NO_CONTENT)

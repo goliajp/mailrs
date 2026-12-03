@@ -760,6 +760,13 @@ async fn management_session(
         403
     );
     assert_eq!(add(origin, "wrong").await.unwrap().status(), 403);
+    use mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
+    db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
+    assert_eq!(add(origin, csrf).await.unwrap().status(), 503);
+    let hosted = live.core.list_domains().await.unwrap();
+    assert!(!hosted.items.iter().any(|item| item.name == domain));
+    db.set(AUDIT_LOG_COUNTER, &counter).unwrap();
     assert_eq!(add(origin, csrf).await.unwrap().status(), 204);
     let rows: serde_json::Value = get("/api/admin/domains", &both)
         .await
@@ -774,16 +781,21 @@ async fn management_session(
             .iter()
             .any(|r| r["name"] == domain)
     );
-    let removed = live
-        .http
-        .delete(format!("{}/api/admin/domains/{domain}", live.base))
-        .header("origin", origin)
-        .header("cookie", &management)
-        .header("x-mailrs-admin-csrf", csrf)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(removed.status(), 204);
+    let remove = || {
+        live.http
+            .delete(format!("{}/api/admin/domains/{domain}", live.base))
+            .header("origin", origin)
+            .header("cookie", &management)
+            .header("x-mailrs-admin-csrf", csrf)
+            .send()
+    };
+    let counter = db.get(AUDIT_LOG_COUNTER).unwrap().unwrap();
+    db.set(AUDIT_LOG_COUNTER, b"invalid counter").unwrap();
+    assert_eq!(remove().await.unwrap().status(), 503);
+    let hosted = live.core.list_domains().await.unwrap();
+    assert!(hosted.items.iter().any(|item| item.name == domain));
+    db.set(AUDIT_LOG_COUNTER, &counter).unwrap();
+    assert_eq!(remove().await.unwrap().status(), 204);
     // Both domain mutations are attributable to the immutable administrator,
     // including when the browser sends an ordinary mailbox cookie with them.
     let events = db
@@ -797,7 +809,15 @@ async fn management_session(
         .filter(|fact| fact.target == domain && fact.actor == admin["id"].as_str().unwrap())
         .map(|fact| fact.action)
         .collect();
-    assert_eq!(actions, ["domain.delete", "domain.create"]);
+    assert_eq!(
+        actions,
+        [
+            "domain.delete",
+            "domain.delete.requested",
+            "domain.create",
+            "domain.create.requested"
+        ]
+    );
     let dns = live
         .http
         .post(format!("{}/api/admin/domains/{domain}/check", live.base))
