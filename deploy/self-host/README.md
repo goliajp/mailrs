@@ -1215,7 +1215,7 @@ On a shared Linux Docker test host, unrelated container starts and stops can int
 
 From a source checkout on a Mac with Caddy, Xcode and the iOS simulator, add `--check-ios` to the installation exercise to add the installation in the iPhone app, sign in over HTTPS, reopen the saved session, read the incoming message and send to the isolated SMTP peer. For Android, use `--check-android` from a source checkout with Caddy, the Android SDK and the project’s `sim-mailrs-android` emulator. The Android test adds the installation through the app’s server picker and signs in over HTTPS. The debug app trusts the disposable installation CA for this exercise.
 
-On a Mac with Docker, Caddy, Xcode and XcodeGen, use `--check-macos` from the source checkout to exercise the Mac client’s sign-in, saved session, inbox, conversation and send APIs. The test trusts the installation CA for its own localhost HTTPS connection. The SMTP peer checks the sender, recipient, body and DKIM signature of the message sent by the client.
+On a Mac with Docker, Caddy, Xcode and XcodeGen, use `--check-macos` from the source checkout to exercise both Mac targets. The networking test in `macapp` uses HTTPS and trusts the disposable CA for its localhost connection. The TestFlight target `MailrsMac` opens a window and uses the installation’s loopback HTTP port to sign in, reopen its saved session, read the incoming message and send from the composer. The SMTP peer verifies the sender, recipient, body and DKIM signature of each submission.
 
 ### IPv6 mail delivery
 

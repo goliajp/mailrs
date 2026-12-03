@@ -2255,7 +2255,7 @@ def main():
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-web-mail", action="store_true", help="read a restored message and send signed mail from Chromium")
     parser.add_argument("--check-browser", action="store_true", help="check administrator setup, password recovery and mail exchange in Chromium through Caddy")
-    parser.add_argument("--check-macos", action="store_true", help="use the Mac app services to sign in, reopen, read and send mail")
+    parser.add_argument("--check-macos", action="store_true", help="exercise Mac mail services and the shipping Mac app UI against this installation")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
@@ -2305,8 +2305,9 @@ def main():
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
         parser.error("--check-android requires Caddy and the source checkout with the Android emulator")
     if args.check_macos and (sys.platform != "darwin" or not shutil.which("caddy") or not shutil.which("xcodegen")
-                             or not (ROOT / "macapp/project.yml").is_file()):
-        parser.error("--check-macos requires Caddy, XcodeGen and the macapp checkout on a Mac")
+                             or not shutil.which("xcodebuild") or not all((ROOT / path).is_file() for path in
+                                 ("macapp/project.yml", "ios/project.yml", "scripts/mac-build.sh"))):
+        parser.error("--check-macos requires the source checkout, Caddy, Xcode and XcodeGen on a Mac with a GUI session")
     if args.check_ios and (sys.platform != "darwin" or not shutil.which("caddy") or not (ROOT / "ios/project.yml").is_file()):
         parser.error("--check-ios requires Caddy and the source checkout on a Mac with the iOS simulator")
     try:
