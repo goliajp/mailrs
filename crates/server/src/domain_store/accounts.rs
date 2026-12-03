@@ -133,6 +133,20 @@ impl DomainStore {
         Ok(rows > 0)
     }
 
+    /// Read the authoritative directory for authentication and revocation.
+    pub async fn credential_record(&self, address: &str) -> Result<Option<(Account, String)>> {
+        let row = sqlx::query_as::<_, AccountRow>(
+            "SELECT address, domain, display_name, active, \
+             EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, password_hash, recovery_email, \
+             password_cleared_at, password_cleared_by, principal_id, mailbox_resource_id \
+             FROM accounts WHERE address = $1 AND deleted_at IS NULL",
+        )
+        .bind(address)
+        .fetch_optional(self.pg()?)
+        .await?;
+        row.map(account_of).transpose()
+    }
+
     pub async fn get_account_with_hash(&self, address: &str) -> Result<Option<(Account, String)>> {
         // try kevy cache
         let cache_key = format!("acct:{address}");
@@ -141,19 +155,8 @@ impl DomainStore {
         }
 
         // try PG
-        if let Ok(pool) = self.pg() {
-            let row = sqlx::query_as::<_, AccountRow>(
-                "SELECT address, domain, display_name, active, \
-                 EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, password_hash, recovery_email, \
-                 password_cleared_at, password_cleared_by, principal_id, mailbox_resource_id \
-                 FROM accounts WHERE address = $1 AND deleted_at IS NULL",
-            )
-            .bind(address)
-            .fetch_optional(pool)
-            .await?;
-
-            if let Some(row) = row {
-                let (account, hash) = account_of(row)?;
+        if self.pg().is_ok() {
+            if let Some((account, hash)) = self.credential_record(address).await? {
                 let cached = CachedAccount {
                     account: account.clone(),
                     password_hash: hash.clone(),

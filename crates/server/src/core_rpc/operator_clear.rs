@@ -11,7 +11,7 @@ impl PasswordStore for CoreRpcState {
     async fn cleared_at(&self, address: &str) -> io::Result<Option<Option<i64>>> {
         let found = self
             .domain
-            .get_account_with_hash(address)
+            .credential_record(address)
             .await
             .map_err(|e| io::Error::other(format!("{e:?}")))?;
         Ok(found.map(|(account, _)| account.password_cleared_at))

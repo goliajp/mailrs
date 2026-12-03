@@ -44,7 +44,7 @@ impl AccountStore for CoreRpcState {
     async fn account(&self, address: &str) -> StoreResult<Option<AccountWithHashWire>> {
         let found = self
             .domain
-            .get_account_with_hash(address)
+            .credential_record(address)
             .await
             .map_err(failed)?;
         Ok(found.map(|(a, hash)| AccountWithHashWire {

@@ -43,7 +43,7 @@ impl PgDirectory {
     async fn verify(&self, user: &str, password: &str) -> Result<bool> {
         let row = match &self.domain {
             Some(ds) => ds
-                .get_account_with_hash(user)
+                .credential_record(user)
                 .await
                 .map_err(|e| Error::Store(e.to_string()))?,
             None => None,
@@ -74,7 +74,7 @@ impl Directory for PgDirectory {
             return false;
         };
         matches!(
-            domain.get_account_with_hash(account).await,
+            domain.credential_record(account).await,
             Ok(Some((a, _))) if a.password_cleared_at.is_some()
         )
     }
@@ -98,7 +98,7 @@ impl Directory for PgDirectory {
     async fn open(&self, user: &str, _: Protocol) -> Result<Option<Self::Account>> {
         let active = match &self.domain {
             Some(ds) => ds
-                .get_account_with_hash(user)
+                .credential_record(user)
                 .await
                 .map_err(|e| Error::Store(e.to_string()))?
                 .is_some_and(|(account, _)| account.active),

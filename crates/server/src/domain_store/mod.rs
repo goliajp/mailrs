@@ -264,6 +264,26 @@ mod tests {
         DomainStore::new(None, None)
     }
 
+    #[tokio::test]
+    async fn a_cached_directory_entry_cannot_authenticate_without_the_authority() {
+        let store = make_store();
+        let address = "offline@example.test";
+        store
+            .account_cache
+            .insert(address.into(), make_cached(address, "old"));
+        assert!(matches!(
+            store.credential_record(address).await,
+            Err(StoreError::Unavailable)
+        ));
+        assert!(
+            store
+                .get_account_with_hash(address)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    }
+
     // --- CachedAccount serde ---
 
     #[test]
