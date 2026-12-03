@@ -2383,13 +2383,20 @@ export interface paths {
         };
         /**
          * Get admin audit conversations messages
-         * @description Stub — full schema TBD.
+         * @description Requires a five-minute session-bound grant for this mailbox and this specific resource. The access is audited before data is read.
          */
         get: {
             parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
+                query: {
+                    /** @description Primary mailbox address; target_user is accepted as an alias */
+                    user: string;
+                };
+                header: {
+                    "X-Mailrs-Audit-Grant": string;
+                };
+                path: {
+                    thread_id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -2402,6 +2409,27 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description Current management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Current instance administrator passkey authentication and applicable grant required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Audit unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -2422,25 +2450,53 @@ export interface paths {
         };
         /**
          * Get admin audit messages raw
-         * @description Stub — full schema TBD.
+         * @description Requires a five-minute session-bound grant for this mailbox and this specific resource. The access is audited before data is read.
          */
         get: {
             parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
+                query: {
+                    /** @description Primary mailbox address; target_user is accepted as an alias */
+                    user: string;
+                };
+                header: {
+                    "X-Mailrs-Audit-Grant": string;
+                };
+                path: {
+                    uid: number;
+                };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Success */
+                /** @description Raw email */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "message/rfc822": string;
                     };
+                };
+                /** @description Current management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Current instance administrator passkey authentication and applicable grant required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Audit unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -8578,6 +8634,209 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/management/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call a management audit tool over stateless MCP
+         * @description JSON-RPC tools/list and tools/call use a current instance administrator passkey session, the configured administrator origin, and its CSRF token. audit_list_conversations returns metadata. audit_read_thread requires a thread grant issued to the same session in X-Mailrs-Audit-Grant. Mailbox bearer credentials cannot use this endpoint.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-Mailrs-Admin-CSRF": string;
+                    "X-Mailrs-Audit-Grant"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description JSON-RPC result or tool error */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Origin, CSRF, scope or recent passkey authentication rejected */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/audit-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorize five minutes of access to one thread or raw message */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        user: string;
+                        resource: {
+                            thread: string;
+                        } | {
+                            raw: number;
+                        };
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Bound to the current management session */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            mailbox: string;
+                            resource: {
+                                thread: string;
+                            } | {
+                                raw: number;
+                            };
+                            reason: string;
+                            /** Format: int64 */
+                            expires_at: number;
+                        };
+                    };
+                };
+                /** @description Current management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Current instance administrator passkey authentication and applicable grant required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid reason or resource */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Audit unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/audit-access/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End this session’s access to an audited resource */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Grant is no longer active */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Current management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Current instance administrator passkey authentication and applicable grant required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Audit unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management/services": {
         parameters: {
             query?: never;
@@ -10027,6 +10286,7 @@ export interface components {
             message_count: number;
             /** Format: int64 */
             last_date: number;
+            category: string;
             /** @enum {string} */
             snippet: "";
         };

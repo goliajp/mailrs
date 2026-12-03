@@ -58,8 +58,12 @@ export async function adminDelete(path: string): Promise<void> {
 
 // ── object read ────────────────────────────────────────────────
 
-export async function adminListGet<T = AnyObj>(path: string, signal?: AbortSignal): Promise<T[]> {
-  const raw = await wireFetch(adminListSchema, { path, signal })
+export async function adminListGet<T = AnyObj>(
+  path: string,
+  signal?: AbortSignal,
+  extraHeaders?: Record<string, string>
+): Promise<T[]> {
+  const raw = await wireFetch(adminListSchema, { extraHeaders, path, signal })
   return raw.items as unknown as T[]
 }
 

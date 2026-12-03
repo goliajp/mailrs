@@ -41,6 +41,7 @@ export const managementPages = [
   '/admin/aliases',
   '/admin/administrators',
   '/admin/audit-log',
+  '/admin/mail-audit',
   '/admin/sign-ins',
   '/admin/protocol-sign-ins',
   '/admin/overview',

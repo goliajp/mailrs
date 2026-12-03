@@ -3,9 +3,8 @@
 //! `audit_list_conversations` / `audit_read_thread` / `reply_email` /
 //! `send_scheduled_email`.
 //!
-//! The audit tools read another user's mail through the same core RPCs
-//! `handlers::complete::{audit_conversations, audit_conversation_messages}`
-//! use, and record an audit-log row per call.
+//! The mailbox transport directs audit callers to the independent management
+//! MCP endpoint. It never reads another mailbox through either tool.
 //!
 //! `reply_email` and `send_scheduled_email` are thin wrappers over the
 //! same `prefs::send_email_mcp` path `send_email` drives — the fastcore
@@ -30,120 +29,32 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-/// The audit row for a read of someone else's mail, written before the
-/// read; when it cannot be written the tool fails and reads nothing.
-fn audit_first(actor: &str, action: &str, target: &str, detail: &str) -> Result<(), McpError> {
-    crate::handlers::audit::record_required(actor, action, target, detail).map_err(|_| {
-        McpError::internal_error("the audit log cannot be written, so nothing was read", None)
-    })
-}
-
 #[tool_router(router = tool_router_v2_batch14, vis = "pub")]
 impl MailrsMcpService {
-    #[tool(
-        description = "List a target user's conversations for audit / compliance. Super-administrator only; every call is written to the audit log."
-    )]
+    #[tool(description = "Audit metadata requires the independent management MCP endpoint.")]
     async fn audit_list_conversations(
         &self,
-        Parameters(params): Parameters<AuditListConversationsParams>,
+        Parameters(_params): Parameters<AuditListConversationsParams>,
     ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
         self.require_confirmed()?;
-        self.require_super(&user).await?;
-        audit_first(
-            &user,
-            "audit.list_conversations",
-            &params.target_user,
-            "via mcp",
-        )?;
-        let limit = params.limit.unwrap_or(20).min(50);
-        let req = mailrs_core_api::method::conversation::ListConversationsRequest {
-            filter: mailrs_core_api::types::ConversationFilter {
-                limit,
-                ..Default::default()
-            },
-        };
-        let resp = self
-            .state
-            .core
-            .list_conversations(&params.target_user, &req)
-            .await
-            .map_err(|e| {
-                McpError::internal_error(format!("audit_list_conversations: {e}"), None)
-            })?;
-        let items: Vec<_> = resp
-            .items
-            .into_iter()
-            .map(|c| {
-                serde_json::json!({
-                    "thread_id": c.thread_id,
-                    "subject": c.subject,
-                    "participants": c.participants,
-                    "message_count": c.message_count,
-                    "last_date": c.last_date,
-                    "category": c.category,
-                    "snippet": "",
-                })
-            })
-            .collect();
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "target_user": params.target_user, "items": items }).to_string(),
-        )]))
+        Err(McpError::invalid_request(
+            "use /api/management/mcp with a named administrator session",
+            None,
+        ))
     }
 
     #[tool(
-        description = "Read every message in a target user's thread for audit / compliance, bodies included. Super-administrator only; every call is written to the audit log."
+        description = "Audit content requires a scoped grant at the independent management MCP endpoint."
     )]
     async fn audit_read_thread(
         &self,
-        Parameters(params): Parameters<AuditReadThreadParams>,
+        Parameters(_params): Parameters<AuditReadThreadParams>,
     ) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
         self.require_confirmed()?;
-        self.require_super(&user).await?;
-        audit_first(
-            &user,
-            "audit.read_thread",
-            &params.target_user,
-            &params.thread_id,
-        )?;
-        let resp = self
-            .state
-            .core
-            .list_thread_messages(&params.target_user, &params.thread_id)
-            .await
-            .map_err(|e| McpError::internal_error(format!("audit_read_thread: {e}"), None))?;
-        let maildir_root =
-            std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
-        let store = mailrs_message_store::MaildirStore;
-        let mut items = Vec::with_capacity(resp.items.len());
-        for w in resp.items {
-            let msg = crate::handlers::conversations::enrich_with_body_public(
-                &store,
-                &maildir_root,
-                &params.target_user,
-                w,
-            )
-            .await;
-            items.push(serde_json::json!({
-                "uid": msg.uid,
-                "sender": msg.sender,
-                "recipients": msg.recipients,
-                "subject": msg.subject,
-                "internal_date": msg.internal_date,
-                "text_body": msg.text_body,
-                "attachments": msg.attachments,
-                "message_id": msg.message_id,
-            }));
-        }
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({
-                "target_user": params.target_user,
-                "thread_id": params.thread_id,
-                "messages": items,
-            })
-            .to_string(),
-        )]))
+        Err(McpError::invalid_request(
+            "use /api/management/mcp with an audit access grant",
+            None,
+        ))
     }
 
     #[tool(

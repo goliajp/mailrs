@@ -18,8 +18,8 @@ use axum::{
 
 use super::management_login::ManagementAdministrator;
 use super::management_login::RecentManagement;
+use super::management_login::audit_access::{self, Resource};
 use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
 
 /// GET /api/admin/audit/accounts — return the registered accounts
 /// shaped for the audit panel.
@@ -76,7 +76,7 @@ fn core_status(e: mailrs_core_api::error::CoreApiError) -> StatusCode {
     StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-async fn mailbox_identity(
+pub(super) async fn mailbox_identity(
     state: &WebState,
     address: &str,
 ) -> Result<mailrs_core_api::method::admin::AccountIdentity, StatusCode> {
@@ -100,16 +100,25 @@ pub(crate) async fn audit_conversations(
     Extension(operator): Extension<ManagementAdministrator>,
     axum::extract::Query(q): axum::extract::Query<AuditConversationsQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    list_metadata(&state, &operator, q, "via web").await
+}
+
+pub(super) async fn list_metadata(
+    state: &WebState,
+    operator: &ManagementAdministrator,
+    q: AuditConversationsQuery,
+    channel: &str,
+) -> Result<Json<serde_json::Value>, StatusCode> {
     let Some(target) = q.user else {
         return Ok(Json(serde_json::json!({ "items": [] })));
     };
     let target = target.to_ascii_lowercase();
-    let identity = mailbox_identity(&state, &target).await?;
+    let identity = mailbox_identity(state, &target).await?;
     crate::handlers::audit::record_required(
         &operator.id,
         "audit.list_conversations",
         &identity.mailbox_id.0.to_string(),
-        "via web",
+        channel,
     )?;
     let req = mailrs_core_api::method::conversation::ListConversationsRequest {
         filter: mailrs_core_api::types::ConversationFilter {
@@ -122,7 +131,7 @@ pub(crate) async fn audit_conversations(
         .list_conversations(&target, &req)
         .await
         .map_err(core_status)?;
-    if mailbox_identity(&state, &target).await? != identity {
+    if mailbox_identity(state, &target).await? != identity {
         return Err(StatusCode::CONFLICT);
     }
     let items: Vec<serde_json::Value> = resp.items.into_iter().map(summary_json).collect();
@@ -139,6 +148,7 @@ fn summary_json(c: mailrs_core_api::types::ConversationSummaryWire) -> serde_jso
         "participants": c.participants,
         "message_count": c.message_count,
         "last_date": c.last_date,
+        "category":c.category,
         // Older audit clients expect the field. Body previews require content access.
         "snippet": "",
     })
@@ -188,16 +198,32 @@ pub(crate) async fn audit_conversation_detail(
 /// — the thread's messages as the target user has them, bodies and
 /// attachment metadata included (the same enrichment the MCP
 /// `audit_read_thread` tool returns).
-pub async fn read_conversation_messages(
+pub(crate) async fn audit_conversation_messages(
+    _: RecentManagement,
+    headers: axum::http::HeaderMap,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(admin): Extension<ManagementAdministrator>,
     Path(thread_id): Path<String>,
     axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    crate::handlers::audit::record_required(&actor, "audit.read_thread", &q.user, &thread_id)?;
+    read_thread(&state, &admin, &headers, thread_id, q, "web").await
+}
+
+pub(super) async fn read_thread(
+    state: &WebState,
+    admin: &ManagementAdministrator,
+    headers: &axum::http::HeaderMap,
+    thread_id: String,
+    q: AuditConvMessagesQuery,
+    channel: &str,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let target = q.user.to_ascii_lowercase();
+    let resource = Resource::Thread(thread_id.clone());
+    let grant = audit_access::authorize(state, headers, &target, &resource).await?;
+    audit_access::record_read(&admin.id, &grant, channel)?;
     let resp = state
         .core
-        .list_thread_messages(&q.user, &thread_id)
+        .list_thread_messages(&target, &thread_id)
         .await
         .map_err(core_status)?;
     let maildir_root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
@@ -208,41 +234,49 @@ pub async fn read_conversation_messages(
             crate::handlers::conversations::enrich_with_body_public(
                 &store,
                 &maildir_root,
-                &q.user,
+                &target,
                 w,
             )
             .await,
         );
     }
+    audit_access::authorize(state, headers, &target, &resource).await?;
     Ok(Json(serde_json::json!({
         "thread_id": thread_id,
-        "user": q.user,
+        "user": target,
         "items": items,
     })))
 }
 
 /// GET /api/admin/audit/messages/{uid}/raw?user= — fetch raw envelope
 /// bytes for a message under the target user. Reads maildir.
-pub async fn read_message_raw(
+pub(crate) async fn audit_message_raw(
+    _: RecentManagement,
+    headers: axum::http::HeaderMap,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(admin): Extension<ManagementAdministrator>,
     Path(uid): Path<u32>,
     axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
 ) -> Result<axum::response::Response, StatusCode> {
-    crate::handlers::audit::record_required(&actor, "audit.read_raw", &q.user, &uid.to_string())?;
+    let target = q.user.to_ascii_lowercase();
+    let resource = Resource::Raw(uid);
+    let grant = audit_access::authorize(&state, &headers, &target, &resource).await?;
+    audit_access::record_read(&admin.id, &grant, "web")?;
     let wire = state
         .core
-        .get_message_by_uid_for_user(&q.user, uid)
+        .get_message_by_uid_for_user(&target, uid)
         .await
         .map_err(|e| StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::NOT_FOUND))?;
     let maildir_root = std::env::var("MAILRS_MAILDIR").unwrap_or_else(|_| "/data/maildir".into());
     let Some((path, id)) =
-        crate::handlers::messages::blob_ref_location(&maildir_root, &q.user, &wire.blob_ref)
+        crate::handlers::messages::blob_ref_location(&maildir_root, &target, &wire.blob_ref)
     else {
         return Err(StatusCode::NOT_FOUND);
     };
     use mailrs_message_store::MessageStore;
-    match mailrs_message_store::MaildirStore.fetch(&path, &id).await {
+    let fetched = mailrs_message_store::MaildirStore.fetch(&path, &id).await;
+    audit_access::authorize(&state, &headers, &target, &resource).await?;
+    match fetched {
         Ok(Some(bytes)) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header("content-type", "message/rfc822")
@@ -250,40 +284,6 @@ pub async fn read_message_raw(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
         _ => Err(StatusCode::NOT_FOUND),
     }
-}
-
-/// The route: [`read_conversation_messages`] behind a recent password confirmation.
-pub async fn audit_conversation_messages(
-    _: crate::session::confirm::Confirmed,
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    Path(thread_id): Path<String>,
-    axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    read_conversation_messages(
-        State(state),
-        Extension(AuthedUser(actor)),
-        Path(thread_id),
-        axum::extract::Query(q),
-    )
-    .await
-}
-
-/// The route: [`read_message_raw`] behind a recent password confirmation.
-pub async fn audit_message_raw(
-    _: crate::session::confirm::Confirmed,
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    Path(uid): Path<u32>,
-    axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
-) -> Result<axum::response::Response, StatusCode> {
-    read_message_raw(
-        State(state),
-        Extension(AuthedUser(actor)),
-        Path(uid),
-        axum::extract::Query(q),
-    )
-    .await
 }
 
 #[cfg(test)]

@@ -32,6 +32,16 @@ for source in sorted(directory.glob("tools*.rs")):
         methods[name] = (category, str(source.relative_to(root)))
 if categories or routers:
     raise SystemExit(f"unmatched entries: {sorted(categories)} {sorted(routers)}")
-print("method\tcredential_category\thandler_source")
+management = directory.parent / "management_login/mcp.rs"
+registration = (root / "crates/webapi/src/router/rest.rs").read_text()
+if not re.search(r'\.route\(\s*"/api/management/mcp",\s*post\(management::mcp::handle\)', registration):
+    raise SystemExit("management MCP is not mounted")
+print("method\tcredential_category\thandler_source\ttransport")
 for name, fields in sorted(methods.items()):
-    print(name, *fields, sep="\t")
+    print(name, *fields, "/mcp", sep="\t")
+for declaration in management.read_text().split("#[tool(")[1:]:
+    attr, _, body = declaration.partition(")]")
+    handler = re.match(r"\s*async fn (\w+)\(", body)
+    if not handler or re.search(r"\bname\s*=", attr):
+        raise SystemExit("unrecognized management tool declaration")
+    print(handler[1], "RecentInstanceAdmin", management.relative_to(root), "/api/management/mcp", sep="\t")

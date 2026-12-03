@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query'
 
 import { AdminErrorState, AdminPageShell } from '@/components/admin-page'
 import { HtmlFrame } from '@/components/html-frame'
-import { ActionLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFullDate, formatSize } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
 import { adminListGet } from '@/wire/endpoints/admin'
 
+import { RawDownload, ThreadAccess } from './access'
 import { BackButton } from './back-button'
 
 /** One row of `GET /api/admin/audit/conversations/{id}/messages`. */
@@ -39,45 +39,15 @@ export function AuditThread({
   threadId: string
 }) {
   const t = useT()
-  const { data, error, isFetching, isPending, refetch } = useQuery({
-    queryKey: adminKeys.mailAuditThread(account, threadId),
-    queryFn: ({ signal }) =>
-      adminListGet<AuditMessage>(
-        `/admin/audit/conversations/${enc(threadId)}/messages?user=${enc(account)}`,
-        signal
-      ),
-  })
-  const messages = data ?? NO_MESSAGES
-
-  const renderBody = () => {
-    if (isPending) {
-      return <p className="text-fg-muted py-8 text-center text-sm">{t('common.loading')}</p>
-    }
-    if (error) {
-      return (
-        <AdminErrorState
-          error={error}
-          onRetry={() => refetch()}
-          retryDisabled={isFetching}
-          what={t('admin.mailAudit.thisConversation')}
-        />
-      )
-    }
-    if (messages.length === 0) {
-      return (
-        <p className="text-fg-muted py-8 text-center text-sm">{t('admin.mailAudit.noMessages')}</p>
-      )
-    }
-    return messages.map((msg) => <MessageView key={msg.uid} msg={msg} targetUser={account} />)
-  }
-
   return (
     <AdminPageShell
       actions={<BackButton label={t('admin.mailAudit.backToConversations')} onBack={onBack} />}
       subtitle={t('admin.mailAudit.threadSubtitle', { account })}
-      title={messages[0]?.subject || t('admin.noSubject')}
+      title={t('admin.mailAudit.conversation')}
     >
-      {renderBody()}
+      <ThreadAccess account={account} key={JSON.stringify([account, threadId])} threadId={threadId}>
+        {(grant) => <ThreadMessages account={account} grant={grant} threadId={threadId} />}
+      </ThreadAccess>
     </AdminPageShell>
   )
 }
@@ -102,7 +72,15 @@ function MessageBody({ msg }: { msg: AuditMessage }) {
   return <p className="text-fg-muted p-3 text-sm">{t('admin.mailAudit.noBody')}</p>
 }
 
-function MessageView({ msg, targetUser }: { msg: AuditMessage; targetUser: string }) {
+function MessageView({
+  msg,
+  reason,
+  targetUser,
+}: {
+  msg: AuditMessage
+  reason: string
+  targetUser: string
+}) {
   const t = useT()
   const attachments = msg.attachments ?? []
 
@@ -117,14 +95,7 @@ function MessageView({ msg, targetUser }: { msg: AuditMessage; targetUser: strin
         </div>
         <div className="flex shrink-0 items-center gap-3 text-xs">
           <span className="text-fg-muted tabular-nums">{formatFullDate(msg.internal_date)}</span>
-          <ActionLink
-            aria-label={t('admin.mailAudit.downloadLabel')}
-            href={`/api/admin/audit/messages/${msg.uid}/raw?user=${enc(targetUser)}`}
-            title={t('admin.mailAudit.downloadRecorded')}
-            variant="link"
-          >
-            {t('admin.mailAudit.download')}
-          </ActionLink>
+          <RawDownload account={targetUser} reason={reason} subject={msg.subject} uid={msg.uid} />
         </div>
       </div>
 
@@ -150,4 +121,54 @@ function MessageView({ msg, targetUser }: { msg: AuditMessage; targetUser: strin
       )}
     </div>
   )
+}
+
+function ThreadMessages({
+  account,
+  grant,
+  threadId,
+}: {
+  account: string
+  grant: { id: string; reason: string }
+  threadId: string
+}) {
+  const t = useT()
+  const { data, error, isFetching, isPending, refetch } = useQuery({
+    gcTime: 0,
+    queryKey: [...adminKeys.mailAuditThread(account, threadId), grant.id],
+    retry: false,
+    queryFn: ({ signal }) =>
+      adminListGet<AuditMessage>(
+        `/admin/audit/conversations/${enc(threadId)}/messages?user=${enc(account)}`,
+        signal,
+        { 'x-mailrs-audit-grant': grant.id }
+      ),
+  })
+  const messages = data ?? NO_MESSAGES
+
+  const renderBody = () => {
+    if (isPending) {
+      return <p className="text-fg-muted py-8 text-center text-sm">{t('common.loading')}</p>
+    }
+    if (error) {
+      return (
+        <AdminErrorState
+          error={error}
+          onRetry={() => refetch()}
+          retryDisabled={isFetching}
+          what={t('admin.mailAudit.thisConversation')}
+        />
+      )
+    }
+    if (messages.length === 0) {
+      return (
+        <p className="text-fg-muted py-8 text-center text-sm">{t('admin.mailAudit.noMessages')}</p>
+      )
+    }
+    return messages.map((msg) => (
+      <MessageView key={msg.uid} msg={msg} reason={grant.reason} targetUser={account} />
+    ))
+  }
+
+  return renderBody()
 }

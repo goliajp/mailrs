@@ -1,134 +1,136 @@
-method	credential_category	handler_source
-accept_senders	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-add_account_to_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs
-add_alias	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-add_domain	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-add_email_group_member	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs
-apply_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-archive_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-audit_list_conversations	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs
-audit_read_thread	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs
-cancel_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs
-create_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-create_email_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs
-create_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
-create_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-create_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-delete_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-delete_email_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs
-delete_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-delete_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
-delete_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-delete_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-delete_signature	Write	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-delete_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-delete_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-delete_thread_forever	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-delete_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-end_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs
-get_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-get_account_permissions	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs
-get_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-get_audit_log	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-get_categories	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-get_email_group_members	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs
-get_fraud_verdict	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs
-get_inbox_metrics	Read	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-get_my_permissions	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs
-get_notify_settings	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-get_ops_history	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs
-get_ops_state	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs
-get_public_key_of	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs
-get_queue	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-get_server_info	Read	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs
-get_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-get_thread_summary	Read	crates/webapi/src/handlers/mcp/tools_v2_batch8.rs
-greylist_local_add	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-greylist_local_remove	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
-list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs
-list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-list_admin_queue	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs
-list_aliases_admin	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs
-list_auth_events	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-list_callback_numbers	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-list_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-list_domains	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-list_drafts	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-list_email_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs
-list_failed_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs
-list_greylist_local	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs
-list_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs
-list_important_contacts	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-list_labels	Read	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
-list_mailboxes	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-list_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs
-list_own_encryption_keys	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs
-list_own_scheduled	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs
-list_quarantined	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs
-list_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-list_scheduled_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs
-list_sender_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-list_signatures	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-list_templates	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-list_webhooks	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-mark_all_read	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-mark_thread_read	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-mark_thread_unread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-mock_create_namespace	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_delete_messages	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_delete_namespace	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_list_messages	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_list_namespaces	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_new_address	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_read_message	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_send	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-mock_wait_for_message	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs
-notify_stats	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-pin_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs
-preview_rule	Read	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-read_thread	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-reclassify_sender	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-reconcile_maildir	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs
-release_quarantined	Write	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs
-remove_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-remove_account_from_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs
-remove_alias	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-remove_domain	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-remove_email_group_member	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs
-reply_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs
-reschedule_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs
-reset_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-restore_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-restore_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-resume_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs
-retry_queue_message	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs
-save_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-save_signature	Write	crates/webapi/src/handlers/mcp/tools_v1_write.rs
-save_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs
-search_contacts	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-search_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-send_email	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-send_scheduled_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs
-set_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-set_account_password	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs
-set_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs
-set_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-set_notify_settings	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-set_ops_maintenance	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs
-set_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs
-set_sender_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-set_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-set_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs
-set_thread_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-snooze_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs
-star_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-unarchive_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-undo_rule_run	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs
-undo_sender_correction	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs
-unlabel_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
-unpin_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs
-unsnooze_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs
-unstar_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs
-update_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs
+method	credential_category	handler_source	transport
+accept_senders	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+add_account_to_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+add_alias	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+add_domain	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+add_email_group_member	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs	/mcp
+apply_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+archive_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+audit_list_conversations	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
+audit_read_thread	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
+cancel_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs	/mcp
+create_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+create_email_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs	/mcp
+create_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+create_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+create_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+delete_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+delete_email_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs	/mcp
+delete_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+delete_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+delete_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+delete_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+delete_signature	Write	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+delete_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+delete_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+delete_thread_forever	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+delete_webhook	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+end_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
+get_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+get_account_permissions	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+get_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+get_audit_log	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+get_categories	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+get_email_group_members	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs	/mcp
+get_fraud_verdict	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
+get_inbox_metrics	Read	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+get_my_permissions	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
+get_notify_settings	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+get_ops_history	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
+get_ops_state	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
+get_public_key_of	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
+get_queue	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+get_server_info	Read	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
+get_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+get_thread_summary	Read	crates/webapi/src/handlers/mcp/tools_v2_batch8.rs	/mcp
+greylist_local_add	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+greylist_local_remove	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+list_admin_queue	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
+list_aliases_admin	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
+list_auth_events	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+list_callback_numbers	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+list_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+list_domains	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+list_drafts	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+list_email_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
+list_failed_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
+list_greylist_local	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
+list_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
+list_important_contacts	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+list_labels	Read	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+list_mailboxes	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+list_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
+list_own_encryption_keys	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
+list_own_scheduled	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
+list_quarantined	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
+list_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+list_scheduled_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs	/mcp
+list_sender_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+list_signatures	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+list_templates	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+list_webhooks	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+mark_all_read	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+mark_thread_read	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+mark_thread_unread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+mock_create_namespace	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_delete_messages	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_delete_namespace	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_list_messages	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_list_namespaces	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_new_address	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_read_message	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_send	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+mock_wait_for_message	Mock	crates/webapi/src/handlers/mcp/tools_mock.rs	/mcp
+notify_stats	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+pin_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs	/mcp
+preview_rule	Read	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+read_thread	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+reclassify_sender	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+reconcile_maildir	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs	/mcp
+release_quarantined	Write	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
+remove_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+remove_account_from_group	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+remove_alias	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+remove_domain	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+remove_email_group_member	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs	/mcp
+reply_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
+reschedule_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs	/mcp
+reset_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+restore_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+restore_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+resume_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
+retry_queue_message	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
+save_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+save_signature	Write	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
+save_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
+search_contacts	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+search_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+send_email	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+send_scheduled_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
+set_account_forwards	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+set_account_password	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
+set_account_send_as	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
+set_encryption_key	Write	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+set_notify_settings	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+set_ops_maintenance	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
+set_ops_silence	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch19.rs	/mcp
+set_sender_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+set_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+set_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+set_thread_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+snooze_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs	/mcp
+star_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+unarchive_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+undo_rule_run	Write	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
+undo_sender_correction	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
+unlabel_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+unpin_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs	/mcp
+unsnooze_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs	/mcp
+unstar_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
+update_label	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
+audit_list_conversations	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+audit_read_thread	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp

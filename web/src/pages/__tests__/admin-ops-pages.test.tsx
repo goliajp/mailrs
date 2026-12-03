@@ -134,12 +134,26 @@ describe('<AdminMailAudit />', () => {
           },
         ],
       },
+      'GET /api/management/session': {
+        csrf_token: 'proof',
+        id: 'operator',
+        scope: { kind: 'instance' },
+      },
+      'POST /api/management/audit-access': {
+        expires_at: Math.floor(Date.now() / 1000) + 300,
+        id: 'c0b45405-2b47-4cb4-aaf3-d16f4ed25d95',
+        reason: 'review',
+      },
     })
     const { container } = renderAt(<AdminMailAudit />, '/?address=t%40b.c&thread=th1')
+    expect(screen.queryByText('please pay')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason for access' }), {
+      target: { value: 'review' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Read this thread for five minutes' }))
     expect(await screen.findByText('please pay')).toBeInTheDocument()
     expect(screen.getByText(/bill\.pdf/)).toBeInTheDocument()
     expect(container.querySelector('a[href*="/api/mail/messages"]')).toBeNull()
-    const eml = screen.getByLabelText('Download as .eml')
-    expect(eml.getAttribute('href')).toContain('/api/admin/audit/messages/7/raw?user=t%40b.c')
+    expect(screen.getByRole('button', { name: 'Download .eml' })).toBeVisible()
   })
 })

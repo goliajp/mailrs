@@ -21,25 +21,18 @@ fn rows(kv: &mut kevy_client::Connection) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn has_row(rows: &[serde_json::Value], action: &str, detail: &str) -> bool {
-    rows.iter().any(|r| {
-        r["action"] == action
-            && r["actor"] == ADMIN
-            && r["target"] == ALICE
-            && r["detail"] == detail
-    })
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_audit_read_is_recorded_before_it_answers() {
     // SAFETY: the only test in this binary, before anything reads kevy
     let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let maildir = tempfile::tempdir().unwrap();
     unsafe {
+        std::env::set_var("MAILRS_MAILDIR", maildir.path());
         std::env::set_var("MAILRS_KEVY_URL", &url);
         std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
     }
     let live = live::start(&url).await;
-    let operator = operator::operator(&live, &url).await;
+    let (operator, mut authenticator) = operator::operator_with_key(&live, &url).await;
     live.add_account(ADMIN, "pw").await;
     live.add_account(ALICE, "pw").await;
     live.grant(ADMIN, "admin.accounts").await;
@@ -61,6 +54,29 @@ async fn each_audit_read_is_recorded_before_it_answers() {
             user: ALICE,
         })
         .expect("arrival");
+    const RAW: &[u8] = b"From: friend@partner.example\r\nTo: alice@example.test\r\nSubject: hello\r\n\r\nprivate body fragment\r\n";
+    let folder = maildir.path().join("example.test/alice/new");
+    std::fs::create_dir_all(&folder).unwrap();
+    let blob = "1793000000.M1P1.host";
+    std::fs::write(folder.join(blob), RAW).unwrap();
+    let message_id = "m-1@partner.example";
+    let row = serde_json::json!({"uid":1,"sender":"friend@partner.example","recipients":ALICE,"subject":"hello","internal_date":1786000000,"date":1786000000,"message_id":message_id,"in_reply_to":"","thread_id":TID,"flags":0,"size":RAW.len(),"modseq":1});
+    live.mailbox
+        .upsert_user_message(
+            ALICE,
+            TID,
+            message_id,
+            1786000000,
+            row.to_string().as_bytes(),
+            &mailrs_mailbox_kevy::UserMessageFacts {
+                blob_ref: blob,
+                uid: 1,
+                flags: 0,
+                modseq: 1,
+            },
+        )
+        .unwrap();
+    live.mailbox.register_uid(ALICE, 1, message_id).unwrap();
     let mut kv = kevy_client::Connection::connect(&url).expect("kevy");
     assert!(
         rows(&mut kv)
@@ -126,34 +142,235 @@ async fn each_audit_read_is_recorded_before_it_answers() {
             && r["detail"] == detail));
     }
 
-    let (status, _) = live
-        .call(
-            Method::GET,
-            &format!("/api/admin/audit/conversations/{TID}/messages?user=alice%40example.test"),
-            &admin,
-            None,
-        )
+    let content = format!("/api/admin/audit/conversations/{TID}/messages?user={ALICE}");
+    assert_eq!(live.call(Method::GET, &content, &admin, None).await.0, 401);
+    assert_eq!(
+        operator.call(&live, Method::GET, &content, None).await.0,
+        403
+    );
+    let issue = "/api/management/audit-access";
+    let request = serde_json::json!({"user": ALICE,"resource":{"thread":TID},"reason":"delivery investigation"});
+    assert_eq!(
+        operator
+            .call(
+                &live,
+                Method::POST,
+                issue,
+                Some(serde_json::json!({"user":ALICE,"resource":{"thread":TID},"reason":"  "}))
+            )
+            .await
+            .0,
+        422
+    );
+    let (status, grant) = operator
+        .call(&live, Method::POST, issue, Some(request.clone()))
         .await;
-    assert_eq!(status, 200);
-    assert!(has_row(&rows(&mut kv), "audit.read_thread", TID));
+    assert_eq!(status, 201, "{grant}");
+    let id = grant["id"].as_str().unwrap();
+    let read = |path: &str| {
+        operator
+            .request(&live, Method::GET, path)
+            .header("x-mailrs-audit-grant", id)
+            .send()
+    };
+    let body = read(&content)
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert!(
+        body["items"][0]["text_body"]
+            .as_str()
+            .unwrap()
+            .contains("private body fragment")
+    );
+    assert_eq!(
+        read(&content.replace(TID, "another-thread"))
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        read(&content.replace(ALICE, ADMIN)).await.unwrap().status(),
+        403
+    );
+    assert_eq!(
+        read(&format!("/api/admin/audit/messages/1/raw?user={ALICE}"))
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert!(rows(&mut kv).iter().any(|r| {
+        r["actor"] == operator.id
+            && r["action"] == "audit.read_thread"
+            && r["target"] == mailbox
+            && r["detail"]
+                .as_str()
+                .unwrap_or("")
+                .contains("delivery investigation")
+    }));
+    assert_eq!(
+        operator
+            .call(&live, Method::DELETE, &format!("{issue}/{id}"), None)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(read(&content).await.unwrap().status(), 403);
+
+    let second = management::sign_in(&live, &mut authenticator, operator::ORIGIN, "operator").await;
+    let second_cookie = management::cookie(&second, "__Host-mailrs_admin");
+    let raw_req =
+        serde_json::json!({"user":ALICE,"resource":{"raw":1},"reason":"check transport headers"});
+    let (status, raw) = operator
+        .call(&live, Method::POST, issue, Some(raw_req))
+        .await;
+    assert_eq!(status, 201);
+    let raw_path = format!("/api/admin/audit/messages/1/raw?user={ALICE}");
+    let raw_id = raw["id"].as_str().unwrap();
+    let other = live
+        .http
+        .get(format!("{}{raw_path}", live.base))
+        .header("cookie", second_cookie)
+        .header("x-mailrs-audit-grant", raw_id)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        other.status(),
+        403,
+        "a second session of the same operator cannot borrow a grant"
+    );
+    let get_raw = || {
+        operator
+            .request(&live, Method::GET, &raw_path)
+            .header("x-mailrs-audit-grant", raw_id)
+            .send()
+    };
+    let response = get_raw().await.unwrap().error_for_status().unwrap();
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    assert_eq!(response.bytes().await.unwrap().as_ref(), RAW);
+    assert_eq!(
+        operator
+            .request(&live, Method::GET, &content)
+            .header("x-mailrs-audit-grant", raw_id)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::DELETE, &format!("{issue}/{raw_id}"), None)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(get_raw().await.unwrap().status(), 403);
 
     let mut mcp = live.mcp(&admin).await;
-    let before = rows(&mut kv).len();
-    let metadata = mcp
-        .tool(
-            "audit_list_conversations",
-            serde_json::json!({ "target_user": ALICE }),
-        )
+    for tool in ["audit_read_thread", "audit_list_conversations"] {
+        assert!(
+            mcp.tool(
+                tool,
+                serde_json::json!({"target_user":ALICE,"thread_id":TID})
+            )
+            .await
+            .is_err()
+        );
+    }
+    let rpc = |tool: &str, args: serde_json::Value| {
+        operator.request(&live, Method::POST,"/api/management/mcp")
+        .header("accept","application/json, text/event-stream")
+        .header("mcp-protocol-version","2025-03-26")
+        .json(&serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":tool,"arguments":args}}))
+    };
+    let response = rpc(
+        "audit_list_conversations",
+        serde_json::json!({"target_user":ALICE}),
+    )
+    .send()
+    .await
+    .unwrap();
+    let status = response.status();
+    let payload = response.text().await.unwrap();
+    assert_eq!(status, 200, "{payload}");
+    let message: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    let listed: serde_json::Value = serde_json::from_str(
+        message["result"]["content"][0]["text"]
+            .as_str()
+            .expect(&payload),
+    )
+    .unwrap();
+    assert_eq!(listed["items"][0]["snippet"], "");
+    let args = serde_json::json!({"target_user":ALICE,"thread_id":TID});
+    let denied = rpc("audit_read_thread", args.clone())
+        .header("x-mailrs-audit-grant", id)
+        .send()
         .await
-        .expect("audit_list_conversations");
-    assert_eq!(metadata["items"][0]["snippet"], "");
-    assert!(!metadata.to_string().contains("private body fragment"));
-    let after = rows(&mut kv);
-    assert_eq!(after.len(), before + 1);
-    assert!(has_row(&after, "audit.list_conversations", "via mcp"));
-
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert!(denied.get("error").is_some(), "{denied}");
+    let (_, fresh) = operator
+        .call(&live, Method::POST, issue, Some(request))
+        .await;
+    let allowed = rpc("audit_read_thread", args)
+        .header("x-mailrs-audit-grant", fresh["id"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert!(
+        allowed["result"]["content"][0]["text"].is_string(),
+        "{allowed}"
+    );
+    use sha2::{Digest, Sha256};
+    let fresh_id = fresh["id"].as_str().unwrap();
+    let cookie = operator
+        .cookie
+        .strip_prefix("__Host-mailrs_admin=")
+        .unwrap();
+    let stored = format!(
+        "management:v3:audit-access:{}",
+        hex::encode(Sha256::digest(format!("{cookie}.{fresh_id}").as_bytes()))
+    );
+    assert!(
+        kv.expire(stored.as_bytes(), std::time::Duration::from_millis(1))
+            .unwrap()
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    assert_eq!(
+        operator
+            .request(&live, Method::GET, &content)
+            .header("x-mailrs-audit-grant", fresh_id)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    let (status,before_fault)=operator.call(&live,Method::POST,issue,Some(serde_json::json!({"user":ALICE,"resource":{"thread":TID},"reason":"investigation"}))).await;
+    assert_eq!(status, 201);
     let key = mailrs_core_sidestate::keys::admin::AUDIT_LOG;
     kv.set(key, b"unwritable-list").unwrap();
+    let unavailable = operator
+        .request(&live, Method::GET, &content)
+        .header("x-mailrs-audit-grant", before_fault["id"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unavailable.status(), 503);
+    assert!(unavailable.bytes().await.unwrap().is_empty());
     for path in [
         "/api/admin/audit/accounts",
         "/api/admin/audit/conversations?user=alice%40example.test",

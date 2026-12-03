@@ -29,7 +29,6 @@ const OTHER: &str = "x%40example.test";
 /// Ids that name nothing, so running them confirmed changes nothing the
 /// later steps rely on (group 1 is the one that makes the admin an admin).
 fn guarded() -> Vec<(Method, String, Option<Value>)> {
-    let q = format!("?user={OTHER}");
     let empty = Some(json!({}));
     vec![
         (
@@ -59,16 +58,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             Method::POST,
             "/api/settings/forwarding".into(),
             Some(json!({ "address": "away@elsewhere.example" })),
-        ),
-        (
-            Method::GET,
-            format!("/api/admin/audit/conversations/t/messages{q}"),
-            None,
-        ),
-        (
-            Method::GET,
-            format!("/api/admin/audit/messages/1/raw{q}"),
-            None,
         ),
     ]
 }
@@ -132,6 +121,16 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     let admin = live.login(ADMIN, PW).await;
     let q = format!("?user={OTHER}");
     let group_writes: Vec<(Method, String, Option<Value>)> = vec![
+        (
+            Method::GET,
+            format!("/api/admin/audit/conversations/t/messages{q}"),
+            None,
+        ),
+        (
+            Method::GET,
+            format!("/api/admin/audit/messages/1/raw{q}"),
+            None,
+        ),
         (Method::GET, "/api/admin/audit/accounts".into(), None),
         (
             Method::GET,

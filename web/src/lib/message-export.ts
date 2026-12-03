@@ -14,19 +14,7 @@ export async function downloadEml(uid: number, subject: string) {
       toast.error(tNow('export.failed'))
       return
     }
-    const blob = await res.blob()
-    const safeName = subject.replace(/[^a-zA-Z0-9\u4e00-\u9fff\u3040-\u30ff _-]/g, '_').trim()
-    const url = URL.createObjectURL(blob)
-    try {
-      const a = document.createElement('a')
-      a.href = url
-      a.download = safeName ? `${safeName}.eml` : `message-${uid}.eml`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }
+    saveEml(await res.blob(), uid, subject)
   } catch {
     toast.error(tNow('export.failed'))
   }
@@ -47,4 +35,19 @@ export function printMessage(msg: ThreadMessage) {
   )
   w.document.close()
   w.onload = () => w.print()
+}
+
+export function saveEml(blob: Blob, uid: number, subject: string) {
+  const safeName = subject.replace(/[^a-zA-Z0-9\u4e00-\u9fff\u3040-\u30ff _-]/g, '_').trim()
+  const url = URL.createObjectURL(blob)
+  try {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = safeName ? `${safeName}.eml` : `message-${uid}.eml`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }

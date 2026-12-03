@@ -6330,7 +6330,7 @@
     "/api/admin/audit/conversations/{thread_id}/messages": {
       "get": {
         "summary": "Get admin audit conversations messages",
-        "description": "Stub — full schema TBD.",
+        "description": "Requires a five-minute session-bound grant for this mailbox and this specific resource. The access is audited before data is read.",
         "responses": {
           "200": {
             "description": "Success",
@@ -6341,26 +6341,111 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Current instance administrator passkey authentication and applicable grant required"
+          },
+          "503": {
+            "description": "Audit unavailable"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Primary mailbox address; target_user is accepted as an alias"
+          },
+          {
+            "name": "X-Mailrs-Audit-Grant",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/admin/audit/messages/{uid}/raw": {
       "get": {
         "summary": "Get admin audit messages raw",
-        "description": "Stub — full schema TBD.",
+        "description": "Requires a five-minute session-bound grant for this mailbox and this specific resource. The access is audited before data is read.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Raw email",
             "content": {
-              "application/json": {
+              "message/rfc822": {
                 "schema": {
-                  "type": "object"
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Current instance administrator passkey authentication and applicable grant required"
+          },
+          "503": {
+            "description": "Audit unavailable"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Primary mailbox address; target_user is accepted as an alias"
+          },
+          {
+            "name": "X-Mailrs-Audit-Grant",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/admin/export": {
@@ -19707,6 +19792,241 @@
         }
       }
     },
+    "/api/management/mcp": {
+      "post": {
+        "summary": "Call a management audit tool over stateless MCP",
+        "description": "JSON-RPC tools/list and tools/call use a current instance administrator passkey session, the configured administrator origin, and its CSRF token. audit_list_conversations returns metadata. audit_read_thread requires a thread grant issued to the same session in X-Mailrs-Audit-Grant. Mailbox bearer credentials cannot use this endpoint.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Audit-Grant",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC result or tool error"
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Origin, CSRF, scope or recent passkey authentication rejected"
+          }
+        }
+      }
+    },
+    "/api/management/audit-access": {
+      "post": {
+        "summary": "Authorize five minutes of access to one thread or raw message",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "thread": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1024
+                          }
+                        },
+                        "required": [
+                          "thread"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "raw": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4294967295
+                          }
+                        },
+                        "required": [
+                          "raw"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "user",
+                  "resource",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bound to the current management session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "mailbox": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "thread": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 1024
+                            }
+                          },
+                          "required": [
+                            "thread"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "raw": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4294967295
+                            }
+                          },
+                          "required": [
+                            "raw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "expires_at": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "mailbox",
+                    "resource",
+                    "reason",
+                    "expires_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Current instance administrator passkey authentication and applicable grant required"
+          },
+          "503": {
+            "description": "Audit unavailable"
+          },
+          "422": {
+            "description": "Invalid reason or resource"
+          }
+        }
+      }
+    },
+    "/api/management/audit-access/{id}": {
+      "delete": {
+        "summary": "End this session\u2019s access to an audited resource",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Grant is no longer active"
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Current instance administrator passkey authentication and applicable grant required"
+          },
+          "503": {
+            "description": "Audit unavailable"
+          }
+        }
+      }
+    },
     "/api/management/services": {
       "get": {
         "summary": "List active and retired service identities",
@@ -22720,6 +23040,9 @@
             "type": "integer",
             "format": "int64"
           },
+          "category": {
+            "type": "string"
+          },
           "snippet": {
             "type": "string",
             "enum": [
@@ -22733,6 +23056,7 @@
           "participants",
           "message_count",
           "last_date",
+          "category",
           "snippet"
         ]
       },

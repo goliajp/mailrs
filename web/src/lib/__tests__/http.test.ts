@@ -71,7 +71,7 @@ describe('http', () => {
   })
 
   // the server wants the password typed again: ask once, then send the
-  // same request again, reads included (an export or an audit read)
+  // same request again, reads included (a mailbox export)
   it('asks for the password on confirm_required and repeats the request', async () => {
     const asker = vi.fn(async () => true)
     registerConfirmAsker(asker)
@@ -80,7 +80,7 @@ describe('http', () => {
       .mockImplementationOnce(async () => refused('confirm_required'))
       .mockImplementationOnce(async () => new Response('{}'))
     vi.stubGlobal('fetch', mock)
-    const res = await http('/api/admin/audit/accounts')
+    const res = await http('/api/mail/export')
     expect(res.status).toBe(200)
     expect(asker).toHaveBeenCalledTimes(1)
     expect(mock).toHaveBeenCalledTimes(2)

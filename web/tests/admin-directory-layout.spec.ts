@@ -908,3 +908,93 @@ for (const width of [390, 2160]) {
     await expect(page.getByRole('combobox', { name: '读取邮件', exact: true })).toHaveValue('deny')
   })
 }
+
+test('audit thread requires a reason and discards the body after revocation', async ({ page }) => {
+  const grantId = '79deaff1-c528-46f8-ac62-45eec7cb02bf'
+  const rawId = 'bf43e7dc-2536-40f6-a185-0c943ea72946'
+  let rawRevoked = false
+  const address = 'staff@example.test'
+  let opened = 0
+  let revoked = false
+  await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+  await page.route('**/api/**', (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+    if (path === '/api/management/session')
+      return route.fulfill({
+        json: {
+          id: 'operator',
+          username: 'operator',
+          scope: { kind: 'instance' },
+          csrf_token: 'proof',
+        },
+      })
+    if (path === '/api/management/audit-access') {
+      const raw = req.postDataJSON().resource.raw === 17
+      expect(req.postDataJSON()).toEqual({
+        user: address,
+        reason: '投递调查',
+        resource: raw ? { raw: 17 } : { thread: 'incident' },
+      })
+      expect(req.headers()['x-mailrs-admin-csrf']).toBe('proof')
+      return route.fulfill({
+        status: 201,
+        json: {
+          id: raw ? rawId : grantId,
+          reason: '投递调查',
+          expires_at: Math.floor(Date.now() / 1000) + 300,
+        },
+      })
+    }
+    if (path === '/api/management/audit-access/' + grantId) {
+      expect(req.method()).toBe('DELETE')
+      revoked = true
+      return route.fulfill({ status: 204 })
+    }
+    if (path === '/api/admin/audit/messages/17/raw') {
+      expect(req.headers()['x-mailrs-audit-grant']).toBe(rawId)
+      return route.fulfill({ contentType: 'message/rfc822', body: 'Subject: Support\r\n\r\nTest' })
+    }
+    if (path === '/api/management/audit-access/' + rawId) {
+      expect(req.method()).toBe('DELETE')
+      rawRevoked = true
+      return route.fulfill({ status: 204 })
+    }
+    if (path.endsWith('/incident/messages')) {
+      expect(req.headers()['x-mailrs-audit-grant']).toBe(grantId)
+      opened++
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              subject: 'Support',
+              sender: 'sender@example.test',
+              uid: 17,
+              text_body: '只在授权期间显示',
+              html_body: null,
+              internal_date: 1786000000,
+              recipients: address,
+              risk_score: 0,
+              attachments: [],
+            },
+          ],
+        },
+      })
+    }
+    return route.fulfill({ json: { items: [] } })
+  })
+  await page.goto('/admin/mail-audit?address=staff%40example.test&thread=incident')
+  await page.getByRole('textbox', { name: '访问原因' }).fill('投递调查')
+  expect(opened).toBe(0)
+  await page.getByRole('button', { name: '授权查看此会话五分钟' }).click()
+  await expect(page.getByText('只在授权期间显示')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载 .eml' }).click()
+  expect((await download).suggestedFilename()).toBe('Support.eml')
+  await expect.poll(() => rawRevoked).toBe(true)
+  await page.getByRole('button', { name: '结束授权' }).click()
+  await expect(page.getByRole('textbox', { name: '访问原因' })).toBeVisible()
+  await expect(page.getByText('只在授权期间显示')).toHaveCount(0)
+  expect(revoked).toBe(true)
+})

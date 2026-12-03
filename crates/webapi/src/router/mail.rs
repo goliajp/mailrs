@@ -415,12 +415,4 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             "/api/agent/webhooks/{id}",
             delete(handlers::complete::delete_agent_webhook),
         )
-        .route(
-            "/api/admin/audit/conversations/{thread_id}/messages",
-            get(handlers::complete::audit_conversation_messages),
-        )
-        .route(
-            "/api/admin/audit/messages/{uid}/raw",
-            get(handlers::complete::audit_message_raw),
-        )
 }

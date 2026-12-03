@@ -13,7 +13,18 @@ pub(crate) struct Operator {
     pub csrf: String,
 }
 
+#[allow(dead_code)]
 pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
+    operator_with_key(live, store).await.0
+}
+
+pub(crate) async fn operator_with_key(
+    live: &live::Live,
+    store: &str,
+) -> (
+    Operator,
+    webauthn_authenticator_rs::softpasskey::SoftPasskey,
+) {
     use mailrs_core_sidestate::installation::{enrollment::issue, initialize};
     let mut db = kevy_client::Connection::connect(store).unwrap();
     let installation = initialize(&mut db, "operator").unwrap();
@@ -41,11 +52,14 @@ pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
         .json::<serde_json::Value>()
         .await
         .unwrap();
-    Operator {
-        id: me["id"].as_str().unwrap().to_owned(),
-        cookie,
-        csrf: me["csrf_token"].as_str().unwrap().to_owned(),
-    }
+    (
+        Operator {
+            id: me["id"].as_str().unwrap().to_owned(),
+            cookie,
+            csrf: me["csrf_token"].as_str().unwrap().to_owned(),
+        },
+        key,
+    )
 }
 
 impl Operator {

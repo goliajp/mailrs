@@ -49,9 +49,7 @@ describe('<AdminMailAudit />', () => {
   it('says each read is written to the audit log', async () => {
     stub({ '/api/admin/audit/accounts': ACCOUNTS })
     renderAt()
-    expect(
-      await screen.findByText(/writes a row to the audit log under your address/)
-    ).toBeVisible()
+    expect(await screen.findByText(/recorded under your administrator ID/)).toBeVisible()
   })
 
   it('lists accounts in the shared table and opens one', async () => {
@@ -85,10 +83,11 @@ describe('<AdminMailAudit />', () => {
     expect(await screen.findByText("Could not load ann@golia.jp's conversations")).toBeVisible()
   })
 
-  it('names what failed when a conversation cannot be read', async () => {
-    stub({ '/api/admin/audit/accounts': ACCOUNTS })
+  it('requires a reason before requesting any message bodies', async () => {
+    const calls = stub({ '/api/admin/audit/accounts': ACCOUNTS })
     renderAt('/?address=ann%40golia.jp&thread=th1')
-    expect(await screen.findByText('Could not load this conversation')).toBeVisible()
-    expect(screen.getByText(/the audit log records it under your address/)).toBeVisible()
+    expect(await screen.findByRole('textbox', { name: 'Reason for access' })).toBeVisible()
+    expect(screen.getByRole('button', { name: /Read this thread/ })).toBeDisabled()
+    expect(calls.some((path) => path.includes('/messages'))).toBe(false)
   })
 })

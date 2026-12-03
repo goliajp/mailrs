@@ -42,6 +42,7 @@ use crate::WebState;
 pub use scopes::McpIdentity;
 
 mod params;
+pub(super) use params::{AuditListConversationsParams, AuditReadThreadParams};
 mod params_email_groups;
 mod params_greylist;
 mod params_labels;
