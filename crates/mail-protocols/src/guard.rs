@@ -147,12 +147,20 @@ impl<D: Directory> Directory for Guarded<D> {
         match self.guard.protocol_password(user, password).await {
             ProtocolCheck::AppPassword(id, owner) => {
                 let opened = self.dir.open_for_device(user, protocol, owner).await;
-                if let Ok(Some(_)) = &opened {
-                    self.guard.app_succeeded(source, user).await;
-                    let mut e = event(Credential::AppPassword, Outcome::Ok);
-                    e.key_id = Some(id);
-                    self.guard.record(e).await;
-                }
+                let outcome = match &opened {
+                    Ok(Some(_)) => {
+                        self.guard.app_succeeded(source, user).await;
+                        Outcome::Ok
+                    }
+                    Ok(None) => {
+                        self.guard.failed(source, user).await;
+                        Outcome::BadPassword
+                    }
+                    Err(_) => return opened,
+                };
+                let mut e = event(Credential::AppPassword, outcome);
+                e.key_id = Some(id);
+                self.guard.record(e).await;
                 return opened;
             }
             ProtocolCheck::AppOnly => {
@@ -348,6 +356,12 @@ mod tests {
     #[async_trait::async_trait]
     impl LoginGuard for AppGuard {
         async fn protocol_password(&self, _: &str, secret: &str) -> ProtocolCheck {
+            if secret == "old-device-secret" {
+                return ProtocolCheck::AppPassword(
+                    "old-device".into(),
+                    Some(["former-user".into(), "former-mailbox".into()]),
+                );
+            }
             match (secret == APP, self.app_only) {
                 (true, _) => ProtocolCheck::AppPassword("k1".into(), None),
                 (false, true) => ProtocolCheck::AppOnly,
@@ -420,11 +434,22 @@ mod tests {
                 false => assert!(r.starts_with("a2 OK"), "{r}"),
                 true => assert!(r.starts_with("a2 NO [AUTHENTICATIONFAILED] This account signs in to mail apps with an app password only"), "{r}"),
             }
+            let mut stale = Client::connect(addr).await;
+            stale.line().await;
+            stale
+                .send(&format!("a3 LOGIN {USER} old-device-secret\r\n"))
+                .await;
+            assert!(stale.line().await.starts_with("a3 NO"));
             let events = guard.events(Default::default()).await.unwrap();
             let creds: Vec<_> = events
                 .iter()
                 .map(|e| (e.credential, e.result, e.key_id.clone()))
                 .collect();
+            assert!(creds.contains(&(
+                Credential::AppPassword,
+                Outcome::BadPassword,
+                Some("old-device".into()),
+            )));
             assert!(
                 creds.contains(&(Credential::AppPassword, Outcome::Ok, Some("k1".into()))),
                 "{creds:?}"
