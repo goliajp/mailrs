@@ -38,6 +38,12 @@ fn extract_created_at(blob_json: &str) -> i64 {
         .unwrap_or_else(now_secs)
 }
 
+enum AccountWrite<'a> {
+    Upsert,
+    Insert,
+    CreateWithPermissions(Option<&'a str>),
+}
+
 impl KevyMailboxStore {
     /// UPSERT an account. `blob_json` is the JSON-serialized
     /// `AccountWithHashWire`. Stamps `domain`, `active`, `created_at`
@@ -46,22 +52,45 @@ impl KevyMailboxStore {
     /// derived and safe to overwrite on every upsert (they mirror the
     /// row's identity).
     pub fn upsert_account(&self, address: &str, blob_json: &str) -> io::Result<()> {
-        self.write_account(address, blob_json, false).map(|_| ())
+        self.write_account(address, blob_json, AccountWrite::Upsert)
+            .map(|_| ())
     }
 
     /// Insert a new account without changing an existing account's fields.
     pub fn insert_account(&self, address: &str, blob_json: &str) -> io::Result<bool> {
-        self.write_account(address, blob_json, true)
+        self.write_account(address, blob_json, AccountWrite::Insert)
     }
 
-    fn write_account(&self, address: &str, blob_json: &str, only_new: bool) -> io::Result<bool> {
+    /// Create the account and its initial authorization state in one transaction.
+    /// A competing creator or restore keeps both of its own records.
+    pub fn insert_account_with_permissions(
+        &self,
+        address: &str,
+        blob_json: &str,
+        permissions: Option<&str>,
+    ) -> io::Result<bool> {
+        self.write_account(
+            address,
+            blob_json,
+            AccountWrite::CreateWithPermissions(permissions),
+        )
+    }
+
+    fn write_account(
+        &self,
+        address: &str,
+        blob_json: &str,
+        mode: AccountWrite<'_>,
+    ) -> io::Result<bool> {
         let key = keys::account(address);
         let domain = address.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
         let active = extract_active(blob_json);
         let created_at = extract_created_at(blob_json).to_string();
         self.store()
             .atomic(|ctx| {
-                if only_new && ctx.hget(key.as_bytes(), b"blob")?.is_some() {
+                if !matches!(mode, AccountWrite::Upsert)
+                    && ctx.hget(key.as_bytes(), b"blob")?.is_some()
+                {
                     return Ok(false);
                 }
                 ctx.hset(
@@ -73,6 +102,17 @@ impl KevyMailboxStore {
                         (b"created_at".as_slice(), created_at.as_bytes()),
                     ],
                 )?;
+                if let AccountWrite::CreateWithPermissions(initial) = mode {
+                    let key = keys::account_permissions(address);
+                    match initial {
+                        Some(perms) => {
+                            ctx.set(key.as_bytes(), perms.as_bytes());
+                        }
+                        None => {
+                            ctx.del(&[key.as_bytes()]);
+                        }
+                    }
+                }
                 // v2.6.2 §P6 legacy drop: `mailrs:accounts:index` no longer
                 // written — `list_account_addresses` walks
                 // `accounts_by_active` idx instead.

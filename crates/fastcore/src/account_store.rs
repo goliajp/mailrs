@@ -10,7 +10,7 @@ use crate::FastcoreState;
 /// What the delete keeps beside the purge mark and a restore puts back: the
 /// account blob, with the password hash and settings in it, and the
 /// permissions blob.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 struct Record {
     account: String,
     perms: Option<String>,
@@ -72,18 +72,6 @@ impl AccountStore for FastcoreState {
             "recovery_email": null,
             "password_hash": new.password_hash,
         });
-        if !self
-            .mailbox
-            .insert_account(new.address, &blob.to_string())?
-        {
-            return Ok(false);
-        }
-        // the domain dropdowns read the domain index
-        if !new.domain.is_empty()
-            && let Err(e) = self.mailbox.upsert_domain(new.domain, new.created_at)
-        {
-            tracing::warn!(error = %e, domain = %new.domain, "domain not indexed for a new account");
-        }
         let perms = serde_json::json!({
             "address": new.address,
             "permissions": Vec::<String>::new(),
@@ -91,11 +79,18 @@ impl AccountStore for FastcoreState {
             "is_super": false,
             "send_as": Vec::<String>::new(),
         });
-        if let Err(e) = self
-            .mailbox
-            .upsert_permissions(new.address, &perms.to_string())
+        if !self.mailbox.insert_account_with_permissions(
+            new.address,
+            &blob.to_string(),
+            Some(&perms.to_string()),
+        )? {
+            return Ok(false);
+        }
+        // the domain dropdowns read the domain index
+        if !new.domain.is_empty()
+            && let Err(e) = self.mailbox.upsert_domain(new.domain, new.created_at)
         {
-            tracing::warn!(error = %e, address = %new.address, "empty permission set not written");
+            tracing::warn!(error = %e, domain = %new.domain, "domain not indexed for a new account");
         }
         Ok(true)
     }
@@ -107,11 +102,29 @@ impl AccountStore for FastcoreState {
     /// The account blob, with the password hash and settings in it, and the
     /// permissions blob: what the delete drops and a restore puts back.
     async fn record_for_restore(&self, address: &str) -> StoreResult<Option<String>> {
-        let account = self.mailbox.get_account_blob(address)?;
-        let perms = self.mailbox.get_permissions_blob(address)?;
-        Ok(Some(
-            serde_json::json!({ "account": account, "perms": perms }).to_string(),
-        ))
+        use mailrs_mailbox_kevy::keys;
+        let account = keys::account(address);
+        let permissions = keys::account_permissions(address);
+        let pair = self
+            .mailbox
+            .store_ref()
+            .atomic(|ctx| {
+                let Some(blob) = ctx.hget(account.as_bytes(), b"blob")? else {
+                    return Ok(None);
+                };
+                Ok(Some((blob, ctx.get(permissions.as_bytes())?)))
+            })
+            .map_err(|error| StoreError(format!("account {address}: {error}")))?;
+        let Some((blob, permissions)) = pair else {
+            return Ok(None);
+        };
+        let decode = |bytes| String::from_utf8(bytes).map_err(|e| StoreError(e.to_string()));
+        serde_json::to_string(&Record {
+            account: decode(blob)?,
+            perms: permissions.map(decode).transpose()?,
+        })
+        .map(Some)
+        .map_err(|e| StoreError(e.to_string()))
     }
 
     async fn drop_account(&self, address: &str, _now: i64) -> StoreResult<()> {
@@ -120,17 +133,22 @@ impl AccountStore for FastcoreState {
     }
 
     async fn patch_account(&self, address: &str, patch: AccountPatch<'_>) -> StoreResult<bool> {
-        let Some(blob) = self.mailbox.get_account_blob(address)? else {
-            return Ok(false);
-        };
-        let mut val: Value = serde_json::from_str(&blob)
-            .map_err(|e| StoreError(format!("account {address}: {e}")))?;
-        let Some(obj) = val.as_object_mut() else {
-            return Err(StoreError(format!("account {address}: not an object")));
-        };
-        apply(obj, patch);
-        self.mailbox.upsert_account(address, &val.to_string())?;
-        Ok(true)
+        let key = mailrs_mailbox_kevy::keys::account(address);
+        self.mailbox
+            .store_ref()
+            .atomic(|ctx| {
+                let Some(bytes) = ctx.hget(key.as_bytes(), b"blob")? else {
+                    return Ok(false);
+                };
+                let mut fields: Map<String, Value> =
+                    serde_json::from_slice(&bytes).map_err(std::io::Error::from)?;
+                // AccountPatch changes only fields outside the account indexes.
+                apply(&mut fields, patch);
+                let updated = serde_json::to_vec(&fields).map_err(std::io::Error::from)?;
+                ctx.hset(key.as_bytes(), &[(b"blob".as_slice(), updated.as_slice())])?;
+                Ok(true)
+            })
+            .map_err(|error| StoreError(format!("account {address}: {error}")))
     }
 
     async fn bring_back(&self, address: &str, kept: Option<String>) -> StoreResult<bool> {
@@ -140,11 +158,11 @@ impl AccountStore for FastcoreState {
         else {
             return Ok(false);
         };
-        self.mailbox.upsert_account(address, &record.account)?;
-        if let Some(perms) = &record.perms {
-            self.mailbox.upsert_permissions(address, perms)?;
-        }
-        Ok(true)
+        Ok(self.mailbox.insert_account_with_permissions(
+            address,
+            &record.account,
+            record.perms.as_deref(),
+        )?)
     }
 }
 
@@ -169,5 +187,70 @@ fn apply(obj: &mut Map<String, Value>, patch: AccountPatch<'_>) {
             obj.insert("password_cleared_at".into(), at.into());
             obj.insert("password_cleared_by".into(), by.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn restore_keeps_a_new_occupants_account_and_permissions() {
+        let state = crate::tests::fresh_state();
+        let address = "owner@example.test";
+        let original = r#"{"display_name":"original","generation":1}"#;
+        let replacement = r#"{"display_name":"replacement","generation":2}"#;
+        assert!(
+            state
+                .mailbox
+                .insert_account_with_permissions(address, original, Some("original permissions"))
+                .unwrap()
+        );
+        assert!(
+            state
+                .patch_account(address, AccountPatch::Quota(100))
+                .await
+                .unwrap()
+        );
+        let stored: Value =
+            serde_json::from_str(&state.mailbox.get_account_blob(address).unwrap().unwrap())
+                .unwrap();
+        assert_eq!(stored["generation"], 1);
+        assert_eq!(stored["quota_bytes"], 100);
+        let kept = state.record_for_restore(address).await.unwrap().unwrap();
+        let record: Record = serde_json::from_str(&kept).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&record.account).unwrap(),
+            stored
+        );
+        assert_eq!(record.perms.as_deref(), Some("original permissions"));
+        state.mailbox.delete_account(address).unwrap();
+        assert!(
+            state
+                .mailbox
+                .insert_account_with_permissions(address, replacement, Some("new permissions"))
+                .unwrap()
+        );
+        assert!(!state.bring_back(address, Some(kept)).await.unwrap());
+        assert_eq!(
+            state.mailbox.get_account_blob(address).unwrap().as_deref(),
+            Some(replacement)
+        );
+        assert_eq!(
+            state
+                .mailbox
+                .get_permissions_blob(address)
+                .unwrap()
+                .as_deref(),
+            Some("new permissions")
+        );
+        state.mailbox.delete_account(address).unwrap();
+        assert!(
+            !state
+                .patch_account(address, AccountPatch::DisplayName("old"))
+                .await
+                .unwrap()
+        );
+        assert!(!state.exists(address).await.unwrap());
     }
 }
