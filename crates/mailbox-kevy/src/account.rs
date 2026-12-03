@@ -38,6 +38,63 @@ fn extract_created_at(blob_json: &str) -> i64 {
         .unwrap_or_else(now_secs)
 }
 
+/// The mailbox directory owns these reverse entries. Only compare-and-set them
+/// inside the transaction that installs the account row.
+pub fn claim_identity(
+    ctx: &mut kevy_embedded::AtomicCtx<'_>,
+    address: &str,
+    user: &str,
+    mailbox: &str,
+) -> io::Result<bool> {
+    let keys = [
+        format!("mailrs:identity:user:{user}"),
+        format!("mailrs:identity:mailbox:{mailbox}"),
+    ];
+    for key in &keys {
+        if ctx
+            .get(key.as_bytes())?
+            .is_some_and(|owner| owner != address.as_bytes())
+        {
+            return Ok(false);
+        }
+    }
+    for key in keys {
+        ctx.set(key.as_bytes(), address.as_bytes());
+    }
+    Ok(true)
+}
+
+fn identity_pair(blob: &[u8]) -> Option<(String, String)> {
+    let value: serde_json::Value = serde_json::from_slice(blob).ok()?;
+    let id = value.get("identity")?;
+    Some((
+        id.get("principal_id")?.as_str()?.to_owned(),
+        id.get("mailbox_id")?.as_str()?.to_owned(),
+    ))
+}
+
+fn remove_old_claims(
+    ctx: &mut kevy_embedded::AtomicCtx<'_>,
+    address: &str,
+    old: Option<&(String, String)>,
+    new: Option<&(String, String)>,
+) -> io::Result<()> {
+    if let Some((user, mailbox)) = old {
+        for (kind, id, kept) in [
+            ("user", user, new.map(|p| &p.0)),
+            ("mailbox", mailbox, new.map(|p| &p.1)),
+        ] {
+            if Some(id) != kept {
+                let key = format!("mailrs:identity:{kind}:{id}");
+                if ctx.get(key.as_bytes())?.as_deref() == Some(address.as_bytes()) {
+                    ctx.del(&[key.as_bytes()]);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 enum AccountWrite<'a> {
     Upsert,
     Insert,
@@ -52,8 +109,14 @@ impl KevyMailboxStore {
     /// derived and safe to overwrite on every upsert (they mirror the
     /// row's identity).
     pub fn upsert_account(&self, address: &str, blob_json: &str) -> io::Result<()> {
-        self.write_account(address, blob_json, AccountWrite::Upsert)
-            .map(|_| ())
+        if self.write_account(address, blob_json, AccountWrite::Upsert)? {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "identity belongs to another account",
+            ))
+        }
     }
 
     /// Insert a new account without changing an existing account's fields.
@@ -88,11 +151,18 @@ impl KevyMailboxStore {
         let created_at = extract_created_at(blob_json).to_string();
         self.store()
             .atomic(|ctx| {
-                if !matches!(mode, AccountWrite::Upsert)
-                    && ctx.hget(key.as_bytes(), b"blob")?.is_some()
+                let previous = ctx.hget(key.as_bytes(), b"blob")?;
+                if !matches!(mode, AccountWrite::Upsert) && previous.is_some() {
+                    return Ok(false);
+                }
+                let incoming = identity_pair(blob_json.as_bytes());
+                if let Some((user, mailbox)) = &incoming
+                    && !claim_identity(ctx, address, user, mailbox)?
                 {
                     return Ok(false);
                 }
+                let previous = previous.as_deref().and_then(identity_pair);
+                remove_old_claims(ctx, address, previous.as_ref(), incoming.as_ref())?;
                 ctx.hset(
                     key.as_bytes(),
                     &[
@@ -195,6 +265,11 @@ impl KevyMailboxStore {
         let perms = keys::account_permissions(address);
         self.store()
             .atomic(|ctx| {
+                let old = ctx
+                    .hget(acct.as_bytes(), b"blob")?
+                    .as_deref()
+                    .and_then(identity_pair);
+                remove_old_claims(ctx, address, old.as_ref(), None)?;
                 ctx.del(&[acct.as_bytes(), perms.as_bytes()]);
                 Ok(())
             })

@@ -99,8 +99,10 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
 
     // ── 1. accounts (address + display_name + password hash) ─────────
     let accounts = src.list_accounts().await?;
+    let dst_accounts = dst.list_accounts().await?;
+    identities::check_transfer(&accounts.items, &dst_accounts.items)?;
     for a in &accounts.items {
-        sync_account(src, dst, &a.address, &a.display_name, opts).await?;
+        sync_account(src, dst, a, opts).await?;
         report.accounts += 1;
     }
 
@@ -135,7 +137,6 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     // would be noise.
     if opts.dry_run {
         let on_src: HashSet<&str> = accounts.items.iter().map(|a| a.address.as_str()).collect();
-        let dst_accounts = dst.list_accounts().await?;
         report.accounts_only_on_dst = dst_accounts
             .items
             .iter()
@@ -146,50 +147,35 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     Ok(report)
 }
 
-/// Create one account on `dst` unless it is there, with the source's
-/// stored hash; an account already there gets that hash written over its
-/// own. Only an argon2 hash moves: anything else (none, an empty one, a
-/// value stored in clear) arrives as no password, never as text the
-/// destination would be asked to compare.
+/// Copy the source identity and verify it again when writing its password.
 async fn sync_account(
     src: &Client,
     dst: &Client,
-    address: &str,
-    display_name: &str,
+    account: &mailrs_core_api::method::admin::AccountWire,
     opts: &SyncOpts,
 ) -> Result<(), CoreApiError> {
-    use mailrs_core_api::method::admin::{AddAccountRequest, SetPasswordRequest};
-
+    let source = src.get_account_with_hash(&account.address).await?;
+    let identity = source
+        .public
+        .identity
+        .filter(|id| Some(*id) == account.identity && source.public.active)
+        .ok_or_else(|| {
+            CoreApiError::Conflict(format!("source identity changed for {}", account.address))
+        })?;
     if opts.dry_run {
         return Ok(());
     }
-    let stored = src
-        .get_account_with_hash(address)
-        .await?
+    let password_hash = source
         .password_hash
+        .filter(|hash| hash.starts_with("$argon2"))
         .unwrap_or_default();
-    let password_hash = match stored.starts_with("$argon2") {
-        true => stored,
-        false => String::new(),
-    };
-    // an account already on `dst` (a re-run) keeps its quota and
-    // permissions: creating it again answers 409 rather than resetting them
-    match dst
-        .add_account(&AddAccountRequest {
-            address: address.to_string(),
-            display_name: display_name.to_string(),
-            password: String::new(),
-            password_hash: Some(password_hash.clone()),
-        })
-        .await
-    {
-        Ok(()) => Ok(()),
-        Err(CoreApiError::Conflict(_)) => dst
-            .set_account_password(address, &SetPasswordRequest { password_hash })
-            .await
-            .map(|_| ()),
-        Err(e) => Err(e),
-    }
+    dst.import_account(&mailrs_core_api::method::admin::ImportAccount {
+        address: account.address.clone(),
+        display_name: source.public.display_name,
+        password_hash,
+        identity,
+    })
+    .await
 }
 
 /// Enumerate a user's threads (paginated by `before_ts`) and deliver each

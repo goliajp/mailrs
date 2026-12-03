@@ -63,6 +63,7 @@ use std::sync::Arc;
 use kevy_embedded::Store;
 
 mod account;
+pub use account::claim_identity;
 mod alias;
 mod attachment_backlog;
 mod attachment_text;

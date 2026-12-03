@@ -63,12 +63,29 @@ impl DomainStore {
         password_hash: &str,
         _now: i64,
     ) -> Result<bool> {
+        self.add_account_with_identity(
+            address,
+            domain,
+            display_name,
+            password_hash,
+            AccountIdentity::generate(),
+        )
+        .await
+    }
+
+    pub(crate) async fn add_account_with_identity(
+        &self,
+        address: &str,
+        domain: &str,
+        display_name: &str,
+        password_hash: &str,
+        identity: AccountIdentity,
+    ) -> Result<bool> {
         let pool = self.pg()?;
-        let identity = AccountIdentity::generate();
         let inserted: Option<(bool, i64, i64, String)> = sqlx::query_as(
             "INSERT INTO accounts (address, domain, display_name, password_hash, quota_bytes, principal_id, mailbox_resource_id) \
              VALUES ($1, $2, $3, $4, $5, $6, $7) \
-             ON CONFLICT (address) DO NOTHING \
+             ON CONFLICT DO NOTHING \
              RETURNING active, EXTRACT(EPOCH FROM created_at)::bigint, quota_bytes, recovery_email",
         )
         .bind(address)
@@ -271,6 +288,30 @@ impl DomainStore {
         self.account_cache.remove(address);
         self.kevy_del(&format!("acct:{address}"));
         Ok(res.rows_affected() > 0)
+    }
+
+    pub(crate) async fn import_password(
+        &self,
+        address: &str,
+        identity: AccountIdentity,
+        hash: &str,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE accounts SET
+            password_cleared_at = CASE WHEN password_hash=$1 THEN password_cleared_at ELSE NULL END,
+            password_cleared_by = CASE WHEN password_hash=$1 THEN password_cleared_by ELSE NULL END,
+            password_hash=$1 WHERE address=$2 AND principal_id=$3 AND mailbox_resource_id=$4
+            AND active AND deleted_at IS NULL",
+        )
+        .bind(hash)
+        .bind(address)
+        .bind(identity.principal_id.0.to_string())
+        .bind(identity.mailbox_id.0.to_string())
+        .execute(self.pg()?)
+        .await?;
+        self.account_cache.remove(address);
+        self.kevy_del(&format!("acct:{address}"));
+        Ok(result.rows_affected() == 1)
     }
 
     /// Empty the hash, so no password signs in, and record when and by

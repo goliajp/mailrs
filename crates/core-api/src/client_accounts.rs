@@ -22,6 +22,15 @@ impl Client {
         self.get_authed(path, "effective_permissions").await
     }
 
+    pub async fn import_account(&self, req: &method::admin::ImportAccount) -> ApiResult<()> {
+        self.post_authed_json(
+            method::admin::PATH_IMPORT_ACCOUNT.into(),
+            req,
+            "import_account",
+        )
+        .await
+    }
+
     /// POST /v1/admin/accounts — create account; the core audits it as `system`
     pub async fn add_account(&self, req: &method::admin::AddAccountRequest) -> ApiResult<()> {
         self.add_account_as(req, None).await

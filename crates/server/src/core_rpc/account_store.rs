@@ -69,12 +69,12 @@ impl AccountStore for CoreRpcState {
                 .map_err(failed)?;
         }
         self.domain
-            .add_account(
+            .add_account_with_identity(
                 new.address,
                 new.domain,
                 new.display_name,
                 new.password_hash,
-                new.created_at,
+                new.identity,
             )
             .await
             .map_err(failed)
@@ -134,6 +134,18 @@ impl AccountStore for CoreRpcState {
     }
 
     /// The row never left; restoring clears its `deleted_at`.
+    async fn import_password(
+        &self,
+        address: &str,
+        identity: mailrs_core_api::method::admin::AccountIdentity,
+        hash: &str,
+    ) -> StoreResult<bool> {
+        self.domain
+            .import_password(address, identity, hash)
+            .await
+            .map_err(failed)
+    }
+
     async fn bring_back(&self, address: &str, _kept: Option<String>) -> StoreResult<bool> {
         self.domain.restore_account(address).await.map_err(failed)
     }

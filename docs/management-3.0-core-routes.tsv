@@ -52,6 +52,7 @@ POST	/v1/admin/accounts/{address}/password:clear	yes	yes
 POST	/v1/admin/accounts/{address}/quota	yes	yes
 POST	/v1/admin/accounts/{address}/recovery-email	yes	yes
 POST	/v1/admin/accounts/{address}/restore	yes	yes
+POST	/v1/admin/accounts:import	yes	yes
 POST	/v1/admin/aliases:local	yes	yes
 POST	/v1/admin/backfill-decode-headers	yes	no
 POST	/v1/admin/backfill-threading	yes	no

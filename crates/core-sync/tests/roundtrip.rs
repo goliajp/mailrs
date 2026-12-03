@@ -268,3 +268,48 @@ async fn only_an_argon2_hash_crosses() {
     assert_eq!(hash(b.clone(), "blank@test").await, "");
     assert_eq!(hash(b.clone(), "clear@test").await, "");
 }
+
+#[tokio::test]
+async fn an_existing_address_with_another_identity_keeps_its_password_and_mail() {
+    let (a, b) = (client(&spawn_core().await), client(&spawn_core().await));
+    let address = "same@example.test";
+    seed(&a, address, 1, 1).await;
+    seed(&b, address, 0, 0).await;
+    let before = b.get_account_with_hash(address).await.unwrap();
+    let source = a.get_account_with_hash(address).await.unwrap();
+    assert_ne!(source.public.identity, before.public.identity);
+    for dry_run in [true, false] {
+        assert!(matches!(
+            sync(
+                &a,
+                &b,
+                &SyncOpts {
+                    dry_run,
+                    ..Default::default()
+                }
+            )
+            .await,
+            Err(mailrs_core_api::error::CoreApiError::Conflict(_))
+        ));
+    }
+    let direct = mailrs_core_api::method::admin::ImportAccount {
+        address: address.into(),
+        identity: source.public.identity.unwrap(),
+        display_name: source.public.display_name,
+        password_hash: source.password_hash.unwrap(),
+    };
+    assert!(matches!(
+        b.import_account(&direct).await,
+        Err(mailrs_core_api::error::CoreApiError::Conflict(_))
+    ));
+    let after = b.get_account_with_hash(address).await.unwrap();
+    assert_eq!(after.password_hash, before.password_hash);
+    assert_eq!(after.public.identity, before.public.identity);
+    assert!(
+        b.list_thread_messages(address, "thread-0@test")
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+}

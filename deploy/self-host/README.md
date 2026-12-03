@@ -427,6 +427,7 @@ The V3 SQL core marks existing domains as hosted at schema 76. Schema 77 adds se
 
 On a quiescent, upgraded **copy** of the source, run `mailrs-core-sync --backfill-identities --from <core-rpc-url> --dry-run` with the source core RPC secret in `MAILRS_CORE_SYNC_SECRET_FROM`. Compare the listed count to the source storage inventory. The normal directory can omit a damaged Fastcore row; reconcile such differences before applying. Run the same command without `--dry-run` to assign missing IDs, then repeat the dry run. It should report zero unmapped accounts. Keep this updated copy and its mapping for retries. Applying the mapping ends old unbound mailbox sessions and API keys for those accounts; plan user sign-in and service-key replacement around cutover.
 
+Keep both cores offline to users and delivery while running the transfer. A V3 transfer copies the assigned identity pair across cores. A conflicting address, an ID belonging to a different address, or a directory without IDs requires reconciliation before copying. Independent backfills of two copies of a legacy database produce different identities. Use one mapped source snapshot for all retries. Compare source and destination inventories, including inactive accounts and pending purges, before reopening the installation.
 
 
 ### Review aliases before upgrading from 2.x

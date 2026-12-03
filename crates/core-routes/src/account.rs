@@ -118,6 +118,77 @@ pub async fn add_account<S: AccountStore>(
     Query(by): Query<adm::ActorQuery>,
     Json(req): Json<adm::AddAccountRequest>,
 ) -> Response {
+    create_account(&state, by, req, adm::AccountIdentity::generate()).await
+}
+
+pub async fn import_account<S: AccountStore>(
+    State(state): State<Arc<S>>,
+    Json(req): Json<adm::ImportAccount>,
+) -> Response {
+    if maildir::address_parts(&req.address).is_err() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !req.password_hash.is_empty()
+        && (!req.password_hash.starts_with("$argon2")
+            || argon2::PasswordHash::new(&req.password_hash).is_err())
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match state.receive_only(&req.address).await {
+        Ok(true) => return StatusCode::CONFLICT.into_response(),
+        Err(e) => return failed(e, &req.address),
+        Ok(false) => {}
+    }
+    match state.account(&req.address).await {
+        Ok(Some(_)) => match state
+            .import_password(&req.address, req.identity, &req.password_hash)
+            .await
+        {
+            Ok(true) => StatusCode::NO_CONTENT.into_response(),
+            Ok(false) => StatusCode::CONFLICT.into_response(),
+            Err(e) => failed(e, &req.address),
+        },
+        Err(e) => failed(e, &req.address),
+        Ok(None) => {
+            // A restored directory may predate the reverse identity index.
+            match state.accounts().await {
+                Err(e) => return failed(e, &req.address),
+                Ok(rows)
+                    if rows.iter().any(|row| {
+                        row.identity.is_some_and(|id| {
+                            id.principal_id == req.identity.principal_id
+                                || id.mailbox_id == req.identity.mailbox_id
+                        })
+                    }) =>
+                {
+                    return StatusCode::CONFLICT.into_response();
+                }
+                Ok(_) => {}
+            }
+            create_account(
+                &state,
+                adm::ActorQuery {
+                    actor: Some("core-sync".into()),
+                },
+                adm::AddAccountRequest {
+                    address: req.address,
+                    display_name: req.display_name,
+                    password: String::new(),
+                    password_hash: Some(req.password_hash),
+                },
+                req.identity,
+            )
+            .await
+        }
+    }
+}
+
+async fn create_account<S: AccountStore>(
+    state: &Arc<S>,
+    by: adm::ActorQuery,
+    req: adm::AddAccountRequest,
+    identity: adm::AccountIdentity,
+) -> Response {
     let Ok((_, domain)) = maildir::address_parts(&req.address) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -134,7 +205,7 @@ pub async fn add_account<S: AccountStore>(
         Ok(true) => return StatusCode::CONFLICT.into_response(),
         Err(e) => return failed(e, &req.address),
     }
-    match on_net(&*state, |c| pending::deleted_at(c, &req.address)) {
+    match on_net(state.as_ref(), |c| pending::deleted_at(c, &req.address)) {
         Ok(Some(Some(_))) => {
             tracing::warn!(address = %req.address, "address pending purge; refused");
             return StatusCode::CONFLICT.into_response();
@@ -146,11 +217,14 @@ pub async fn add_account<S: AccountStore>(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     // the receiver reads the limit from the shared store
-    if let Err(code) = on_net(&*state, |c| quota_limits::give_default(c, &req.address)) {
+    if let Err(code) = on_net(state.as_ref(), |c| {
+        quota_limits::give_default(c, &req.address)
+    }) {
         return code.into_response();
     }
     let at = now();
     let new = NewAccount {
+        identity,
         address: &req.address,
         domain,
         display_name: &req.display_name,
@@ -164,7 +238,7 @@ pub async fn add_account<S: AccountStore>(
         Err(e) => return failed(e, &req.address),
     }
     audit::record_by_core(
-        &*state,
+        state.as_ref(),
         by.actor(),
         audit::ACCOUNT_CREATE,
         &req.address,

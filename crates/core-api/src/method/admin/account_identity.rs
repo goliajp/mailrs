@@ -80,6 +80,16 @@ pub struct LoginPrincipal {
 
 pub const PATH_ENSURE_ACCOUNT_IDENTITY: &str = "/v1/admin/accounts/{address}/identity";
 
+pub const PATH_IMPORT_ACCOUNT: &str = "/v1/admin/accounts:import";
+
+#[derive(Serialize, Deserialize)]
+pub struct ImportAccount {
+    pub address: String,
+    pub display_name: String,
+    pub password_hash: String,
+    pub identity: AccountIdentity,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

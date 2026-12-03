@@ -63,7 +63,7 @@ impl AccountStore for FastcoreState {
 
     async fn insert_account(&self, new: &NewAccount<'_>) -> StoreResult<bool> {
         let blob = serde_json::json!({
-            "identity": mailrs_core_api::method::admin::AccountIdentity::generate(),
+            "identity": new.identity,
             "address": new.address,
             "domain": new.domain,
             "display_name": new.display_name,
@@ -153,6 +153,14 @@ impl AccountStore for FastcoreState {
                     return Ok(Some(identity));
                 }
                 let identity = AccountIdentity::generate();
+                if !mailrs_mailbox_kevy::claim_identity(
+                    ctx,
+                    address,
+                    &identity.principal_id.0.to_string(),
+                    &identity.mailbox_id.0.to_string(),
+                )? {
+                    return Err(std::io::Error::other("generated identity already used").into());
+                }
                 fields.insert(
                     "identity".into(),
                     serde_json::to_value(identity).map_err(std::io::Error::from)?,
@@ -181,6 +189,37 @@ impl AccountStore for FastcoreState {
                 Ok(true)
             })
             .map_err(|error| StoreError(format!("account {address}: {error}")))
+    }
+
+    async fn import_password(
+        &self,
+        address: &str,
+        identity: mailrs_core_api::method::admin::AccountIdentity,
+        hash: &str,
+    ) -> StoreResult<bool> {
+        let key = mailrs_mailbox_kevy::keys::account(address);
+        self.mailbox
+            .store_ref()
+            .atomic(|ctx| {
+                let Some(raw) = ctx.hget(key.as_bytes(), b"blob")? else {
+                    return Ok(false);
+                };
+                let mut fields: Map<String, Value> =
+                    serde_json::from_slice(&raw).map_err(std::io::Error::from)?;
+                if fields.get("identity")
+                    != Some(&serde_json::to_value(identity).map_err(std::io::Error::from)?)
+                    || fields.get("active") != Some(&Value::Bool(true))
+                {
+                    return Ok(false);
+                }
+                if fields.get("password_hash").and_then(Value::as_str) != Some(hash) {
+                    apply(&mut fields, AccountPatch::PasswordHash(hash));
+                    let updated = serde_json::to_vec(&fields).map_err(std::io::Error::from)?;
+                    ctx.hset(key.as_bytes(), &[(b"blob".as_slice(), updated.as_slice())])?;
+                }
+                Ok(true)
+            })
+            .map_err(|e| StoreError(format!("account {address}: {e}")))
     }
 
     async fn bring_back(&self, address: &str, kept: Option<String>) -> StoreResult<bool> {

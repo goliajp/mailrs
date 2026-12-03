@@ -56,6 +56,28 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
             .ensure_account_identity(ALICE)
             .await
             .expect("existing mailbox");
+        let source = core.get_account_with_hash(ALICE).await.unwrap();
+        let import = mailrs_core_api::method::admin::ImportAccount {
+            address: ALICE.into(),
+            identity,
+            display_name: source.public.display_name,
+            password_hash: source.password_hash.unwrap(),
+        };
+        core.import_account(&import)
+            .await
+            .expect("repeat import of one identity");
+        for address in [BOB, "new-identity-collision@example.test"] {
+            let collision = mailrs_core_api::method::admin::ImportAccount {
+                address: address.into(),
+                identity,
+                display_name: String::new(),
+                password_hash: String::new(),
+            };
+            assert!(matches!(
+                core.import_account(&collision).await,
+                Err(mailrs_core_api::error::CoreApiError::Conflict(_))
+            ));
+        }
         assert_eq!(
             core.login_principal(ALICE).await.unwrap().identity,
             Some(identity)

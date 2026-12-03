@@ -9,6 +9,7 @@ use super::StoreResult;
 
 /// An account about to be made; the store has none at `address`.
 pub struct NewAccount<'a> {
+    pub identity: mailrs_core_api::method::admin::AccountIdentity,
     pub address: &'a str,
     pub domain: &'a str,
     pub display_name: &'a str,
@@ -70,6 +71,14 @@ pub trait AccountStore: NetKevy {
         &self,
         address: &str,
         patch: AccountPatch<'_>,
+    ) -> impl Future<Output = StoreResult<bool>> + Send;
+
+    /// Update only an existing, active account with this exact identity.
+    fn import_password(
+        &self,
+        address: &str,
+        identity: mailrs_core_api::method::admin::AccountIdentity,
+        hash: &str,
     ) -> impl Future<Output = StoreResult<bool>> + Send;
 
     /// Where the account maildirs are, which a delete moves aside.

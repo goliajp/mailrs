@@ -270,6 +270,7 @@ pub async fn check_account_store<S: super::AccountStore>(store: &S, address: &st
         "an account that does not exist was changed"
     );
     let new = NewAccount {
+        identity: mailrs_core_api::method::admin::AccountIdentity::generate(),
         address,
         domain,
         display_name: "Check",

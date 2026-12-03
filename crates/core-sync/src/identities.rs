@@ -41,3 +41,51 @@ pub async fn backfill_identities(client: &Client, dry_run: bool) -> Result<Strin
         pending.len()
     ))
 }
+
+/// Check both directories before copying the first password, alias or message.
+/// Source and destination must stay quiescent for the duration of a migration.
+pub(crate) fn check_transfer(
+    source: &[mailrs_core_api::method::admin::AccountWire],
+    destination: &[mailrs_core_api::method::admin::AccountWire],
+) -> Result<(), mailrs_core_api::error::CoreApiError> {
+    use mailrs_core_api::error::CoreApiError;
+    use std::collections::HashMap;
+    let mut addresses = HashMap::new();
+    let mut users = HashMap::new();
+    let mut resources = HashMap::new();
+    for row in source {
+        if !row.active {
+            return Err(CoreApiError::Conflict(format!(
+                "inactive source account {} requires reconciliation",
+                row.address
+            )));
+        }
+    }
+    for rows in [destination, source] {
+        let mut listed = HashSet::new();
+        for row in rows {
+            let address = row.address.as_str();
+            if !listed.insert(address) {
+                return Err(CoreApiError::Conflict(format!(
+                    "duplicate account {address}"
+                )));
+            }
+            let id = row.identity.ok_or_else(|| CoreApiError::Conflict(format!(
+                "account {address} requires an identity; reconcile the directory and run --backfill-identities"
+            )))?;
+            if addresses.insert(address, id).is_some_and(|old| old != id)
+                || users
+                    .insert(id.principal_id, address)
+                    .is_some_and(|old| old != address)
+                || resources
+                    .insert(id.mailbox_id, address)
+                    .is_some_and(|old| old != address)
+            {
+                return Err(CoreApiError::Conflict(format!(
+                    "directory identity conflict for {address}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
