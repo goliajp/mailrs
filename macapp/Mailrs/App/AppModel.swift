@@ -4,6 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
+    private let session: URLSession
     let server: MailServer
     let authStore: AuthStore
     let apiClient: ApiClient
@@ -24,6 +25,7 @@ final class AppModel {
         self.server = server
         let store = AuthStore(server: server)
         let session = URLSession(configuration: .ephemeral, delegate: MailServerRedirects(server: server), delegateQueue: nil)
+        self.session = session
         let api = ApiClient(baseURL: server.origin, session: session, tokenProvider: store)
         let convService = ConversationService(api: api)
         let thrService = ThreadService(api: api)
@@ -44,6 +46,8 @@ final class AppModel {
         self.threadModel = ThreadModel(threadService: thrService, actionService: actService)
         self.eventsClient = EventsClient(wsBaseURL: server.webSocketOrigin, session: session)
     }
+
+    deinit { session.invalidateAndCancel() }
 
     // MARK: compose entry points
 

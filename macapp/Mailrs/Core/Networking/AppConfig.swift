@@ -46,10 +46,10 @@ final class MailServerRedirects: NSObject, URLSessionTaskDelegate {
 
     init(server: MailServer) { self.server = server }
 
-    func accepts(_ target: URL?) -> Bool {
+    func accepts(_ target: URL?, scheme originalScheme: String = "https") -> Bool {
         guard let target,
               let scheme = target.scheme?.lowercased(),
-              scheme == "https" || scheme == "wss",
+              scheme == originalScheme.lowercased(), (scheme == "https" || scheme == "wss"),
               target.user == nil, target.password == nil,
               target.host?.lowercased() == server.origin.host?.lowercased() else { return false }
         return (target.port ?? 443) == (server.origin.port ?? 443)
@@ -58,6 +58,7 @@ final class MailServerRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(accepts(request.url) ? request : nil)
+        let allowed = task.originalRequest?.url?.scheme.map { accepts(request.url, scheme: $0) } ?? false
+        completionHandler(allowed ? request : nil)
     }
 }
