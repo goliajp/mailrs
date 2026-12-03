@@ -125,11 +125,11 @@ async fn the_recipient_accepts_with_its_own_passkey_and_encrypted_kit_proof() {
     for prior in [&owner, &recipient] {
         assert_eq!(prior.call(&live, Method::GET, path, None).await.0, 401);
     }
+    let (status, profile) = live.call(Method::GET, "/api/auth/me", &mailbox, None).await;
+    assert_eq!(status, 200);
     assert_eq!(
-        live.call(Method::GET, "/api/auth/me", &mailbox, None)
-            .await
-            .0,
-        200
+        profile["management_console_url"],
+        format!("{}/admin/login", operator::ORIGIN)
     );
     let login = management::sign_in(&live, &mut auth, operator::ORIGIN, "next").await;
     let state: Value = live

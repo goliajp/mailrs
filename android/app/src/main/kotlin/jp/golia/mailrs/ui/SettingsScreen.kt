@@ -29,6 +29,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -177,6 +179,14 @@ fun SettingsScreen(
 
             HorizontalDivider(color = theme.border, thickness = 0.5.dp)
             SectionHeading(Texts.get(R.string.settings_admin))
+            state.role?.managementConsoleUrl?.toHttpUrlOrNull()?.takeIf {
+                it.isHttps && it.username.isEmpty() && it.password.isEmpty()
+            }?.let { console ->
+                val browser = LocalUriHandler.current
+                TextButton(onClick = { browser.openUri(console.toString()) }) {
+                    Text(Texts.get(R.string.management_console))
+                }
+            }
             for (section in AdminSection.entries.filter { it.offeredTo(state.role) }) {
                 TextButton(
                     onClick = { onAdmin(section) },

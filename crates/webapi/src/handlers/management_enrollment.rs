@@ -11,14 +11,30 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use webauthn_rs::prelude::*;
 
-pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
+fn configured_origin() -> Result<Url, StatusCode> {
     let configured = std::env::var("MAILRS_ADMIN_ORIGIN")
         .or_else(|_| std::env::var("MAILRS_HOSTNAME").map(|h| format!("https://{h}")))
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let origin = Url::parse(&configured).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if origin.scheme() != "https" || origin.origin().ascii_serialization() != configured {
+    if origin.scheme() != "https"
+        || origin.domain().is_none()
+        || origin.origin().ascii_serialization() != configured
+    {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    Ok(origin)
+}
+
+/// The mailbox service advertises the browser console without granting any role.
+pub(super) fn console_url() -> Option<String> {
+    let mut origin = configured_origin().ok()?;
+    origin.set_path("/admin/login");
+    Some(origin.into())
+}
+
+pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
+    let origin = configured_origin()?;
+    let configured = origin.origin().ascii_serialization();
     if headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(configured.as_str()) {
         return Err(StatusCode::FORBIDDEN);
     }

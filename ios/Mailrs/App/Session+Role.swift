@@ -11,12 +11,14 @@ extension Wire {
         let isSuper: Bool
         /// The signed-in address and what else it may send as: the
         /// composer's From list, from the same answer the web reads.
+        var managementConsoleURL: URL?
         var address: String = ""
         var sendAs: [String] = []
 
         enum CodingKeys: String, CodingKey {
             case isAdmin = "is_admin"
             case isSuper = "is_super"
+            case managementConsoleURL = "management_console_url"
             case address
             case sendAs = "send_as"
         }
@@ -32,6 +34,9 @@ extension Wire {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             isAdmin = try c.decode(Bool.self, forKey: .isAdmin)
             isSuper = try c.decode(Bool.self, forKey: .isSuper)
+            if let raw = try c.decodeIfPresent(String.self, forKey: .managementConsoleURL),
+               let url = URL(string: raw), url.scheme == "https", url.host != nil,
+               url.user == nil, url.password == nil { managementConsoleURL = url }
             address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
             sendAs = try c.decodeIfPresent([String].self, forKey: .sendAs) ?? []
         }

@@ -140,6 +140,9 @@ struct SettingsView: View {
                 // subject.
                 // offered as the server would answer them; it refuses the
                 // rest whatever is shown here
+                if let console = session.role?.managementConsoleURL {
+                    Section { Link("Management console", destination: console) }
+                }
                 if session.offersDirectory {
                     Section("Directory") {
                         Button {

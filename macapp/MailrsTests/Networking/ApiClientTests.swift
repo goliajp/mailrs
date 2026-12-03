@@ -51,6 +51,20 @@ struct ApiClientTests {
         }
     }
 
+    @Test("a mailbox can sign in before its domain list is fetched")
+    func minimalMailboxLogin() async throws {
+        let body = Data(#"{"address":"user@example.test","display_name":"User","permissions":[],"is_admin":false,"is_super":false,"token":"fixture"}"#.utf8)
+        let (session, provider) = Self.makeSession(recorder: RequestRecorder(), response: (body, 200))
+        let api = ApiClient(baseURL: URL(string: "https://example.test")!, session: session, tokenProvider: provider)
+        let login = try await AuthService(api: api).login(address: "user@example.test", password: "fixture", totpCode: nil)
+        guard case .success(let account) = login else {
+            Issue.record("expected mailbox sign-in")
+            return
+        }
+        #expect(account.accessibleDomains.isEmpty)
+        #expect(account.token == "fixture")
+    }
+
     @Test("429 surfaces rate limit with Retry-After")
     func rateLimit() async throws {
         let recorder = RequestRecorder()

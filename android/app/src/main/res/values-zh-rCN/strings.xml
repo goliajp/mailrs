@@ -334,6 +334,7 @@
     <string name="widget_nothing_unread">没有未读邮件</string>
     <string name="widget_sign_in">登录 Mailrs</string>
     <string name="error_login_shape">服务器对登录的回答这个 App 读不懂</string>
+    <string name="management_console">管理控制台</string>
     <string name="error_management_signin">请登录管理控制台后继续。</string>
     <string name="error_signed_out">已退出登录，服务器拒绝了这个会话</string>
     <string name="error_confirm_required">请输入密码继续</string>

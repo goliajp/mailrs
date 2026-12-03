@@ -13,8 +13,7 @@ struct AuthService {
 
         guard let token = res.token,
               let addr = res.address,
-              let perms = res.permissions,
-              let domains = res.accessible_domains else {
+              let perms = res.permissions else {
             throw ApiError.malformed("Login response missing token or user fields")
         }
 
@@ -23,7 +22,7 @@ struct AuthService {
             address: addr,
             display_name: res.display_name,
             permissions: perms,
-            accessible_domains: domains,
+            accessible_domains: res.accessible_domains ?? [],
             send_as: res.send_as
         )
         return .success(info)
@@ -51,6 +50,7 @@ struct AuthService {
 struct EmptyBody: Encodable, Sendable {}
 
 struct MeResponse: Decodable, Sendable {
+    let management_console_url: String?
     let address: String
     let display_name: String?
     let permissions: [String]

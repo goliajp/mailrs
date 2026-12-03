@@ -4002,6 +4002,22 @@
         }
       }
     },
+    "Management console": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理コンソール"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理控制台"
+          }
+        }
+      }
+    },
     "Mail accounts": {
       "localizations": {
         "ja": {

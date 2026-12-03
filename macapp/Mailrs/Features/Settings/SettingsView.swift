@@ -4,6 +4,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
 
+    @State private var console: URL?
+
     @AppStorage(SettingsKey.theme) private var themeRaw: String = ThemeMode.system.rawValue
     @AppStorage(SettingsKey.notificationsEnabled) private var notificationsEnabled: Bool = true
     @AppStorage(SettingsKey.notificationSound) private var notificationSound: Bool = true
@@ -46,6 +48,7 @@ struct SettingsView: View {
                         LabeledContent("邮箱", value: info.address)
                         LabeledContent("域", value: info.accessibleDomains.joined(separator: ", "))
                     }
+                    if let console { Link("管理控制台", destination: console) }
                     Button(role: .destructive) {
                         Task {
                             await app.signOut()
@@ -60,6 +63,15 @@ struct SettingsView: View {
                     LabeledContent("版本", value: Self.versionString)
                     LabeledContent("API", value: AppConfig.apiBaseURL.absoluteString)
                 }
+            }
+            .task(id: app.authStore.authInfo?.token) {
+                console = nil
+                guard app.authStore.isAuthenticated,
+                      let me: MeResponse = try? await app.apiClient.get("/api/auth/me"),
+                      let raw = me.management_console_url, let url = URL(string: raw),
+                      url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
+                      !Task.isCancelled else { return }
+                console = url
             }
             .navigationTitle("设置")
             .toolbar {

@@ -21965,6 +21965,11 @@
               "type": "string"
             }
           },
+          "management_console_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS sign-in URL for the independent management console, when configured."
+          },
           "is_admin": {
             "type": "boolean",
             "description": "Whether the account may use the admin console. The one server-side rule (super user, or any admin.* permission); the client shows or hides admin entries by it."

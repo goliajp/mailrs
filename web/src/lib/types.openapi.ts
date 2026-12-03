@@ -10275,6 +10275,11 @@ export interface components {
             permissions: string[];
             accessible_domains: string[];
             send_as: string[];
+            /**
+             * Format: uri
+             * @description HTTPS sign-in URL for the independent management console, when configured.
+             */
+            management_console_url?: string;
             /** @description Whether the account may use the admin console. The one server-side rule (super user, or any admin.* permission); the client shows or hides admin entries by it. */
             is_admin: boolean;
         };
