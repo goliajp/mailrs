@@ -175,10 +175,43 @@ pub fn create(
         "is_builtin": false,
         "created_at": now,
     });
-    conn.hset(
-        GROUPS_KEY.as_bytes(),
-        &[(id.to_string().as_bytes(), row.to_string().as_bytes())],
-    )?;
+    // A restored counter can lag behind a surviving group or its grants.
+    // Publish the row only if this ID and both child keys are unused.
+    let groups = GROUPS_KEY.as_bytes();
+    let field = id.to_string();
+    let member_key = members_key(id);
+    let perms_key = permissions_key(id);
+    let children = [member_key.as_bytes(), perms_key.as_bytes()];
+    let payload = row.to_string();
+    let collision =
+        || kevy_client::KevyError::Protocol(format!("permission group ID {id} is already in use"));
+    if let Connection::Embedded(store) = conn {
+        store.atomic_all_shards(|ctx| {
+            if ctx.hget(groups, field.as_bytes())?.is_some() || ctx.exists(&children) != 0 {
+                return Err(collision());
+            }
+            ctx.hset(groups, &[(field.as_bytes(), payload.as_bytes())])?;
+            Ok(())
+        })?;
+    } else {
+        conn.watch(&[groups, children[0], children[1]])?;
+        let available = (|| -> KevyResult<bool> {
+            Ok(conn.hget(groups, field.as_bytes())?.is_none() && conn.exists(&children)? == 0)
+        })();
+        if !matches!(available, Ok(true)) {
+            conn.unwatch()?;
+            available?;
+            return Err(collision());
+        }
+        let mut tx = conn.multi()?;
+        tx.queue(&[b"HSET", groups, field.as_bytes(), payload.as_bytes()])?;
+        let mut replies = tx.exec_watched_typed()?.ok_or_else(|| {
+            kevy_client::KevyError::Protocol(
+                "permission groups changed during creation; retry".into(),
+            )
+        })?;
+        replies.next_int()?;
+    }
     Ok(row)
 }
 
@@ -252,6 +285,35 @@ mod tests {
         conn.sadd(permissions_key(id).as_bytes(), &p).unwrap();
         let m: Vec<&[u8]> = members.iter().map(|s| s.as_bytes()).collect();
         conn.sadd(members_key(id).as_bytes(), &m).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_restored_counter_cannot_publish_an_existing_group_or_orphaned_grants() {
+        restored_counter(Connection::connect("mem://sidestate-group-restored-counter").unwrap());
+        let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+        restored_counter(Connection::connect(&url).unwrap());
+    }
+
+    fn restored_counter(mut conn: Connection) {
+        group(&mut conn, 1, &["mail.send"], &["alice@example.test"]);
+        conn.sadd(members_key(2).as_bytes(), &[b"bob@example.test"])
+            .unwrap();
+        conn.sadd(permissions_key(3).as_bytes(), &[b"mail.read"])
+            .unwrap();
+        for _ in 1..=3 {
+            assert!(create(&mut conn, "new", "", 0).is_err());
+        }
+        assert_eq!(all_groups(&mut conn).unwrap()[0].name, "g1");
+        assert!(
+            membership(&mut conn, "bob@example.test")
+                .unwrap()
+                .groups
+                .is_empty()
+        );
+        let fresh = create(&mut conn, "new", "", 0).unwrap();
+        assert_eq!(fresh["id"], 4);
+        assert!(group_permissions(&mut conn, 4).unwrap().is_empty());
+        assert!(group_members(&mut conn, 4).unwrap().is_empty());
     }
 
     #[test]
