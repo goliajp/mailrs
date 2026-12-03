@@ -47,15 +47,15 @@ pub fn by_ops_daemon<C: crate::NetKevy>(core: &C, action: &str, detail: &str) {
     }
 }
 
-/// Append one fact recorded at `now`.
-pub fn append(
+/// Reserve a fact ID and encode the row for a write on this store.
+pub(crate) fn prepare(
     c: &mut kevy_client::Connection,
     actor: &str,
     action: &str,
     target: &str,
     detail: &str,
     now: i64,
-) -> std::io::Result<()> {
+) -> std::io::Result<Vec<u8>> {
     let fact = AuditFact {
         id: c.incr(AUDIT_LOG_COUNTER)?,
         occurred_at: now,
@@ -65,7 +65,19 @@ pub fn append(
         target: target.to_string(),
         detail: detail.to_string(),
     };
-    let payload = serde_json::to_vec(&fact).unwrap_or_default();
+    Ok(serde_json::to_vec(&fact)?)
+}
+
+/// Append one fact recorded at `now`.
+pub fn append(
+    c: &mut kevy_client::Connection,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+    now: i64,
+) -> std::io::Result<()> {
+    let payload = prepare(c, actor, action, target, detail, now)?;
     let len = c.lpush(AUDIT_LOG, &[payload.as_slice()])?;
     // Trim the live list in place so other writers' newest facts survive.
     if len > (CAP + CAP / 10) as usize {

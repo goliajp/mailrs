@@ -150,3 +150,79 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
     assert_eq!(db.ttl_ms(format!("{key}:revision").as_bytes()).unwrap(), -1);
     assert!(issue(&mut db, "owner", &new).is_err());
 }
+
+#[tokio::test]
+async fn a_directory_write_requires_a_writable_audit_log() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use mailrs_core_sidestate::{
+        families::audit::AuditFact, installation::administrators as admins, keys::admin::AUDIT_LOG,
+    };
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let mut db = Connection::connect(&url).unwrap();
+    let installation = initialize(&mut db, "owner").unwrap();
+    let old_key = format!(
+        "management:v3:administrators:{}",
+        installation.installation_id
+    );
+    let old_id = URL_SAFE_NO_PAD.encode([4; 16]);
+    db.hset(old_key.as_bytes(), &[(b"legacy", old_id.as_bytes())])
+        .unwrap();
+    let old = admins::lookup(&mut db, "legacy").unwrap();
+    assert_eq!(old.id, old_id);
+    admins::retire(&mut db, "legacy", &old_id).unwrap();
+    assert!(admins::lookup(&mut db, "legacy").is_err());
+    assert_eq!(admins::list(&mut db).unwrap().len(), 1);
+    let owner = installation.founding_admin_id;
+    let delegated = admins::create_delegated(
+        &mut db,
+        "regional",
+        ["east.test".into()].into(),
+        &owner,
+        &URL_SAFE_NO_PAD.encode([7; 32]),
+    )
+    .unwrap();
+    // Only this disposable database is used. Simulate a wrong-type restore.
+    db.del(&[AUDIT_LOG]).unwrap();
+    db.set(AUDIT_LOG, b"invalid audit list").unwrap();
+    assert!(admins::create(&mut db, "second").is_err());
+    assert!(admins::lookup(&mut db, "second").is_err());
+    assert!(
+        admins::set_domains(
+            &mut db,
+            "regional",
+            &delegated.id,
+            delegated.revision,
+            Default::default(),
+            &owner
+        )
+        .is_err()
+    );
+    assert!(admins::retire(&mut db, "regional", &delegated.id).is_err());
+    let unchanged = admins::lookup(&mut db, "regional").unwrap();
+    assert_eq!(unchanged.scope, delegated.scope);
+    assert_eq!(unchanged.revision, delegated.revision);
+    db.del(&[AUDIT_LOG]).unwrap();
+    let second = admins::create(&mut db, "second").unwrap();
+    assert_eq!(admins::create(&mut db, "second").unwrap().id, second.id);
+    admins::set_domains(
+        &mut db,
+        "regional",
+        &delegated.id,
+        delegated.revision,
+        Default::default(),
+        &owner,
+    )
+    .unwrap();
+    admins::retire(&mut db, "regional", &delegated.id).unwrap();
+    let facts: Vec<AuditFact> = db
+        .lrange(AUDIT_LOG, 0, -1)
+        .unwrap()
+        .iter()
+        .map(|raw| serde_json::from_slice(raw).unwrap())
+        .collect();
+    assert_eq!(facts.len(), 3);
+    assert_eq!(facts[0].action, "management.administrator.retire");
+    assert_eq!(facts[1].target, delegated.id);
+    assert_eq!(facts[1].actor, owner);
+    assert_eq!(facts[2].target, second.id);
+}

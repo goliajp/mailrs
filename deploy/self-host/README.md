@@ -376,6 +376,8 @@ python3 setup-admin.py --add-instance-admin second.operator --enrollment-file ~/
 
 To delegate individual hosted domains, sign in to **Instance administrators**, choose **Delegate domains**, enter a new username, and select the domains this operator manages. The console displays a ten-minute enrollment code once. Deliver it privately to its intended operator for use at `/admin/enroll`. A domain administrator can list the assigned domains and check their DNS. Adding and removing hosted domains and managing administrators require an instance administrator. The directory lists each operator’s current scope. Choose **Edit domains** to change an existing delegation. Clearing every selection removes all domain access on the operator’s next request, including in existing sessions. If another administrator saves first, reopen the editor and review the current assignment before saving.
 
+When upgrading an installation that ran an early 3.0 development build, stop its old Web API and administrative writers before starting the replacement. The new process copies the existing management directory on first access and preserves administrator IDs, scope revisions and passkeys. Take the shared store backup before the switch. Restore that backup as part of rolling back to the earlier development build.
+
 To retire a named administrator, open **Instance administrators** and confirm the username and ID. On the installation host, substitute both values in the following command. Their management sessions and pending sign-ins lose access. Provisioning the same username later creates a new ID and requires a new passkey. The founding administrator is retained.
 
 ```sh
