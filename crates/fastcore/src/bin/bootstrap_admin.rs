@@ -6,14 +6,12 @@ fn main() -> std::process::ExitCode {
         return result;
     }
     let [address] = args.as_slice() else {
-        eprintln!(
-            "Usage: mailrs-bootstrap-admin installation-status | kit-status | kit-activate | kit-redeem | after-restore | inventory-agent-keys | inventory-web-overrides | review-legacy-aliases | add-instance-admin USERNAME | retire-instance-admin USERNAME ID | revoke-sessions USERNAME | init USERNAME | enroll USERNAME | recover USERNAME | mailrs-bootstrap-admin MAILBOX_ADDRESS"
-        );
+        eprintln!("{}", mailrs_core_sidestate::installation::HOST_USAGE);
         return std::process::ExitCode::from(2);
     };
     match mailrs_fastcore::boot::bootstrap_admin(address) {
         Ok(()) => {
-            println!("{address} is the installation administrator.");
+            println!("{address} has legacy mailbox super permissions.");
             std::process::ExitCode::SUCCESS
         }
         Err(error) => {

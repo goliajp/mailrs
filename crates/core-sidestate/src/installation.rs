@@ -199,10 +199,23 @@ fn store() -> io::Result<Connection> {
     Connection::connect(&url).map_err(|_| io::Error::other("installation store unavailable"))
 }
 
+/// Usage shared by the two host bootstrap executables.
+pub const HOST_USAGE: &str = "Usage: mailrs-bootstrap-admin COMMAND [ARGS]
+  installation-status | init USERNAME | add-instance-admin USERNAME
+  enroll USERNAME | recover USERNAME | revoke-sessions USERNAME
+  retire-instance-admin USERNAME ID | after-restore
+  kit-status | kit-activate | kit-redeem | kit-handoff-status | kit-handoff-stage
+  inventory-agent-keys | inventory-web-overrides | review-legacy-aliases
+  MAILBOX_ADDRESS    Grant legacy mailbox super permissions";
+
 /// Commands that use only shared installation state, on either mailbox backend.
 /// Returning None leaves the caller to handle its legacy mailbox command.
 pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
     Some(match args {
+        [cmd] if cmd == "--help" || cmd == "-h" => {
+            println!("{HOST_USAGE}");
+            std::process::ExitCode::SUCCESS
+        }
         [cmd] if cmd == "installation-status" => host_status(),
         [cmd]
             if matches!(
