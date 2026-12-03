@@ -1319,15 +1319,28 @@ def verify_admin_access(stack, reader_token, admin_token, revoked_member_token):
 
     if not get("/api/auth/me", admin_token)["is_super"] or get("/api/auth/me", reader_token)["is_super"]:
         raise RuntimeError("unexpected administrator status")
-    if ADDRESS not in {row["address"] for row in get("/api/admin/accounts", admin_token)["items"]}:
-        raise RuntimeError("the administrator cannot see the account directory")
-    try:
-        get("/api/admin/accounts", reader_token)
-    except HTTPError as error:
-        if error.code != 403:
-            raise
+    major = running_major(stack)
+    audit = read_installation_audit(stack, admin_token, actor="host", action="account.permissions_set")
+    if major == 3:
+        session = stack.audit_session
+        url = f"http://127.0.0.1:{stack.port('web', 3100)}/api/admin/accounts"
+        request = Request(url, headers={"Cookie": session["name"] + "=" + session["value"]})
+        with urlopen(request, timeout=10) as response:
+            directory = json.load(response)
+        denied = (admin_token, reader_token)
     else:
-        raise RuntimeError("the ordinary mailbox can read the account directory")
+        directory = get("/api/admin/accounts", admin_token)
+        denied = (reader_token,)
+    if ADDRESS not in {row["address"] for row in directory["items"]}:
+        raise RuntimeError("the administrator cannot see the account directory")
+    for credential in denied:
+        try:
+            get("/api/admin/accounts", credential)
+        except HTTPError as error:
+            if error.code != (401 if major == 3 else 403):
+                raise
+        else:
+            raise RuntimeError("mailbox credentials unexpectedly opened the account directory")
     try:
         get("/api/auth/me", revoked_member_token)
     except HTTPError as error:
@@ -1335,7 +1348,6 @@ def verify_admin_access(stack, reader_token, admin_token, revoked_member_token):
             raise
     else:
         raise RuntimeError("the session revoked by password recovery regained access")
-    audit = read_installation_audit(stack, admin_token, actor="host", action="account.permissions_set")
     grants = [row for row in audit if row["actor"] == "host"
               and row["action"] == "account.permissions_set" and row["target"] == ADMIN_ADDRESS]
     if len(grants) != 1:

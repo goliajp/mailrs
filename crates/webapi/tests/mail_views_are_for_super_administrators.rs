@@ -82,10 +82,10 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
         status, 401,
         "mailbox super administrator cannot enter the V3 domain API"
     );
-    let (status, body) = live
+    let (status, _) = live
         .call(Method::GET, "/api/admin/accounts", &admin, None)
         .await;
-    assert_eq!(status, 200, "the rest of the admin surface: {body}");
+    assert_eq!(status, 401, "directory requires a named administrator");
 
     let mut as_admin = live.mcp(&admin).await;
     for tool in TOOLS {

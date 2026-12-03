@@ -428,6 +428,51 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         json!({"kind":"domains","domains":["east.test","west.test"]})
     );
     live.add_account("quota@east.test", "pw").await;
+    live.add_account("unlisted@private.test", "pw").await;
+    live.core
+        .set_recovery_email(
+            "quota@east.test",
+            &mailrs_core_api::method::admin::UpdateRecoveryEmailRequest {
+                recovery_email: "private-recovery@external.test".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let directory_path = "/api/admin/accounts";
+    let scoped: serde_json::Value = get(directory_path, &cookie)
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let scoped = scoped["items"].as_array().unwrap();
+    assert!(
+        scoped
+            .iter()
+            .all(|row| matches!(row["domain"].as_str(), Some("west.test" | "east.test")))
+    );
+    let mailbox = scoped
+        .iter()
+        .find(|r| r["address"] == "quota@east.test")
+        .unwrap();
+    assert!(mailbox.get("recovery_email").is_none());
+    let all: serde_json::Value = get(directory_path, owner_cookie)
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let all = all["items"].as_array().unwrap();
+    assert!(all.iter().any(|r| r["address"] == "unlisted@private.test"));
+    let mailbox = all
+        .iter()
+        .find(|r| r["address"] == "quota@east.test")
+        .unwrap();
+    assert_eq!(mailbox["recovery_email"], "private-recovery@external.test");
     let quota = "/api/admin/accounts/Quota%40East.Test/quota";
     let other_quota = "/api/admin/accounts/quota%40private.test/quota";
     let missing = "/api/admin/accounts/missing%40east.test/quota";

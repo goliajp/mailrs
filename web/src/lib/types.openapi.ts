@@ -1291,7 +1291,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all accounts */
+        /**
+         * List all accounts
+         * @description Returns mailboxes in the administrator's assigned domains. Delegated directories omit recovery addresses and the identity of the previous password-clear operator.
+         */
         get: operations["listAccounts"];
         put?: never;
         /** Create a new account */

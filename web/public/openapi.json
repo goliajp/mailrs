@@ -2775,6 +2775,12 @@
       "get": {
         "operationId": "listAccounts",
         "summary": "List all accounts",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Returns mailboxes in the administrator's assigned domains. Delegated directories omit recovery addresses and the identity of the previous password-clear operator.",
         "tags": [
           "Admin Accounts"
         ],

@@ -18,9 +18,23 @@ use crate::handlers::kevy_util::{require_permission, with_kevy};
 /// GET /api/admin/accounts
 pub async fn list_accounts(
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
 ) -> Result<Json<wire::AccountListResponse>, StatusCode> {
-    state.core.list_accounts().await.map(Json).map_err(map_err)
+    let mut directory = state.core.list_accounts().await.map_err(map_err)?;
+    if let mailrs_core_api::management::ManagementScope::Domains { .. } = &operator.scope {
+        directory.items.retain_mut(|row| {
+            let Some((_, domain)) = row.address.rsplit_once('@') else {
+                return false;
+            };
+            if !domain.eq_ignore_ascii_case(&row.domain) || !operator.scope.permits_domain(domain) {
+                return false;
+            }
+            row.recovery_email = None;
+            row.password_cleared_by = None;
+            true
+        });
+    }
+    Ok(Json(directory))
 }
 
 /// Body of `POST /api/admin/accounts`. A password and nothing else: the
