@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use axum::http::HeaderMap;
-use mailrs_core_api::method::message_index::fnv64;
+use sha2::{Digest, Sha256};
 
 use crate::WebState;
 
@@ -32,7 +32,7 @@ pub enum Grant {
     /// An app password, by its id.
     AppPassword(String),
     /// The account password, by a fingerprint of its stored hash.
-    Password(u64),
+    Password([u8; 32]),
 }
 
 /// The account a connection serves and what let it in.
@@ -68,8 +68,8 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Held {
     }
 }
 
-pub fn fingerprint(password_hash: &str) -> u64 {
-    fnv64(password_hash.as_bytes())
+pub fn fingerprint(password_hash: &str) -> [u8; 32] {
+    Sha256::digest(password_hash.as_bytes()).into()
 }
 
 impl Held {
