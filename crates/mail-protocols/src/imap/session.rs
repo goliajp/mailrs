@@ -19,7 +19,7 @@ use tokio_util::codec::Framed;
 use super::auth;
 use super::commands::dispatch;
 use crate::backend::{Account, Directory, Error, Message};
-use mailrs_auth_guard::signins::{ENDED, SignedIn, ended};
+use mailrs_auth_guard::signins::{SignedIn, end_reason};
 
 pub(super) type Io<S> = Framed<S, ImapCodec>;
 
@@ -128,8 +128,8 @@ where
     loop {
         let frame = tokio::select! {
             frame = framed.next() => frame,
-            () = ended(signed_in.as_ref()) => {
-                let bye = format!("* BYE [ALERT] {ENDED}\r\n");
+            reason = end_reason(signed_in.as_ref()) => {
+                let bye = format!("* BYE [ALERT] {reason}\r\n");
                 drop(framed.send(bye.into_bytes()).await);
                 return false;
             }

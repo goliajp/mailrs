@@ -20,7 +20,7 @@ use tokio::net::TcpListener;
 use crate::backend::{Directory, Protocol};
 use crate::listen;
 use maildrop::Maildrop;
-use mailrs_auth_guard::signins::{ENDED, SignedIn, ended};
+use mailrs_auth_guard::signins::{SignedIn, end_reason};
 
 /// Plaintext POP3 on `MAILRS_POP3_BIND` (default `[::]:110`). Without
 /// a certificate (dev) STLS is not offered and USER / PASS work in clear.
@@ -117,9 +117,9 @@ where
         let mut limited = (&mut *reader).take(MAX_LINE);
         let n = tokio::select! {
             n = limited.read_line(&mut line) => n?,
-            () = ended(signed_in.as_ref()) => {
+            reason = end_reason(signed_in.as_ref()) => {
                 // nothing marked for deletion is removed: the session did not QUIT
-                tx.write_all(format!("-ERR {ENDED}\r\n").as_bytes()).await?;
+                tx.write_all(format!("-ERR {reason}\r\n").as_bytes()).await?;
                 return Ok(false);
             }
         };

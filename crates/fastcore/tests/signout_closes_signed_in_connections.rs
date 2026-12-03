@@ -270,7 +270,10 @@ async fn ending_an_accounts_sign_ins_closes_its_open_connections() {
     let (mut lost_sieve, _vw) = sieve_signed_in(&guarded, BOB, &lost).await;
     let (mut retained_imap, mut rw) = imap_signed_in(&guarded, BOB, &retained).await;
     assert!(mailrs_auth_guard::app_passwords::revoke(&mut registry, BOB, &lost_id).unwrap());
-    assert!(lost_imap.line().await.starts_with("* BYE"));
+    assert_eq!(
+        lost_imap.line().await,
+        "* BYE [ALERT] Signed out: this device credential is no longer available"
+    );
     assert!(lost_smtp.line().await.starts_with("421"));
     assert!(lost_pop.line().await.starts_with("-ERR Signed out"));
     assert!(lost_sieve.line().await.starts_with("BYE"));

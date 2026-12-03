@@ -4,7 +4,7 @@
 //! stays connected.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
@@ -13,6 +13,10 @@ use tokio::sync::Notify;
 /// What a closed connection is told, in every protocol. ASCII only: it
 /// goes into protocol responses.
 pub const ENDED: &str = "Signed out: an administrator ended this account's sign-ins";
+
+const END_ACCOUNT: u8 = 1;
+const END_DEVICE: u8 = 2;
+const DEVICE_ENDED: &str = "Signed out: this device credential is no longer available";
 
 /// Non-secret identity of the application password that opened a connection.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -26,7 +30,7 @@ pub struct Device {
 #[derive(Default)]
 struct Flag {
     device: Option<Device>,
-    ended: AtomicBool,
+    ended: AtomicU8,
     notify: Notify,
 }
 
@@ -94,7 +98,7 @@ impl Signins {
             .get(&account.to_ascii_lowercase())
             .is_some_and(|at| *at >= since)
         {
-            signed_in.flag.ended.store(true, Ordering::SeqCst);
+            signed_in.flag.ended.store(END_ACCOUNT, Ordering::SeqCst);
         }
         drop(ended);
         // read after registering: a sweep stamps its time before listing,
@@ -190,7 +194,7 @@ impl Signins {
             .filter_map(Weak::upgrade)
         {
             if flag.device.as_ref() == Some(device) {
-                flag.ended.store(true, Ordering::SeqCst);
+                flag.ended.store(END_DEVICE, Ordering::SeqCst);
                 flag.notify.notify_waiters();
             }
         }
@@ -211,7 +215,7 @@ impl Signins {
             .unwrap_or_default();
         let mut ended = 0;
         for flag in list.iter().filter_map(Weak::upgrade) {
-            flag.ended.store(true, Ordering::SeqCst);
+            flag.ended.store(END_ACCOUNT, Ordering::SeqCst);
             flag.notify.notify_waiters();
             ended += 1;
         }
@@ -231,11 +235,23 @@ impl SignedIn {
     pub async fn ended(&self) {
         loop {
             let notified = self.flag.notify.notified();
-            if self.flag.ended.load(Ordering::SeqCst) {
+            if self.flag.ended.load(Ordering::SeqCst) != 0 {
                 return;
             }
             notified.await;
         }
+    }
+}
+
+/// Wait for closure and return an ASCII explanation for the client protocol.
+pub async fn end_reason(signed_in: Option<&SignedIn>) -> &'static str {
+    let Some(session) = signed_in else {
+        return std::future::pending().await;
+    };
+    session.ended().await;
+    match session.flag.ended.load(Ordering::SeqCst) {
+        END_DEVICE => DEVICE_ENDED,
+        _ => ENDED,
     }
 }
 

@@ -29,8 +29,7 @@ where
 {
     let next = tokio::select! {
         next = tokio::time::timeout(CONNECTION_TIMEOUT, framed.next()) => next,
-        () = mailrs_auth_guard::signins::ended(signed_in.as_ref()) => {
-            let ended = mailrs_auth_guard::signins::ENDED;
+        ended = mailrs_auth_guard::signins::end_reason(signed_in.as_ref()) => {
             let _ = framed.send(Response::new(421, None, ended).format()).await;
             return SessionAction::Close;
         }

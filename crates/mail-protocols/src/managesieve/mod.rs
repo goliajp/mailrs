@@ -23,7 +23,7 @@ use tokio::net::TcpListener;
 use crate::backend::{Account, Directory, Error, Protocol};
 use crate::listen;
 use auth::plain_credentials;
-use mailrs_auth_guard::signins::{ENDED, SignedIn, ended};
+use mailrs_auth_guard::signins::{SignedIn, end_reason};
 use script::{read_script_literal, sanitize};
 
 /// The single script name presented. A stable label keeps clients happy.
@@ -123,8 +123,8 @@ where
         line.clear();
         let n = tokio::select! {
             n = reader.read_line(&mut line) => n?,
-            () = ended(signed_in.as_ref()) => {
-                tx.write_all(format!("BYE \"{ENDED}\"\r\n").as_bytes()).await?;
+            reason = end_reason(signed_in.as_ref()) => {
+                tx.write_all(format!("BYE \"{reason}\"\r\n").as_bytes()).await?;
                 return Ok(false);
             }
         };
