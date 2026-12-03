@@ -1,0 +1,245 @@
+//! REST consents belong to one mailbox generation and one active service.
+#[path = "service_consents/expiry.rs"]
+mod expiry;
+mod live;
+use kevy_client::Connection;
+use mailrs_core_sidestate::installation::{self, administrators::Administrator, services};
+use reqwest::Method;
+use serde_json::json;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let maildir = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_MAILDIR", maildir.path());
+    }
+    let live = live::start(&url).await;
+    let mut db = Connection::connect(&url).unwrap();
+    let admin = Administrator::from(installation::initialize(&mut db, "operator").unwrap());
+    let service = uuid::Uuid::new_v4().to_string();
+    services::create(&mut db, &admin, &service, "Mail helper").unwrap();
+    let address = "owner@example.test";
+    live.add_account(address, "pw").await;
+    live.add_account("other@example.test", "pw").await;
+    let owner = live.login(address, "pw").await;
+    let other = live.login("other@example.test", "pw").await;
+    let path = "/api/auth/service-grants";
+    let item = format!("{path}/{}", uuid::Uuid::new_v4());
+    let spec = json!({"service_id":service,"expires_at":chrono::Utc::now().timestamp()+600,"actions":["list_conversations", "read_conversation", "send_mail"]});
+    assert_eq!(
+        live.call(Method::PUT, &item, &owner, Some(spec.clone()))
+            .await
+            .0,
+        403
+    );
+    live.confirm(&owner, "pw").await;
+    let (_, key) = live
+        .call(
+            Method::POST,
+            "/api/agent/keys",
+            &owner,
+            Some(json!({"name":"agent","scopes":["admin"]})),
+        )
+        .await;
+    for (method, url) in [
+        (Method::GET, path),
+        (Method::PUT, &item),
+        (Method::DELETE, &item),
+    ] {
+        assert_eq!(
+            live.call(
+                method,
+                url,
+                key["secret"].as_str().unwrap(),
+                Some(spec.clone())
+            )
+            .await
+            .0,
+            403
+        );
+    }
+    for expected in [201, 200] {
+        let (status, reply) = live
+            .call(Method::PUT, &item, &owner, Some(spec.clone()))
+            .await;
+        assert_eq!(status, expected, "{reply}");
+        assert_eq!(reply["service_id"], service);
+    }
+    assert_eq!(
+        live.call(Method::GET, path, &other, None).await.1["items"],
+        json!([])
+    );
+    assert_eq!(live.call(Method::DELETE, &item, &other, None).await.0, 404);
+    let endpoint = format!("{item}/credential");
+    let (status, first) = live
+        .call(Method::POST, &endpoint, &owner, Some(json!({})))
+        .await;
+    assert_eq!(status, 200);
+    let first_key = first["secret"].as_str().unwrap();
+    let list = "/api/conversations";
+    assert_eq!(live.call(Method::GET, list, first_key, None).await.0, 200);
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", first_key, None)
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        live.call(
+            Method::GET,
+            "/api/conversations/categories",
+            first_key,
+            None
+        )
+        .await
+        .0,
+        403
+    );
+    assert_eq!(
+        live.call(Method::POST, &endpoint, &owner, Some(json!({})))
+            .await
+            .0,
+        409
+    );
+    let rotate = || {
+        live.call(
+            Method::POST,
+            &endpoint,
+            &owner,
+            Some(json!({"previous_credential_id":first["credential_id"]})),
+        )
+    };
+    let (left, right) = tokio::join!(rotate(), rotate());
+    let (second, loser) = if left.0 == 200 {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(second.0, 200);
+    assert_eq!(loser.0, 409);
+    let second = second.1;
+    let second_key = second["secret"].as_str().unwrap();
+    assert_eq!(live.call(Method::GET, list, first_key, None).await.0, 401);
+    assert_eq!(live.call(Method::GET, list, second_key, None).await.0, 200);
+    let compose = "/api/mail/send";
+    for refused in [
+        json!({"draft_id":1}),
+        json!({"forward_message_id":"private"}),
+        json!({"from":"other@example.test"}),
+    ] {
+        assert_eq!(
+            live.call(Method::POST, compose, second_key, Some(refused))
+                .await
+                .0,
+            403
+        );
+    }
+    let (status,sent)=live.call(Method::POST,compose,second_key,Some(json!({"from":"Mail helper <owner@example.test>","to":["other@example.test"],"subject":"consented mail","body":"one"}))).await;
+    assert_eq!(status, 200, "{sent}");
+    let (_, rows) = live.call(Method::GET, list, second_key, None).await;
+    let thread = rows[0]["thread_id"].as_str().unwrap();
+    assert_eq!(
+        live.call(Method::GET, &format!("{list}/{thread}"), second_key, None)
+            .await
+            .0,
+        200
+    );
+    let mut changed = spec.clone();
+    changed["actions"] = json!(["send_mail"]);
+    assert_eq!(
+        live.call(Method::PUT, &item, &owner, Some(changed)).await.0,
+        409
+    );
+    assert_eq!(live.call(Method::DELETE, &item, &owner, None).await.0, 204);
+    assert_eq!(live.call(Method::DELETE, &item, &owner, None).await.0, 204);
+    assert_eq!(
+        live.call(Method::PUT, &item, &owner, Some(spec.clone()))
+            .await
+            .0,
+        409
+    );
+    assert_eq!(live.call(Method::GET, list, second_key, None).await.0, 401);
+    let narrow = format!("{path}/{}", uuid::Uuid::new_v4());
+    let mut read_spec = spec.clone();
+    read_spec["actions"] = json!(["list_conversations"]);
+    assert_eq!(
+        live.call(Method::PUT, &narrow, &owner, Some(read_spec.clone()))
+            .await
+            .0,
+        201
+    );
+    let (status, narrow_key) = live
+        .call(
+            Method::POST,
+            &format!("{narrow}/credential"),
+            &owner,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let narrow_key = narrow_key["secret"].as_str().unwrap();
+    let (status, summary) = live.call(Method::GET, list, narrow_key, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(summary[0]["snippet"], "");
+    assert_eq!(
+        live.call(Method::POST, compose, narrow_key, Some(json!({})))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        live.call(Method::GET, &format!("{list}/{thread}"), narrow_key, None)
+            .await
+            .0,
+        403
+    );
+    installation::login::after_restore(&mut db).unwrap();
+    assert_eq!(live.call(Method::GET, list, narrow_key, None).await.0, 401);
+    let active = format!("{path}/{}", uuid::Uuid::new_v4());
+    assert_eq!(
+        live.call(Method::PUT, &active, &owner, Some(read_spec))
+            .await
+            .0,
+        201
+    );
+    let (status, active_key) = live
+        .call(
+            Method::POST,
+            &format!("{active}/credential"),
+            &owner,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let active_key = active_key["secret"].as_str().unwrap();
+    assert_eq!(live.call(Method::GET, list, active_key, None).await.0, 200);
+    expiry::check(&live, &service).await;
+    services::retire(&mut db, &admin, &service).unwrap();
+    assert_eq!(live.call(Method::GET, list, active_key, None).await.0, 401);
+    let next = format!("{path}/{}", uuid::Uuid::new_v4());
+    assert_eq!(
+        live.call(Method::PUT, &next, &owner, Some(spec)).await.0,
+        404
+    );
+    let facts = db
+        .lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, -1)
+        .unwrap();
+    let facts: Vec<serde_json::Value> = facts
+        .iter()
+        .map(|raw| serde_json::from_slice(raw).unwrap())
+        .collect();
+    for (action, count) in [
+        ("service.consent", 6),
+        ("service.consent.revoke", 1),
+        ("service.credential.rotate", 7),
+        ("mail.send.service", 1),
+        ("service.consent.reset", 1),
+    ] {
+        assert_eq!(
+            facts.iter().filter(|f| f["action"] == action).count(),
+            count
+        );
+    }
+}

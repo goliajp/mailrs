@@ -10,14 +10,24 @@ use crate::handlers::complete::*;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 
+use mailrs_core_api::method::admin::AccountIdentity;
+
+fn belongs_to(record: &serde_json::Value, owner: Option<AccountIdentity>) -> bool {
+    record.is_object()
+        && serde_json::from_value::<Option<AccountIdentity>>(record["identity"].clone())
+            .is_ok_and(|stored| stored == owner)
+}
+
 pub async fn list_agent_keys(
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(binding): Extension<crate::session::MailboxBinding>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let key = mailrs_core_sidestate::keys::credentials::agent_keys_key(&user);
     let vals = with_kevy(move |c| hgetall_values(c, &key))?;
     let items: Vec<serde_json::Value> = vals
         .into_iter()
         .filter_map(|v| serde_json::from_slice(&v).ok())
+        .filter(|row| belongs_to(row, binding.0))
         .collect();
     Ok(Json(serde_json::json!({ "items": items })))
 }
@@ -115,10 +125,11 @@ pub(crate) fn mint_agent_key(
 
 pub async fn delete_agent_key(
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
     let u = user.clone();
-    let record = with_kevy(move |c| revoke_agent_key(c, &u, id))?;
+    let record = with_kevy(move |c| revoke_key_record(c, &u, id, Some(binding.0)))?;
     // the key list's prefix, so the row names which key it was
     if let Some(raw) = record {
         let prefix = serde_json::from_slice::<serde_json::Value>(&raw)
@@ -138,10 +149,56 @@ pub(crate) fn revoke_agent_key(
     user: &str,
     id: i64,
 ) -> std::io::Result<Option<Vec<u8>>> {
+    revoke_key_record(c, user, id, None)
+}
+
+fn revoke_key_record(
+    c: &mut kevy_client::Connection,
+    user: &str,
+    id: i64,
+    mailbox_owner: Option<Option<AccountIdentity>>,
+) -> std::io::Result<Option<Vec<u8>>> {
     let key = mailrs_core_sidestate::keys::credentials::agent_keys_key(user);
     let field = id.to_string();
-    let record = c.hget(key.as_bytes(), field.as_bytes())?;
-    c.hdel(key.as_bytes(), &[field.as_bytes()])?;
+    let Some(record) = c.hget(key.as_bytes(), field.as_bytes())? else {
+        return Ok(None);
+    };
+    let row = serde_json::from_slice::<serde_json::Value>(&record).ok();
+    if mailbox_owner.is_some_and(|owner| !row.as_ref().is_some_and(|r| belongs_to(r, owner))) {
+        return Ok(None);
+    }
+    // A directory restore can reuse the address and the numeric key ID.
+    // Delete only the credential inspected above.
+    if let kevy_client::Connection::Embedded(db) = c {
+        let removed = db.atomic_all_shards(|tx| {
+            if tx.hget(key.as_bytes(), field.as_bytes())?.as_deref() != Some(record.as_slice()) {
+                return Ok(0);
+            }
+            tx.hdel(key.as_bytes(), &[field.as_bytes()])
+        })?;
+        if removed == 0 {
+            return Ok(None);
+        }
+    } else {
+        let script = b"if redis.call('HGET',KEYS[1],ARGV[1]) ~= ARGV[2] then return 0 end return redis.call('HDEL',KEYS[1],ARGV[1])";
+        match c
+            .pipeline(|p| {
+                p.cmd(&[
+                    b"EVAL",
+                    script,
+                    b"1",
+                    key.as_bytes(),
+                    field.as_bytes(),
+                    &record,
+                ]);
+            })?
+            .as_slice()
+        {
+            [kevy_client::Reply::Int(1)] => {}
+            [kevy_client::Reply::Int(0)] => return Ok(None),
+            _ => return Err(std::io::Error::other("credential revocation failed")),
+        }
+    }
     c.hdel(
         crate::agent_key_usage::hash_key(user).as_bytes(),
         &[field.as_bytes()],
@@ -154,13 +211,19 @@ pub(crate) fn revoke_agent_key(
             continue;
         };
         let matches = serde_json::from_slice::<serde_json::Value>(&raw)
-            .map(|v| v["user"].as_str() == Some(user) && v["id"].as_i64() == Some(id))
+            .map(|v| {
+                v["user"].as_str() == Some(user)
+                    && v["id"].as_i64() == Some(id)
+                    && row.as_ref().is_some_and(|r| {
+                        r["identity"] == v["identity"] && r["credential_id"] == v["credential_id"]
+                    })
+            })
             .unwrap_or(false);
         if matches {
             c.del(&[idx_key.as_slice()])?;
         }
     }
-    Ok(record)
+    Ok(Some(record))
 }
 
 /// The settings page's webhook surface, scoped to the signed-in user.

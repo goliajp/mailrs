@@ -152,6 +152,7 @@ export const settingsKeys = {
   maskedEmails: () => [...settingsKeys.all(), 'masked-emails'] as const,
   recoveryEmail: () => [...settingsKeys.all(), 'recovery-email'] as const,
   resetCode: (address: string) => [...settingsKeys.all(), 'reset-code', address] as const,
+  serviceGrants: () => [...settingsKeys.all(), 'service-grants'] as const,
   signatures: () => [...settingsKeys.all(), 'signatures'] as const,
   totpStatus: () => [...settingsKeys.all(), 'totp-status'] as const,
   webhooks: () => [...settingsKeys.all(), 'webhooks'] as const,

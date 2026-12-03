@@ -31,6 +31,7 @@ pub mod csrf;
 pub mod grant;
 mod legacy;
 mod scopes;
+pub(crate) mod service;
 use legacy::move_legacy_session;
 use scopes::agent_scopes_allow;
 pub use scopes::{
@@ -441,6 +442,18 @@ pub async fn session_auth_middleware(
             return Err(StatusCode::UNAUTHORIZED);
         }
     };
+
+    if token.starts_with("ms_") {
+        if token_source != TokenSource::Header
+            || !req
+                .headers()
+                .contains_key(axum::http::header::AUTHORIZATION)
+        {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        service::authorize(&state, &mut req, token).await?;
+        return Ok(next.run(req).await);
+    }
 
     // agent API key (mk_…) — machine callers with no browser session
     if token.starts_with(AGENT_KEY_PREFIX) {

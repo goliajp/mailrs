@@ -2,12 +2,13 @@
 //! This immutable record identifies the installation and its founding admin.
 //! Authentication factors and subsequent role grants have separate lifetimes.
 pub mod administrators;
-pub mod enrollment;
 mod alias_review;
+pub mod enrollment;
 mod factor;
 pub mod key_inventory;
 pub mod login;
 pub mod recovery;
+pub mod service_grants;
 pub mod services;
 
 use std::io::{self, Read};
@@ -100,9 +101,24 @@ pub(super) fn change_audited_field(
     replacement: Option<&[u8]>,
     fact: &[u8],
 ) -> io::Result<bool> {
+    change_guarded_field(db, key, name, previous, replacement, fact, None)
+}
+
+/// Check a second co-located directory field in the same commit. Service
+/// consents use this to require the registration to still be active.
+fn change_guarded_field(
+    db: &mut Connection,
+    key: &[u8],
+    name: &str,
+    previous: Option<&[u8]>,
+    replacement: Option<&[u8]>,
+    fact: &[u8],
+    guard: Option<(&[u8], &[u8], &[u8])>,
+) -> io::Result<bool> {
     use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};
     // Preserve the distinction between a missing field and a corrupt empty value.
     const CHANGE: &[u8] = br#"
+if ARGV[8] ~= '' and redis.call('HGET', KEYS[3], ARGV[8]) ~= ARGV[9] then return 0 end
 local current = redis.call('HGET', KEYS[1], ARGV[1])
 if ARGV[7] == 'absent' then
     if current then return 0 end
@@ -116,13 +132,15 @@ else
 end
 return 1
 "#;
+    let (guard_key, guard_field, guard_value) = guard.unwrap_or((key, b"", b""));
     let replies = db.pipeline(|p| {
         p.cmd(&[
             b"EVAL",
             CHANGE,
-            b"2",
+            b"3",
             key,
             AUDIT_LOG,
+            guard_key,
             name.as_bytes(),
             previous.unwrap_or_default(),
             replacement.unwrap_or_default(),
@@ -134,6 +152,8 @@ return 1
             } else {
                 b"present"
             },
+            guard_field,
+            guard_value,
         ]);
     })?;
     match replies.as_slice() {

@@ -126,6 +126,28 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
         "the old device also cannot establish a new connection"
     );
     let new_token = live.login(address, "pw").await;
+    let (_, keys) = live
+        .call(Method::GET, "/api/agent/keys", &new_token, None)
+        .await;
+    assert_eq!(keys["items"], json!([]));
+    let path = format!("/api/agent/keys/{}", minted["id"].as_i64().unwrap());
+    assert_eq!(
+        live.call(Method::DELETE, &path, &new_token, None).await.0,
+        204
+    );
+    account["identity"] = json!(original);
+    live.mailbox
+        .upsert_account(address, &account.to_string())
+        .unwrap();
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", key, None).await.0,
+        200,
+        "the replacement mailbox cannot revoke the original mailbox's key"
+    );
+    account["identity"] = json!(replacement);
+    live.mailbox
+        .upsert_account(address, &account.to_string())
+        .unwrap();
     let (status, devices) = live
         .call(Method::GET, "/api/auth/app-passwords", &new_token, None)
         .await;

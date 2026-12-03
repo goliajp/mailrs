@@ -320,9 +320,10 @@ impl From<mailrs_core_api::types::ConversationSummaryWire> for ConversationRespo
     }
 }
 
-pub async fn get_conversations(
+pub(crate) async fn get_conversations(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    service: Option<Extension<crate::session::service::ServiceCaller>>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<ConversationResponse>>, StatusCode> {
     if q.before_ts.is_some() && q.cursor.is_some() {
@@ -334,7 +335,13 @@ pub async fn get_conversations(
         .list_conversations(&user, &req)
         .await
         .map_err(map_err)?;
-    Ok(Json(resp.items.into_iter().map(Into::into).collect()))
+    let mut rows: Vec<ConversationResponse> = resp.items.into_iter().map(Into::into).collect();
+    if service.is_some_and(|Extension(caller)| !caller.read_content) {
+        for row in &mut rows {
+            row.snippet.clear();
+        }
+    }
+    Ok(Json(rows))
 }
 
 /// GET /api/conversations/categories — return bare `Vec<CategoryCount>`

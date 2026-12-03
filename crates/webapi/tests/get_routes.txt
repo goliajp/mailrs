@@ -61,6 +61,7 @@
 /api/admin/system-config	read only
 /api/agent/keys	read only
 /api/agent/webhooks	read only
+/api/auth/service-grants	read only
 /api/auth/confirm	read only: whether this session confirmed its password, and for how long
 /api/auth/external-providers	read only
 /api/auth/external/{provider}	starts a sign-in: stores a 10-minute flow and binds it to this browser with a cookie
@@ -168,4 +169,7 @@
 /api/admin/shared/{gid}/{conv}/deleted-notes/{id}	writes one audit row recording the read, before answering; super administrators only
 /api/reports/{report_id}	read only
 /api/admin/reports/pending	read only
+/api/management/administrators	registers the internal directory format on first read; preserves roles and users
+/api/management/passkeys	read only
+/api/management/services	read only
 /api/management/session	read only; validates the administrator cookie and returns its CSRF proof and identity, without extending the session

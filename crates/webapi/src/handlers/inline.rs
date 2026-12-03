@@ -168,7 +168,7 @@ fn upload_id(src: &str) -> Option<&str> {
 
 /// Every `src` value in `html` that names one of our uploads, in order,
 /// with the byte range of the value.
-fn upload_srcs(html: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+pub(super) fn upload_srcs(html: &str) -> Vec<(std::ops::Range<usize>, &str)> {
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(found) = html[at..].find("src=") {

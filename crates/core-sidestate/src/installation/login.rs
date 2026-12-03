@@ -187,7 +187,7 @@ pub fn after_restore(db: &mut Connection) -> io::Result<()> {
     const ROTATE: &[u8] = br#"
 if (redis.call('HGET', KEYS[1], 'session-epoch') or '') ~= ARGV[1] then return 0 end
 local n = redis.call('LPUSH', KEYS[2], ARGV[3])
-redis.call('HSET', KEYS[1], 'session-epoch', ARGV[2], 'factor-epoch', ARGV[2])
+redis.call('HSET', KEYS[1], 'session-epoch', ARGV[2], 'factor-epoch', ARGV[2], 'service-epoch', ARGV[2])
 if n > tonumber(ARGV[4]) then redis.call('LTRIM', KEYS[2], 0, ARGV[5]) end
 return 1"#;
     use crate::{families::audit::CAP, keys::admin::AUDIT_LOG};

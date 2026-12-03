@@ -99,7 +99,7 @@ export const adminEn = {
   'admin.col.type': 'Type',
   'admin.compromise.done': 'Password set. {sessions} sessions ended, {keys} agent keys revoked.',
   'admin.compromise.explain':
-    'The account gets a new password, everyone signed in to it is signed out, and every agent key below is revoked. Services that use these keys stop until they are given new ones.',
+    'The account gets a new password, everyone signed in to it is signed out, and every agent key below is revoked. Services that use these keys stop until they are given new ones. Existing mailbox service consents also expire immediately.',
   'admin.compromise.key': 'Key',
   'admin.compromise.keysChanged':
     "The account's keys changed since this list was shown. Check the list again.",

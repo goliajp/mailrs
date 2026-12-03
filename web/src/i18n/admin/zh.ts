@@ -95,7 +95,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.col.type': '类型',
   'admin.compromise.done': '密码已设置。结束了 {sessions} 个会话，吊销了 {keys} 个 agent key。',
   'admin.compromise.explain':
-    '这个账号会设新密码，所有已登录的人都会被登出，下面列出的每个 agent key 都会被吊销。用这些 key 的服务在拿到新 key 之前会停止工作。',
+    '这个账号会设新密码，所有已登录的人都会被登出，下面列出的每个 agent key 都会被吊销。用这些 key 的服务在拿到新 key 之前会停止工作。现有邮箱服务授权也将立即失效。',
   'admin.compromise.key': 'Key',
   'admin.compromise.keysChanged': '这个列表显示之后，账号的 key 有变化。请再核对一遍列表。',
   'admin.compromise.loadingKeys': '正在加载 key…',

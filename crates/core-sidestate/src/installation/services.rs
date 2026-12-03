@@ -15,11 +15,11 @@ pub struct Service {
     pub retired_by: Option<String>,
 }
 
-fn directory(actor: &Administrator) -> String {
-    format!("{{admin:audit_log}}:management:v3:services:{}", actor.installation_id)
+pub(super) fn directory(installation_id: &str) -> String {
+    format!("{{admin:audit_log}}:management:v3:services:{installation_id}")
 }
 
-fn decode(id: &[u8], bytes: &[u8]) -> io::Result<Service> {
+pub(super) fn decode(id: &[u8], bytes: &[u8]) -> io::Result<Service> {
     let service: Service = serde_json::from_slice(bytes)?;
     if service.id.as_bytes() != id || service.retired_at.is_some() != service.retired_by.is_some() {
         return Err(io::Error::new(
@@ -31,7 +31,7 @@ fn decode(id: &[u8], bytes: &[u8]) -> io::Result<Service> {
 }
 
 pub fn list(db: &mut Connection, actor: &Administrator) -> io::Result<Vec<Service>> {
-    let fields = db.hgetall(directory(actor).as_bytes())?;
+    let fields = db.hgetall(directory(&actor.installation_id).as_bytes())?;
     let pairs = fields.chunks_exact(2);
     if !pairs.remainder().is_empty() {
         return Err(io::Error::new(
@@ -53,7 +53,7 @@ pub fn create(
     id: &str,
     name: &str,
 ) -> io::Result<(Service, bool)> {
-    let key = directory(actor);
+    let key = directory(&actor.installation_id);
     let now = chrono::Utc::now().timestamp();
     let candidate = Service {
         id: id.into(),
@@ -85,7 +85,7 @@ pub fn create(
 }
 
 pub fn retire(db: &mut Connection, actor: &Administrator, id: &str) -> io::Result<bool> {
-    let key = directory(actor);
+    let key = directory(&actor.installation_id);
     let Some(before) = db.hget(key.as_bytes(), id.as_bytes())? else {
         return Ok(false);
     };

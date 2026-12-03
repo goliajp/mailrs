@@ -27,9 +27,26 @@ pub(crate) async fn send_message(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     key: Option<Extension<AgentKey>>,
+    service: Option<Extension<crate::session::service::ServiceCaller>>,
     headers: HeaderMap,
     Json(req): Json<SendRequest>,
 ) -> Result<Json<SendResponse>, SendError> {
+    if let Some(Extension(caller)) = &service
+        && ((!req.from.is_empty()
+            && !mailrs_rfc5322::addr_spec(&req.from).eq_ignore_ascii_case(&user))
+            || (!caller.read_content && req.reply_to_thread_id.is_some())
+            || req.draft_id.is_some()
+            || req.forward_message_id.is_some()
+            || req.forward_attachments_from.is_some()
+            || req.redraft_of.is_some()
+            || req.shared.is_some()
+            || !super::inline::upload_srcs(&req.html_body).is_empty())
+    {
+        return Err(SendError::new(
+            StatusCode::FORBIDDEN,
+            "This grant permits sending from the mailbox using caller-supplied content.",
+        ));
+    }
     let from = if req.from.is_empty() {
         user.clone()
     } else {
@@ -86,6 +103,16 @@ pub(crate) async fn send_message(
     let (message_id, envelope) = build_rfc5322(&parts, &from);
     draft_send::ensure_message_fits(req.draft_id, &parts, envelope.len())?;
     let key = key.map(|Extension(k)| k);
+    if let Some(Extension(service)) = service {
+        super::audit::record_required(
+            &service.service_id,
+            "mail.send.service",
+            &message_id,
+            &serde_json::json!({"credential_id":service.credential_id,"grant_id":service.grant_id,
+                "mailbox_id":service.mailbox_id,"from":from})
+            .to_string(),
+        )?;
+    }
     record_key_send(key.as_ref(), &user, &headers, &message_id)?;
     let claimed = team::claim_if(&state, &user, req.shared.as_ref()).await?;
     let queued = async {

@@ -386,6 +386,19 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
                 .delete(handlers::keys::delete_key),
         )
         .route(
+            "/api/auth/service-grants/{id}/credential",
+            axum::routing::post(handlers::service_grants::rotate),
+        )
+        .route(
+            "/api/auth/service-grants",
+            get(handlers::service_grants::list),
+        )
+        .route(
+            "/api/auth/service-grants/{id}",
+            axum::routing::put(handlers::service_grants::consent)
+                .delete(handlers::service_grants::revoke),
+        )
+        .route(
             "/api/agent/keys",
             get(handlers::complete::list_agent_keys).post(handlers::complete::create_agent_key),
         )

@@ -884,3 +884,49 @@ test('an operator registers and retires a service after a lost registration resp
   await expect(row).toContainText('Retired')
   expect(attempts).toBe(2)
 })
+
+test('mailbox owner grants, rotates and revokes a service credential', async ({page})=>{
+  const service='bed19231-7296-437d-a4b4-6958720575ab'
+  const profile={address:'owner@example.test',display_name:'Owner'}
+  await page.addInitScript(auth=>localStorage.setItem('mailrs_auth',JSON.stringify(auth)),profile)
+  await page.route('**/api/**',route=>route.fulfill({json:{}}))
+  await page.route('**/api/auth/me',route=>route.fulfill({json:profile}))
+  await page.route('**/api/agent/keys',route=>route.fulfill({json:{items:[]}}))
+  let grant: Record<string,unknown>|undefined
+  let count=0
+  await page.route('**/api/auth/service-grants',route=>route.fulfill({json:{items:grant?[grant]:[]}}))
+  await page.route('**/api/auth/service-grants/*',route=>{
+    if(route.request().method()==='DELETE'){
+      grant!.status='revoked'
+      return route.fulfill({status:204})
+    }
+    const body=route.request().postDataJSON()
+    expect(body.actions).toEqual(['list_conversations'])
+    expect(body.service_id).toBe(service)
+    grant={...body,id:new URL(route.request().url()).pathname.split('/').pop(),credential_id:null,service_name:'Mail helper',status:'active'}
+    return route.fulfill({status:201,json:grant})
+  })
+  await page.route('**/api/auth/service-grants/*/credential',route=>{
+    expect(route.request().postDataJSON()).toEqual({previous_credential_id:grant!.credential_id})
+    count++
+    grant!.credential_id='credential-'+count
+    return route.fulfill({json:{credential_id:grant!.credential_id,secret:'fixture-secret-'+count}})
+  })
+  await page.goto('/settings?tab=api-keys')
+  const panel=page.getByRole('region',{name:'Mailbox service access'})
+  await panel.getByRole('button',{name:'Grant access'}).click()
+  await panel.getByLabel('Service ID').fill(service)
+  await panel.getByLabel('Expires at').fill('2030-12-01T12:00')
+  await panel.getByLabel('List conversations').check()
+  await panel.getByRole('button',{name:'Grant access'}).click()
+  const row=panel.getByRole('row').filter({hasText:'Mail helper'})
+  await row.getByRole('button',{name:'Issue credential'}).click()
+  await expect(panel.locator('input[readonly]')).toHaveValue('fixture-secret-1')
+  await row.getByRole('button',{name:'Rotate credential'}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Confirm',exact:true}).click()
+  await expect(panel.locator('input[readonly]')).toHaveValue('fixture-secret-2')
+  await row.getByRole('button',{name:'Revoke access'}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Confirm',exact:true}).click()
+  await expect(row).toContainText('Revoked')
+  await expect(panel.locator('input[readonly]')).toHaveCount(0)
+})

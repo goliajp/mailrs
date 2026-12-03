@@ -27,6 +27,7 @@ import { clampPage, filterKeys, pageCount, pageSlice, sortKeys } from './api-key
 import { TablePagination } from './api-keys/table-pagination'
 import { TableToolbar } from './api-keys/table-toolbar'
 import { useKeyTableParams } from './api-keys/use-key-table-params'
+import { ServiceGrants } from './service-grants'
 
 const EMPTY_KEYS: readonly AgentKey[] = []
 
@@ -214,6 +215,7 @@ export function ApiKeysSection() {
         </div>
       )}
 
+      <ServiceGrants />
       {revokeTargets !== null && revokeTargets.length > 0 && (
         <ConfirmDialog
           message={revokeMessage(revokeTargets, t)}

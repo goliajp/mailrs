@@ -134,6 +134,250 @@
     }
   ],
   "paths": {
+    "/api/auth/service-grants": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List mailbox service consents",
+        "description": "Requires a personal mailbox session bound to the current user and mailbox IDs.",
+        "responses": {
+          "200": {
+            "description": "Consents for this mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MailboxServiceConsent"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Mailbox session required"
+          },
+          "403": {
+            "description": "Credential or confirmation refused"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "Identity missing or a conflicting revision"
+          },
+          "503": {
+            "description": "Store unavailable"
+          }
+        }
+      }
+    },
+    "/api/auth/service-grants/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "Stable consent UUID v4 supplied by the caller"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Grant actions to a service after recent password confirmation",
+        "description": "Requires a personal mailbox session bound to the current user and mailbox IDs.",
+        "responses": {
+          "200": {
+            "description": "Same consent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxServiceConsent"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created consent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxServiceConsent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid actions, expiry or ID"
+          },
+          "401": {
+            "description": "Mailbox session required"
+          },
+          "403": {
+            "description": "Credential or confirmation refused"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "Identity missing or a conflicting revision"
+          },
+          "503": {
+            "description": "Store unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "actions": {
+                    "$ref": "#/components/schemas/MailboxServiceConsentActions"
+                  },
+                  "expires_at": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "service_id",
+                  "actions",
+                  "expires_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoke this consent and its credential",
+        "description": "Requires a personal mailbox session bound to the current user and mailbox IDs.",
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "Mailbox session required"
+          },
+          "403": {
+            "description": "Credential or confirmation refused"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "Identity missing or a conflicting revision"
+          },
+          "503": {
+            "description": "Store unavailable"
+          }
+        }
+      }
+    },
+    "/api/auth/service-grants/{id}/credential": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "Stable consent UUID v4 supplied by the caller"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Issue or rotate a service bearer after recent password confirmation",
+        "description": "Requires a personal mailbox session bound to the current user and mailbox IDs.",
+        "responses": {
+          "200": {
+            "description": "One-time secret; copy it before closing the response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "credential_id": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "credential_id",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Mailbox session required"
+          },
+          "403": {
+            "description": "Credential or confirmation refused"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "Identity missing or a conflicting revision"
+          },
+          "503": {
+            "description": "Store unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "previous_credential_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/status": {
       "get": {
         "operationId": "getStatus",
@@ -18971,6 +19215,85 @@
       }
     },
     "schemas": {
+      "MailboxServiceConsentActions": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "list_conversations",
+            "read_conversation",
+            "send_mail"
+          ]
+        },
+        "minItems": 1
+      },
+      "MailboxServiceConsent": {
+        "type": "object",
+        "properties": {
+          "status": {"type":"string","enum":["active","revoked","expired","restored","retired"]},
+          "service_name": {"type":"string"},
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actions": {
+            "$ref": "#/components/schemas/MailboxServiceConsentActions"
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "principal_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "mailbox_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "principal_id",
+              "mailbox_id"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revoked_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "credential_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "service_id",
+          "actions",
+          "expires_at",
+          "owner",
+          "created_at",
+          "revoked_at",
+          "credential_id",
+          "status",
+          "service_name"
+        ]
+      },
       "ManagementService": {
         "type": "object",
         "required": [

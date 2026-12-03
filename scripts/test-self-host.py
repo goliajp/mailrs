@@ -37,6 +37,7 @@ import self_host_recovery_sample as recovery_sample
 from self_host_app_password import check_app_password
 from self_host_browser import browser_check
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
+import self_host_service_consent
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -1603,6 +1604,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
+    service_consent = None
+    if check_management:
+        origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
+        headers, _ = installation_headers(stack, token, origin)
+        service_consent = self_host_service_consent.before_backup(stack, headers, token, password)
     saved_draft = create_web_draft(stack, token) if check_drafts else None
     if saved_draft and not upgrade_to:
         edit_native_draft(stack, token, *saved_draft)
@@ -1906,6 +1912,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             raise RuntimeError("Restore reactivated a pre-backup owner recovery kit")
     if identity is not None and installation_identity(restored) != identity:
         raise RuntimeError("Cold restore changed the installation identity or founding administrator")
+    if service_consent is not None:
+        self_host_service_consent.after_restore(restored, token, password, service_consent)
     verify_mailbox(restored, password, token, tls, message, delivered)
     if check_admin:
         verify_shared_delivery(restored, accounts, tls, shared_id, shared_before, "cold recovery")

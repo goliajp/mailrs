@@ -15,6 +15,7 @@ pub mod admin_push_stats;
 pub mod ai;
 pub mod app_passwords;
 pub mod apps_keys;
+pub mod service_grants;
 mod attachment_preview;
 pub mod audit;
 pub mod audit_read;

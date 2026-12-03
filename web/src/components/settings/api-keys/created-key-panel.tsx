@@ -16,9 +16,11 @@ import { CopyButton } from './copy-button'
 export function CreatedKeyPanel({
   created,
   onDismiss,
+  service = false,
 }: {
   created: CreatedAgentKey
   onDismiss: () => void
+  service?: boolean
 }) {
   const t = useT()
   const input = useRef<HTMLInputElement>(null)
@@ -62,7 +64,10 @@ export function CreatedKeyPanel({
           />
         </div>
         <p className="text-fg-secondary text-xs">
-          <WithPrefix prefix={created.prefix} text={t('settings.apiKeys.storeNow')} />
+          <WithPrefix
+            prefix={created.prefix}
+            text={t(service ? 'services.storeNow' : 'settings.apiKeys.storeNow')}
+          />
         </p>
       </div>
     </section>

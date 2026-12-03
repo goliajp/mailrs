@@ -1213,3 +1213,33 @@ in the management audit log with the acting administrator. Retiring a registrati
 keeps its history and closes that ID permanently.
 
 Registration alone grants no mailbox permissions and issues no token.
+
+### Granting a service access to one mailbox
+
+Give the service ID to the mailbox owner. In **Settings → API keys → Mailbox
+service access**, the owner enters that ID, chooses the allowed operations and
+sets an expiry. After confirming the mailbox password, review the registered
+service name and issue its credential. Save the secret when it is displayed.
+Use the credential as an HTTP Bearer token. Never pass it in a URL.
+
+| Consent | REST operation |
+|---|---|
+| List conversations | `GET /api/conversations` |
+| Read conversation content | `GET /api/conversations/{thread_id}` |
+| Send mail from this mailbox | `POST /api/mail/send` using the mailbox address and caller-supplied content |
+
+A list-only grant receives conversation metadata with an empty body preview.
+A send may set a display name. Files and bodies from an existing mailbox draft,
+forward or failed send require separate authority. Service sends record the actual
+From, service ID, credential ID, mailbox ID, consent ID, and resulting Message-ID
+in the management audit log.
+
+Rotate a credential from the same mailbox settings page. If the response is lost,
+refresh the list and rotate the current credential. Rotation invalidates the previous
+secret. Revoking the consent, retiring the service, or reaching the expiry ends
+access. A compromise reset invalidates consents for the affected mailbox. A cold
+restore requires each mailbox owner to grant fresh consent. A service whose mailbox
+address changes needs a credential issued against its current address.
+
+The machine-readable contract for granting, listing, revoking and issuing
+credentials is under `/api/auth/service-grants` in `web/public/openapi.json`.

@@ -118,6 +118,16 @@ pub(crate) async fn reset_password(
             return Err(ResetRefused::KeyListChanged(rows));
         }
     }
+    let service_owner = if compromised.is_some() {
+        state
+            .core
+            .login_principal(address)
+            .await
+            .map_err(map_err)?
+            .identity
+    } else {
+        None
+    };
     let password_hash = Argon2::default()
         .hash_password(password.as_bytes())
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -132,6 +142,9 @@ pub(crate) async fn reset_password(
     let revoke_keys = compromised.is_some();
     let (sessions, revoked, app_passwords) = with_kevy(move |c| {
         let sessions = crate::handlers::auth::revoke_sessions(c, &addr)?;
+        if let Some(owner) = service_owner {
+            mailrs_core_sidestate::installation::service_grants::after_compromise(c, actor, owner)?;
+        }
         let (revoked, app_passwords) = match revoke_keys {
             true => (
                 revoke_every_key(c, &addr)?,
