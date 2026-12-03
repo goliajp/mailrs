@@ -24,7 +24,7 @@ import WebKit
 
 struct MessageBodyView: BodyViewRepresentable {
     let html: String
-    @Binding var height: CGFloat
+    @Binding var height: CGFloat?
     /// Remote subresources are refused until the reader asks for them.
     var blockRemote: Bool = true
     /// A tap on a link `LinkWarnings` marked, by its index: the reading
@@ -123,7 +123,7 @@ struct MessageBodyView: BodyViewRepresentable {
         let width = webView.bounds.width
         if width > 0, context.coordinator.fittedWidth != width {
             context.coordinator.fittedWidth = width
-            context.coordinator.fit(webView)
+            if height != nil { context.coordinator.fit(webView) }
         }
         // Every input that changes what is painted: the mail, the
         // appearance, and whether the reader has asked for the remote
@@ -235,7 +235,10 @@ struct MessageBodyView: BodyViewRepresentable {
             })()
             """
             webView.evaluateJavaScript(js) { result, _ in
-                guard let pair = result as? [Double], pair.count == 2 else { return }
+                guard let pair = result as? [Double], pair.count == 2 else {
+                    self.finishWithoutMeasurement()
+                    return
+                }
                 let contentWidth = pair[0]
                 let contentHeight = pair[1]
                 let hostWidth = Double(webView.bounds.width)
@@ -243,7 +246,10 @@ struct MessageBodyView: BodyViewRepresentable {
                 // fit to nothing — bounded, so a view that never gets a
                 // width does not spin.
                 guard hostWidth > 0 else {
-                    guard attempt < 5 else { return }
+                    guard attempt < 5 else {
+                        self.finishWithoutMeasurement()
+                        return
+                    }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                         self.fit(webView, attempt: attempt + 1)
                     }
@@ -287,13 +293,24 @@ struct MessageBodyView: BodyViewRepresentable {
         /// The card's height: what the document needs, at the zoom it
         /// is being shown at.
         ///
-        /// Animated, because this lands after first paint — the card
-        /// grows from its placeholder rather than the whole thread
-        /// lurching by the body's full height in one frame.
         func height(of webView: WKWebView, scale: Double, measured: Double) {
-            withAnimation(.easeOut(duration: 0.2)) {
-                self.parent.height = CGFloat(measured * scale)
-            }
+            parent.height = max(1, CGFloat(measured * scale))
+        }
+
+        private func finishWithoutMeasurement() {
+            if parent.height == nil { parent.height = 1 }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { finishWithoutMeasurement() }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { finishWithoutMeasurement() }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            finishWithoutMeasurement()
         }
 
         /// A message body may not navigate — see `WebNavigation`.

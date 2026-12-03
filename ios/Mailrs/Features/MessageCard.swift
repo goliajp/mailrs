@@ -23,7 +23,7 @@ struct MessageCard: View {
     @Environment(Session.self) private var session
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var bodyHeight: CGFloat = 1
+    @State private var bodyHeight: CGFloat?
     @State private var showingSource = false
     @State private var showingQuoted = false
     @Environment(\.locale) private var locale
@@ -58,7 +58,7 @@ struct MessageCard: View {
     /// Zero until the body has been measured — the card grows into its
     /// height rather than flashing a half-laid-out page.
     private var measuredOpacity: Double {
-        if bodyHeight > 1 { return 1 }
+        if bodyHeight != nil { return 1 }
         return 0
     }
     /// Per message, and not remembered: consenting to load one
@@ -212,6 +212,7 @@ struct MessageCard: View {
     }
 
     var body: some View {
+        let content = MessageContent.body(html: message.htmlBody, text: message.textBody)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: RowLayout.gutterAlignment(typeSize), spacing: 8) {
                 SenderAvatar(sender: message.sender, size: 32)
@@ -291,7 +292,7 @@ struct MessageCard: View {
             // prose when it does not — which is most mail about a
             // meeting.
             InviteCard(uid: message.uid, method: message.inviteMethod)
-            switch MessageContent.body(html: message.htmlBody, text: message.textBody) {
+            switch content {
             case .html(let html):
                 TrackersNote(count: TrackingPixels.count(html: html))
                 let marked = LinkWarnings.mark(
@@ -304,13 +305,13 @@ struct MessageCard: View {
                                     if marked.targets.indices.contains(n) { warned = marked.targets[n] }
                                 })
                     .task(id: html) { await loadInlineParts(html) }
-                    .frame(height: bodyHeight)
+                    .frame(height: bodyHeight ?? 1)
                     // Mail that keeps its own white paper would
                     // otherwise put square corners inside a rounded
                     // card.
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .opacity(measuredOpacity)
-                    .animation(.easeIn(duration: 0.15), value: bodyHeight > 1)
+                    .animation(.easeIn(duration: 0.15), value: bodyHeight != nil)
             case .text(let text):
                 let split = QuotedHistory.split(text)
                 // Not `Text(verbatim:)`: 70% of real plain-text mail has
@@ -356,7 +357,13 @@ struct MessageCard: View {
             }
 
             CallbackNotice(numbers: callbackNumbers)
-            UnsubscribeFooter(threadId: threadId, message: message)
+            // The HTML body grows from a placeholder. Expose the footer
+            // only after its tap target reaches the position readers see.
+            if case .html = content {
+                if bodyHeight != nil { UnsubscribeFooter(threadId: threadId, message: message) }
+            } else {
+                UnsubscribeFooter(threadId: threadId, message: message)
+            }
         }
         .padding(12)
         .background(Color.cardBackground,
