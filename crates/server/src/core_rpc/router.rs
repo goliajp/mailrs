@@ -272,6 +272,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
             post(mailrs_core_routes::account::restore_account::<CoreRpcState>),
         )
         .route(
+            adm_paths::PATH_ACCOUNT_PROFILE,
+            put(mailrs_core_routes::account::set_profile::<CoreRpcState>),
+        )
+        .route(
             adm_paths::PATH_SET_QUOTA,
             get(mailrs_core_routes::account::get_quota::<CoreRpcState>)
                 .post(mailrs_core_routes::account::set_quota::<CoreRpcState>),

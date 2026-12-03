@@ -459,6 +459,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/accounts",
             get(handlers::admin::list_accounts).post(handlers::admin::add_account),
         )
+        .route(
+            "/api/admin/accounts/{address}",
+            axum::routing::put(handlers::admin::update_account),
+        )
         .merge(instance)
         .route_layer(from_fn(management::management_gate))
 }

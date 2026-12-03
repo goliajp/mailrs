@@ -91,6 +91,15 @@ impl Client {
         self.put_authed_json(path, req, "update_account").await
     }
 
+    pub async fn set_account_profile(
+        &self,
+        address: &str,
+        req: &method::admin::AccountProfilePatch,
+    ) -> ApiResult<()> {
+        let path = format!("/v1/admin/accounts/{}/profile", Self::enc(address));
+        self.put_authed_json(path, req, "set_account_profile").await
+    }
+
     /// Read the public quota projection without fetching credentials.
     pub async fn get_quota(&self, address: &str) -> ApiResult<method::admin::GetQuotaResponse> {
         let path = format!("/v1/admin/accounts/{}/quota", Self::enc(address));

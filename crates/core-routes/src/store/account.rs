@@ -21,6 +21,7 @@ pub struct NewAccount<'a> {
 
 /// One change to an existing account.
 pub enum AccountPatch<'a> {
+    Profile(&'a mailrs_core_api::method::admin::AccountProfilePatch),
     DisplayName(&'a str),
     Quota(i64),
     RecoveryEmail(&'a str),

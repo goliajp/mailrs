@@ -1318,7 +1318,7 @@ export interface paths {
         get?: never;
         /**
          * Update an account's display name or recovery email
-         * @description Each field present in the body is written through fastcore; absent fields are left as they are. The two fields are written one after the other, so a failure on recovery_email can leave display_name already changed. Records an `account.update` audit row when anything changed.
+         * @description Update the supplied profile fields together. A delegated administrator can edit the display name. Updating a recovery address requires an instance administrator.
          */
         put: operations["updateAccount"];
         post?: never;
@@ -12212,7 +12212,9 @@ export interface operations {
     updateAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -12234,14 +12236,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No valid session; empty body */
+            /** @description Independent management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Operator scope, recent confirmation, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12264,6 +12266,13 @@ export interface operations {
             };
             /** @description fastcore failed to store the account; empty body */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required audit store unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

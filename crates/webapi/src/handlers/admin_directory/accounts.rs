@@ -167,53 +167,39 @@ pub async fn list_account_agent_keys(
     })))
 }
 
-#[derive(Debug, serde::Deserialize)]
-pub struct UpdateAccountRequest {
-    pub display_name: Option<String>,
-    pub recovery_email: Option<String>,
-}
+pub use wire::AccountProfilePatch as UpdateAccountRequest;
 
-/// PUT /api/admin/accounts/{address} — patch account fields via
-/// fastcore.
 pub async fn update_account(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<UpdateAccountRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
-    let mut fields_changed = Vec::new();
-    if let Some(dn) = req.display_name {
-        let wire_req = wire::UpdateAccountRequest {
-            display_name: dn.clone(),
-        };
-        state
-            .core
-            .update_account(&address, &wire_req)
-            .await
-            .map_err(map_err)?;
-        fields_changed.push(format!("display_name={dn}"));
+    let address = address.to_ascii_lowercase();
+    super::directory_address_scope(&operator, &address)?;
+    if req.recovery_email.is_some()
+        && operator.scope != mailrs_core_api::management::ManagementScope::Instance
+    {
+        return Err(StatusCode::FORBIDDEN);
     }
-    if let Some(re) = req.recovery_email {
-        let wire_req = wire::UpdateRecoveryEmailRequest {
-            recovery_email: re.clone(),
-        };
-        state
-            .core
-            .set_recovery_email(&address, &wire_req)
-            .await
-            .map_err(map_err)?;
-        fields_changed.push(format!("recovery_email={re}"));
-    }
-    if !fields_changed.is_empty() {
-        crate::handlers::audit::record(
-            &actor,
-            "account.update",
-            &address,
-            &fields_changed.join(","),
-        );
-    }
+    let fields = match (&req.display_name, &req.recovery_email) {
+        (Some(_), Some(_)) => "display_name,recovery_email",
+        (Some(_), None) => "display_name",
+        (None, Some(_)) => "recovery_email",
+        (None, None) => return Ok(StatusCode::NO_CONTENT),
+    };
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "account.update.requested",
+        &address,
+        fields,
+    )?;
+    state
+        .core
+        .set_account_profile(&address, &req)
+        .await
+        .map_err(map_err)?;
+    crate::handlers::audit::record(&operator.id, "account.update", &address, fields);
     Ok(StatusCode::NO_CONTENT)
 }
 

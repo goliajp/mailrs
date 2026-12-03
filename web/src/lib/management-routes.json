@@ -63,6 +63,7 @@
   "POST /api/management/passkeys/start",
   "POST /api/management/sessions/revoke",
   "POST /api/queue/{id}/retry",
+  "PUT /api/admin/accounts/{address}",
   "PUT /api/admin/accounts/{address}/protocol-password",
   "PUT /api/management/administrators/{id}/domains",
   "PUT /api/management/services/{id}"

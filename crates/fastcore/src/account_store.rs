@@ -282,6 +282,14 @@ impl AccountStore for FastcoreState {
 
 fn apply(obj: &mut Map<String, Value>, patch: AccountPatch<'_>) {
     match patch {
+        AccountPatch::Profile(profile) => {
+            if let Some(name) = &profile.display_name {
+                obj.insert("display_name".into(), name.as_str().into());
+            }
+            if let Some(email) = &profile.recovery_email {
+                obj.insert("recovery_email".into(), email.as_str().into());
+            }
+        }
         AccountPatch::DisplayName(name) => {
             obj.insert("display_name".into(), name.into());
         }

@@ -2892,11 +2892,24 @@
       "put": {
         "operationId": "updateAccount",
         "summary": "Update an account's display name or recovery email",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Update the supplied profile fields together. A delegated administrator can edit the display name. Updating a recovery address requires an instance administrator.",
         "tags": [
           "Admin Accounts"
         ],
-        "description": "Each field present in the body is written through fastcore; absent fields are left as they are. The two fields are written one after the other, so a failure on recovery_email can leave display_name already changed. Records an `account.update` audit row when anything changed.",
         "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "address",
             "in": "path",
@@ -2938,10 +2951,13 @@
             "description": "fastcore failed to store the account; empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Operator scope, recent confirmation, origin or CSRF proof refused"
+          },
+          "503": {
+            "description": "Required audit store unavailable"
           }
         }
       }

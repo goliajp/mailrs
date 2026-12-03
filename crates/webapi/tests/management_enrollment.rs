@@ -471,6 +471,56 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         )
         .await
         .unwrap();
+    let rename = json!({"display_name":"Regional update"});
+    let protected =
+        json!({"display_name":"Instance update","recovery_email":"private-recovery@external.test"});
+    for (address, session, proof, body, expected) in [
+        (
+            "unlisted@private.test",
+            &cookie[..],
+            csrf,
+            rename.clone(),
+            403,
+        ),
+        ("quota@east.test", &cookie[..], "", rename.clone(), 403),
+        ("quota@east.test", &cookie[..], csrf, rename, 204),
+        ("quota@east.test", &cookie[..], csrf, protected.clone(), 403),
+        ("quota@east.test", owner_cookie, owner_csrf, protected, 204),
+    ] {
+        let response = live
+            .http
+            .put(format!("{}/api/admin/accounts/{address}", live.base))
+            .header("cookie", session)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", proof)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == 403 && proof == csrf && address == "quota@east.test" {
+            assert_eq!(
+                live.core
+                    .get_account_with_hash(address)
+                    .await
+                    .unwrap()
+                    .public
+                    .display_name,
+                "Regional update"
+            );
+        }
+    }
+    let edits = live.audit_facts("account.update");
+    assert!(
+        edits
+            .iter()
+            .any(|row| row["actor"] == id && row["target"] == "quota@east.test")
+    );
+    assert!(
+        !serde_json::to_string(&edits)
+            .unwrap()
+            .contains("private-recovery@external.test")
+    );
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await

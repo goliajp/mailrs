@@ -282,6 +282,20 @@ pub async fn update_account<S: AccountStore>(
     .await
 }
 
+/// Apply the profile fields in one storage operation on both backends.
+pub async fn set_profile<S: AccountStore>(
+    State(state): State<Arc<S>>,
+    Path(address): Path<String>,
+    Json(req): Json<adm::AccountProfilePatch>,
+) -> Response {
+    let address = address.to_ascii_lowercase();
+    match state.receive_only(&address).await {
+        Ok(true) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => failed(e, &address),
+        Ok(false) => patch(&*state, &address, AccountPatch::Profile(&req)).await,
+    }
+}
+
 // Resolve an actual mailbox before reading or writing shared quota state.
 async fn mailbox_quota<S: AccountStore>(
     state: &S,

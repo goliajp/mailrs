@@ -240,6 +240,20 @@ impl DomainStore {
         self.kevy_del(&format!("perms:{address}"));
     }
 
+    pub async fn set_account_profile(
+        &self,
+        address: &str,
+        profile: &mailrs_core_api::method::admin::AccountProfilePatch,
+    ) -> Result<bool> {
+        let rows = sqlx::query("UPDATE accounts SET display_name = COALESCE($2, display_name), recovery_email = COALESCE($3, recovery_email) WHERE address = $1 AND deleted_at IS NULL")
+            .bind(address).bind(profile.display_name.as_deref()).bind(profile.recovery_email.as_deref())
+            .execute(self.pg()?).await?.rows_affected();
+        if rows > 0 {
+            self.forget_account(address);
+        }
+        Ok(rows > 0)
+    }
+
     pub async fn set_quota(&self, address: &str, quota_bytes: i64) -> Result<bool> {
         let pool = self.pg()?;
         let res = sqlx::query(

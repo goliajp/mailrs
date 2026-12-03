@@ -219,6 +219,10 @@ pub fn build_router_with_secret(state: Arc<FastcoreState>, secret: String) -> Ro
             post(mailrs_core_routes::account::restore_account::<FastcoreState>),
         )
         .route(
+            adm::PATH_ACCOUNT_PROFILE,
+            put(mailrs_core_routes::account::set_profile::<FastcoreState>),
+        )
+        .route(
             adm::PATH_SET_QUOTA,
             get(mailrs_core_routes::account::get_quota::<FastcoreState>)
                 .post(mailrs_core_routes::account::set_quota::<FastcoreState>),

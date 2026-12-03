@@ -3,6 +3,14 @@
 use crate::types::UserAddress;
 use serde::{Deserialize, Serialize};
 
+pub const PATH_ACCOUNT_PROFILE: &str = "/v1/admin/accounts/{address}/profile";
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct AccountProfilePatch {
+    pub display_name: Option<String>,
+    pub recovery_email: Option<String>,
+}
+
 pub const PATH_LIST_TEMPLATES: &str = "/v1/users/{user}/templates";
 
 pub const PATH_DELETE_TEMPLATE: &str = "/v1/users/{user}/templates/{id}";

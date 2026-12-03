@@ -130,6 +130,37 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         pg.set_recovery_email(ALICE, &req).await,
         &[],
     );
+    let profile = mailrs_core_api::method::admin::AccountProfilePatch {
+        display_name: Some("Alice Updated".into()),
+        recovery_email: Some("updated@example.test".into()),
+    };
+    d.both(
+        "set_account_profile",
+        fc.set_account_profile(ALICE, &profile).await,
+        pg.set_account_profile(ALICE, &profile).await,
+        &[],
+    );
+    for core in [fc, pg] {
+        let row = core.get_account_with_hash(ALICE).await.unwrap().public;
+        assert_eq!(row.display_name, "Alice Updated");
+        assert_eq!(row.recovery_email.as_deref(), Some("updated@example.test"));
+        let one = mailrs_core_api::method::admin::AccountProfilePatch {
+            display_name: Some("Alice A.".into()),
+            recovery_email: None,
+        };
+        core.set_account_profile(ALICE, &one).await.unwrap();
+        let row = core.get_account_with_hash(ALICE).await.unwrap().public;
+        assert_eq!(row.display_name, "Alice A.");
+        assert_eq!(row.recovery_email.as_deref(), Some("updated@example.test"));
+        assert_eq!(
+            core.set_account_profile(missing, &one)
+                .await
+                .unwrap_err()
+                .status_code(),
+            404
+        );
+        core.set_recovery_email(ALICE, &req).await.unwrap();
+    }
     let hash = mailrs_core::users::UserStore::hash_password("new-pw").expect("hash");
     let req = SetPasswordRequest {
         password_hash: hash,

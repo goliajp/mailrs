@@ -125,6 +125,7 @@ impl AccountStore for CoreRpcState {
     async fn patch_account(&self, address: &str, patch: AccountPatch<'_>) -> StoreResult<bool> {
         let d = &self.domain;
         let done = match patch {
+            AccountPatch::Profile(profile) => d.set_account_profile(address, profile).await,
             AccountPatch::DisplayName(name) => d.update_account_display_name(address, name).await,
             AccountPatch::Quota(bytes) => d.set_quota(address, bytes).await,
             AccountPatch::RecoveryEmail(email) => d.update_recovery_email(address, email).await,
