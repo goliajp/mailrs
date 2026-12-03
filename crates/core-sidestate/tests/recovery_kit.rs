@@ -57,7 +57,7 @@ async fn kits_rotate_redeem_once_and_stay_invalid_after_restore() {
     assert_eq!(wins, 1);
     assert_eq!(status(&mut db).unwrap()["remaining"], 7);
     assert!(!status(&mut db).unwrap().to_string().contains(&codes[0]));
-    enrollment::begin(&mut db, "owner", &grant, |_, _| Ok(((), b"state".to_vec()))).unwrap();
+    enrollment::begin(&mut db, "owner", &grant, |_| Ok(((), b"state".to_vec()))).unwrap();
     enrollment::finish(&mut db, "owner", |_, _| Ok(b"verified".to_vec())).unwrap();
     let epoch = login::session_epoch(&mut db, &owner.installation_id).unwrap();
     activate(&mut db, activation(2, epoch.clone())).unwrap();
