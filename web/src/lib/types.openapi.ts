@@ -2233,7 +2233,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create admin oauth clients
+         * OAuth client registration is closed
          * @description Closed: answers 403 `oauth_client_registration_closed` until /oauth/authorize asks the user to approve each client.
          */
         post: {
@@ -2243,21 +2243,8 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateOAuthClientRequest"];
-                };
-            };
+            requestBody?: never;
             responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
                 /** @description An active installation administrator session is required. */
                 401: {
                     headers: {
