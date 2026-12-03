@@ -87,13 +87,7 @@ async fn a_paused_account_is_told_and_an_administrator_releases_it() {
     assert!(message.contains("Li Hao <lihao@example.test>"), "{message}");
 
     let operator = operator::operator(&live, &kevy).await;
-    let request = |method: Method, path: &str| {
-        live.http
-            .request(method, format!("{}{path}", live.base))
-            .header("cookie", &operator.cookie)
-            .header("origin", operator::ORIGIN)
-            .header("x-mailrs-admin-csrf", &operator.csrf)
-    };
+    let request = |method: Method, path: &str| operator.request(&live, method, path);
     let list = request(Method::GET, "/api/admin/outbound/paused")
         .send()
         .await

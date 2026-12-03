@@ -1,4 +1,7 @@
 export const loginEn = {
+  'adminDirectory.kitActive': 'Owner recovery kit {generation} · {remaining} unused codes',
+  'adminDirectory.kitInactive':
+    'No active owner recovery kit. Activate one from the installation host.',
   'adminDirectory.changed':
     'This delegation has changed. Close the form and reopen it to review the current domains.',
   'adminDirectory.delegate': 'Delegate domains',

@@ -52,7 +52,7 @@ def recover_in_browser(stack, link, address, password):
 
 def release_in_browser(stack, admin, password, address, choice):
     result = browser_check(stack, "self-host-outbound-release.mjs",
-                           dict(admin=admin, password=password, address=address, choice=choice),
+                           dict(admin=admin, password=password, address=address, choice=choice, adminSession=stack.audit_session),
                            stdout=subprocess.PIPE)
     return json.loads(result.stdout)
 

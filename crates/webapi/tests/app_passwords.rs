@@ -136,7 +136,8 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
     assert_eq!(status, 401);
     assert_eq!(
         operator
-            .set_policy(&live, path, "off")
+            .request(&live, Method::PUT, path)
+            .json(&json!({"policy":"off"}))
             .send()
             .await
             .unwrap()
@@ -145,7 +146,8 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
     );
     assert_eq!(
         operator
-            .set_policy(&live, path, "app-only")
+            .request(&live, Method::PUT, path)
+            .json(&json!({"policy":"app-only"}))
             .send()
             .await
             .unwrap()
@@ -171,7 +173,8 @@ async fn an_app_password_signs_a_mail_app_in_and_can_be_required() {
     db.set(audit, b"unavailable").unwrap();
     assert!(
         operator
-            .set_policy(&live, path, "allow")
+            .request(&live, Method::PUT, path)
+            .json(&json!({"policy":"allow"}))
             .send()
             .await
             .unwrap()

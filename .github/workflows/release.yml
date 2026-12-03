@@ -529,7 +529,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           cd "$RUNNER_TEMP"
-          apt-get download caddy
+          apt-get download caddy age
+          dpkg-deb -x age_*.deb caddy-test
           dpkg-deb -x caddy_*.deb caddy-test
           echo "$RUNNER_TEMP/caddy-test/usr/bin" >> "$GITHUB_PATH"
       - name: install, exchange signed mail and restore from the final archive

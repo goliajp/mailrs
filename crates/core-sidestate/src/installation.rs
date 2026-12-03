@@ -6,6 +6,7 @@ pub mod enrollment;
 mod factor;
 pub mod key_inventory;
 pub mod login;
+pub mod recovery;
 
 use std::io::{self, Read};
 
@@ -180,6 +181,9 @@ fn store() -> io::Result<Connection> {
 pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
     Some(match args {
         [cmd] if cmd == "installation-status" => host_status(),
+        [cmd] if matches!(cmd.as_str(), "kit-status" | "kit-activate" | "kit-redeem") => {
+            recovery::host(cmd)
+        }
         [cmd] if cmd == "after-restore" => login::host_after_restore(),
         [cmd] if cmd == "inventory-agent-keys" => key_inventory::host_inventory(),
         [cmd, name] if cmd == "init" => host_init(name),

@@ -480,8 +480,14 @@ pub(crate) async fn set_delegated_domains(
 }
 
 pub(crate) async fn list_administrators() -> Result<Json<Value>, StatusCode> {
-    let items = store(mailrs_core_sidestate::installation::administrators::list).await?;
-    Ok(Json(json!({ "items": items })))
+    store(|db| {
+        let items = administrators::list(db)?;
+        let status = mailrs_core_sidestate::installation::recovery::status(db)?;
+        Ok(Json(json!({ "items": items, "recovery_kit": {
+            "generation": status["generation"], "remaining": status["remaining"]
+        }})))
+    })
+    .await
 }
 
 pub(crate) async fn revoke_sessions(

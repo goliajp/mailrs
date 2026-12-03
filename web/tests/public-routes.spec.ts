@@ -404,7 +404,7 @@ test('an expired domain write returns to passkey reauthentication without submit
 
 test('the instance administrator directory uses the server menu without a mailbox', async ({ page }) => {
   await page.route('**/api/management/session', route => route.fulfill({json: {username: 'first', csrf_token: 'fixture'}}))
-  await page.route('**/api/management/administrators', route => route.fulfill({json: {items: [
+  await page.route('**/api/management/administrators', route => route.fulfill({json: {recovery_kit:{generation:"test-generation",remaining:7},items: [
     {username: 'first', id: 'first-identity'}, {username: 'second', id: 'second-identity'}
   ]}}))
   await page.route('**/api/admin/domains', route => route.fulfill({json: {items: []}}))
@@ -413,6 +413,7 @@ test('the instance administrator directory uses the server menu without a mailbo
   const directory = page.getByRole('region', {name: 'Instance administrators', exact:true})
   await expect(directory.getByRole('heading', {name: 'Instance administrators'})).toBeVisible()
   await expect(directory.getByRole('row', {name:/second .*second-identity/})).toBeVisible()
+  await expect(directory.getByText('Owner recovery kit test-generation · 7 unused codes')).toBeVisible()
   await expect(page.getByRole('link', {name:'Domains', exact:true})).toBeVisible()
 })
 

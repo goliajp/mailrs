@@ -366,6 +366,21 @@ python3 setup-admin.py --username operator --enrollment-file ~/mailrs-admin-enro
 
 Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username and the code from the file, then follow the browser’s passkey prompt. Setup creates the file with mode 0600 and refuses to overwrite an existing path. The code expires after ten minutes. Starting registration consumes it and gives the browser five minutes to finish. To restart an interrupted enrollment, issue a new code to a new file. Reissuing cancels the previous code and its pending registration. After successful enrollment, remove the local code file. A registered first passkey cannot be replaced using bootstrap.
 
+### Installation owner recovery kit
+
+Run the following commands on the custodian's device with `age` installed. Use a separately held age identity. For a remote installation, put `--ssh user@host --installation /absolute/compose/directory` before the subcommand. The private age key stays on the custodian's device. The installation host needs access to the shared store and the core image while its Web and SMTP services can stay stopped.
+
+```sh
+python3 recovery-kit.py prepare --recipient "$AGE_RECIPIENT" --file owner-kit.age
+python3 recovery-kit.py activate --identity owner.agekey --file owner-kit.age --generation "$GENERATION"
+python3 recovery-kit.py status
+python3 recovery-kit.py redeem --identity owner.agekey --file owner-kit.age --generation "$GENERATION" --number 1 --enrollment-file ./owner-enrollment
+```
+
+Use the generation printed by `prepare` as `GENERATION`. For DevOps SecretStore, replace `--file owner-kit.age` with `--secretstore` on each command. Preparation verifies the stored ciphertext by reading it back. Activation requires its successful decryption, invalidates outstanding management sessions, and records the new custodian's recipient fingerprint. To transfer custody, prepare a fresh kit for the new recipient and have the new custodian activate it. The earlier generation then expires. Remove the former custodian's host and SecretStore access as part of the handover.
+
+Each kit holds eight numbered, single-use proofs. Redemption creates a new private enrollment file and authorizes it for ten minutes. Open `/admin/enroll` with the founding username and file contents. After a failed or interrupted command, check the remaining count and retain the private file until you establish whether that proof was consumed. Restoring a backup invalidates its kit. The installation owner must prepare and activate a fresh generation on the restored host. Host administrators retain the separate local rescue command.
+
 Run `python3 setup-admin.py --status` on the installation host to read its immutable identity, founding administrator ID, username, and creation time as JSON. A fresh installation reports `{"installation":null}`. The command needs the shared state store and works while Web, SMTP, and the mailbox core are stopped. Compare this record before and after restoring a backup. For v3 images that advertise the management restore hook, the volume tool starts only the restored shared store, rotates the management session epoch, records the change in the audit log, and stops the store. Existing administrator cookies and unfinished passkey logins then expire. Administrators can sign in again using their registered passkeys.
 
 The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the installation’s `.env` to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. After enrollment, open `/admin/login` at the same origin and enter the administrator username. Verify the passkey prompt to establish a 30-minute management session. Use **Sign out of administration** to end it immediately. Personal webmail keeps its own sign-in. In the V3 candidate, select **Domains** to list, add, check, or remove a hosted domain. This page works before you have a mailbox. A domain change or DNS check requires a passkey sign-in within the last ten minutes. After signing in again, review and submit the action. Additional administrative routes are being migrated.

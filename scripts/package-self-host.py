@@ -25,6 +25,7 @@ FILES = (
     "deploy/self-host/compose.pg.yml",
     "deploy/self-host/create-mailbox.py",
     "deploy/self-host/setup-admin.py",
+    "deploy/self-host/recovery-kit.py",
     "deploy/self-host/inventory-agent-keys.py",
     "deploy/self-host/common-passwords.txt",
     "deploy/self-host/configure.py",

@@ -109,8 +109,7 @@ fn store_grant(
     audit: Option<&[u8]>,
 ) -> io::Result<()> {
     let epoch = super::login::session_epoch(db, &admin.installation_id)?;
-    let mut stored = pending_prefix(GRANT, epoch.as_deref());
-    stored.extend_from_slice(&digest(token)?);
+    let stored = grant_material(token, epoch.as_deref())?;
     factor::replace(
         db,
         &factor_key(admin),
@@ -119,6 +118,12 @@ fn store_grant(
         Some(Duration::from_secs(600)),
         audit,
     )
+}
+
+pub(super) fn grant_material(token: &str, epoch: Option<&str>) -> io::Result<Vec<u8>> {
+    let mut stored = pending_prefix(GRANT, epoch);
+    stored.extend_from_slice(&digest(token)?);
+    Ok(stored)
 }
 
 /// Replace the host proof with a server-only ceremony. Reissuing the host

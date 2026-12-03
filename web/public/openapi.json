@@ -17918,6 +17918,15 @@
                     "items"
                   ],
                   "properties": {
+                    "recovery_kit": {
+                      "type": "object",
+                      "required": ["generation", "remaining"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "generation": { "type": ["string", "null"] },
+                        "remaining": { "type": "integer", "minimum": 0, "maximum": 8 }
+                      }
+                    },
                     "items": {
                       "type": "array",
                       "items": {

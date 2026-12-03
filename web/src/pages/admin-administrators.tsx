@@ -1,3 +1,4 @@
+import { Alert } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -21,18 +22,23 @@ type Administrator = {
   username: string
 }
 
+type Directory = {
+  items: Administrator[]
+  recovery_kit?: { generation: null | string; remaining: number }
+}
+
 export function AdminAdministrators() {
   const t = useT()
   const [editor, setEditor] = useState<'new' | EditableDelegation | null>(null)
   const title = t('adminDirectory.title')
   const query = useQuery({
     queryKey: ['management', 'administrators'],
-    queryFn: async ({ signal }): Promise<Administrator[]> => {
+    queryFn: async ({ signal }): Promise<Directory> => {
       const response = await http('/api/management/administrators', { cache: 'no-store', signal })
       if (response.status === 401)
         window.location.assign(managementLoginFor('/admin/administrators'))
       if (!response.ok) throw new Error(t('admin.opFailed'))
-      return (await response.json()).items
+      return response.json()
     },
   })
   const columns: Column<Administrator>[] = [
@@ -100,7 +106,22 @@ export function AdminAdministrators() {
       ) : query.isError ? (
         <AdminErrorState error={query.error} onRetry={() => query.refetch()} what={title} />
       ) : (
-        <AdminTable columns={columns} label={title} rowKey={(row) => row.id} rows={query.data} />
+        <AdminTable
+          columns={columns}
+          label={title}
+          rowKey={(row) => row.id}
+          rows={query.data.items}
+        />
+      )}
+      {query.data?.recovery_kit && (
+        <Alert variant="info">
+          {query.data.recovery_kit.generation
+            ? t('adminDirectory.kitActive', {
+                generation: query.data.recovery_kit.generation,
+                remaining: query.data.recovery_kit.remaining,
+              })
+            : t('adminDirectory.kitInactive')}
+        </Alert>
       )}
     </AdminPageShell>
   )

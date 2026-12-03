@@ -424,11 +424,12 @@ async fn basic_logins(live: &live::Live, kevy: &str) {
     let app = made["password"].as_str().expect("password").to_string();
     let operator = operator::operator(live, kevy).await;
     let changed = operator
-        .set_policy(
+        .request(
             live,
+            reqwest::Method::PUT,
             "/api/admin/accounts/bob%40example.test/protocol-password",
-            "app-only",
         )
+        .json(&serde_json::json!({"policy":"app-only"}))
         .send()
         .await
         .unwrap();

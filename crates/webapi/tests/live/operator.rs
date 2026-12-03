@@ -3,7 +3,6 @@ use crate::{
     management::{cookie, enroll_named, sign_in},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde_json::json;
 
 pub(crate) const ORIGIN: &str = "https://admin.example.test";
 
@@ -47,17 +46,16 @@ pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
 }
 
 impl Operator {
-    pub(crate) fn set_policy(
+    pub(crate) fn request(
         &self,
         live: &live::Live,
+        method: reqwest::Method,
         path: &str,
-        policy: &str,
     ) -> reqwest::RequestBuilder {
         live.http
-            .put(format!("{}{path}", live.base))
+            .request(method, format!("{}{path}", live.base))
             .header("cookie", &self.cookie)
             .header("origin", ORIGIN)
             .header("x-mailrs-admin-csrf", &self.csrf)
-            .json(&json!({"policy":policy}))
     }
 }

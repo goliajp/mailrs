@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 
-const { host, port, pin, admin, password, address, choice } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, admin, password, address, choice, adminSession } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = 'https://' + host
 const browser = await chromium.launch({
   args: [
@@ -20,6 +20,7 @@ try {
   await page.locator('#login-password').fill(password)
   await page.locator('button[type="submit"]').click()
   await page.waitForURL((url) => url.pathname !== '/login')
+  if (adminSession) await page.context().addCookies([adminSession])
   await page.goto(origin + '/admin/queues')
   const panel = page.getByRole('alert').filter({ hasText: address })
   const label = choice === 'send' ? 'Release and send' : 'Release and discard'

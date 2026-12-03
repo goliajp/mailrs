@@ -1,4 +1,6 @@
 export const loginZh = {
+  'adminDirectory.kitActive': '机主恢复包 {generation} · 剩余 {remaining} 个恢复码',
+  'adminDirectory.kitInactive': '尚无有效的机主恢复包。请通过安装主机激活。',
   'adminDirectory.changed': '授权已变更。请关闭并重新打开表单，查看当前授权域名。',
   'adminDirectory.delegate': '委派域名',
   'adminDirectory.description': '管理员及其可管理的域名。',

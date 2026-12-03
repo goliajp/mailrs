@@ -20165,6 +20165,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        recovery_kit?: {
+                            generation: string | null;
+                            remaining: number;
+                        };
                         items: components["schemas"]["ManagementAdministrator"][];
                     };
                 };

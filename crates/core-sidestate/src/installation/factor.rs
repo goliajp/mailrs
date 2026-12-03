@@ -59,6 +59,19 @@ pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Ve
     Ok((revision, material))
 }
 
+pub(super) fn pending(
+    db: &mut Connection,
+    key: &str,
+    data: &[u8],
+    ttl: Duration,
+) -> io::Result<Vec<u8>> {
+    let suffix = new_id()?;
+    db.set_with_ttl(format!("{key}:pending:{suffix}").as_bytes(), data, ttl)?;
+    let mut pointer = vec![0];
+    pointer.extend_from_slice(suffix.as_bytes());
+    Ok(pointer)
+}
+
 pub(super) fn replace(
     db: &mut Connection,
     key: &str,
@@ -71,11 +84,9 @@ pub(super) fn replace(
     let stream = format!("{{admin:audit_log}}:{key}:revision");
     let next = revision.checked_add(1).ok_or_else(malformed)?;
     let id = format!("{next}-0");
-    let mut pointer = vec![0];
+    let pointer;
     let value = if let Some(ttl) = ttl {
-        let suffix = new_id()?;
-        db.set_with_ttl(format!("{key}:pending:{suffix}").as_bytes(), data, ttl)?;
-        pointer.extend_from_slice(suffix.as_bytes());
+        pointer = pending(db, key, data, ttl)?;
         &pointer
     } else {
         data

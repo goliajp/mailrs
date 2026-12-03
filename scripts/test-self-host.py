@@ -82,6 +82,7 @@ def prepare(directory, version="local-check", pg_core_image=None, kit_backend=No
     copy_service_layout(ROOT / "deploy/self-host", install, pg_core_image)
     shutil.copyfile(ROOT / "deploy/self-host/create-mailbox.py", install / "create-mailbox.py")
     shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", install / "setup-admin.py")
+    shutil.copyfile(ROOT / "deploy/self-host/recovery-kit.py", install / "recovery-kit.py")
     shutil.copyfile(ROOT / "deploy/self-host/common-passwords.txt", install / "common-passwords.txt")
     shutil.copyfile(ROOT / "deploy/self-host/configure.py", install / "configure.py")
     shutil.copyfile(ROOT / "deploy/self-host/check-dkim.py", install / "check-dkim.py")
@@ -539,6 +540,18 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
     resume = api + "/" + MEMBER_ADDRESS + "/resume"
     headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
 
+    major = running_major(stack)
+    actor = ADMIN_ADDRESS
+    if major == 3:
+        read_installation_audit(stack, admin_token, limit=1)
+        cookie = stack.audit_session
+        headers = {"Cookie": cookie["name"] + "=" + cookie["value"],
+                   "Content-Type": "application/json", "Origin": "https://" + stack.env["MAILRS_HOSTNAME"]}
+        with urlopen(Request(origin + "/api/management/session", headers=headers), timeout=5) as response:
+            session = json.load(response)
+        headers["X-Mailrs-Admin-CSRF"] = session["csrf_token"]
+        actor = session["id"]
+
     def submit():
         return submit_reply(stack, password, tls, DELIVERY_ID, MEMBER_ADDRESS)
 
@@ -574,12 +587,12 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
             deliver_from_peer(stack, password, tls, "<while-paused@sender.example.test>", MEMBER_ADDRESS)
 
         body = json.dumps({"held": choice}).encode()
-        ordinary = dict(headers, Authorization=f"Bearer {reader_token}")
+        ordinary = {"Content-Type": "application/json", "Authorization": f"Bearer {reader_token}"}
         try:
             with urlopen(Request(resume, body, ordinary), timeout=5):
                 pass
         except HTTPError as error:
-            if error.code != 403:
+            if error.code != (401 if major == 3 else 403):
                 raise
         else:
             raise RuntimeError("an ordinary user could release another account's held mail")
@@ -601,7 +614,7 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
         raise RuntimeError("the peer mailbox does not match the administrator's release decisions")
     rows = read_installation_audit(stack, admin_token, action="outbound.resume")
     actions = [item["detail"] for item in rows
-               if item["target"] == MEMBER_ADDRESS and item["actor"] == ADMIN_ADDRESS]
+               if item["target"] == MEMBER_ADDRESS and item["actor"] == actor]
     if sorted(actions) != ["sent=0 discarded=1", "sent=1 discarded=0"]:
         raise RuntimeError(f"unexpected outbound release audit: {actions}")
     print("Verified administrator release, delivery, discard and audit of held outbound mail.", flush=True)
@@ -1486,6 +1499,44 @@ def check_empty_installation_management(stack):
     return identity
 
 
+def check_owner_kit(stack, identity):
+    tool = [sys.executable, stack.install / "recovery-kit.py"]
+    def invoke(*args, success=True):
+        reply = subprocess.run([*tool, *args], env=stack.env, capture_output=True, text=True)
+        if (reply.returncode == 0) != success:
+            raise RuntimeError("Unexpected recovery kit result for " + args[0])
+        return reply.stdout.strip()
+
+    with tempfile.TemporaryDirectory() as private:
+        directory = Path(private)
+        def custodian(name):
+            key = directory / (name + ".key")
+            run(["age-keygen", "-o", key], capture_output=True)
+            recipient = run(["age-keygen", "-y", key], capture_output=True, text=True).stdout.strip()
+            path = directory / (name + ".age")
+            gen = invoke("prepare", "--file", path, "--recipient", recipient)
+            return ["--file", path, "--identity", key, "--generation", gen]
+
+        first = custodian("first")
+        invoke("activate", *first)
+        second = custodian("second")
+        invoke("activate", *second)
+        grant = directory / "grant"
+        invoke("redeem", *first, "--number", "1", "--enrollment-file", grant, success=False)
+        if grant.exists():
+            raise RuntimeError("Retired recovery generation was accepted")
+        invoke("redeem", *second, "--number", "1", "--enrollment-file", grant)
+        invoke("redeem", *second, "--number", "1", "--enrollment-file", directory / "replay", success=False)
+        if grant.stat().st_mode & 0o077 or json.loads(invoke("status"))["remaining"] != 7:
+            raise RuntimeError("Incorrect recovery grant mode or consumption count")
+        username = identity["founding_username"]
+        result = browser_check(stack, "self-host-management.mjs",
+                               dict(username=username, grant=grant.read_text().strip(), directory=[username]),
+                               stdout=subprocess.PIPE)
+        if json.loads(result.stdout)["id"] != identity["founding_admin_id"]:
+            raise RuntimeError("Owner kit failed to recover the founding identity")
+
+
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
@@ -1506,6 +1557,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
     identity = check_empty_installation_management(stack) if check_management else None
+    if identity is not None:
+        check_owner_kit(stack, identity)
     verify_public_ports(stack, tls, check_pop3)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
@@ -1823,6 +1876,11 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if saved_draft:
         verify_draft(restored, token, *saved_draft, backup_draft_fields)
         print("Restored the original draft ID, recipient, subject, layout and attachment bytes.", flush=True)
+    if identity is not None:
+        kit = run([sys.executable, restored.install / "recovery-kit.py", "status"], env=restored.env,
+                  capture_output=True, text=True)
+        if json.loads(kit.stdout)["generation"] is not None:
+            raise RuntimeError("Restore reactivated a pre-backup owner recovery kit")
     if identity is not None and installation_identity(restored) != identity:
         raise RuntimeError("Cold restore changed the installation identity or founding administrator")
     verify_mailbox(restored, password, token, tls, message, delivered)
@@ -1985,6 +2043,8 @@ def main():
         parser.error("--expect-release-version requires --expect-release-commit")
     if args.check_management and args.upgrade_to:
         parser.error("--check-management exercises a fresh V3 installation")
+    if args.check_management and not (shutil.which("age") and shutil.which("age-keygen")):
+        parser.error("--check-management requires age and age-keygen on the custodian device")
     v3_audit = args.check_admin and any(
         (version or "").startswith("3.") for version in (args.version, args.upgrade_to, args.expect_release_version)
     )
