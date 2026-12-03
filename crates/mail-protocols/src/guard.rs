@@ -132,6 +132,12 @@ impl<D: Directory> Directory for Guarded<D> {
             LoginEvent::new(channel(protocol), credential, source, user, result)
         };
         let (verdict, account_lock) = self.guard.password_gate(source, user).await;
+        if verdict == Verdict::Unavailable {
+            return Err(Error::Refused(temporary_refusal(
+                protocol,
+                "Sign-in temporarily unavailable",
+            )));
+        }
         if let Verdict::Locked { .. } = verdict {
             self.guard
                 .record(event(Credential::Password, Outcome::Locked))

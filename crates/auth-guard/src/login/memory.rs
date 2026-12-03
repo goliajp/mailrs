@@ -167,18 +167,13 @@ impl LoginGuard for MemoryLoginGuard {
             let now = ops.now;
             check(ops, p, source, account, now)
         })
-        .unwrap_or(Verdict::Allowed)
+        .unwrap_or(Verdict::Unavailable)
     }
 
     async fn password_gate(&self, source: IpAddr, account: &str) -> (Verdict, u64) {
         self.run(|o, p| crate::login::interactive(o, p, source, account, o.now))
             .ok()
-            .unwrap_or((
-                Verdict::Locked {
-                    retry_after_secs: 60,
-                },
-                0,
-            ))
+            .unwrap_or((Verdict::Unavailable, 0))
     }
 
     async fn approved(&self, account: &str) -> io::Result<()> {

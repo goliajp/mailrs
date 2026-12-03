@@ -83,6 +83,9 @@ pub async fn reset(
     // A cleared account cannot prove its password to request an approval.
     // Its separate issuer-provided reset credential must still work.
     let (verdict, _) = guard.password_gate(source, &address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard.record(event(Outcome::Locked)).await;
         return crate::login_guard::locked_response(verdict);

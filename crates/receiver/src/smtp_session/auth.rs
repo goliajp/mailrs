@@ -133,7 +133,8 @@ where
     let (verdict, account_lock) = ctx.auth_guard.password_gate(source, &username).await;
     let app = match verdict {
         Verdict::Locked { .. } => ProtocolCheck::TryAccountPassword,
-        _ => ctx.auth_guard.protocol_password(&username, &password).await,
+        Verdict::Unavailable => ProtocolCheck::Unavailable,
+        Verdict::Allowed => ctx.auth_guard.protocol_password(&username, &password).await,
     };
     let verdict = if account_lock > 0 {
         Verdict::Locked {

@@ -74,6 +74,9 @@ pub async fn login(
     };
     let (verdict, account_lock) = guard.password_gate(source, &req.address).await;
     let challenged = account_lock > 0;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(event(Credential::Password, Outcome::Locked))

@@ -38,6 +38,8 @@ pub use policy::{Limits, LoginPolicy, ProtocolCheck};
 pub enum Verdict {
     /// Go on and verify the credentials.
     Allowed,
+    /// The shared guard could not check policy. Refuse temporarily.
+    Unavailable,
     /// Refuse without verifying. Which scope tripped is deliberately not
     /// said: the caller shows "too many attempts, try again in N minutes".
     Locked {
@@ -50,7 +52,7 @@ impl Verdict {
     /// Whole minutes to show a person, at least one.
     pub fn retry_after_minutes(&self) -> u64 {
         match self {
-            Verdict::Allowed => 0,
+            Verdict::Allowed | Verdict::Unavailable => 0,
             Verdict::Locked { retry_after_secs } => retry_after_secs.div_ceil(60).max(1),
         }
     }

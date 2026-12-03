@@ -261,9 +261,7 @@ impl LoginGuard for Arc<KevyLoginGuard> {
         let account = account.to_string();
         self.run("check", move |o, p, now| check(o, p, source, &account, now))
             .await
-            .unwrap_or(Verdict::Locked {
-                retry_after_secs: 60,
-            })
+            .unwrap_or(Verdict::Unavailable)
     }
 
     async fn password_gate(&self, source: IpAddr, account: &str) -> (Verdict, u64) {
@@ -272,12 +270,7 @@ impl LoginGuard for Arc<KevyLoginGuard> {
             crate::login::interactive(o, p, source, &account, now)
         })
         .await
-        .unwrap_or((
-            Verdict::Locked {
-                retry_after_secs: 60,
-            },
-            0,
-        ))
+        .unwrap_or((Verdict::Unavailable, 0))
     }
 
     async fn approved(&self, account: &str) -> io::Result<()> {
@@ -450,11 +443,10 @@ mod tests {
         for _ in 0..6 {
             g.failed(ip, "a@x.test").await;
         }
+        assert_eq!(g.check(ip, "a@x.test").await, Verdict::Unavailable);
         assert_eq!(
-            g.check(ip, "a@x.test").await,
-            Verdict::Locked {
-                retry_after_secs: 60
-            }
+            g.password_gate(ip, "a@x.test").await,
+            (Verdict::Unavailable, 0)
         );
         assert_eq!(
             g.protocol_password("a@x.test", "fixture").await,

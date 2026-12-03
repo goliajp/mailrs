@@ -57,6 +57,9 @@ pub(crate) async fn basic_or_session(
     let ClientIp(source) = ClientIp::of(req.headers(), req.extensions());
     let guard = &*crate::login_guard::GUARD;
     let (verdict, account_lock) = guard.password_gate(source, &address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(LoginEvent::new(

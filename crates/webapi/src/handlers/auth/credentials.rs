@@ -87,6 +87,9 @@ pub async fn verify_credentials(
     let source = req.client_ip.unwrap_or(caller_ip);
     let guard = &*crate::login_guard::GUARD;
     let verdict = guard.check(source, &req.address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(LoginEvent::new(
@@ -190,6 +193,9 @@ pub async fn verify_totp(
     let source = req.client_ip.unwrap_or(caller_ip);
     let guard = &*crate::login_guard::GUARD;
     let verdict = guard.check(source, &req.address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(LoginEvent::new(
@@ -316,6 +322,9 @@ pub async fn change_password(
     // a stolen session must not be a way to guess it without limit.
     let guard = &*crate::login_guard::GUARD;
     let verdict = guard.check(source, &address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(LoginEvent::new(

@@ -133,6 +133,9 @@ pub async fn confirm(
         |credential, result| LoginEvent::new(Channel::Web, credential, source, &address, result);
 
     let verdict = guard.check(source, &address).await;
+    if verdict == Verdict::Unavailable {
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     if let Verdict::Locked { .. } = verdict {
         guard
             .record(event(Credential::Password, Outcome::Locked))
