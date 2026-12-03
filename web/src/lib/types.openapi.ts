@@ -9651,7 +9651,7 @@ export interface components {
             body: string;
             /** @description Optional HTML body */
             html_body?: string;
-            /** @description Message-ID being replied to */
+            /** @description Parent Message-ID, bare or enclosed in angle brackets. Mailrs writes one bracketed ID in In-Reply-To and References. */
             in_reply_to?: string;
             /** @description Thread ID for threading */
             reply_to_thread_id?: string;

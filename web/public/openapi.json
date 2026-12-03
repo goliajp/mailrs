@@ -20913,7 +20913,7 @@
           },
           "in_reply_to": {
             "type": "string",
-            "description": "Message-ID being replied to"
+            "description": "Parent Message-ID, bare or enclosed in angle brackets. Mailrs writes one bracketed ID in In-Reply-To and References."
           },
           "reply_to_thread_id": {
             "type": "string",
