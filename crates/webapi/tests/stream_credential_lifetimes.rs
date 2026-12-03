@@ -62,12 +62,17 @@ async fn expiry_and_password_policy_apply_to_established_streams() {
     let password = live
         .http
         .get(&jmap)
+        .header("x-forwarded-proto", "https")
         .basic_auth(user, Some("pw"))
         .send()
         .await
         .unwrap();
-    for response in [&mcp, &mailbox, &password] {
-        assert_eq!(response.status(), 200);
+    for (name, response) in [
+        ("MCP", &mcp),
+        ("mailbox JMAP", &mailbox),
+        ("Basic JMAP", &password),
+    ] {
+        assert_eq!(response.status(), 200, "{name} stream");
     }
     assert!(chrono::Utc::now() < end);
     set_policy(&mut db, user, Policy::AppOnly).unwrap();
