@@ -589,3 +589,28 @@ test('SMTP monitor requires an instance administrator before opening its live st
   await expect(page).toHaveURL(/\/admin\/login\?reauth&protocol$/)
   expect(attempts).toBe(1)
 })
+
+test('outbound queue retry uses the instance session', async ({ page }) => {
+  let scope = 'instance'
+  let retries = 0
+  await page.route('**/api/management/session', route => route.fulfill({
+    json: { username: 'operator', scope: { kind: scope }, csrf_token: 'queue-csrf' },
+  }))
+  await page.route('**/api/admin/outbound/paused', route => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/admin/queues', route => route.fulfill({
+    json: { items: [{ id: 17, sender: 'alice@example.test', recipient: 'bob@example.test', status: 'retrying' }] },
+  }))
+  await page.route('**/api/queue/17/retry', route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('queue-csrf')
+    retries++
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/admin/queues')
+  await page.getByRole('button', { name: 'Retry now' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Retry now' }).click()
+  await expect.poll(() => retries).toBe(1)
+  scope = 'domains'
+  await page.reload()
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+})

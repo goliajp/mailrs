@@ -2240,8 +2240,9 @@
     },
     "/api/queue/{id}/retry": {
       "post": {
+        "security": [{ "adminSession": [] }],
         "operationId": "retryQueueMessage",
-        "summary": "Retry a failed outbound message",
+        "summary": "Release an outbound message waiting for its next retry",
         "tags": [
           "Queue"
         ],
@@ -10342,6 +10343,7 @@
     },
     "/api/admin/queues": {
       "get": {
+        "security": [{ "adminSession": [] }],
         "operationId": "listAdminQueue",
         "summary": "List outbound jobs that are queued, waiting to retry, in flight, or failed for good",
         "tags": [
@@ -11477,6 +11479,7 @@
     },
     "/api/admin/outbound/paused": {
       "get": {
+        "security": [{ "adminSession": [] }],
         "operationId": "listOutboundPaused",
         "summary": "Accounts whose outbound mail is paused",
         "tags": [
@@ -11526,6 +11529,7 @@
     },
     "/api/admin/outbound/paused/{address}/resume": {
       "post": {
+        "security": [{ "adminSession": [] }],
         "operationId": "resumeOutbound",
         "summary": "Lift an account's outbound pause, sending or discarding the held mail",
         "tags": [

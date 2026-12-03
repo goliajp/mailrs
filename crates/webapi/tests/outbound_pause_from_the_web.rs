@@ -7,6 +7,10 @@
 //! Against a real kevy-server: the queue write is pipelined.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use mailrs_core_sidestate::families::outbound::{self as ob, pause};
 use reqwest::Method;
@@ -21,6 +25,7 @@ async fn a_paused_account_is_told_and_an_administrator_releases_it() {
     let tmp = tempfile::tempdir().expect("tmp");
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
         std::env::set_var("MAILRS_MAILDIR", tmp.path());
         std::env::set_var("MAILRS_RESET_CONTACT_NAME", "Li Hao");
@@ -81,28 +86,73 @@ async fn a_paused_account_is_told_and_an_administrator_releases_it() {
     let message = got["message"].as_str().unwrap_or_default();
     assert!(message.contains("Li Hao <lihao@example.test>"), "{message}");
 
-    let (status, list) = live
-        .call(Method::GET, "/api/admin/outbound/paused", &admin, None)
-        .await;
-    assert_eq!(status, 200, "{list}");
+    let operator = operator::operator(&live, &kevy).await;
+    let request = |method: Method, path: &str| {
+        live.http
+            .request(method, format!("{}{path}", live.base))
+            .header("cookie", &operator.cookie)
+            .header("origin", operator::ORIGIN)
+            .header("x-mailrs-admin-csrf", &operator.csrf)
+    };
+    let list = request(Method::GET, "/api/admin/outbound/paused")
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    let queue = request(Method::GET, "/api/admin/queues")
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert!(!queue["items"].as_array().unwrap().is_empty());
+    assert!(!queue.to_string().contains("message_data_b64"));
     assert_eq!(list["items"][0]["address"], ALICE);
     assert_eq!(list["items"][0]["held"], 1);
     // only a super administrator sees it
     let (status, _) = live
         .call(Method::GET, "/api/admin/outbound/paused", &alice, None)
         .await;
-    assert_eq!(status, 403);
+    assert_eq!(status, 401);
 
     let resume = format!("/api/admin/outbound/paused/{ALICE}/resume");
-    let (status, got) = live
-        .call(
-            Method::POST,
-            &resume,
-            &admin,
-            Some(json!({ "held": "send" })),
-        )
-        .await;
-    assert_eq!(status, 200, "{got}");
+    assert_eq!(
+        live.call(Method::POST, &resume, &admin, Some(json!({"held":"send"})))
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        live.call(Method::POST, "/api/queue/999/retry", &admin, None)
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        request(Method::POST, "/api/queue/999/retry")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let got = request(Method::POST, &resume)
+        .json(&json!({"held":"send"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
     assert_eq!(
         (got["sent"].as_u64(), got["discarded"].as_u64()),
         (Some(1), Some(0))
@@ -110,16 +160,15 @@ async fn a_paused_account_is_told_and_an_administrator_releases_it() {
     let state = c.hget(ob::job_key(held).as_bytes(), b"state").unwrap();
     assert_eq!(state.as_deref(), Some(b"pending".as_slice()));
     assert!(!pause::is_paused(&mut c, ALICE).unwrap());
-    let (status, _) = live
-        .call(
-            Method::POST,
-            &resume,
-            &admin,
-            Some(json!({ "held": "send" })),
-        )
-        .await;
-    assert_eq!(status, 404, "resuming an account not paused");
-
+    assert_eq!(
+        request(Method::POST, &resume)
+            .json(&json!({"held":"send"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
     let audit: Vec<serde_json::Value> = c
         .lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, -1)
         .unwrap()

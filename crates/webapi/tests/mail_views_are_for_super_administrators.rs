@@ -35,7 +35,6 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     let root = live.login(SUPER, "pw").await;
 
     for path in [
-        "/api/admin/queues",
         "/api/admin/suppressions",
         "/api/admin/spam-feedback-stats",
         "/api/admin/accounts/admin%40example.test/sieve",
@@ -102,14 +101,7 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     db.hset(job_key("889").as_bytes(), &[(b"blob" as &[u8], &job[..])])
         .unwrap();
     db.lpush(PENDING_IDX, &[b"889"]).unwrap();
-    let (status, queue) = live
-        .call(Method::GET, "/api/admin/queues", &root, None)
-        .await;
-    assert_eq!(status, 200);
-    let mut expected =
-        serde_json::json!({"items":[{"id":889,"sender":"sender@example.test","status":"pending"}]});
-    assert_eq!(queue, expected);
-    expected["items"][0]["id"] = "889".into();
+    let expected = serde_json::json!({"items":[{"id":"889","sender":"sender@example.test","status":"pending"}]});
     assert_eq!(
         as_root
             .tool("list_admin_queue", serde_json::json!({}))
@@ -129,6 +121,7 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     assert_eq!(empty["entries"], serde_json::json!([]));
     for credential in [&admin, &root] {
         for route in [
+            "/api/admin/queues",
             "/api/admin/audit-log",
             "/api/admin/audit-log/export",
             "/api/admin/auth-events",

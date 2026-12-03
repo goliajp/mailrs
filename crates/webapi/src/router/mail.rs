@@ -334,10 +334,6 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::complete::totp_disable),
         )
         .route(
-            "/api/queue/{id}/retry",
-            post(handlers::complete::queue_retry),
-        )
-        .route(
             "/api/calendar/feeds",
             get(handlers::calendar::list_feeds).post(handlers::calendar::create_feed),
         )
@@ -484,17 +480,5 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/greylist/local-lists/{id}",
             delete(handlers::complete::delete_greylist_entry),
-        )
-        .route(
-            "/api/admin/queues",
-            get(handlers::complete::list_admin_queue),
-        )
-        .route(
-            "/api/admin/outbound/paused",
-            get(handlers::admin_outbound_pause::list_paused),
-        )
-        .route(
-            "/api/admin/outbound/paused/{address}/resume",
-            post(handlers::admin_outbound_pause::resume),
         )
 }

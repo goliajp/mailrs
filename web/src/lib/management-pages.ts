@@ -8,6 +8,7 @@ export const managementPages = [
   '/admin/audit-log',
   '/admin/sign-ins',
   '/admin/protocol-sign-ins',
+  '/admin/queues',
   '/protocol',
 ] as const
 
@@ -30,8 +31,10 @@ export function managementPageAfterLogin(search: URLSearchParams) {
 export function usesManagementSession(url: string): boolean {
   const path = url.split('?', 1)[0]
   return (
+    /^\/api\/queue\/\d+\/retry$/.test(path) ||
+    /^\/api\/admin\/outbound\/paused(?:\/[^/]+\/resume)?$/.test(path) ||
     /^\/api\/management\/administrators(?:\/[^/]+\/domains)?$/.test(path) ||
     /^\/api\/admin\/accounts\/[^/]+\/protocol-password$/.test(path) ||
-    /^\/api\/admin\/(?:domains|audit-log|auth-events|protocol-logins)(?:\/|$)/.test(path)
+    /^\/api\/admin\/(?:domains|audit-log|auth-events|protocol-logins|queues)(?:\/|$)/.test(path)
   )
 }

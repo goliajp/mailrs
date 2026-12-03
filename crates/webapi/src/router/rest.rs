@@ -354,6 +354,22 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
         .route(
+            "/api/admin/queues",
+            get(handlers::complete::list_admin_queue),
+        )
+        .route(
+            "/api/queue/{id}/retry",
+            post(handlers::complete::queue_retry),
+        )
+        .route(
+            "/api/admin/outbound/paused",
+            get(handlers::admin_outbound_pause::list_paused),
+        )
+        .route(
+            "/api/admin/outbound/paused/{address}/resume",
+            post(handlers::admin_outbound_pause::resume),
+        )
+        .route(
             "/api/admin/protocol-logins",
             get(handlers::app_passwords::usage),
         )

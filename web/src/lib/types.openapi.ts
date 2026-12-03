@@ -888,7 +888,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry a failed outbound message */
+        /** Release an outbound message waiting for its next retry */
         post: operations["retryQueueMessage"];
         delete?: never;
         options?: never;

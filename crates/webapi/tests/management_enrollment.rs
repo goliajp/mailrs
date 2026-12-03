@@ -455,6 +455,8 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/audit-log",
         "/api/admin/audit-log/export",
         "/api/admin/auth-events",
+        "/api/admin/queues",
+        "/api/admin/outbound/paused",
         "/api/admin/protocol-logins",
     ] {
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);

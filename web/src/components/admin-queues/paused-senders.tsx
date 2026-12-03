@@ -1,13 +1,12 @@
 import type { WireOutboundPaused } from '@/wire/schemas/admin'
 
 import { Alert, Button } from '@goliapkg/gds'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { ConfirmAction } from '@/components/admin-page'
 import { type Key, type Translate, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
-import { queryClient } from '@/lib/query-client'
 import { adminKeys } from '@/lib/query-keys'
 import { wireOutboundPaused, wireResumeOutbound } from '@/wire/endpoints/admin'
 
@@ -21,6 +20,7 @@ type Paused = WireOutboundPaused['items'][number]
  */
 export function PausedSenders() {
   const t = useT()
+  const queryClient = useQueryClient()
   const [target, setTarget] = useState<null | { account: Paused; choice: Choice }>(null)
   const paused = useQuery({
     queryKey: adminKeys.outboundPaused(),

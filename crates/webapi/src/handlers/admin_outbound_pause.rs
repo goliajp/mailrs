@@ -7,8 +7,8 @@ use axum::extract::{Extension, Path};
 use axum::http::StatusCode;
 use mailrs_core_sidestate::families::outbound::pause;
 
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 
 /// GET /api/admin/outbound/paused
 pub async fn list_paused() -> Result<Json<serde_json::Value>, StatusCode> {
@@ -33,17 +33,22 @@ pub enum HeldChoice {
 /// held mail is sent or discarded, and the answer counts each. 404 when
 /// the account is not paused.
 pub async fn resume(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<ResumeRequest>,
 ) -> Result<Json<pause::Resumed>, StatusCode> {
     let send = req.held == HeldChoice::Send;
     let addr = address.to_ascii_lowercase();
     let now = chrono::Utc::now().timestamp();
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "outbound.resume.requested",
+        &addr,
+        if send { "send" } else { "discard" },
+    )?;
     let done =
         with_kevy(move |c| pause::resume(c, &addr, send, now))?.ok_or(StatusCode::NOT_FOUND)?;
     let detail = format!("sent={} discarded={}", done.sent, done.discarded);
-    crate::handlers::audit::record(&actor, "outbound.resume", &address, &detail);
+    crate::handlers::audit::record(&operator.id, "outbound.resume", &address, &detail);
     Ok(Json(done))
 }

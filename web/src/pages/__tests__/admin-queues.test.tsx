@@ -71,7 +71,11 @@ describe('<AdminQueues />', () => {
   })
 
   it('says what a retry does and sends it only once confirmed', async () => {
-    const calls = stub({ 'GET /api/admin/queues': QUEUE, 'POST /api/queue/2/retry': null })
+    const calls = stub({
+      'GET /api/admin/queues': QUEUE,
+      'GET /api/management/session': { csrf_token: 'operator-csrf' },
+      'POST /api/queue/2/retry': null,
+    })
     renderAt()
     const row = (await screen.findByText('b@two.example')).closest('tr') as HTMLElement
     fireEvent.click(within(row).getByRole('button', { name: 'Retry now' }))

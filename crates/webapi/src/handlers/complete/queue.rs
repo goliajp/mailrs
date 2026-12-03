@@ -1,10 +1,8 @@
 //! The outbound queue as the admin page sees it, and the retry action.
 
-use std::sync::Arc;
-
 use axum::{
     Json,
-    extract::{Extension, Path, State},
+    extract::{Extension, Path},
     http::StatusCode,
 };
 use mailrs_core_sidestate::families::outbound::{
@@ -12,9 +10,8 @@ use mailrs_core_sidestate::families::outbound::{
 };
 
 use super::now_secs;
-use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
-use crate::handlers::kevy_util::{require_admin, with_kevy};
+use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 
 /// Up to 100 ids each of queued, waiting between attempts, in flight and
 /// failed for good, one row per job, without the message body.
@@ -159,14 +156,17 @@ pub(crate) fn retry_now(
 }
 
 /// POST /api/queue/{id}/retry — send a job that is waiting for its next
-/// attempt now. The route sits outside `/api/admin/`, so the admin check
-/// is made here.
+/// attempt now using a recently authenticated installation administrator.
 pub async fn queue_retry(
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
-    require_admin(&state, &user).await?;
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "outbound.retry.requested",
+        &id.to_string(),
+        "release retry backoff",
+    )?;
     let now = now_secs();
     match with_kevy(move |c| retry_now(c, id, now))? {
         RetryOutcome::Released => Ok(StatusCode::NO_CONTENT),
