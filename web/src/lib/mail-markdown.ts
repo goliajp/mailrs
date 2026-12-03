@@ -6,7 +6,7 @@ import { splitTextEmail } from '@/lib/email-split'
 
 /** Recognize parsed syntax anywhere in the message, including a single inline span. */
 export function hasMailMarkdown(source: string): boolean {
-  if (!/[#*_~`|[<>!+=\\-]|^\s*\d+[.)]\s/m.test(source)) return false
+  if (!/[#*_~`|[<>!+=\\-]|^(?: {4}|\t)\S|^\s*\d+[.)]\s/m.test(source)) return false
   let found = false
   marked.walkTokens(marked.lexer(source), (token) => {
     if (
@@ -65,12 +65,12 @@ export function htmlMailMarkdown(html: string, alternative: null | string): null
     pre.textContent.trim() === text.trim() &&
     !pre.querySelector('code[class*="language-"]')
   )
-    return text.trim()
+    return pre.textContent
   if (
     !block.querySelector(
       'a[href],img,table,ul,ol,pre,code,strong,b,em,i,h1,h2,h3,h4,h5,h6,blockquote'
     )
   )
-    return text.trim()
+    return text.replace(/\n+$/, '')
   return converter.turndown(block)
 }

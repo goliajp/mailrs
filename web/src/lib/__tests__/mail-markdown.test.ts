@@ -9,6 +9,7 @@ describe('Markdown in message bodies', () => {
       '文字\n\nA | B\n--- | ---\na | b',
       '见 [附件][doc]\n\n[doc]: https://example.org',
       '1. 第一项',
+      '    SELECT count',
       '```mermaid\nflowchart LR\n A --> B\n```',
     ])
       expect(hasMailMarkdown(text)).toBe(true)
@@ -29,6 +30,12 @@ describe('Markdown in message bodies', () => {
     ).toBeNull()
     expect(htmlMailMarkdown('<pre>开头\n\n**标题**\n- 一</pre>', null)).toBe(
       '开头\n\n**标题**\n- 一'
+    )
+    expect(htmlMailMarkdown('<pre>    SELECT count\n    FROM mail  \n</pre>', null)).toBe(
+      '    SELECT count\n    FROM mail  \n'
+    )
+    expect(htmlMailMarkdown('<div>    SELECT count<br>    FROM mail</div>', null)).toBe(
+      '    SELECT count\n    FROM mail'
     )
     expect(htmlMailMarkdown('<div>开头<br>**标题**</div>', null)).toBe('开头\n**标题**')
     expect(
