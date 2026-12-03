@@ -1,4 +1,6 @@
 //! Passkey authentication and the dedicated host-only administrator cookie.
+mod passkeys;
+use passkeys::KeySet;
 use std::{io, time::Duration};
 
 pub(crate) use administrators::Administrator as ManagementAdministrator;
@@ -108,15 +110,6 @@ fn generation(doc: &Value) -> io::Result<Option<&str>> {
         .transpose()
 }
 
-fn factor(raw: &[u8]) -> io::Result<(Value, Passkey, i64)> {
-    let doc: Value = serde_json::from_slice(raw)?;
-    let key = serde_json::from_value(doc["credential"].clone())?;
-    let at = doc["enrolled_at"]
-        .as_i64()
-        .ok_or_else(|| io::Error::other("incomplete factor record"))?;
-    Ok((doc, key, at))
-}
-
 pub(crate) async fn start(
     ip: ClientIp,
     headers: HeaderMap,
@@ -160,9 +153,13 @@ pub(crate) async fn start(
             }
             result => result?,
         };
-        let (_, key, _) = factor(&raw)?;
+        let keys = KeySet::read(&raw)?
+            .keys
+            .into_iter()
+            .map(|k| k.credential)
+            .collect::<Vec<_>>();
         let (options, assertion) = rp
-            .start_passkey_authentication(&[key])
+            .start_passkey_authentication(&keys)
             .map_err(|_| denied())?;
         let flow = token()?;
         let pending = Pending {
@@ -209,22 +206,27 @@ pub(crate) async fn finish(
         {
             return Err(denied());
         }
-        let (mut doc, mut key, enrolled_at) = factor(&raw)?;
+        let mut factors = KeySet::read(&raw)?;
         let result = rp
             .finish_passkey_authentication(&credential, &pending.assertion)
             .map_err(|_| denied())?;
-        if !result.user_verified() || key.update_credential(&result).is_none() {
+        let selected = factors
+            .keys
+            .iter_mut()
+            .find(|key| key.credential.cred_id() == result.cred_id())
+            .ok_or_else(denied)?;
+        if !result.user_verified() || selected.credential.update_credential(&result).is_none() {
             return Err(denied());
         }
-        doc["credential"] = serde_json::to_value(&key)?;
-        login::update_factor(db, &admin, &pending.snapshot, &serde_json::to_vec(&doc)?)?;
+        let enrolled_at = selected.enrolled_at;
+        login::update_factor(db, &admin, &pending.snapshot, &factors.encode()?)?;
         let record = Session {
             username: admin.username,
             admin_id: admin.id,
             installation_epoch: pending.installation_epoch,
             installation_id: admin.installation_id,
-            credential_id: key.cred_id().to_vec(),
-            generation: generation(&doc)?.map(str::to_owned),
+            credential_id: result.cred_id().to_vec(),
+            generation: generation(&factors.document)?.map(str::to_owned),
             enrolled_at,
             authenticated_at: chrono::Utc::now().timestamp(),
         };
@@ -289,13 +291,15 @@ async fn current(token: &str) -> Result<(Session, ManagementAdministrator), Stat
             return Err(denied());
         }
         let (admin, raw) = login::registered(db, &session.username)?;
-        let (doc, key, at) = factor(&raw)?;
+        let factors = KeySet::read(&raw)?;
         if admin.installation_id != session.installation_id
             || login::session_epoch(db, &admin.installation_id)? != session.installation_epoch
             || admin.id != session.admin_id
-            || key.cred_id().as_slice() != session.credential_id
-            || generation(&doc)? != session.generation.as_deref()
-            || at != session.enrolled_at
+            || !factors.keys.iter().any(|key| {
+                key.credential.cred_id().as_slice() == session.credential_id
+                    && key.enrolled_at == session.enrolled_at
+            })
+            || generation(&factors.document)? != session.generation.as_deref()
         {
             return Err(denied());
         }
