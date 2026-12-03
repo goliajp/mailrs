@@ -423,7 +423,7 @@ This retires the administrator's old passkey and sessions immediately. When web 
 
 Create aliases only for a source domain in the hosted directory or in `MAILRS_LOCAL_DOMAINS`. This also applies to catch-all aliases. Removing a domain from the directory keeps its accounts, mail, aliases and groups. A domain named in `MAILRS_LOCAL_DOMAINS` continues to receive mail. Add the domain again to resume directory-based hosting with its existing data.
 
-The V3 SQL core upgrades schema 75 to 76 and marks existing domains as hosted. Rehearse a rollback to schema 75 in an isolated installation using the pre-upgrade backup. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.
+The V3 SQL core marks existing domains as hosted at schema 76. Schema 77 adds separate identifiers for a user and the mailbox they own. Accounts created through either V3 core receive both identifiers. Existing SQL accounts keep their data and have empty identity columns until backfill. Record the schema version of your backup and rehearse restoring that exact version in an isolated installation. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.
 
 
 ### Review aliases before upgrading from 2.x
