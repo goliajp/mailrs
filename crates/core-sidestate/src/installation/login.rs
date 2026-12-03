@@ -5,13 +5,13 @@ use kevy_client::Connection;
 use sha2::{Digest, Sha256};
 
 use super::{
-    Installation,
+    administrators::{Administrator, lookup},
     enrollment::{REGISTERED, factor_key},
-    factor, load,
+    factor,
 };
 
-pub fn registered(db: &mut Connection) -> io::Result<(Installation, Vec<u8>)> {
-    let admin = load(db)?;
+pub fn registered(db: &mut Connection, name: &str) -> io::Result<(Administrator, Vec<u8>)> {
+    let admin = lookup(db, name)?;
     let value = factor::read(db, &factor_key(&admin))?
         .1
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no enrolled factor"))?;
@@ -25,7 +25,7 @@ pub fn registered(db: &mut Connection) -> io::Result<(Installation, Vec<u8>)> {
 /// from the start of login. The snapshot must still be current at commit.
 pub fn update_factor(
     db: &mut Connection,
-    admin: &Installation,
+    admin: &Administrator,
     snapshot: &[u8],
     updated: &[u8],
 ) -> io::Result<()> {
@@ -50,19 +50,13 @@ pub fn update_factor(
 /// Updating the factor snapshot preserves the passkey and serializes this
 /// transition with login commits. A new login uses the new generation.
 pub fn revoke_sessions(db: &mut Connection, name: &str) -> io::Result<()> {
-    let (admin, raw) = registered(db)?;
-    if super::username(name)? != admin.founding_username {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "unknown administrator",
-        ));
-    }
+    let (admin, raw) = registered(db, name)?;
     revoke(db, &admin, &raw, "installation-owner", "host command")
 }
 
-pub fn revoke_own_sessions(db: &mut Connection, id: &str) -> io::Result<()> {
-    let (admin, raw) = registered(db)?;
-    if admin.founding_admin_id != id {
+pub fn revoke_own_sessions(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
+    let (admin, raw) = registered(db, name)?;
+    if admin.id != id {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "unknown administrator",
@@ -73,7 +67,7 @@ pub fn revoke_own_sessions(db: &mut Connection, id: &str) -> io::Result<()> {
 
 fn revoke(
     db: &mut Connection,
-    admin: &Installation,
+    admin: &Administrator,
     raw: &[u8],
     actor: &str,
     source: &str,
@@ -85,7 +79,7 @@ fn revoke(
         db,
         actor,
         "management.sessions.revoke",
-        &admin.founding_admin_id,
+        &admin.id,
         source,
         chrono::Utc::now().timestamp(),
     )?;

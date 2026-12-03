@@ -37,6 +37,7 @@ import { useReloadOnNewBuild } from '@/hooks/use-reload-on-new-build'
 import { syncDocumentLang, useT } from '@/i18n'
 import { PagePane } from '@/layouts/page-pane'
 import { http } from '@/lib/http'
+import { managementLoginFor, managementPages } from '@/lib/management-pages'
 import { dashboardLoader, mailListLoader } from '@/lib/route-loaders'
 import { Login } from '@/pages/login'
 import { ResetPassword } from '@/pages/reset-password'
@@ -100,22 +101,20 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('@/pages/admin-login')).AdminLogin }),
       },
       {
-        children: [
-          {
-            element: <ManagementPage />,
-            errorElement: <RouteErrorFallback />,
-            path: '/admin/domains',
-            loader: async ({ request }) => {
-              const res = await http('/api/management/session', {
-                cache: 'no-store',
-                signal: request.signal,
-              })
-              if (res.status === 401) return redirect('/admin/login?reauth')
-              if (!res.ok) throw res
-              return null
-            },
+        children: managementPages.map((path) => ({
+          element: <ManagementPage />,
+          errorElement: <RouteErrorFallback />,
+          path,
+          loader: async ({ request }: { request: Request }) => {
+            const res = await http('/api/management/session', {
+              cache: 'no-store',
+              signal: request.signal,
+            })
+            if (res.status === 401) return redirect(managementLoginFor(path))
+            if (!res.ok) throw res
+            return null
           },
-        ],
+        })),
         Component: ManagementShell,
       },
       { element: <Login />, errorElement: <RouteErrorFallback />, path: '/login' },

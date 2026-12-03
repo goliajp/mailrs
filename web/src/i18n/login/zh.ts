@@ -1,4 +1,7 @@
 export const loginZh = {
+  'adminDirectory.description': '这些身份可以管理整个实例。每位管理员使用自己的通行密钥登录。',
+  'adminDirectory.id': '管理员 ID',
+  'adminDirectory.title': '实例管理员',
   'adminEnroll.browser': '请通过 HTTPS 使用支持通行密钥登记的浏览器。',
   'adminEnroll.done': '管理员通行密钥已登记。',
   'adminEnroll.grant': '登记码',

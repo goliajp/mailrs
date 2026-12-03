@@ -17822,6 +17822,65 @@
         ]
       }
     },
+    "/api/management/administrators": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "listManagementAdministrators",
+        "summary": "List instance administrators in this installation",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Independent administrator identities ordered by username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "installation_id",
+                          "id",
+                          "username"
+                        ],
+                        "properties": {
+                          "installation_id": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator authentication required"
+          },
+          "503": {
+            "description": "Management directory unavailable"
+          }
+        }
+      }
+    },
     "/api/management/session": {
       "get": {
         "tags": [

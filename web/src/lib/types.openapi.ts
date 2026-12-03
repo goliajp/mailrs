@@ -7983,6 +7983,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/management/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List instance administrators in this installation */
+        get: operations["listManagementAdministrators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management/session": {
         parameters: {
             query?: never;
@@ -20018,6 +20035,46 @@ export interface operations {
             };
             /** @description Not a rule under review */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listManagementAdministrators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Independent administrator identities ordered by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            installation_id: string;
+                            id: string;
+                            username: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Administrator authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Management directory unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

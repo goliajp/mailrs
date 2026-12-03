@@ -232,8 +232,8 @@ pub struct AddDomainBody {
 /// POST /api/admin/domains — writes through fastcore RPC.
 pub(crate) async fn add_domain(
     State(state): State<Arc<WebState>>,
-    Extension(crate::handlers::management_login::Founder(actor)): Extension<
-        crate::handlers::management_login::Founder,
+    Extension(crate::handlers::management_login::InstanceAdministrator { id: actor, .. }): Extension<
+        crate::handlers::management_login::InstanceAdministrator,
     >,
     Json(req): Json<AddDomainBody>,
 ) -> Result<StatusCode, StatusCode> {
@@ -245,8 +245,8 @@ pub(crate) async fn add_domain(
 /// DELETE /api/admin/domains/{name} — deletes through fastcore RPC.
 pub(crate) async fn remove_domain(
     State(state): State<Arc<WebState>>,
-    Extension(crate::handlers::management_login::Founder(actor)): Extension<
-        crate::handlers::management_login::Founder,
+    Extension(crate::handlers::management_login::InstanceAdministrator { id: actor, .. }): Extension<
+        crate::handlers::management_login::InstanceAdministrator,
     >,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> Result<StatusCode, StatusCode> {

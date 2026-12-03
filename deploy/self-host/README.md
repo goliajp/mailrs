@@ -366,7 +366,19 @@ python3 setup-admin.py --username operator --enrollment-file ~/mailrs-admin-enro
 
 Open `/admin/enroll` on the administrator’s HTTPS origin. Enter the username and the code from the file, then follow the browser’s passkey prompt. Setup creates the file with mode 0600 and refuses to overwrite an existing path. The code expires after ten minutes. Starting registration consumes it and gives the browser five minutes to finish. To restart an interrupted enrollment, issue a new code to a new file. Reissuing cancels the previous code and its pending registration. After successful enrollment, remove the local code file. A registered first passkey cannot be replaced using bootstrap.
 
-The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the installation’s `.env` to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. After enrollment, open `/admin/login` at the same origin and enter the administrator username. Verify the passkey prompt to establish a 30-minute management session. Use **Sign out of administration** to end it immediately. Personal webmail keeps its own sign-in. In the V3 candidate, select **Domains** to list, add, check, or remove a hosted domain. This page works before you have a mailbox. A domain change or DNS check requires a passkey sign-in within the last ten minutes. After signing in again, review and submit the action. The remaining administrative routes and host-assisted recovery are still being migrated.
+The web API uses `https://` plus `MAILRS_HOSTNAME` for the administrator origin by default. To use a dedicated management hostname, set `MAILRS_ADMIN_ORIGIN` in the installation’s `.env` to the exact HTTPS origin, with an optional port and no trailing slash. Keep this origin stable so authenticators recognize the installation. After enrollment, open `/admin/login` at the same origin and enter the administrator username. Verify the passkey prompt to establish a 30-minute management session. Use **Sign out of administration** to end it immediately. Personal webmail keeps its own sign-in. In the V3 candidate, select **Domains** to list, add, check, or remove a hosted domain. This page works before you have a mailbox. A domain change or DNS check requires a passkey sign-in within the last ten minutes. After signing in again, review and submit the action. Additional administrative routes are being migrated.
+
+To provision another **instance-wide administrator**, choose a separate username and run the following from the installation host. Give the new enrollment file to its intended operator through a private channel. They register their own passkey at `/admin/enroll`. Repeat the command with a fresh file if their initial grant expires. Each administrator has a separate identity and session history.
+
+```sh
+python3 setup-admin.py --add-instance-admin second.operator --enrollment-file ~/mailrs-second-enrollment
+```
+
+To retire a named administrator, open **Instance administrators** and confirm the username and ID. On the installation host, substitute both values in the following command. Their management sessions and pending sign-ins lose access. Provisioning the same username later creates a new ID and requires a new passkey. The founding administrator is retained.
+
+```sh
+docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core retire-instance-admin second.operator ADMIN_ID
+```
 
 In the management console, open the administrator sign-in page and choose **Sign out of administration on all devices**. If prompted for a fresh passkey sign-in, review the action and choose it again. To perform the same revocation from the installation host, run
 

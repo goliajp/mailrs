@@ -1,6 +1,7 @@
 //! Host-only V3 installation bootstrap, shared by both mailbox backends.
 //! This immutable record identifies the installation and its founding admin.
 //! Authentication factors and subsequent role grants have separate lifetimes.
+pub mod administrators;
 pub mod enrollment;
 mod factor;
 pub mod key_inventory;

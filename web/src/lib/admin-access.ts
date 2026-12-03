@@ -6,10 +6,11 @@ import type { AuthInfo } from '@/store/auth'
  * The server still refuses whatever is not allowed; this only hides the
  * pages a person could not use.
  */
-type Need = 'any-admin' | 'super' | `admin.${string}`
+type Need = 'any-admin' | 'management-session' | 'super' | `admin.${string}`
 
 export const PAGE_NEED: Record<string, Need> = {
   '/admin/accounts': 'admin.accounts',
+  '/admin/administrators': 'management-session',
   '/admin/aliases': 'admin.aliases',
   '/admin/audit-log': 'super',
   '/admin/dmarc': 'admin.domains',
@@ -35,7 +36,7 @@ type Who = Pick<AuthInfo, 'is_admin' | 'is_super' | 'permissions'>
 
 /** Whether this person can use the admin page at `path`; unknown pages are super-only, as on the server. */
 export function canOpenAdminPage(who: null | undefined | Who, path: string): boolean {
-  if (!who) return false
+  if (!who || PAGE_NEED[path] === 'management-session') return false
   if (who.is_super) return true
   const need = PAGE_NEED[path] ?? 'super'
   if (need === 'super') return false

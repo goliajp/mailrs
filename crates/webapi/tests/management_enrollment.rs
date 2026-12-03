@@ -150,12 +150,177 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
             .do_authentication(Url::parse(ORIGIN).unwrap(), challenge.json().await.unwrap())
             .is_err()
     );
+    let owner_login = sign_in(&live, &mut replacement, ORIGIN, "test.owner").await;
+    assert_eq!(owner_login.status(), 204);
+    let owner_cookie = cookie(&owner_login, "__Host-mailrs_admin");
+    let second =
+        mailrs_core_sidestate::installation::administrators::create(&mut db, "Operator.Two")
+            .unwrap();
+    assert_ne!(second.id, admin.founding_admin_id);
     assert_eq!(
-        sign_in(&live, &mut replacement, ORIGIN, "test.owner")
+        mailrs_core_sidestate::installation::administrators::create(&mut db, "OPERATOR.TWO")
+            .unwrap()
+            .id,
+        second.id
+    );
+    let grant = URL_SAFE_NO_PAD.encode([9; 32]);
+    issue(&mut db, "operator.two", &grant).unwrap();
+    assert_eq!(start(ORIGIN, &grant).await.unwrap().status(), 403);
+    let mut second_key = enroll_named(&live, ORIGIN, "operator.two", &second.id, &grant).await;
+    let login = sign_in(&live, &mut second_key, ORIGIN, "operator.two").await;
+    assert_eq!(login.status(), 204);
+    let second_cookie = cookie(&login, "__Host-mailrs_admin");
+    let get = |cookie: &str, route: &str| {
+        live.http
+            .get(format!("{}{route}", live.base))
+            .header("cookie", cookie)
+            .send()
+    };
+    let me: serde_json::Value = get(&second_cookie, "/api/management/session")
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(me["id"], second.id);
+    let directory: serde_json::Value = get(&owner_cookie, "/api/management/administrators")
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let rows = directory["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], second.id);
+    assert_eq!(rows[1]["id"], admin.founding_admin_id);
+    assert_eq!(
+        get("", "/api/management/administrators")
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(
+        get(&second_cookie, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        get(&second_cookie, "/api/auth/me").await.unwrap().status(),
+        401
+    );
+    let revoked = live
+        .http
+        .post(format!("{}/api/management/sessions/revoke", live.base))
+        .header("origin", ORIGIN)
+        .header("cookie", &second_cookie)
+        .header("x-mailrs-admin-csrf", me["csrf_token"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(revoked.status(), 204);
+    assert_eq!(
+        get(&second_cookie, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(
+        get(&owner_cookie, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let signed = sign_in(&live, &mut second_key, ORIGIN, "operator.two").await;
+    assert_eq!(signed.status(), 204);
+    let retired_session = cookie(&signed, "__Host-mailrs_admin");
+    let unfinished = pending_assertion(&live, &mut second_key, ORIGIN, "operator.two").await;
+    use mailrs_core_sidestate::installation::administrators::{create, retire};
+    assert!(retire(&mut db, "test.owner", &admin.founding_admin_id).is_err());
+    assert!(retire(&mut db, "operator.two", &admin.founding_admin_id).is_err());
+    retire(&mut db, "OPERATOR.TWO", &second.id).unwrap();
+    assert_eq!(
+        get(&retired_session, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let rebound = create(&mut db, "operator.two").unwrap();
+    assert_ne!(rebound.id, second.id);
+    assert!(retire(&mut db, "operator.two", &second.id).is_err());
+    let fresh_grant = URL_SAFE_NO_PAD.encode([10; 32]);
+    issue(&mut db, "operator.two", &fresh_grant).unwrap();
+    let mut fresh_key =
+        enroll_named(&live, ORIGIN, "operator.two", &rebound.id, &fresh_grant).await;
+    assert_eq!(unfinished.send().await.unwrap().status(), 401);
+    assert_eq!(
+        get(&retired_session, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(
+        sign_in(&live, &mut fresh_key, ORIGIN, "operator.two")
             .await
             .status(),
         204
     );
+    assert_eq!(
+        get(&owner_cookie, "/api/admin/domains")
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+}
+
+async fn enroll_named(
+    live: &live::Live,
+    origin: &str,
+    username: &str,
+    id: &str,
+    grant: &str,
+) -> SoftPasskey {
+    let registration = live
+        .http
+        .post(format!("{}/api/management/enrollment/start", live.base))
+        .header("origin", origin)
+        .json(&json!({"username":username,"grant":grant}))
+        .send()
+        .await
+        .unwrap();
+    let challenge: CreationChallengeResponse = registration
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        challenge.public_key.user.id.as_slice(),
+        URL_SAFE_NO_PAD.decode(id).unwrap()
+    );
+    let mut second_key = SoftPasskey::new(true);
+    let credential = second_key
+        .do_registration(Url::parse(origin).unwrap(), challenge)
+        .unwrap();
+    let registered = live
+        .http
+        .post(format!("{}/api/management/enrollment/finish", live.base))
+        .header("origin", origin)
+        .json(&json!({"username":username,"credential":credential}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(registered.status(), 204);
+    second_key
 }
 
 fn cookie(response: &reqwest::Response, name: &str) -> String {

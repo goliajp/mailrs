@@ -143,6 +143,28 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(archive.read_bytes(), archived + b"other content")
         self.assertEqual(checksum.read_bytes(), digest)
 
+    def test_second_instance_administrator_gets_an_independent_enrollment_grant(self):
+        script = self.install / "setup-admin.py"
+        shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
+        docker = self.install / "docker"
+        docker.write_text("""#!/bin/sh
+set -eu
+case "$*" in
+  *"core add-instance-admin second.operator") echo create >> calls ;;
+  *"core enroll second.operator") cmp -s - second-grant && echo enroll >> calls ;;
+  *) exit 2 ;;
+esac
+""")
+        docker.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"])
+        grant = self.install / "second-grant"
+        result = subprocess.run([sys.executable, script, "--add-instance-admin", "second.operator",
+                                 "--enrollment-file", grant], env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.install / "calls").read_text().splitlines(), ["create", "enroll"])
+        self.assertEqual(stat.S_IMODE(grant.stat().st_mode), 0o600)
+        self.assertNotIn(grant.read_bytes().strip(), result.stdout + result.stderr)
+
     def test_host_recovery_protects_the_grant_before_calling_the_core(self):
         script = self.install / "setup-admin.py"
         shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)

@@ -12,6 +12,9 @@ import { SectionPageLoading } from '@/layouts/section-page'
 // page is independent (no cross-imports), so per-route chunking lets the
 // browser fetch only what's actually rendered. lighthouse "JavaScript
 // execution time" on the overview tab drops correspondingly.
+const AdminAdministrators = lazy(() =>
+  import('@/pages/admin-administrators').then((m) => ({ default: m.AdminAdministrators }))
+)
 const AdminAccounts = lazy(() =>
   import('@/pages/admin-accounts').then((m) => ({ default: m.AdminAccounts }))
 )
@@ -82,7 +85,9 @@ export function Admin() {
       <AdminSidebar />
       <SectionContent key={pathname}>
         <Suspense fallback={<SectionPageLoading title={t(label)} />}>
-          {pathname === '/admin/domains' ? (
+          {pathname === '/admin/administrators' ? (
+            <AdminAdministrators />
+          ) : pathname === '/admin/domains' ? (
             <AdminDomains />
           ) : (
             <Routes>

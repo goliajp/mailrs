@@ -49,6 +49,11 @@ export const navGroups: { items: NavItem[]; label: Key }[] = [
   },
   {
     items: [
+      {
+        icon: <ShieldCheck className="h-4 w-4" />,
+        label: 'adminDirectory.title',
+        to: '/admin/administrators',
+      },
       { icon: <Globe className="h-4 w-4" />, label: 'admin.nav.domains', to: '/admin/domains' },
       { icon: <Users className="h-4 w-4" />, label: 'admin.nav.accounts', to: '/admin/accounts' },
       {

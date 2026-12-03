@@ -19,6 +19,7 @@ def main():
     identity = parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("address", nargs="?", type=mailbox_address, help="legacy setup with an existing mailbox")
     identity.add_argument("--username", help="initialize the independent V3 administrator")
+    identity.add_argument("--add-instance-admin", metavar="USERNAME", help="provision another administrator with instance-wide authority")
     identity.add_argument("--recover", metavar="USERNAME", help="replace this administrator's enrolled factor from the installation host")
     parser.add_argument("--enrollment-file", type=Path, metavar="PATH",
                         help="save a ten-minute first-factor grant in a new private file")
@@ -26,15 +27,17 @@ def main():
     if args.recover is not None and args.enrollment_file is None:
         parser.error("--recover requires --enrollment-file for the replacement grant")
     if args.enrollment_file is not None:
-        if args.username is None and args.recover is None:
-            parser.error("--enrollment-file requires --username or --recover")
+        if args.address is not None:
+            parser.error("--enrollment-file requires an independent administrator username")
         args.enrollment_file = args.enrollment_file.absolute()
     os.chdir(Path(__file__).resolve().parent)
-    if args.username is not None or args.recover is not None:
+    if args.address is None:
         command = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
                    "--entrypoint", "mailrs-bootstrap-admin", "core"]
         if args.username is not None:
             subprocess.run([*command, "init", args.username], check=True)
+        elif args.add_instance_admin is not None:
+            subprocess.run([*command, "add-instance-admin", args.add_instance_admin], check=True)
         if args.enrollment_file is not None:
             token = secrets.token_urlsafe(32).encode("ascii") + b"\n"
             fd = os.open(args.enrollment_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -48,7 +51,7 @@ def main():
                 os.fsync(directory)
             finally:
                 os.close(directory)
-            action = ["recover", args.recover] if args.recover is not None else ["enroll", args.username]
+            action = ["recover", args.recover] if args.recover is not None else ["enroll", args.username if args.username is not None else args.add_instance_admin]
             subprocess.run([*command, *action], input=token, check=True)
             print(f"Enrollment grant saved to {args.enrollment_file}. It expires in ten minutes.")
         return

@@ -30,7 +30,9 @@ pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode>
 
 fn status(error: io::Error) -> StatusCode {
     match error.kind() {
-        io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidInput => StatusCode::FORBIDDEN,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::InvalidInput => {
+            StatusCode::FORBIDDEN
+        }
         _ => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
@@ -50,16 +52,11 @@ pub(crate) async fn start(
         crate::kevy_pool::with_conn(|db| {
             enrollment::begin(db, &req.username, &req.grant, |admin| {
                 let bytes = URL_SAFE_NO_PAD
-                    .decode(&admin.founding_admin_id)
+                    .decode(&admin.id)
                     .map_err(io::Error::other)?;
                 let id = Uuid::from_slice(&bytes).map_err(io::Error::other)?;
                 let (options, state) = rp
-                    .start_passkey_registration(
-                        id,
-                        &admin.founding_username,
-                        &admin.founding_username,
-                        None,
-                    )
+                    .start_passkey_registration(id, &admin.username, &admin.username, None)
                     .map_err(|_| io::Error::other("could not start registration"))?;
                 Ok((options, serde_json::to_vec(&state)?))
             })

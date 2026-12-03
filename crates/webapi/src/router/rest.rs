@@ -369,6 +369,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
     axum::Router::new()
         .route(
+            "/api/management/administrators",
+            get(handlers::management_login::list_administrators),
+        )
+        .route(
             "/api/management/sessions/revoke",
             post(handlers::management_login::revoke_sessions),
         )
@@ -385,6 +389,6 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::admin::check_domain_dns),
         )
         .route_layer(axum::middleware::from_fn(
-            handlers::management_login::founder_gate,
+            handlers::management_login::instance_admin_gate,
         ))
 }

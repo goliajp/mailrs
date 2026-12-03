@@ -1,4 +1,8 @@
 export const loginEn = {
+  'adminDirectory.description':
+    'These identities manage this installation. Each administrator signs in with their own passkey.',
+  'adminDirectory.id': 'Administrator ID',
+  'adminDirectory.title': 'Instance administrators',
   'adminEnroll.browser': 'Use a browser with passkey registration support over HTTPS.',
   'adminEnroll.done': 'Your administrator passkey is registered.',
   'adminEnroll.grant': 'Enrollment code',

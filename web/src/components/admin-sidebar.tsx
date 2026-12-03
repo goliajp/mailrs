@@ -12,6 +12,7 @@ import {
 import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
 import { useT } from '@/i18n'
 import { canOpenAdminPage } from '@/lib/admin-access'
+import { isManagementPage } from '@/lib/management-pages'
 import { authAtom } from '@/store/auth'
 
 import { navGroups } from './admin-nav'
@@ -24,15 +25,12 @@ export function AdminSidebar() {
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => (pathname === '/admin/domains' && i.to === pathname) || canOpenAdminPage(who, i.to)
+        (i) => (isManagementPage(pathname) && isManagementPage(i.to)) || canOpenAdminPage(who, i.to)
       ),
     }))
     .filter((g) => g.items.length > 0)
   const id = useId()
-  const itemCount = groups.reduce(
-    (n, g) => n + g.items.length,
-    pathname === '/admin/domains' ? 1 : 0
-  )
+  const itemCount = groups.reduce((n, g) => n + g.items.length, isManagementPage(pathname) ? 1 : 0)
   const nav = useActiveMenuItem(pathname, itemCount)
   return (
     <SectionMenu aria-label={t('nav.admin')} ref={nav}>
@@ -45,7 +43,7 @@ export function AdminSidebar() {
           ))}
         </SectionMenuGroup>
       ))}
-      {pathname === '/admin/domains' && (
+      {isManagementPage(pathname) && (
         <SectionMenuGroup id={id + '-management-session'} label={t('adminLogin.title')}>
           <SectionMenuLink to="/admin/login">
             <SectionMenuItemLabel icon={<KeyRound size={16} />} label={t('adminLogin.logout')} />

@@ -6,7 +6,10 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use kevy_client::Connection;
 use sha2::{Digest, Sha256};
 
-use super::{Installation, factor, load, username};
+use super::{
+    administrators::{Administrator, lookup},
+    factor,
+};
 
 fn invalid() -> io::Error {
     io::Error::new(
@@ -15,19 +18,10 @@ fn invalid() -> io::Error {
     )
 }
 
-fn principal(db: &mut Connection, name: &str) -> io::Result<Installation> {
-    let name = username(name)?;
-    let record = load(db)?;
-    if record.founding_username != name {
-        return Err(invalid());
-    }
-    Ok(record)
-}
-
-pub(super) fn factor_key(record: &Installation) -> String {
+pub(super) fn factor_key(record: &Administrator) -> String {
     format!(
         "management:v3:first-factor:{}:{}",
-        record.installation_id, record.founding_admin_id
+        record.installation_id, record.id
     )
 }
 
@@ -50,7 +44,7 @@ fn digest(token: &str) -> io::Result<[u8; 32]> {
 /// Reissuing the grant invalidates its predecessor. This host operation is
 /// deliberately separate from both administrator login and ordinary mail.
 pub fn issue(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
-    let record = principal(db, name)?;
+    let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, previous) = factor::read(db, &key)?;
     if previous.is_some_and(|v| !matches!(v.first().copied(), Some(GRANT | CEREMONY))) {
@@ -62,7 +56,7 @@ pub fn issue(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
 /// The host can replace an enrolled factor with a one-use enrollment grant.
 /// Changing the revision also invalidates pending assertions and live sessions.
 pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
-    let record = principal(db, name)?;
+    let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, previous) = factor::read(db, &key)?;
     if !previous.is_some_and(|v| v.first() == Some(&REGISTERED)) {
@@ -73,7 +67,7 @@ pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
         db,
         "installation-owner",
         "management.factor.recover",
-        &record.founding_admin_id,
+        &record.id,
         "host recovery grant issued",
         chrono::Utc::now().timestamp(),
     )
@@ -91,10 +85,10 @@ pub fn begin<T>(
     db: &mut Connection,
     name: &str,
     token: &str,
-    start: impl FnOnce(&Installation) -> io::Result<(T, Vec<u8>)>,
+    start: impl FnOnce(&Administrator) -> io::Result<(T, Vec<u8>)>,
 ) -> io::Result<T> {
     let proof = digest(token)?;
-    let record = principal(db, name)?;
+    let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, stored) = factor::read(db, &key)?;
     if stored.as_deref().and_then(|v| v.strip_prefix(&[GRANT])) != Some(proof.as_slice()) {
@@ -115,9 +109,9 @@ pub fn begin<T>(
 pub fn finish(
     db: &mut Connection,
     name: &str,
-    verify: impl FnOnce(&[u8], &Installation) -> io::Result<Vec<u8>>,
+    verify: impl FnOnce(&[u8], &Administrator) -> io::Result<Vec<u8>>,
 ) -> io::Result<()> {
-    let record = principal(db, name)?;
+    let record = lookup(db, name)?;
     let key = factor_key(&record);
     let (rev, stored) = factor::read(db, &key)?;
     let state = stored

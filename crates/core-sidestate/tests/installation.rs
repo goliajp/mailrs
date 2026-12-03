@@ -59,9 +59,7 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
     let mut db = Connection::connect(&url).unwrap();
     let owner = initialize(&mut db, "Owner").unwrap();
     let redeem = |db: &mut Connection, name: &str, token: &str| {
-        begin(db, name, token, |r| {
-            Ok((r.founding_admin_id.clone(), b"pending".to_vec()))
-        })
+        begin(db, name, token, |r| Ok((r.id.clone(), b"pending".to_vec())))
     };
     let old = URL_SAFE_NO_PAD.encode([1; 32]);
     let new = URL_SAFE_NO_PAD.encode([2; 32]);
@@ -138,10 +136,12 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
     assert_eq!(winners, 1);
     use mailrs_core_sidestate::installation::login::update_factor;
     use sha2::{Digest, Sha256};
+    let principal =
+        mailrs_core_sidestate::installation::administrators::lookup(&mut db, "owner").unwrap();
     let snapshot = Sha256::digest([1]);
-    update_factor(&mut db, &owner, &snapshot, &[2]).unwrap();
+    update_factor(&mut db, &principal, &snapshot, &[2]).unwrap();
     assert_eq!(
-        update_factor(&mut db, &owner, &snapshot, &[3])
+        update_factor(&mut db, &principal, &snapshot, &[3])
             .unwrap_err()
             .kind(),
         ErrorKind::PermissionDenied

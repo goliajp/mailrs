@@ -401,3 +401,17 @@ test('an expired domain write returns to passkey reauthentication without submit
   await expect(page.locator('#management-login-name')).toBeVisible()
   expect(writes).toBe(0)
 })
+
+test('the instance administrator directory uses the server menu without a mailbox', async ({ page }) => {
+  await page.route('**/api/management/session', route => route.fulfill({json: {username: 'first', csrf_token: 'fixture'}}))
+  await page.route('**/api/management/administrators', route => route.fulfill({json: {items: [
+    {username: 'first', id: 'first-identity'}, {username: 'second', id: 'second-identity'}
+  ]}}))
+  await page.route('**/api/admin/domains', route => route.fulfill({json: {items: []}}))
+  await page.goto('/admin/domains')
+  await page.getByRole('link', {name: 'Instance administrators'}).click()
+  const directory = page.getByRole('region', {name: 'Instance administrators', exact:true})
+  await expect(directory.getByRole('heading', {name: 'Instance administrators'})).toBeVisible()
+  await expect(directory.getByRole('row', {name:'second second-identity'})).toBeVisible()
+  await expect(page.getByRole('link', {name:'Domains', exact:true})).toBeVisible()
+})

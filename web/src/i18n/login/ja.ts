@@ -1,4 +1,8 @@
 export const loginJa = {
+  'adminDirectory.description':
+    'この一覧の管理者はインスタンス全体を管理します。各管理者は自分のパスキーでログインします。',
+  'adminDirectory.id': '管理者 ID',
+  'adminDirectory.title': 'インスタンス管理者',
   'adminEnroll.browser': 'HTTPS でパスキー登録に対応したブラウザーをお使いください。',
   'adminEnroll.done': '管理者のパスキーを登録しました。',
   'adminEnroll.grant': '登録コード',

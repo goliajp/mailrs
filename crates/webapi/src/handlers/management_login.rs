@@ -32,7 +32,9 @@ async fn store<T: Send + 'static>(
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
         .map_err(|e| match e.kind() {
-            io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound => StatusCode::UNAUTHORIZED,
+            io::ErrorKind::PermissionDenied
+            | io::ErrorKind::NotFound
+            | io::ErrorKind::InvalidInput => StatusCode::UNAUTHORIZED,
             io::ErrorKind::WouldBlock => StatusCode::TOO_MANY_REQUESTS,
             _ => StatusCode::SERVICE_UNAVAILABLE,
         })
@@ -135,9 +137,22 @@ pub(crate) async fn start(
                 "too many login requests",
             ));
         }
-        // Always return the same challenge shape for the founding account,
-        // even if the supplied name is unknown. Match the name at finish.
-        let (admin, raw) = login::registered(db)?;
+        // Unknown and unenrolled names also receive a challenge when the founder
+        // is enrolled. Finish always resolves the requested name again.
+        let (admin, raw) = match login::registered(db, &req.username) {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound
+                        | io::ErrorKind::PermissionDenied
+                        | io::ErrorKind::InvalidInput
+                ) =>
+            {
+                let founder = mailrs_core_sidestate::installation::load(db)?;
+                login::registered(db, &founder.founding_username)?
+            }
+            result => result?,
+        };
         let (_, key, _) = factor(&raw)?;
         let (options, assertion) = rp
             .start_passkey_authentication(&[key])
@@ -146,7 +161,7 @@ pub(crate) async fn start(
         let pending = Pending {
             username: req.username,
             installation_id: admin.installation_id,
-            admin_id: admin.founding_admin_id,
+            admin_id: admin.id,
             snapshot: Sha256::digest(raw).to_vec(),
             assertion,
         };
@@ -178,11 +193,9 @@ pub(crate) async fn finish(
         let flow_key = reference("login-flow", &flow);
         let data = take(db, &flow_key)?.ok_or_else(denied)?;
         let pending: Pending = serde_json::from_slice(&data)?;
-        let (admin, raw) = login::registered(db)?;
-        if !admin
-            .founding_username
-            .eq_ignore_ascii_case(&pending.username)
-            || admin.founding_admin_id != pending.admin_id
+        let (admin, raw) = login::registered(db, &pending.username)?;
+        if !admin.username.eq_ignore_ascii_case(&pending.username)
+            || admin.id != pending.admin_id
             || admin.installation_id != pending.installation_id
         {
             return Err(denied());
@@ -197,8 +210,8 @@ pub(crate) async fn finish(
         doc["credential"] = serde_json::to_value(&key)?;
         login::update_factor(db, &admin, &pending.snapshot, &serde_json::to_vec(&doc)?)?;
         let record = Session {
-            username: admin.founding_username,
-            admin_id: admin.founding_admin_id,
+            username: admin.username,
+            admin_id: admin.id,
             installation_id: admin.installation_id,
             credential_id: key.cred_id().to_vec(),
             generation: generation(&doc)?.map(str::to_owned),
@@ -253,10 +266,12 @@ fn csrf(session: &str) -> String {
     hex::encode(Sha256::digest(format!("management:v3:csrf:{session}")))
 }
 
-/// A validated management principal. The founder currently has instance-wide
-/// authority. Mailbox identities and service keys cannot construct this value.
+/// A host-provisioned instance administrator with a verified management session.
 #[derive(Clone)]
-pub(crate) struct Founder(pub String);
+pub(crate) struct InstanceAdministrator {
+    pub id: String,
+    pub username: String,
+}
 
 async fn current(token: &str) -> Result<Session, StatusCode> {
     let key = reference("session", token);
@@ -270,10 +285,10 @@ async fn current(token: &str) -> Result<Session, StatusCode> {
         if !(0..SESSION_SECONDS as i64).contains(&age) {
             return Err(denied());
         }
-        let (admin, raw) = login::registered(db)?;
+        let (admin, raw) = login::registered(db, &session.username)?;
         let (doc, key, at) = factor(&raw)?;
         if admin.installation_id != session.installation_id
-            || admin.founding_admin_id != session.admin_id
+            || admin.id != session.admin_id
             || key.cred_id().as_slice() != session.credential_id
             || generation(&doc)? != session.generation.as_deref()
             || at != session.enrolled_at
@@ -285,7 +300,7 @@ async fn current(token: &str) -> Result<Session, StatusCode> {
     .await
 }
 
-pub(crate) async fn founder_gate(
+pub(crate) async fn instance_admin_gate(
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Result<Response, StatusCode> {
@@ -313,7 +328,10 @@ pub(crate) async fn founder_gate(
                 .into_response());
         }
     }
-    req.extensions_mut().insert(Founder(session.admin_id));
+    req.extensions_mut().insert(InstanceAdministrator {
+        id: session.admin_id,
+        username: session.username,
+    });
     let mut response = next.run(req).await;
     response
         .headers_mut()
@@ -328,10 +346,15 @@ pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(info)).into_response())
 }
 
+pub(crate) async fn list_administrators() -> Result<Json<Value>, StatusCode> {
+    let items = store(mailrs_core_sidestate::installation::administrators::list).await?;
+    Ok(Json(json!({ "items": items })))
+}
+
 pub(crate) async fn revoke_sessions(
-    axum::Extension(Founder(id)): axum::Extension<Founder>,
+    axum::Extension(admin): axum::Extension<InstanceAdministrator>,
 ) -> Result<Response, StatusCode> {
-    store(move |db| login::revoke_own_sessions(db, &id)).await?;
+    store(move |db| login::revoke_own_sessions(db, &admin.username, &admin.id)).await?;
     Ok((
         [(header::SET_COOKIE, cookie(SESSION, "", 0))],
         StatusCode::NO_CONTENT,

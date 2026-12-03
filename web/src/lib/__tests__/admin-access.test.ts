@@ -28,6 +28,11 @@ describe('admin access', () => {
     expect(canOpenAdminPage(root, '/admin/not-yet-listed')).toBe(true)
   })
 
+  it('keeps the administrator directory out of mailbox-only menus', () => {
+    expect(canOpenAdminPage(root, '/admin/administrators')).toBe(false)
+    expect(canOpenAdminPage(aliasesOnly, '/admin/administrators')).toBe(false)
+  })
+
   it('has a permission for every page the admin sidebar offers', () => {
     expect(ADMIN_PAGES.filter((p) => !(p in PAGE_NEED))).toEqual([])
   })
