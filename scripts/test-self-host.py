@@ -1901,10 +1901,15 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             check_forwarding(stack, token, password, lambda mid: deliver_from_peer(stack, password, tls, mid, subject="Forwarding check"))
         with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=15) as imap:
             imap.login(ADDRESS, password)
-            read_delivery(imap, after_upgrade_id)
+            validity, uid, _ = delivery_record(imap, after_upgrade_id)
+            if imap.select("INBOX")[0] != "OK" or imap.response("UIDVALIDITY")[1] != [validity]:
+                raise RuntimeError("Upgraded Inbox changed before recording rollback flags")
+            if imap.uid("STORE", uid, "+FLAGS.SILENT", r"(\Seen \Flagged)")[0] != "OK":
+                raise RuntimeError("Cannot mark the post-upgrade delivery read and starred")
             post_upgrade_delivery = find_delivery(imap, after_upgrade_id)
-            if post_upgrade_delivery is None:
-                raise RuntimeError("Upgraded mailbox lost its new delivery before rollback")
+            if post_upgrade_delivery is None or not {br"\seen", br"\flagged"}.issubset(
+                    flag.lower() for flag in post_upgrade_delivery.flags):
+                raise RuntimeError("Upgraded mailbox lost its new delivery or its flags before rollback")
         print(f"Verified pre-upgrade data and new mail in both directions on {upgrade_to}.", flush=True)
         stack.compose("stop")
     volume_backup(restored, "preflight", backup, expected_domain="example.test", expected_project=stack.project)
