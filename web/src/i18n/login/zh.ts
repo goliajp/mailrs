@@ -33,6 +33,7 @@ export const loginZh = {
   'adminFactor.restart': '验证码未通过。请重新开始设置，并使用新的设置密钥。',
   'adminFactor.save': '请私密保存这些一次性备用码，再重新登录。',
   'adminFactor.title': '管理员验证器',
+  'adminFactor.wait': '验证码尝试次数过多，请在五分钟后重试。',
   'adminFactor.wrong': '请使用当前验证码或尚未用过的备用码。',
   'adminLogin.active': '当前管理员',
   'adminLogin.confirmAll': '请重新登录，再确认退出所有设备的管理会话。',

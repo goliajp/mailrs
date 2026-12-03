@@ -37,6 +37,7 @@ export const loginJa = {
   'adminFactor.save':
     '再ログインの前に、これらの使い切りのバックアップコードを安全な場所に保存してください。',
   'adminFactor.title': '管理者の認証アプリ',
+  'adminFactor.wait': '試行回数の上限に達しました。5 分後にもう一度お試しください。',
   'adminFactor.wrong': '現在の認証コードまたは未使用のバックアップコードを入力してください。',
   'adminLogin.active': 'ログイン中の管理者',
   'adminLogin.confirmAll': 'もう一度ログインし、すべての端末からのログアウトを確定してください。',

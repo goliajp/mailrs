@@ -52,6 +52,12 @@ export function AdminAuthenticator({ enabled }: { enabled: boolean }) {
         cause.detail.status === 422
       ) {
         setError(new Error(t(enabled ? 'adminFactor.wrong' : 'adminFactor.restart')))
+      } else if (
+        cause instanceof WireErrorException &&
+        cause.detail.kind === 'server' &&
+        cause.detail.status === 429
+      ) {
+        setError(new Error(t('adminFactor.wait')))
       } else {
         setError(cause instanceof Error ? cause : new Error(t('adminLogin.unavailable')))
       }

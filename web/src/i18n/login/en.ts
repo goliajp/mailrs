@@ -36,6 +36,7 @@ export const loginEn = {
   'adminFactor.restart': 'Start setup again and enter the code for the new setup key.',
   'adminFactor.save': 'Save these single-use backup codes privately before signing in again.',
   'adminFactor.title': 'Authenticator app',
+  'adminFactor.wait': 'Too many code attempts. Try again in five minutes.',
   'adminFactor.wrong': 'Enter a current authenticator code or an unused backup code.',
   'adminLogin.active': 'Signed in as',
   'adminLogin.confirmAll': 'Sign in again, then confirm sign-out on all devices.',

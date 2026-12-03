@@ -108,6 +108,10 @@ export function AdminLogin() {
         method: 'POST',
       })
       setCode('')
+      if (result.status === 429) {
+        setError(t('adminFactor.wait'))
+        return
+      }
       if (!result.ok) throw new Error()
       const current = await readSession()
       if (!current) throw new Error()
