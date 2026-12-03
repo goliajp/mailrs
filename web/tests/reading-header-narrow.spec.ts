@@ -220,3 +220,56 @@ test('Markdown heading and footnote links stay in their own message', async ({ p
   }
   expect(page.url()).toBe(original)
 })
+
+test('the reply caret stays on its text line', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openConversation(page, 'en')
+  const editor = page.locator('textarea:visible').last()
+  await editor.fill('f\nff')
+  // Keep the real editor font metrics and padding. Distinct colours let us
+  // measure the native caret separately from the glyphs and their antialiasing.
+  await editor.evaluate((node) => {
+    node.style.caretColor = 'magenta'
+    node.style.color = 'black'
+    node.style.background = 'white'
+  })
+  await editor.press('End')
+  const fontSize = await editor.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))
+  await expect(async () => {
+    const path = testInfo.outputPath('reply-caret.png')
+    const capture = await editor.screenshot({ caret: 'initial', scale: 'css', path })
+    const rows = await page.evaluate(async (encoded) => {
+      const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      image.close()
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      const ink: number[] = []
+      const caret: number[] = []
+      for (let y = 0; y < canvas.height; y++) {
+        let glyph = false
+        let cursor = false
+        for (let x = 0; x < canvas.width; x++) {
+          const i = (y * canvas.width + x) * 4
+          glyph ||= Math.max(data[i], data[i + 1], data[i + 2]) < 100
+          cursor ||= data[i] > 180 && data[i + 1] < 100 && data[i + 2] > 180
+        }
+        if (glyph) ink.push(y)
+        if (cursor) caret.push(y)
+      }
+      return { ink, caret }
+    }, capture.toString('base64'))
+    const split = rows.ink.findIndex((y, i) => i > 0 && y > rows.ink[i - 1] + 1)
+    expect(split).toBeGreaterThan(0)
+    expect(rows.caret.length).toBeGreaterThan(0)
+    expect(rows.caret[0]).toBeGreaterThan(rows.ink[split - 1])
+    expect(rows.caret.length).toBeLessThanOrEqual(Math.ceil(fontSize * 1.35))
+    const centre = (lines: number[]) => (lines[0] + lines[lines.length - 1]) / 2
+    expect(Math.abs(centre(rows.caret) - centre(rows.ink.slice(split)))).toBeLessThan(4)
+    await testInfo.attach('reply-caret', { path, contentType: 'image/png' })
+  }).toPass({ timeout: 6_000 })
+})

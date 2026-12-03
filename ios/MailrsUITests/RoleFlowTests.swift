@@ -64,6 +64,29 @@ final class RoleFlowTests: MailrsUITestCase {
         XCTAssertFalse(app.buttons["Queue"].exists)
     }
 
+    func testManagementLinkOpensSafariAndReturnsToTheMailbox() {
+        let app = launched(as: "managed")
+        openSettings(app)
+        scrolledToEnd(app)
+        let link = app.descendants(matching: .any)["management-console"].firstMatch
+        XCTAssertTrue(link.isHittable)
+        link.tap()
+
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
+        let host = "operator.example.test"
+        let address = safari.descendants(matching: .any).matching(
+            NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", host, host)
+        ).firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 15), "Safari did not show the operator domain")
+
+        app.activate()
+        let done = app.buttons["settings-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        done.tap()
+        XCTAssertTrue(app.staticTexts["Quarterly report and the follow-up notes"].waitForExistence(timeout: 15))
+    }
+
     func testAPlainAccountIsOfferedNoOperatorPage() {
         let app = launched(as: "plain")
         openSettings(app)
