@@ -556,8 +556,8 @@ for (const phone of PHONES) {
         .locator('details')
         .filter({ has: page.locator('summary').filter({ hasText: 'reader@example.test' }) })
       await account.locator('summary').click()
-      const groups = account.getByRole('button', { name: 'Groups', exact: true })
-      await expect(groups).toBeInViewport({ ratio: 1 })
+      const access = account.getByRole('button', { name: 'Mailbox access', exact: true })
+      await expect(access).toBeInViewport({ ratio: 1 })
       await expect(account.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport({
         ratio: 1,
       })
