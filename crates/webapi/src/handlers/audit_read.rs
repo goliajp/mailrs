@@ -1,7 +1,4 @@
-//! The audit **read** surface: reading another account's mail with the
-//! access recorded. Every route here sits under `/api/admin/`, so the
-//! admin middleware is the only gate, and it admits a super administrator
-//! only (`handlers::route_permissions`).
+//! Audited reads of mailbox metadata and content.
 //!
 //! Distinct from `audit.rs`, which is the recorder these call into. The
 //! two were nearly merged by a careless split on 2026-08-02 — the reader
@@ -19,6 +16,8 @@ use axum::{
     http::StatusCode,
 };
 
+use super::management_login::ManagementAdministrator;
+use super::management_login::RecentManagement;
 use crate::WebState;
 use crate::handlers::conversations::AuthedUser;
 
@@ -32,11 +31,12 @@ use crate::handlers::conversations::AuthedUser;
 /// fastcore's `list_accounts` RPC (embedded kevy — where the
 /// accounts actually live). Populates address / domain / display_name
 /// / active shape the frontend `AuditAccount` type expects.
-pub async fn audit_accounts(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn audit_accounts(
+    _: RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    super::audit::record_required(&operator.id, "audit.list_accounts", "instance", "via web")?;
     let accounts = state
         .core
         .list_accounts()
@@ -76,21 +76,39 @@ fn core_status(e: mailrs_core_api::error::CoreApiError) -> StatusCode {
     StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
+async fn mailbox_identity(
+    state: &WebState,
+    address: &str,
+) -> Result<mailrs_core_api::method::admin::AccountIdentity, StatusCode> {
+    let principal = state
+        .core
+        .login_principal(address)
+        .await
+        .map_err(core_status)?;
+    if !principal.active {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    principal.identity.ok_or(StatusCode::CONFLICT)
+}
+
 /// GET /api/admin/audit/conversations?user=&limit= — list threads
 /// for the target user via fastcore RPC. Same shape as normal
 /// `/api/conversations` but scoped to any user.
-pub async fn read_conversations(
+pub(crate) async fn audit_conversations(
+    _: RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     axum::extract::Query(q): axum::extract::Query<AuditConversationsQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let Some(target) = q.user else {
         return Ok(Json(serde_json::json!({ "items": [] })));
     };
+    let target = target.to_ascii_lowercase();
+    let identity = mailbox_identity(&state, &target).await?;
     crate::handlers::audit::record_required(
-        &actor,
+        &operator.id,
         "audit.list_conversations",
-        &target,
+        &identity.mailbox_id.0.to_string(),
         "via web",
     )?;
     let req = mailrs_core_api::method::conversation::ListConversationsRequest {
@@ -104,6 +122,9 @@ pub async fn read_conversations(
         .list_conversations(&target, &req)
         .await
         .map_err(core_status)?;
+    if mailbox_identity(&state, &target).await? != identity {
+        return Err(StatusCode::CONFLICT);
+    }
     let items: Vec<serde_json::Value> = resp.items.into_iter().map(summary_json).collect();
     Ok(Json(serde_json::json!({
         "user": target,
@@ -132,22 +153,33 @@ pub struct AuditConvMessagesQuery {
 /// GET /api/admin/audit/conversations/{thread_id}?user= — the thread's
 /// summary row as the target user sees it, read through the core like
 /// the list. The message list is `.../messages`.
-pub async fn read_conversation_detail(
+pub(crate) async fn audit_conversation_detail(
+    _: RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(thread_id): Path<String>,
     axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    crate::handlers::audit::record_required(&actor, "audit.read_thread", &q.user, &thread_id)?;
+    let target = q.user.to_ascii_lowercase();
+    let identity = mailbox_identity(&state, &target).await?;
+    super::audit::record_required(
+        &operator.id,
+        "audit.read_thread_metadata",
+        &identity.mailbox_id.0.to_string(),
+        &thread_id,
+    )?;
     let req = mailrs_core_api::method::conversation::ConversationsByIdsRequest {
         thread_ids: vec![thread_id.clone()],
         folder: None,
     };
     let resp = state
         .core
-        .conversations_by_thread_ids(&q.user, &req)
+        .conversations_by_thread_ids(&target, &req)
         .await
         .map_err(core_status)?;
+    if mailbox_identity(&state, &target).await? != identity {
+        return Err(StatusCode::CONFLICT);
+    }
     let summary = resp.items.into_iter().next().ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(summary_json(summary)))
 }
@@ -218,38 +250,6 @@ pub async fn read_message_raw(
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
         _ => Err(StatusCode::NOT_FOUND),
     }
-}
-
-/// The route: [`read_conversations`] behind a recent password confirmation.
-pub async fn audit_conversations(
-    _: crate::session::confirm::Confirmed,
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    axum::extract::Query(q): axum::extract::Query<AuditConversationsQuery>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    read_conversations(
-        State(state),
-        Extension(AuthedUser(actor)),
-        axum::extract::Query(q),
-    )
-    .await
-}
-
-/// The route: [`read_conversation_detail`] behind a recent password confirmation.
-pub async fn audit_conversation_detail(
-    _: crate::session::confirm::Confirmed,
-    State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
-    Path(thread_id): Path<String>,
-    axum::extract::Query(q): axum::extract::Query<AuditConvMessagesQuery>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    read_conversation_detail(
-        State(state),
-        Extension(AuthedUser(actor)),
-        Path(thread_id),
-        axum::extract::Query(q),
-    )
-    .await
 }
 
 /// The route: [`read_conversation_messages`] behind a recent password confirmation.

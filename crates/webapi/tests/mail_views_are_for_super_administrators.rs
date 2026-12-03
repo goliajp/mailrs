@@ -56,24 +56,14 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
         );
     }
 
-    // the audit reads also want a recent confirmation, asked only once the
-    // caller is let in: a super administrator is asked, an administrator is
-    // refused before the question
-    let (status, body) = live
-        .call(Method::GET, "/api/admin/audit/accounts", &admin, None)
-        .await;
-    assert_eq!(status, 403);
-    assert_ne!(
-        body["error"], "confirm_required",
-        "the administrator got past the gate"
-    );
-    let (status, body) = live
-        .call(Method::GET, "/api/admin/audit/accounts", &root, None)
-        .await;
-    assert_eq!(
-        (status, body["error"].as_str()),
-        (403, Some("confirm_required"))
-    );
+    for mailbox in [&admin, &root] {
+        assert_eq!(
+            live.call(Method::GET, "/api/admin/audit/accounts", mailbox, None)
+                .await
+                .0,
+            401
+        );
+    }
 
     let (status, _) = live
         .call(Method::GET, "/api/admin/domains", &root, None)

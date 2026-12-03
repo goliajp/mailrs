@@ -25,7 +25,7 @@
 /api/admin/aliases	read only
 /api/admin/audit-log	read only
 /api/admin/audit-log/export	read only
-/api/admin/audit/accounts	read only
+/api/admin/audit/accounts	audit only: records the administrator listing the directory
 /api/admin/audit/conversations	audit only: records the administrator's read in the audit log
 /api/admin/audit/conversations/{thread_id}	audit only: records the administrator's read in the audit log
 /api/admin/audit/conversations/{thread_id}/messages	audit only: records the administrator's read in the audit log

@@ -6193,37 +6193,138 @@
     "/api/admin/audit/accounts": {
       "get": {
         "summary": "Get admin audit accounts",
-        "description": "Stub — full schema TBD.",
+        "description": "Lists the primary mailbox directory for the audit panel. Records the named operator before returning directory data.",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "domain": {
+                            "type": "string"
+                          },
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "domain",
+                          "display_name",
+                          "active"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent administrator session required"
+          },
+          "403": {
+            "description": "Recent instance administrator authentication required"
+          },
+          "503": {
+            "description": "Audit record could not be written"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "operationId": "auditAccountList"
       }
     },
     "/api/admin/audit/conversations": {
       "get": {
         "summary": "Get admin audit conversations",
-        "description": "Returns conversation metadata. The compatibility snippet field is empty. Message bodies are accessed separately.",
+        "description": "Returns mailbox conversation metadata. Snippets are empty. Records the operator and stable mailbox ID before reading.",
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditConversationSummary"
+                      }
+                    },
+                    "user": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent administrator session required"
+          },
+          "403": {
+            "description": "Recent instance administrator authentication required"
+          },
+          "503": {
+            "description": "Audit record could not be written"
+          },
+          "404": {
+            "description": "Mailbox or conversation unavailable"
+          },
+          "409": {
+            "description": "Mailbox identity unavailable or changed during read"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "operationId": "auditConversationList",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "Target account; `target_user` is accepted as an alias"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 100
+            }
+          }
+        ]
       }
     },
     "/api/admin/audit/conversations/{thread_id}/messages": {
@@ -11516,7 +11617,7 @@
         "tags": [
           "Audit"
         ],
-        "description": "Returns conversation metadata. The compatibility snippet field is empty. Reading this metadata records an audit.read_thread row. The messages are at .../messages.",
+        "description": "Returns conversation metadata without a body preview. Records the operator, stable mailbox ID and thread before reading.",
         "parameters": [
           {
             "name": "thread_id",
@@ -11542,37 +11643,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "thread_id": {
-                      "type": "string"
-                    },
-                    "subject": {
-                      "type": "string"
-                    },
-                    "participants": {
-                      "type": "string",
-                      "description": "Participants as a single string, as stored on the thread row"
-                    },
-                    "message_count": {
-                      "type": "integer"
-                    },
-                    "last_date": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "snippet": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "thread_id",
-                    "subject",
-                    "participants",
-                    "message_count",
-                    "last_date",
-                    "snippet"
-                  ]
+                  "$ref": "#/components/schemas/AuditConversationSummary"
                 }
               }
             }
@@ -11581,18 +11652,29 @@
             "description": "`user` missing; plain-text body from the framework"
           },
           "404": {
-            "description": "The user has no such thread; empty body"
+            "description": "Mailbox or conversation unavailable"
           },
           "500": {
             "description": "Core RPC failed (other core statuses are passed through); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent administrator session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Recent instance administrator authentication required"
+          },
+          "503": {
+            "description": "Audit record could not be written"
+          },
+          "409": {
+            "description": "Mailbox identity unavailable or changed during read"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/queues": {
@@ -22616,6 +22698,42 @@
           "address",
           "domain",
           "created_at"
+        ]
+      },
+      "AuditConversationSummary": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "string",
+            "description": "Participants as a single string, as stored on the thread row"
+          },
+          "message_count": {
+            "type": "integer"
+          },
+          "last_date": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snippet": {
+            "type": "string",
+            "enum": [
+              ""
+            ]
+          }
+        },
+        "required": [
+          "thread_id",
+          "subject",
+          "participants",
+          "message_count",
+          "last_date",
+          "snippet"
         ]
       },
       "AuditLogEntry": {

@@ -60,17 +60,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             "/api/settings/forwarding".into(),
             Some(json!({ "address": "away@elsewhere.example" })),
         ),
-        (Method::GET, "/api/admin/audit/accounts".into(), None),
-        (
-            Method::GET,
-            format!("/api/admin/audit/conversations{q}"),
-            None,
-        ),
-        (
-            Method::GET,
-            format!("/api/admin/audit/conversations/t{q}"),
-            None,
-        ),
         (
             Method::GET,
             format!("/api/admin/audit/conversations/t/messages{q}"),
@@ -141,7 +130,19 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
 
     // 1. without a confirmation every listed operation is refused, saying why
     let admin = live.login(ADMIN, PW).await;
+    let q = format!("?user={OTHER}");
     let group_writes: Vec<(Method, String, Option<Value>)> = vec![
+        (Method::GET, "/api/admin/audit/accounts".into(), None),
+        (
+            Method::GET,
+            format!("/api/admin/audit/conversations{q}"),
+            None,
+        ),
+        (
+            Method::GET,
+            format!("/api/admin/audit/conversations/t{q}"),
+            None,
+        ),
         (
             Method::PUT,
             format!("/api/admin/accounts/{OTHER}/overrides"),
@@ -259,7 +260,6 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
             "/api/agent/webhooks".into(),
             Some(json!({ "url": "https://h.example/", "event_type": "mail.received" })),
         ),
-        (Method::GET, "/api/admin/audit/accounts".into(), None),
         (
             Method::POST,
             "/api/auth/confirm".into(),

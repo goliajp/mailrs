@@ -477,6 +477,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::shared_inbox::notes::deleted_original),
         )
         .route(
+            "/api/admin/audit/accounts",
+            get(handlers::complete::audit_accounts),
+        )
+        .route(
+            "/api/admin/audit/conversations",
+            get(handlers::complete::audit_conversations),
+        )
+        .route(
+            "/api/admin/audit/conversations/{thread_id}",
+            get(handlers::complete::audit_conversation_detail),
+        )
+        .route(
             "/api/admin/accounts/{address}/overrides",
             get(handlers::admin::get_account_overrides).put(handlers::admin::set_account_overrides),
         )

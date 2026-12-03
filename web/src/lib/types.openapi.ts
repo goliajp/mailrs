@@ -2343,28 +2343,9 @@ export interface paths {
         };
         /**
          * Get admin audit accounts
-         * @description Stub — full schema TBD.
+         * @description Lists the primary mailbox directory for the audit panel. Records the named operator before returning directory data.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["auditAccountList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2382,28 +2363,9 @@ export interface paths {
         };
         /**
          * Get admin audit conversations
-         * @description Returns conversation metadata. The compatibility snippet field is empty. Message bodies are accessed separately.
+         * @description Returns mailbox conversation metadata. Snippets are empty. Records the operator and stable mailbox ID before reading.
          */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": Record<string, never>;
-                    };
-                };
-            };
-        };
+        get: operations["auditConversationList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5730,7 +5692,7 @@ export interface paths {
         };
         /**
          * Read one conversation's summary row as a target user sees it
-         * @description Returns conversation metadata. The compatibility snippet field is empty. Reading this metadata records an audit.read_thread row. The messages are at .../messages.
+         * @description Returns conversation metadata without a body preview. Records the operator, stable mailbox ID and thread before reading.
          */
         get: operations["auditConversationDetail"];
         put?: never;
@@ -10056,6 +10018,17 @@ export interface components {
             name?: string;
             description?: string;
             shared?: boolean;
+        };
+        AuditConversationSummary: {
+            thread_id: string;
+            subject: string;
+            /** @description Participants as a single string, as stored on the thread row */
+            participants: string;
+            message_count: number;
+            /** Format: int64 */
+            last_date: number;
+            /** @enum {string} */
+            snippet: "";
         };
         AuditLogEntry: {
             /** Format: int64 */
@@ -14989,6 +14962,116 @@ export interface operations {
             };
         };
     };
+    auditAccountList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            address: string;
+                            domain: string;
+                            display_name: string;
+                            active: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Independent administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recent instance administrator authentication required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit record could not be written */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auditConversationList: {
+        parameters: {
+            query?: {
+                /** @description Target account; `target_user` is accepted as an alias */
+                user?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AuditConversationSummary"][];
+                        user?: string;
+                    };
+                };
+            };
+            /** @description Independent administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recent instance administrator authentication required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox or conversation unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox identity unavailable or changed during read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit record could not be written */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     exportConversationMetadata: {
         parameters: {
             query: {
@@ -17760,16 +17843,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        thread_id: string;
-                        subject: string;
-                        /** @description Participants as a single string, as stored on the thread row */
-                        participants: string;
-                        message_count: number;
-                        /** Format: int64 */
-                        last_date: number;
-                        snippet: string;
-                    };
+                    "application/json": components["schemas"]["AuditConversationSummary"];
                 };
             };
             /** @description `user` missing; plain-text body from the framework */
@@ -17779,22 +17853,29 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No valid session; empty body */
+            /** @description Independent administrator session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Recent instance administrator authentication required */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The user has no such thread; empty body */
+            /** @description Mailbox or conversation unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox identity unavailable or changed during read */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17802,6 +17883,13 @@ export interface operations {
             };
             /** @description Core RPC failed (other core statuses are passed through); empty body */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit record could not be written */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
