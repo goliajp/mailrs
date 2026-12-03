@@ -34,10 +34,7 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     let admin = live.login(ADMIN, "pw").await;
     let root = live.login(SUPER, "pw").await;
 
-    for path in [
-        "/api/admin/suppressions",
-        "/api/admin/accounts/admin%40example.test/sieve",
-    ] {
+    for path in ["/api/admin/accounts/admin%40example.test/sieve"] {
         let (status, _) = live.call(Method::GET, path, &admin, None).await;
         assert_eq!(status, 403, "{path} for an administrator");
         let (status, body) = live.call(Method::GET, path, &root, None).await;
@@ -45,6 +42,14 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
     }
 
     for token in [&admin, &root] {
+        for method in [Method::GET, Method::DELETE] {
+            assert_eq!(
+                live.call(method, "/api/admin/suppressions", token, None)
+                    .await
+                    .0,
+                401
+            );
+        }
         assert_eq!(
             live.call(Method::GET, "/api/admin/spam-feedback-stats", token, None)
                 .await

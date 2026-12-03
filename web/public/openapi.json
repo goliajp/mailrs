@@ -5635,8 +5635,16 @@
           },
           "404": {
             "description": "The address is not suppressed"
+          },
+          "400": {
+            "description": "A supplied address is empty after normalization."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "get": {
         "summary": "List suppressed addresses",
@@ -5690,7 +5698,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/system-config": {

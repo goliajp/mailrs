@@ -14,6 +14,7 @@ use crate::WebState;
 use crate::handlers::admin::*;
 use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 
 mod domain_check;
 pub(crate) use domain_check::check_domain_dns;
@@ -175,8 +176,7 @@ pub(crate) fn count_maildir(root: &std::path::Path) -> (u64, u64) {
 /// back from, with what put it there (`hard_bounce` expires on its own,
 /// `complaint` stays until removed here).
 pub async fn list_suppressions(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(_operator): Extension<ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     use mailrs_core_sidestate::families::suppression;
     let entries = with_kevy(suppression::list)?;
@@ -202,24 +202,38 @@ pub struct ClearSuppressions {
 /// DELETE /api/admin/suppressions — `?address=` takes that one address
 /// off the list; without it, every address.
 pub async fn clear_suppressions(
-    State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     axum::extract::Query(q): axum::extract::Query<ClearSuppressions>,
 ) -> Result<StatusCode, StatusCode> {
     use mailrs_core_sidestate::families::suppression;
-    match q.address.filter(|a| !a.trim().is_empty()) {
+    match q.address {
         Some(address) => {
             let address = suppression::normalize(&address);
+            if address.is_empty() {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            super::audit::record_required(
+                &operator.id,
+                "suppressions.remove.requested",
+                &address,
+                "",
+            )?;
             let a = address.clone();
             let removed = with_kevy(move |c| suppression::remove(c, &a))?;
             if !removed {
                 return Err(StatusCode::NOT_FOUND);
             }
-            super::audit::record(&actor, "suppressions.remove", &address, "");
+            super::audit::record(&operator.id, "suppressions.remove", &address, "");
         }
         None => {
+            super::audit::record_required(&operator.id, "suppressions.clear.requested", "", "")?;
             let n = with_kevy(suppression::clear)?;
-            super::audit::record(&actor, "suppressions.clear", "", &format!("removed={n}"));
+            super::audit::record(
+                &operator.id,
+                "suppressions.clear",
+                "",
+                &format!("removed={n}"),
+            );
         }
     }
     Ok(StatusCode::NO_CONTENT)

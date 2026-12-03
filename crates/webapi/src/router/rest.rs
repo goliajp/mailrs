@@ -108,10 +108,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::admin::reconcile_maildir),
         )
         .route(
-            "/api/admin/suppressions",
-            get(handlers::admin::list_suppressions).delete(handlers::admin::clear_suppressions),
-        )
-        .route(
             "/api/admin/cache/flush-conversations",
             post(handlers::admin::flush_conversations_cache),
         )
@@ -325,6 +321,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/suppressions",
+            get(handlers::admin::list_suppressions).delete(handlers::admin::clear_suppressions),
+        )
         .route(
             "/api/admin/screening/observations",
             get(handlers::screening_admin::list).post(handlers::screening_admin::add),

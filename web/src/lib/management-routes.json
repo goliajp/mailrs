@@ -1,6 +1,7 @@
 [
   "DELETE /api/admin/aliases/{id}",
   "DELETE /api/admin/domains/{name}",
+  "DELETE /api/admin/suppressions",
   "GET /api/admin/aliases",
   "GET /api/admin/audit-log",
   "GET /api/admin/audit-log/export",
@@ -20,6 +21,7 @@
   "GET /api/admin/reputation",
   "GET /api/admin/screening/observations",
   "GET /api/admin/spam-feedback-stats",
+  "GET /api/admin/suppressions",
   "GET /api/events/smtp",
   "GET /api/management/administrators",
   "GET /api/management/session",

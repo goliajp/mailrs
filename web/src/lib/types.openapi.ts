@@ -2532,6 +2532,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description A supplied address is empty after normalization. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description The address is not suppressed */
                 404: {
                     headers: {
