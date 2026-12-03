@@ -141,9 +141,7 @@ impl Held {
             Grant::AppPassword(id) => {
                 let (user, id) = (self.user.clone(), id.clone());
                 crate::handlers::kevy_util::with_kevy(move |c| {
-                    Ok(mailrs_auth_guard::app_passwords::list(c, &user)?
-                        .iter()
-                        .any(|i| i.id == id))
+                    mailrs_auth_guard::app_passwords::is_registered(c, &user, &id)
                 })
                 .unwrap_or(false)
             }

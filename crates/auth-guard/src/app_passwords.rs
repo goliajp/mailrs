@@ -208,6 +208,18 @@ fn stored(c: &mut Connection, account: &str) -> io::Result<Vec<(String, Stored)>
         .collect())
 }
 
+/// Recheck one previously authenticated device without updating its last use.
+///
+/// # Errors
+/// The credential store or the device record could not be read.
+pub fn is_registered(c: &mut Connection, account: &str, id: &str) -> io::Result<bool> {
+    let Some(raw) = c.hget(key(account).as_bytes(), id.as_bytes())? else {
+        return Ok(false);
+    };
+    let _: Stored = serde_json::from_slice(&raw)?;
+    Ok(true)
+}
+
 /// `account`'s passwords, newest first.
 ///
 /// # Errors
@@ -397,6 +409,8 @@ mod tests {
         let mut c = Connection::connect("mem://app-passwords").unwrap();
         let a = "Bob@Golia.jp";
         let (id, secret) = create(&mut c, a, "iPhone Mail", 100).unwrap().unwrap();
+        assert!(is_registered(&mut c, a, &id).unwrap());
+        assert!(!is_registered(&mut c, "other@example.test", &id).unwrap());
         let grouped: String = secret
             .as_bytes()
             .chunks(4)
@@ -422,6 +436,7 @@ mod tests {
         verify(&mut c, a, &secret, 500).unwrap();
         assert_eq!(list(&mut c, a).unwrap()[0].last_used_at, Some(200));
         assert!(revoke(&mut c, a, &id).unwrap());
+        assert!(!is_registered(&mut c, a, &id).unwrap());
         assert_eq!(verify(&mut c, a, &secret, 900).unwrap(), None);
         assert!(!revoke(&mut c, a, &id).unwrap());
     }
