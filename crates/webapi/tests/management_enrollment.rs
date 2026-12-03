@@ -280,6 +280,159 @@ async fn register_and_persist_a_founders_passkey_without_a_mailbox() {
             .status(),
         200
     );
+    delegated_access(&live, ORIGIN, &owner_cookie).await;
+}
+
+async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
+    for name in ["east.test", "west.test", "private.test"] {
+        live.core.add_domain(name).await.unwrap();
+    }
+    let get = |path: &str, cookie: &str| {
+        live.http
+            .get(format!("{}{path}", live.base))
+            .header("cookie", cookie)
+            .send()
+    };
+    let post = |path: &str, cookie: &str, proof: &str, body: serde_json::Value| {
+        live.http
+            .post(format!("{}{path}", live.base))
+            .header("cookie", cookie)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", proof)
+            .json(&body)
+            .send()
+    };
+    let directory = "/api/management/administrators";
+    let owner: serde_json::Value = get("/api/management/session", owner_cookie)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let owner_csrf = owner["csrf_token"].as_str().unwrap();
+    let request = json!({"username":"regional","domains":["West.test","east.test"]});
+    for domains in [json!([]), json!(["missing.test", "west.test"])] {
+        assert_eq!(
+            post(
+                directory,
+                owner_cookie,
+                owner_csrf,
+                json!({"username":"regional","domains":domains})
+            )
+            .await
+            .unwrap()
+            .status(),
+            422
+        );
+    }
+    assert_eq!(
+        post(directory, owner_cookie, "", request.clone())
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    let granted = post(directory, owner_cookie, owner_csrf, request.clone())
+        .await
+        .unwrap();
+    assert_eq!(granted.status(), 201);
+    let data: serde_json::Value = granted.json().await.unwrap();
+    let id = data["administrator"]["id"].as_str().unwrap();
+    let grant = data["enrollment_grant"].as_str().unwrap();
+    assert_eq!(
+        post(directory, owner_cookie, owner_csrf, request.clone())
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    let mut key = enroll_named(live, origin, "regional", id, grant).await;
+    let logged = sign_in(live, &mut key, origin, "regional").await;
+    assert_eq!(logged.status(), 204);
+    let cookie = cookie(&logged, "__Host-mailrs_admin");
+    let me: serde_json::Value = get("/api/management/session", &cookie)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let csrf = me["csrf_token"].as_str().unwrap();
+    assert_eq!(
+        me["scope"],
+        json!({"kind":"domains","domains":["east.test","west.test"]})
+    );
+    let rows: serde_json::Value = get("/api/admin/domains", &cookie)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rows["can_manage_hosting"], false);
+    let mut names: Vec<_> = rows["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["east.test", "west.test"]);
+    assert_eq!(get(directory, &cookie).await.unwrap().status(), 403);
+    assert_eq!(
+        post(directory, &cookie, csrf, request)
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        post(
+            "/api/admin/domains/private.test/check",
+            &cookie,
+            csrf,
+            json!({})
+        )
+        .await
+        .unwrap()
+        .status(),
+        403
+    );
+    assert_eq!(
+        post(
+            "/api/admin/domains",
+            &cookie,
+            csrf,
+            json!({"name":"other.test"})
+        )
+        .await
+        .unwrap()
+        .status(),
+        403
+    );
+    assert_eq!(
+        live.http
+            .delete(format!("{}/api/admin/domains/east.test", live.base))
+            .header("origin", origin)
+            .header("cookie", &cookie)
+            .header("x-mailrs-admin-csrf", csrf)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(get("/api/auth/me", &cookie).await.unwrap().status(), 401);
+    assert_eq!(
+        post("/api/management/sessions/revoke", &cookie, csrf, json!({}))
+            .await
+            .unwrap()
+            .status(),
+        204
+    );
+    assert_eq!(
+        get("/api/admin/domains", &cookie).await.unwrap().status(),
+        401
+    );
+    assert_eq!(get(directory, owner_cookie).await.unwrap().status(), 200);
 }
 
 async fn enroll_named(

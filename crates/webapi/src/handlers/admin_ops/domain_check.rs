@@ -41,16 +41,38 @@ async fn txt(r: &hickory_resolver::TokioResolver, name: &str) -> Lookup {
     })
 }
 
-pub async fn check_domain_dns(
-    State(_state): State<Arc<WebState>>,
+pub(crate) async fn check_domain_dns(
+    State(state): State<Arc<WebState>>,
+    axum::Extension(admin): axum::Extension<
+        crate::handlers::management_login::ManagementAdministrator,
+    >,
     Path(name): Path<String>,
 ) -> Result<Json<DomainCheckReport>, StatusCode> {
+    if !admin.scope.permits_domain(&name) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if admin.scope != mailrs_core_api::management::ManagementScope::Instance {
+        let directory = state
+            .core
+            .list_domains()
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        if !directory
+            .items
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case(&name))
+        {
+            return Err(StatusCode::NOT_FOUND);
+        }
+    }
     let resolver = hickory_resolver::TokioResolver::builder_tokio()
         .and_then(|b| b.build())
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let published =
         crate::handlers::kevy_util::with_kevy(mailrs_core_sidestate::families::dkim_signers::read)?;
-    let dkim_signer = signer::finding(published.as_ref(), DkimSigning::from_env().as_ref(), &name);
+    let mut dkim_signer =
+        signer::finding(published.as_ref(), DkimSigning::from_env().as_ref(), &name);
+    dkim_signer.restrict_to(&admin.scope);
     let dkim = match &dkim_signer.signing {
         Signing::By(s) if s.aligns_with(&name) => {
             txt(

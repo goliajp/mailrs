@@ -1,7 +1,13 @@
 export const loginJa = {
-  'adminDirectory.description':
-    'この一覧の管理者はインスタンス全体を管理します。各管理者は自分のパスキーでログインします。',
+  'adminDirectory.delegate': 'ドメインを委任',
+  'adminDirectory.description': '管理者と、その管理者が管理できるドメインです。',
+  'adminDirectory.grantHelp':
+    '安全な経路で {username} に登録コードを渡してください。コードの有効期間は10分で、/admin/enroll で使用します。',
   'adminDirectory.id': '管理者 ID',
+  'adminDirectory.instance': 'インスタンス全体',
+  'adminDirectory.nameTaken': 'この管理者ユーザー名は使用中です。',
+  'adminDirectory.scope': '権限の範囲',
+  'adminDirectory.selectHosted': 'ホスト中のドメインを少なくとも1つ選択してください。',
   'adminDirectory.title': 'インスタンス管理者',
   'adminEnroll.browser': 'HTTPS でパスキー登録に対応したブラウザーをお使いください。',
   'adminEnroll.done': '管理者のパスキーを登録しました。',

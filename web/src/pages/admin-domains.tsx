@@ -30,11 +30,13 @@ export function AdminDomains() {
   const { data, error, isPending, refetch } = useQuery({
     queryKey: [...adminKeys.domains(), 'directory'],
     queryFn: ({ signal }) =>
-      adminObjectGet<{ items: DomainInfo[]; mail_hostname?: null | string }>(
-        '/admin/domains',
-        signal
-      ),
+      adminObjectGet<{
+        can_manage_hosting?: boolean
+        items: DomainInfo[]
+        mail_hostname?: null | string
+      }>('/admin/domains', signal),
   })
+  const canManageHosting = data !== undefined && data.can_manage_hosting !== false
   const domains = data?.items ?? []
   const steps = t('admin.domains.steps', {
     host: data?.mail_hostname || t('admin.domains.thisHost'),
@@ -136,13 +138,15 @@ export function AdminDomains() {
           >
             {t(checkLabel(checking === d.name, Boolean(reports[d.name])))}
           </ActionButton>
-          <ActionButton
-            onClick={() => setDeleteTarget(d.name)}
-            type="button"
-            variant="destructiveLink"
-          >
-            {t('admin.delete')}
-          </ActionButton>
+          {canManageHosting && (
+            <ActionButton
+              onClick={() => setDeleteTarget(d.name)}
+              type="button"
+              variant="destructiveLink"
+            >
+              {t('admin.delete')}
+            </ActionButton>
+          )}
         </div>
       ),
     },
@@ -207,7 +211,7 @@ export function AdminDomains() {
               {t('admin.domains.setupHelp')}
             </ActionButton>
           )}
-          {!adding && (
+          {canManageHosting && !adding && (
             <ActionButton onClick={() => setAdding(true)} variant="primary">
               {t('admin.domains.add')}
             </ActionButton>

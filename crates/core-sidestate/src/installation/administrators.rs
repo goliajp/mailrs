@@ -1,15 +1,18 @@
 //! Instance administrators provisioned by the installation host. Each has
 //! its own factor slot. The original installation record supplies the founder.
-use super::{Installation, load, new_id, username};
+use super::{Installation, load, new_id, normalize_username};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use kevy_client::{Connection, Reply};
-use serde::Serialize;
+use mailrs_core_api::management::ManagementScope;
+use serde::{Deserialize, Serialize};
 use std::io;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Administrator {
     pub installation_id: String,
     pub id: String,
     pub username: String,
+    pub scope: ManagementScope,
 }
 
 impl From<Installation> for Administrator {
@@ -18,6 +21,7 @@ impl From<Installation> for Administrator {
             installation_id: record.installation_id,
             id: record.founding_admin_id,
             username: record.founding_username,
+            scope: ManagementScope::Instance,
         }
     }
 }
@@ -29,22 +33,56 @@ fn directory(installation: &Installation) -> String {
     )
 }
 
+#[derive(Deserialize, Serialize)]
+struct Binding {
+    id: String,
+    scope: ManagementScope,
+}
+
+impl Binding {
+    fn read(raw: &[u8]) -> io::Result<Self> {
+        let invalid =
+            || io::Error::new(io::ErrorKind::InvalidData, "invalid administrator binding");
+        let binding: Self = if raw.starts_with(b"{") {
+            serde_json::from_slice(raw)?
+        } else {
+            // Early independent instance administrators were stored as a bare ID.
+            Self {
+                id: std::str::from_utf8(raw).map_err(|_| invalid())?.to_owned(),
+                scope: ManagementScope::Instance,
+            }
+        };
+        if URL_SAFE_NO_PAD
+            .decode(&binding.id)
+            .map_err(|_| invalid())?
+            .len()
+            != 16
+        {
+            return Err(invalid());
+        }
+        Ok(binding)
+    }
+
+    fn administrator(self, installation_id: String, username: String) -> Administrator {
+        Administrator {
+            installation_id,
+            username,
+            id: self.id,
+            scope: self.scope,
+        }
+    }
+}
+
 pub fn lookup(db: &mut Connection, name: &str) -> io::Result<Administrator> {
     let record = load(db)?;
-    let name = username(name)?;
+    let name = normalize_username(name)?;
     if name == record.founding_username {
         return Ok(record.into());
     }
     let raw = db
         .hget(directory(&record).as_bytes(), name.as_bytes())?
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown administrator"))?;
-    let id =
-        String::from_utf8(raw).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-    Ok(Administrator {
-        installation_id: record.installation_id,
-        username: name,
-        id,
-    })
+    Ok(Binding::read(&raw)?.administrator(record.installation_id, name))
 }
 
 /// A single directory read produces the named accounts for this installation.
@@ -60,16 +98,12 @@ pub fn list(db: &mut Connection) -> io::Result<Vec<Administrator>> {
         ));
     }
     for item in fields {
-        let decode = |bytes: &[u8]| {
-            std::str::from_utf8(bytes)
-                .map(str::to_owned)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-        };
-        rows.push(Administrator {
-            installation_id: installation.installation_id.clone(),
-            username: decode(&item[0])?,
-            id: decode(&item[1])?,
-        });
+        let name = std::str::from_utf8(&item[0])
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        rows.push(
+            Binding::read(&item[1])?
+                .administrator(installation.installation_id.clone(), name.to_owned()),
+        );
     }
     rows.push(installation.into());
     rows.sort_unstable_by(|a, b| a.username.cmp(&b.username));
@@ -79,33 +113,85 @@ pub fn list(db: &mut Connection) -> io::Result<Vec<Administrator>> {
 /// An explicit host command creates an instance administrator. Retrying
 /// after a lost response returns the same principal, preserving its factors.
 pub fn create(db: &mut Connection, name: &str) -> io::Result<Administrator> {
-    let name = username(name)?;
+    create_scoped(
+        db,
+        name,
+        ManagementScope::Instance,
+        "installation-owner",
+        None,
+    )
+}
+
+pub fn create_delegated(
+    db: &mut Connection,
+    name: &str,
+    domains: std::collections::BTreeSet<String>,
+    actor: &str,
+    grant: &str,
+) -> io::Result<Administrator> {
+    if domains.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "select at least one hosted domain",
+        ));
+    }
+    create_scoped(
+        db,
+        name,
+        ManagementScope::Domains { domains },
+        actor,
+        Some(grant),
+    )
+}
+
+fn create_scoped(
+    db: &mut Connection,
+    name: &str,
+    scope: ManagementScope,
+    actor: &str,
+    grant: Option<&str>,
+) -> io::Result<Administrator> {
+    let existing = |admin: Administrator| {
+        if grant.is_none() && admin.scope == scope {
+            Ok(admin)
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "administrator username already in use",
+            ))
+        }
+    };
+    let name = normalize_username(name)?;
     let record = load(db)?;
     if name == record.founding_username {
-        return Ok(record.into());
+        return existing(record.into());
     }
     let key = directory(&record);
-    let id = new_id()?;
+    let binding = Binding {
+        id: new_id()?,
+        scope: scope.clone(),
+    };
+    let raw = serde_json::to_vec(&binding)?;
+    let admin = binding.administrator(record.installation_id, name.clone());
+    if let Some(grant) = grant {
+        super::enrollment::prime(db, &admin, grant)?;
+    }
     let replies = db.pipeline(|p| {
-        p.cmd(&[b"HSETNX", key.as_bytes(), name.as_bytes(), id.as_bytes()]);
+        p.cmd(&[b"HSETNX", key.as_bytes(), name.as_bytes(), &raw]);
     })?;
     match replies.as_slice() {
         [Reply::Int(1)] => {
             crate::families::audit::append(
                 db,
-                "installation-owner",
+                actor,
                 "management.administrator.create",
-                &id,
-                "instance administrator",
+                &admin.id,
+                &serde_json::to_string(&scope)?,
                 chrono::Utc::now().timestamp(),
             )?;
-            Ok(Administrator {
-                installation_id: record.installation_id,
-                username: name,
-                id,
-            })
+            Ok(admin)
         }
-        [Reply::Int(0)] => lookup(db, &name),
+        [Reply::Int(0)] => existing(lookup(db, &name)?),
         _ => Err(io::Error::other("could not register administrator")),
     }
 }
@@ -113,7 +199,7 @@ pub fn create(db: &mut Connection, name: &str) -> io::Result<Administrator> {
 /// Retire precisely the identity the operator reviewed. Reusing a username
 /// for a new principal cannot make an old removal request apply to it.
 pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
-    let name = username(name)?;
+    let name = normalize_username(name)?;
     let installation = load(db)?;
     if name == installation.founding_username {
         return Err(io::Error::new(
@@ -122,19 +208,24 @@ pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
         ));
     }
     let key = directory(&installation);
+    let missing = || {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "administrator name and ID no longer match the directory",
+        )
+    };
+    let raw = db
+        .hget(key.as_bytes(), name.as_bytes())?
+        .ok_or_else(missing)?;
+    if Binding::read(&raw)?.id != id {
+        return Err(missing());
+    }
     const REMOVE: &[u8] = br#"
 if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
 return redis.call('HDEL', KEYS[1], ARGV[1])
 "#;
     let result = db.pipeline(|p| {
-        p.cmd(&[
-            b"EVAL",
-            REMOVE,
-            b"1",
-            key.as_bytes(),
-            name.as_bytes(),
-            id.as_bytes(),
-        ]);
+        p.cmd(&[b"EVAL", REMOVE, b"1", key.as_bytes(), name.as_bytes(), &raw]);
     })?;
     match result.as_slice() {
         [Reply::Int(1)] => crate::families::audit::append(
@@ -142,7 +233,7 @@ return redis.call('HDEL', KEYS[1], ARGV[1])
             "installation-owner",
             "management.administrator.retire",
             id,
-            "instance administrator",
+            &name,
             chrono::Utc::now().timestamp(),
         ),
         [Reply::Int(0)] => Err(io::Error::new(

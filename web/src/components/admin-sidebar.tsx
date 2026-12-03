@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { KeyRound } from 'lucide-react'
-import { useId } from 'react'
+import { useContext, useId } from 'react'
 import { useLocation } from 'react-router'
 
 import {
@@ -12,20 +12,25 @@ import {
 import { useActiveMenuItem } from '@/hooks/use-active-menu-item'
 import { useT } from '@/i18n'
 import { canOpenAdminPage } from '@/lib/admin-access'
-import { isManagementPage } from '@/lib/management-pages'
+import { isManagementPage, ManagementRoleContext } from '@/lib/management-pages'
 import { authAtom } from '@/store/auth'
 
 import { navGroups } from './admin-nav'
 
 export function AdminSidebar() {
   const t = useT()
+  const role = useContext(ManagementRoleContext)
   const who = useAtomValue(authAtom)
   const { pathname } = useLocation()
   const groups = navGroups
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => (isManagementPage(pathname) && isManagementPage(i.to)) || canOpenAdminPage(who, i.to)
+        (i) =>
+          (role !== null &&
+            isManagementPage(i.to) &&
+            (role === 'instance' || i.to === '/admin/domains')) ||
+          canOpenAdminPage(who, i.to)
       ),
     }))
     .filter((g) => g.items.length > 0)

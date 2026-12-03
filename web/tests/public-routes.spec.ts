@@ -412,6 +412,44 @@ test('the instance administrator directory uses the server menu without a mailbo
   await page.getByRole('link', {name: 'Instance administrators'}).click()
   const directory = page.getByRole('region', {name: 'Instance administrators', exact:true})
   await expect(directory.getByRole('heading', {name: 'Instance administrators'})).toBeVisible()
-  await expect(directory.getByRole('row', {name:'second second-identity'})).toBeVisible()
+  await expect(directory.getByRole('row', {name:/second .*second-identity/})).toBeVisible()
   await expect(page.getByRole('link', {name:'Domains', exact:true})).toBeVisible()
+})
+
+test('delegating hosted domains reveals one enrollment code and updates the administrator directory', async ({ page }) => {
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    username:'founder', csrf_token:'owner-proof', scope:{kind:'instance'}
+  }}))
+  await page.route('**/api/admin/domains', route => route.fulfill({json:{items:[{name:'east.test'},{name:'west.test'}]}}))
+  let delegated = false
+  await page.route('**/api/management/administrators', route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('owner-proof')
+      expect(route.request().postDataJSON()).toEqual({username:'regional',domains:['east.test']})
+      delegated = true
+      return route.fulfill({status:201,json:{enrollment_grant:'fixture-enrollment-code'}})
+    }
+    const items = [{id:'founder-id',username:'founder',scope:{kind:'instance'}}]
+    return route.fulfill({json:{items:delegated ? [...items,{id:'regional-id',username:'regional',scope:{kind:'domains',domains:['east.test']}}] : items}})
+  })
+  await page.goto('/admin/administrators')
+  await page.getByRole('button',{name:'Delegate domains'}).click()
+  await page.getByLabel('Administrator username').fill('regional')
+  await page.getByLabel('east.test', {exact:true}).check()
+  await page.getByRole('button',{name:'Delegate domains'}).click()
+  await expect(page.getByLabel('Enrollment code')).toHaveValue('fixture-enrollment-code')
+  await page.getByRole('button',{name:'Close',exact:true}).click()
+  await expect(page.getByRole('row',{name:/regional east\.test regional-id/})).toBeVisible()
+  await expect(page.getByLabel('Enrollment code')).toHaveCount(0)
+})
+
+test('delegated administrators see their domains without instance hosting controls', async ({ page }) => {
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'regional',csrf_token:'proof',scope:{kind:'domains',domains:['east.test']}}}))
+  await page.route('**/api/admin/domains', route => route.fulfill({json:{can_manage_hosting:false,items:[{name:'east.test',created_at:1}]}}))
+  await page.goto('/admin/administrators')
+  await expect(page).toHaveURL(/\/admin\/domains$/)
+  await expect(page.getByRole('row',{name:/east\.test/})).toBeVisible()
+  await expect(page.getByRole('link',{name:'Instance administrators'})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Add domain',exact:true})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Delete',exact:true})).toHaveCount(0)
 })

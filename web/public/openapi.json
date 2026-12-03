@@ -2272,7 +2272,7 @@
         ],
         "responses": {
           "200": {
-            "description": "List of domains",
+            "description": "Hosted domains visible to this administrator",
             "content": {
               "application/json": {
                 "schema": {
@@ -2290,6 +2290,9 @@
                     "mail_hostname": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "can_manage_hosting": {
+                      "type": "boolean"
                     }
                   }
                 }
@@ -17848,23 +17851,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "required": [
-                          "installation_id",
-                          "id",
-                          "username"
-                        ],
-                        "properties": {
-                          "installation_id": {
-                            "type": "string"
-                          },
-                          "id": {
-                            "type": "string"
-                          },
-                          "username": {
-                            "type": "string"
-                          }
-                        }
+                        "$ref": "#/components/schemas/ManagementAdministrator"
                       }
                     }
                   }
@@ -17877,6 +17864,113 @@
           },
           "503": {
             "description": "Management directory unavailable"
+          },
+          "403": {
+            "description": "Instance administrator required"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Delegate existing hosted domains to a new named administrator",
+        "operationId": "createDelegatedAdministrator",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Mailrs-Admin-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "domains"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "domains": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New identity and one-use enrollment code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "administrator",
+                    "enrollment_grant",
+                    "expires_in"
+                  ],
+                  "properties": {
+                    "administrator": {
+                      "$ref": "#/components/schemas/ManagementAdministrator"
+                    },
+                    "enrollment_grant": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "const": 600
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Instance authority, recent authentication, origin and CSRF proof required"
+          },
+          "409": {
+            "description": "Username already used"
+          },
+          "422": {
+            "description": "Select one or more currently hosted domains"
+          },
+          "503": {
+            "description": "Directory unavailable"
+          },
+          "400": {
+            "description": "Invalid administrator username"
           }
         }
       }
@@ -17911,13 +18005,17 @@
                     },
                     "csrf_token": {
                       "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ManagementScope"
                     }
                   },
                   "required": [
                     "username",
                     "id",
                     "authenticated_at",
-                    "csrf_token"
+                    "csrf_token",
+                    "scope"
                   ]
                 }
               }
@@ -18048,6 +18146,64 @@
       }
     },
     "schemas": {
+      "ManagementScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "instance"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "domains"
+            ],
+            "properties": {
+              "kind": {
+                "const": "domains"
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true,
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      },
+      "ManagementAdministrator": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "installation_id",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "installation_id": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ManagementScope"
+          }
+        }
+      },
       "ApiResult": {
         "type": "object",
         "properties": {

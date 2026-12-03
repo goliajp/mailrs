@@ -16,7 +16,7 @@ use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
 
 mod domain_check;
-pub use domain_check::check_domain_dns;
+pub(crate) use domain_check::check_domain_dns;
 
 /// POST /api/admin/webhook-subscriptions
 pub async fn create_webhook(

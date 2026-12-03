@@ -7993,7 +7993,8 @@ export interface paths {
         /** List instance administrators in this installation */
         get: operations["listManagementAdministrators"];
         put?: never;
-        post?: never;
+        /** Delegate existing hosted domains to a new named administrator */
+        post: operations["createDelegatedAdministrator"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8028,6 +8029,7 @@ export interface paths {
                             id: string;
                             authenticated_at: number;
                             csrf_token: string;
+                            scope: components["schemas"]["ManagementScope"];
                         };
                     };
                 };
@@ -8134,6 +8136,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ManagementScope: {
+            /** @constant */
+            kind: "instance";
+        } | {
+            /** @constant */
+            kind: "domains";
+            domains: string[];
+        };
+        ManagementAdministrator: {
+            id: string;
+            username: string;
+            installation_id: string;
+            scope: components["schemas"]["ManagementScope"];
+        };
         ApiResult: {
             success: boolean;
             message?: string;
@@ -10879,7 +10895,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of domains */
+            /** @description Hosted domains visible to this administrator */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10888,6 +10904,7 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["Domain"][];
                         mail_hostname?: string | null;
+                        can_manage_hosting?: boolean;
                     };
                 };
             };
@@ -20058,11 +20075,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        items: {
-                            installation_id: string;
-                            id: string;
-                            username: string;
-                        }[];
+                        items: components["schemas"]["ManagementAdministrator"][];
                     };
                 };
             };
@@ -20073,7 +20086,91 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Instance administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Management directory unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createDelegatedAdministrator: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-Mailrs-Admin-CSRF": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username: string;
+                    domains: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description New identity and one-use enrollment code */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        administrator: components["schemas"]["ManagementAdministrator"];
+                        enrollment_grant: string;
+                        /** @constant */
+                        expires_in: 600;
+                    };
+                };
+            };
+            /** @description Invalid administrator username */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance authority, recent authentication, origin and CSRF proof required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Username already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Select one or more currently hosted domains */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Directory unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

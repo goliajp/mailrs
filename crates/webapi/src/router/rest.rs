@@ -366,29 +366,30 @@ pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crat
 
 /// Canonical domain operations use the installation administrator session.
 pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
+    use crate::handlers::management_login as management;
+    use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
-    axum::Router::new()
+    let instance = axum::Router::new()
         .route(
             "/api/management/administrators",
-            get(handlers::management_login::list_administrators),
+            get(management::list_administrators).post(management::add_delegated_administrator),
         )
-        .route(
-            "/api/management/sessions/revoke",
-            post(handlers::management_login::revoke_sessions),
-        )
-        .route(
-            "/api/admin/domains",
-            get(handlers::admin::list_domains).post(handlers::admin::add_domain),
-        )
+        .route("/api/admin/domains", post(handlers::admin::add_domain))
         .route(
             "/api/admin/domains/{name}",
             delete(handlers::admin::remove_domain),
         )
+        .route_layer(from_fn(management::instance_only));
+    axum::Router::new()
+        .route(
+            "/api/management/sessions/revoke",
+            post(management::revoke_sessions),
+        )
+        .route("/api/admin/domains", get(handlers::admin::list_domains))
         .route(
             "/api/admin/domains/{name}/check",
             post(handlers::admin::check_domain_dns),
         )
-        .route_layer(axum::middleware::from_fn(
-            handlers::management_login::instance_admin_gate,
-        ))
+        .merge(instance)
+        .route_layer(from_fn(management::management_gate))
 }

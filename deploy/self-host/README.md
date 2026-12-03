@@ -374,6 +374,8 @@ To provision another **instance-wide administrator**, choose a separate username
 python3 setup-admin.py --add-instance-admin second.operator --enrollment-file ~/mailrs-second-enrollment
 ```
 
+To delegate individual hosted domains, sign in to **Instance administrators**, choose **Delegate domains**, enter a new username, and select the domains this operator manages. The console displays a ten-minute enrollment code once. Deliver it privately to its intended operator for use at `/admin/enroll`. A domain administrator can list the assigned domains and check their DNS. Adding and removing hosted domains and managing administrators require an instance administrator. The directory lists each operator’s current scope.
+
 To retire a named administrator, open **Instance administrators** and confirm the username and ID. On the installation host, substitute both values in the following command. Their management sessions and pending sign-ins lose access. Provisioning the same username later creates a new ID and requires a new passkey. The founding administrator is retained.
 
 ```sh

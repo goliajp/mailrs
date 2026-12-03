@@ -94,10 +94,21 @@ export function ConfirmDialog({
   )
 }
 
-export function Field({ children, label }: { children: React.ReactNode; label: string }) {
+export function Field({
+  children,
+  htmlFor,
+  label,
+}: {
+  children: React.ReactNode
+  htmlFor?: string
+  label: string
+}) {
+  const Caption = htmlFor ? 'label' : 'span'
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="text-fg-secondary text-sm font-medium">{label}</span>
+      <Caption className="text-fg-secondary text-sm font-medium" htmlFor={htmlFor}>
+        {label}
+      </Caption>
       {children}
     </div>
   )

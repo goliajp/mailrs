@@ -174,6 +174,12 @@ fn unaligned(f: &DkimFinding, domain: &str) -> Option<(String, Vec<String>)> {
         Signing::DefaultKeyBroken(d) => format!(
             "{no_key}, and its default key for {d} did not load: mail from {domain} cannot be signed and is refused"
         ),
+        Signing::OutsideScope => {
+            return Some((
+                "Signing configuration is managed outside your delegated domains".into(),
+                Vec::new(),
+            ));
+        }
         Signing::Unknown => return None,
     };
     let detail = match f.key_not_loaded {

@@ -73,6 +73,11 @@ pub fn recover(db: &mut Connection, name: &str, token: &str) -> io::Result<()> {
     )
 }
 
+/// Prepare a grant before publishing the newly minted, unreachable administrator ID.
+pub(super) fn prime(db: &mut Connection, admin: &Administrator, token: &str) -> io::Result<()> {
+    store_grant(db, &factor_key(admin), 0, token)
+}
+
 fn store_grant(db: &mut Connection, key: &str, rev: u64, token: &str) -> io::Result<()> {
     let mut stored = vec![GRANT];
     stored.extend_from_slice(&digest(token)?);

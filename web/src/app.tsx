@@ -9,6 +9,7 @@ import {
   Outlet,
   redirect,
   RouterProvider,
+  useLoaderData,
   useLocation,
   useMatch,
   useNavigate,
@@ -37,7 +38,7 @@ import { useReloadOnNewBuild } from '@/hooks/use-reload-on-new-build'
 import { syncDocumentLang, useT } from '@/i18n'
 import { PagePane } from '@/layouts/page-pane'
 import { http } from '@/lib/http'
-import { managementLoginFor, managementPages } from '@/lib/management-pages'
+import { managementLoginFor, managementPages, ManagementRoleContext } from '@/lib/management-pages'
 import { dashboardLoader, mailListLoader } from '@/lib/route-loaders'
 import { Login } from '@/pages/login'
 import { ResetPassword } from '@/pages/reset-password'
@@ -112,7 +113,11 @@ const router = createBrowserRouter([
             })
             if (res.status === 401) return redirect(managementLoginFor(path))
             if (!res.ok) throw res
-            return null
+            const session = await res.json()
+            const role = session.scope?.kind ?? 'instance'
+            if (role !== 'instance' && path === '/admin/administrators')
+              return redirect('/admin/domains')
+            return role
           },
         })),
         Component: ManagementShell,
@@ -248,12 +253,15 @@ function MailboxControls() {
 // declarative.
 
 function ManagementPage() {
+  const role = useLoaderData() as 'domains' | 'instance'
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
   )
   return (
     <QueryClientProvider client={client}>
-      <PageAdmin />
+      <ManagementRoleContext.Provider value={role}>
+        <PageAdmin />
+      </ManagementRoleContext.Provider>
     </QueryClientProvider>
   )
 }

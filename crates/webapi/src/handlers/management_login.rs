@@ -1,6 +1,7 @@
 //! Passkey authentication and the dedicated host-only administrator cookie.
 use std::{io, time::Duration};
 
+pub(crate) use administrators::Administrator as ManagementAdministrator;
 use axum::{
     Json,
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -8,7 +9,8 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use kevy_client::{Connection, Reply};
-use mailrs_core_sidestate::installation::login;
+use mailrs_core_api::management::ManagementScope;
+use mailrs_core_sidestate::installation::{administrators, login};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -35,6 +37,7 @@ async fn store<T: Send + 'static>(
             io::ErrorKind::PermissionDenied
             | io::ErrorKind::NotFound
             | io::ErrorKind::InvalidInput => StatusCode::UNAUTHORIZED,
+            io::ErrorKind::AlreadyExists => StatusCode::CONFLICT,
             io::ErrorKind::WouldBlock => StatusCode::TOO_MANY_REQUESTS,
             _ => StatusCode::SERVICE_UNAVAILABLE,
         })
@@ -266,14 +269,7 @@ fn csrf(session: &str) -> String {
     hex::encode(Sha256::digest(format!("management:v3:csrf:{session}")))
 }
 
-/// A host-provisioned instance administrator with a verified management session.
-#[derive(Clone)]
-pub(crate) struct InstanceAdministrator {
-    pub id: String,
-    pub username: String,
-}
-
-async fn current(token: &str) -> Result<Session, StatusCode> {
+async fn current(token: &str) -> Result<(Session, ManagementAdministrator), StatusCode> {
     let key = reference("session", token);
     store(move |db| {
         let raw = db.get(key.as_bytes())?.ok_or_else(denied)?;
@@ -295,17 +291,17 @@ async fn current(token: &str) -> Result<Session, StatusCode> {
         {
             return Err(denied());
         }
-        Ok(session)
+        Ok((session, admin))
     })
     .await
 }
 
-pub(crate) async fn instance_admin_gate(
+pub(crate) async fn management_gate(
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Result<Response, StatusCode> {
     let token = read_cookie(req.headers(), SESSION)?;
-    let session = current(&token).await?;
+    let (session, admin) = current(&token).await?;
     if !req.method().is_safe() {
         relying_party(req.headers())?;
         if req
@@ -328,10 +324,7 @@ pub(crate) async fn instance_admin_gate(
                 .into_response());
         }
     }
-    req.extensions_mut().insert(InstanceAdministrator {
-        id: session.admin_id,
-        username: session.username,
-    });
+    req.extensions_mut().insert(admin);
     let mut response = next.run(req).await;
     response
         .headers_mut()
@@ -339,11 +332,65 @@ pub(crate) async fn instance_admin_gate(
     Ok(response)
 }
 
+pub(crate) async fn instance_only(
+    axum::Extension(admin): axum::Extension<ManagementAdministrator>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<Response, StatusCode> {
+    if admin.scope != ManagementScope::Instance {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(next.run(req).await)
+}
+
 pub(crate) async fn me(headers: HeaderMap) -> Result<Response, StatusCode> {
     let token = read_cookie(&headers, SESSION)?;
-    let session = current(&token).await?;
-    let info = json!({"username":session.username,"id":session.admin_id,"authenticated_at":session.authenticated_at,"csrf_token":csrf(&token)});
+    let (session, admin) = current(&token).await?;
+    let info = json!({"username":session.username,"id":session.admin_id,"authenticated_at":session.authenticated_at,"csrf_token":csrf(&token),"scope":admin.scope});
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(info)).into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Delegate {
+    username: String,
+    domains: std::collections::BTreeSet<String>,
+}
+
+pub(crate) async fn add_delegated_administrator(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
+    axum::Extension(actor): axum::Extension<ManagementAdministrator>,
+    Json(req): Json<Delegate>,
+) -> Result<Response, StatusCode> {
+    let username = mailrs_core_sidestate::installation::normalize_username(&req.username)
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let domains: std::collections::BTreeSet<_> = req
+        .domains
+        .into_iter()
+        .map(|d| d.to_ascii_lowercase())
+        .collect();
+    if domains.is_empty() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let directory = state
+        .core
+        .list_domains()
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if !domains.iter().all(|name| {
+        directory
+            .items
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case(name))
+    }) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let output = store(move |db| {
+        let grant = token()?;
+        let admin = administrators::create_delegated(db, &username, domains, &actor.id, &grant)?;
+        Ok(json!({"administrator": admin, "enrollment_grant": grant, "expires_in": 600}))
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(output)).into_response())
 }
 
 pub(crate) async fn list_administrators() -> Result<Json<Value>, StatusCode> {
@@ -352,7 +399,7 @@ pub(crate) async fn list_administrators() -> Result<Json<Value>, StatusCode> {
 }
 
 pub(crate) async fn revoke_sessions(
-    axum::Extension(admin): axum::Extension<InstanceAdministrator>,
+    axum::Extension(admin): axum::Extension<ManagementAdministrator>,
 ) -> Result<Response, StatusCode> {
     store(move |db| login::revoke_own_sessions(db, &admin.username, &admin.id)).await?;
     Ok((

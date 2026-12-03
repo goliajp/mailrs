@@ -215,12 +215,17 @@ pub async fn remove_alias(
 /// hash was emptied at the fastcore split and returned `[]`, breaking
 /// the alias-create form's domain dropdown and every downstream
 /// domain-gated UI.
-pub async fn list_domains(
+pub(crate) async fn list_domains(
     State(state): State<Arc<WebState>>,
+    Extension(admin): Extension<crate::handlers::management_login::ManagementAdministrator>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let domains = state.core.list_domains().await.map_err(map_err)?;
+    let mut domains = state.core.list_domains().await.map_err(map_err)?;
+    domains
+        .items
+        .retain(|domain| admin.scope.permits_domain(&domain.name));
     Ok(Json(
-        serde_json::json!({"items":domains.items,"mail_hostname":std::env::var("MAILRS_HOSTNAME").ok()}),
+        serde_json::json!({"items": domains.items, "mail_hostname": std::env::var("MAILRS_HOSTNAME").ok(),
+        "can_manage_hosting": admin.scope == mailrs_core_api::management::ManagementScope::Instance}),
     ))
 }
 
@@ -232,8 +237,8 @@ pub struct AddDomainBody {
 /// POST /api/admin/domains — writes through fastcore RPC.
 pub(crate) async fn add_domain(
     State(state): State<Arc<WebState>>,
-    Extension(crate::handlers::management_login::InstanceAdministrator { id: actor, .. }): Extension<
-        crate::handlers::management_login::InstanceAdministrator,
+    Extension(crate::handlers::management_login::ManagementAdministrator { id: actor, .. }): Extension<
+        crate::handlers::management_login::ManagementAdministrator,
     >,
     Json(req): Json<AddDomainBody>,
 ) -> Result<StatusCode, StatusCode> {
@@ -245,8 +250,8 @@ pub(crate) async fn add_domain(
 /// DELETE /api/admin/domains/{name} — deletes through fastcore RPC.
 pub(crate) async fn remove_domain(
     State(state): State<Arc<WebState>>,
-    Extension(crate::handlers::management_login::InstanceAdministrator { id: actor, .. }): Extension<
-        crate::handlers::management_login::InstanceAdministrator,
+    Extension(crate::handlers::management_login::ManagementAdministrator { id: actor, .. }): Extension<
+        crate::handlers::management_login::ManagementAdministrator,
     >,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> Result<StatusCode, StatusCode> {

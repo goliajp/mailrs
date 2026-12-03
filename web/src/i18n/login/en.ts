@@ -1,7 +1,13 @@
 export const loginEn = {
-  'adminDirectory.description':
-    'These identities manage this installation. Each administrator signs in with their own passkey.',
+  'adminDirectory.delegate': 'Delegate domains',
+  'adminDirectory.description': 'Administrators and the domains they can manage.',
+  'adminDirectory.grantHelp':
+    'Give this code to {username} through a private channel. It expires in ten minutes and is used at /admin/enroll.',
   'adminDirectory.id': 'Administrator ID',
+  'adminDirectory.instance': 'Entire installation',
+  'adminDirectory.nameTaken': 'That administrator username is already in use.',
+  'adminDirectory.scope': 'Access scope',
+  'adminDirectory.selectHosted': 'Select at least one currently hosted domain.',
   'adminDirectory.title': 'Instance administrators',
   'adminEnroll.browser': 'Use a browser with passkey registration support over HTTPS.',
   'adminEnroll.done': 'Your administrator passkey is registered.',

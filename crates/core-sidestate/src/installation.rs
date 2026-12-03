@@ -29,7 +29,7 @@ pub fn load(db: &mut Connection) -> io::Result<Installation> {
     Ok(serde_json::from_slice(&data)?)
 }
 
-fn username(input: &str) -> io::Result<String> {
+pub fn normalize_username(input: &str) -> io::Result<String> {
     let bytes = input.as_bytes();
     if !(1..=64).contains(&bytes.len())
         || !bytes[0].is_ascii_alphabetic()
@@ -55,7 +55,7 @@ fn new_id() -> io::Result<String> {
 /// A concurrent or repeated bootstrap for the same name returns the same IDs.
 /// A different name cannot replace the founding principal.
 pub fn initialize(db: &mut Connection, name: &str) -> io::Result<Installation> {
-    let name = username(name)?;
+    let name = normalize_username(name)?;
     let candidate = Installation {
         installation_id: new_id()?,
         founding_admin_id: new_id()?,
@@ -124,7 +124,7 @@ fn host_grant(
 
 pub fn host_init(name: &str) -> std::process::ExitCode {
     let result = (|| {
-        username(name)?;
+        normalize_username(name)?;
         initialize(&mut store()?, name)
     })();
     match result {

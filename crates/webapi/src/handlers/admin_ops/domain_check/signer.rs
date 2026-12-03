@@ -21,6 +21,7 @@ pub enum Signing {
     /// the default key the sender would fall back to did not load, so
     /// mail from the domain cannot be signed and is refused
     DefaultKeyBroken(String),
+    OutsideScope,
     /// the sender has not published and webapi's environment does not say
     Unknown,
 }
@@ -34,6 +35,20 @@ pub struct DkimFinding {
     pub key_not_loaded: bool,
     /// set when the answer is read from webapi's environment
     pub note: Option<String>,
+}
+
+impl DkimFinding {
+    pub fn restrict_to(&mut self, scope: &mailrs_core_api::management::ManagementScope) {
+        let domain = match &self.signing {
+            Signing::By(signer) => &signer.domain,
+            Signing::DefaultKeyBroken(domain) => domain,
+            _ => return,
+        };
+        if !scope.permits_domain(domain) {
+            self.signing = Signing::OutsideScope;
+            self.note = None;
+        }
+    }
 }
 
 pub const NOT_PUBLISHED: &str = "The sender has not reported its DKIM keys since it last started, so this is read from webapi's environment and cannot tell whether a key file loaded";
@@ -150,6 +165,41 @@ impl DkimSigning {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_delegated_report_hides_another_domains_signer_and_selector() {
+        use mailrs_core_api::management::ManagementScope;
+        let scope = ManagementScope::Domains {
+            domains: ["east.test".to_owned()].into(),
+        };
+        for signing in [
+            Signing::DefaultKeyBroken("west.test".into()),
+            Signing::By(Signer {
+                domain: "west.test".into(),
+                selector: "private-selector".into(),
+            }),
+        ] {
+            let mut finding = DkimFinding {
+                signing,
+                key_not_loaded: false,
+                note: Some("instance details".into()),
+            };
+            finding.restrict_to(&scope);
+            assert_eq!(finding.signing, Signing::OutsideScope);
+            assert!(finding.note.is_none());
+        }
+        let mut finding = DkimFinding {
+            signing: Signing::By(Signer {
+                domain: "east.test".into(),
+                selector: "own".into(),
+            }),
+            key_not_loaded: false,
+            note: None,
+        };
+        let original = finding.clone();
+        finding.restrict_to(&scope);
+        assert_eq!(finding, original);
+    }
+
     use super::*;
 
     fn signer(domain: &str, selector: &str) -> Signer {
