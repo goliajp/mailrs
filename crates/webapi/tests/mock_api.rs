@@ -328,7 +328,13 @@ async fn a_namespace_receives_waits_reads_and_stays_its_owners() {
             .is_empty()
     );
 
-    let admin = mailrs_webapi::handlers::conversations::AuthedUser("root@example.test".into());
+    let admin = mailrs_core_sidestate::installation::administrators::Administrator {
+        installation_id: "installation".into(),
+        id: "operator-1".into(),
+        username: "ops".into(),
+        scope: mailrs_core_api::management::ManagementScope::Instance,
+        revision: 0,
+    };
     let settings = mock::Settings {
         retention_days: 9,
         ..overview.settings
@@ -342,6 +348,6 @@ async fn a_namespace_receives_waits_reads_and_stays_its_owners() {
     assert_eq!(back.retention_days, 9);
     let saved = audit_rows("mock.settings_update");
     assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0]["actor"], "root@example.test");
+    assert_eq!(saved[0]["actor"], "operator-1");
     assert_eq!(saved[0]["detail"], "retention_days: 3 → 9");
 }
