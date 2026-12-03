@@ -1,6 +1,6 @@
 """Reconcile a known post-upgrade delivery on an isolated rollback mailbox."""
 from dataclasses import dataclass
-import imaplib
+from email.parser import BytesHeaderParser
 import re
 
 
@@ -29,10 +29,16 @@ def find_delivery(imap, message_id):
     # IMAP servers may return FLAGS and INTERNALDATE after the body literal.
     metadata = b" ".join(row[0] if isinstance(row, tuple) else row for row in rows if row)
     date = re.search(rb'\bINTERNALDATE ("[^"]+")', metadata, re.IGNORECASE)
-    if not date or not re.search(rb'\bFLAGS\s+\(', metadata, re.IGNORECASE):
+    flags_field = re.search(rb"\bFLAGS\s+\(([^)]*)\)", metadata, re.IGNORECASE)
+    if not date or not flags_field:
         raise RuntimeError("Post-upgrade delivery lacks its date or flags")
-    flags = tuple(sorted(f for f in imaplib.ParseFlags(metadata) if f.lower() != b"\\recent"))
-    return Delivery(literals[0][1], flags, date[1].decode("ascii"))
+    body = literals[0][1]
+    # SEARCH HEADER is a substring query. Only replay the exact inventoried message.
+    ids = BytesHeaderParser().parsebytes(body).get_all("Message-ID", [])
+    if len(ids) != 1 or ids[0].strip() != message_id:
+        raise RuntimeError("Rollback search returned a different Message-ID")
+    flags = tuple(sorted(f for f in flags_field[1].split() if f.lower() != b"\\recent"))
+    return Delivery(body, flags, date[1].decode("ascii"))
 
 
 def reconcile_delivery(imap, folder, message_id, saved):
