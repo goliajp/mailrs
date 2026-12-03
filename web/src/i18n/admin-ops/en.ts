@@ -210,7 +210,9 @@ export const adminOpsEn = {
   'admin.queue.empty': 'The queue is empty',
   'admin.queue.emptyHelp':
     'Nothing is waiting to be sent. Outbound mail shows here while it waits for delivery or between attempts',
+  'admin.queue.failedAt': 'Failed at',
   'admin.queue.from': 'From',
+  'admin.queue.jobId': 'Job ID',
   'admin.queue.lastError': 'Last error',
   'admin.queue.listName': 'the outbound queue',
   'admin.queue.noneOf': 'No {status} jobs',

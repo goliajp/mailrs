@@ -1,8 +1,7 @@
 import type { Column } from '@/components/admin-page'
 import type { AccountInfo } from '@/lib/types'
 
-import { ChevronDown } from 'lucide-react'
-
+import { MobileRecordList } from '@/components/admin-page/mobile-record-list'
 import { useT } from '@/i18n'
 
 import { AccountStatus } from './account-status'
@@ -18,43 +17,21 @@ export function MobileAccountList({
 }) {
   const t = useT()
   return (
-    <ul
-      aria-label={t('admin.accounts.title')}
-      className="border-border divide-border divide-y rounded-lg border"
-    >
-      {accounts.map((account) => (
-        <li key={account.address}>
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3.5 [&::-webkit-details-marker]:hidden">
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium break-all">{account.address}</span>
-                {account.display_name && (
-                  <span className="text-fg-secondary block text-xs">{account.display_name}</span>
-                )}
-              </span>
-              <AccountStatus active={account.active} />
-              <ChevronDown
-                aria-hidden="true"
-                className="text-fg-muted size-4 shrink-0 group-open:rotate-180"
-              />
-            </summary>
-            <dl className="space-y-3 px-3 pb-4">
-              {columns
-                .filter((column) => column.key !== 'status')
-                .map((column) => (
-                  <div
-                    className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm"
-                    key={column.key}
-                  >
-                    <dt className="text-fg-muted text-xs">{column.header}</dt>
-                    <dd className="max-w-full min-w-0 break-words">{column.cell(account)}</dd>
-                  </div>
-                ))}
-            </dl>
-            {detail(account)}
-          </details>
-        </li>
-      ))}
-    </ul>
+    <MobileRecordList
+      columns={columns.filter((column) => column.key !== 'status')}
+      detail={detail}
+      label={t('admin.accounts.title')}
+      rowKey={(account) => account.address}
+      rows={accounts}
+      status={(account) => <AccountStatus active={account.active} />}
+      summary={(account) => (
+        <>
+          <span className="block text-sm font-medium break-all">{account.address}</span>
+          {account.display_name && (
+            <span className="text-fg-secondary block text-xs">{account.display_name}</span>
+          )}
+        </>
+      )}
+    />
   )
 }

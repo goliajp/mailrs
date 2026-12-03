@@ -480,3 +480,56 @@ for (const { width, mailbox } of [
     await page.screenshot({ path: testInfo.outputPath('daily-detail.png') })
   })
 }
+
+for (const width of [390, 2160]) {
+  test(`populated Chinese queue exposes historical failure reasons at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const reason =
+      'connect: failed to look up address information for destination.example.test: temporary failure in name resolution'
+    const items = Array.from({ length: 14 }, (_, i) => ({
+      id: 348 + i,
+      sender: '',
+      recipient: '',
+      status: 'failed',
+      failed_at: 1792871464 - i * 86400,
+      last_error: i % 2 ? 'malformed envelope' : reason,
+    }))
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'fixture',
+          },
+        })
+      if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (path === '/api/admin/queues') return route.fulfill({ json: { items } })
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/queues')
+    if (width < 768) {
+      const list = page.getByRole('list', { name: '外发队列' })
+      await expect(list.getByRole('listitem')).toHaveCount(14)
+      await expect(list.getByText(reason, { exact: true }).first()).toBeInViewport({ ratio: 1 })
+      await list.getByText('#348', { exact: true }).click()
+      await expect(list.getByText('失败时间').first()).toBeVisible()
+    } else {
+      const table = page.getByRole('table', { name: '外发队列' })
+      await expect(table.getByRole('row')).toHaveCount(15)
+      await expect(table.getByRole('columnheader')).toHaveCount(4)
+      await expect(table.getByRole('rowheader', { name: '#348' })).toBeVisible()
+      await expect(table.getByText(reason, { exact: true }).first()).toBeInViewport({ ratio: 1 })
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('queue.png') })
+  })
+}

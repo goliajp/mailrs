@@ -15,11 +15,13 @@ import {
   AdminTableSkeleton,
   ConfirmAction,
 } from '@/components/admin-page'
+import { MobileRecordList } from '@/components/admin-page/mobile-record-list'
 import { PausedSenders } from '@/components/admin-queues/paused-senders'
 import { QueuePager, QueueStatusFilter } from '@/components/admin-queues/queue-controls'
 import { ALL_STATUSES, statusLabels, statusStyles } from '@/components/admin-queues/queue-row'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
 import { formatDate } from '@/lib/format'
 import { adminKeys } from '@/lib/query-keys'
@@ -28,6 +30,7 @@ import { adminListGet, adminPost } from '@/wire/endpoints/admin'
 const PAGE_SIZE = 20
 
 const HEADERS: Key[] = [
+  'admin.queue.jobId',
   'admin.queue.from',
   'admin.queue.to',
   'admin.col.domain',
@@ -39,6 +42,7 @@ const HEADERS: Key[] = [
 
 export function AdminQueues() {
   const t = useT()
+  const mobile = useIsMobile()
   const [searchParams, setSearchParams] = useSearchParams()
   const statusFilter = parseStatus(searchParams.get('status'))
   const currentPage = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1)
@@ -85,7 +89,14 @@ export function AdminQueues() {
   const safePage = Math.min(currentPage, totalPages)
   const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
+  const failuresOnly = filtered.length > 0 && filtered.every((row) => row.status === 'failed')
+  const renderStatus = (q: QueueRow) => (
+    <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${statusStyles[q.status]}`}>
+      {t(statusLabels[q.status])}
+    </span>
+  )
   const columns: Column<QueueRow>[] = [
+    { header: t('admin.queue.jobId'), key: 'id', rowHeader: true, cell: (q) => '#' + q.id },
     {
       header: t('admin.queue.from'),
       key: 'from',
@@ -98,16 +109,12 @@ export function AdminQueues() {
       cell: (q) => <span className="text-fg-secondary">{domainOf(q.recipient)}</span>,
     },
     {
+      cell: renderStatus,
       header: t('admin.col.status'),
       key: 'status',
-      cell: (q) => (
-        <span className={`rounded px-1.5 py-0.5 text-xs ${statusStyles[q.status]}`}>
-          {t(statusLabels[q.status])}
-        </span>
-      ),
     },
     {
-      header: t('admin.queue.since'),
+      header: t(failuresOnly ? 'admin.queue.failedAt' : 'admin.queue.since'),
       key: 'since',
       cell: (q) => <span className="text-fg-secondary text-xs tabular-nums">{since(q)}</span>,
     },
@@ -116,9 +123,7 @@ export function AdminQueues() {
       header: t('admin.queue.lastError'),
       key: 'error',
       cell: (q) => (
-        <span className="text-fg-muted block max-w-48 truncate text-xs" title={q.last_error ?? ''}>
-          {q.last_error || '—'}
-        </span>
+        <span className="text-fg-muted text-xs wrap-anywhere">{q.last_error || '—'}</span>
       ),
     },
     {
@@ -132,7 +137,7 @@ export function AdminQueues() {
 
   const renderBody = () => {
     if (isPending) {
-      return <AdminTableSkeleton cols={8} headers={[...HEADERS.map((h) => t(h)), '']} rows={6} />
+      return <AdminTableSkeleton cols={9} headers={[...HEADERS.map((h) => t(h)), '']} rows={6} />
     }
     if (error) {
       return (
@@ -160,14 +165,43 @@ export function AdminQueues() {
         </p>
       )
     }
+    const visibleColumns = columns.filter((column) => {
+      if (!failuresOnly) return true
+      if (column.key === 'from') return filtered.some((row) => row.sender)
+      if (column.key === 'to' || column.key === 'domain')
+        return filtered.some((row) => row.recipient)
+      return column.key !== 'attempts' && column.key !== 'actions'
+    })
     return (
       <>
-        <AdminTable
-          columns={columns}
-          label={t('admin.queue.title')}
-          rowKey={(q) => String(q.id)}
-          rows={pageItems}
-        />
+        {mobile ? (
+          <MobileRecordList
+            columns={visibleColumns.filter(
+              (column) => !['error', 'id', 'status'].includes(column.key)
+            )}
+            label={t('admin.queue.title')}
+            rowKey={(q) => String(q.id)}
+            rows={pageItems}
+            status={renderStatus}
+            summary={(q) => (
+              <>
+                <span className="block text-sm font-medium">#{q.id}</span>
+                {q.last_error && (
+                  <span className="text-fg-secondary block text-xs wrap-anywhere">
+                    {q.last_error}
+                  </span>
+                )}
+              </>
+            )}
+          />
+        ) : (
+          <AdminTable
+            columns={visibleColumns}
+            label={t('admin.queue.title')}
+            rowKey={(q) => String(q.id)}
+            rows={pageItems}
+          />
+        )}
         <QueuePager
           onPage={setCurrentPage}
           page={safePage}

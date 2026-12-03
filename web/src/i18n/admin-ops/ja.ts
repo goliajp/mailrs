@@ -214,7 +214,9 @@ export const adminOpsJa: Record<AdminOpsKey, string> = {
   'admin.queue.empty': 'キューは空です',
   'admin.queue.emptyHelp':
     '送信待ちのメールはありません。送信メールは、配信待ちの間や再試行の合間にここに表示されます',
+  'admin.queue.failedAt': '失敗日時',
   'admin.queue.from': '送信者',
+  'admin.queue.jobId': 'ジョブ ID',
   'admin.queue.lastError': '直近のエラー',
   'admin.queue.listName': '送信キュー',
   'admin.queue.noneOf': '「{status}」のジョブはありません',

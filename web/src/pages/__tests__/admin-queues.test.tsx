@@ -124,7 +124,9 @@ describe('<AdminQueues />', () => {
     const reason = await screen.findByText('550 5.1.1 no such user')
     const row = reason.closest('tr') as HTMLElement
     expect(screen.queryByText('a@one.example')).toBeNull()
-    expect(within(row).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+    expect(within(row).getByRole('rowheader', { name: '#348' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Failed at' })).toBeInTheDocument()
+    expect(within(row).queryByText('—')).toBeNull()
     expect(within(row).queryByRole('button', { name: 'Retry now' })).toBeNull()
     expect(screen.getByRole('button', { name: /failed \(1\)/i })).toBeInTheDocument()
   })
