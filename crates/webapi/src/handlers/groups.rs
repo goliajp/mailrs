@@ -7,7 +7,7 @@ use axum::{
 };
 
 use crate::handlers::audit::record;
-use crate::handlers::conversations::AuthedUser;
+use crate::handlers::management_login::ManagementAdministrator;
 
 use crate::handlers::complete::*;
 use crate::handlers::kevy_util::with_kevy;
@@ -30,7 +30,7 @@ pub struct CreateGroupRequest {
 }
 
 pub async fn create_group(
-    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<CreateGroupRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let name = req.name.trim().to_string();
@@ -45,7 +45,7 @@ pub async fn create_group(
 
 /// DELETE /api/admin/groups/{id} — 409 for a builtin group.
 pub async fn delete_group(
-    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
     super::audit::record_required(&operator.id, "group.delete.requested", &id.to_string(), "")?;
@@ -76,20 +76,36 @@ pub struct SetGroupPermissionsRequest {
 }
 
 pub async fn set_group_permissions(
-    _: crate::session::confirm::Confirmed,
-    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
-    axum::extract::Extension(crate::handlers::conversations::AuthedUser(actor)): axum::extract::Extension<
-        crate::handlers::conversations::AuthedUser,
-    >,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(id): Path<i64>,
     Json(req): Json<SetGroupPermissionsRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    // the group's members get these: only what the writer could grant
-    crate::handlers::grants::require_may_grant(&state, &actor, &req.permissions).await?;
-    let detail = req.permissions.join(",");
-    with_kevy(move |c| Ok(groups::set_permissions(c, id, &req.permissions)?))?;
-    record(&actor, "group.permissions_set", &id.to_string(), &detail);
-    Ok(StatusCode::NO_CONTENT)
+    edit_group(
+        &operator.id,
+        id,
+        "group.permissions_set",
+        &req.permissions.join(","),
+        groups::Edit::Permissions(&req.permissions),
+    )
+}
+
+fn edit_group(
+    actor: &str,
+    id: i64,
+    action: &str,
+    detail: &str,
+    edit: groups::Edit<'_>,
+) -> Result<StatusCode, StatusCode> {
+    let target = id.to_string();
+    super::audit::record_required(actor, &format!("{action}.requested"), &target, detail)?;
+    match with_kevy(|conn| Ok(groups::edit_mailbox_group(conn, id, edit)?))? {
+        groups::EditResult::Missing => Err(StatusCode::NOT_FOUND),
+        groups::EditResult::Protected => Err(StatusCode::FORBIDDEN),
+        groups::EditResult::Applied => {
+            record(actor, action, &target, detail);
+            Ok(StatusCode::NO_CONTENT)
+        }
+    }
 }
 
 pub async fn list_group_members(
@@ -110,44 +126,45 @@ pub struct AddGroupMemberRequest {
 }
 
 pub async fn add_group_member(
-    _: crate::session::confirm::Confirmed,
     axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
-    axum::extract::Extension(crate::handlers::conversations::AuthedUser(actor)): axum::extract::Extension<
-        crate::handlers::conversations::AuthedUser,
-    >,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(id): Path<i64>,
     Json(req): Json<AddGroupMemberRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    // a new member gets what the group carries: a grant
-    let carries = crate::handlers::grants::group_permissions(id)?;
-    crate::handlers::grants::require_may_grant(&state, &actor, &carries).await?;
-    let address = req.address;
-    let member = address.clone();
-    with_kevy(move |c| Ok(groups::add_member(c, id, &member)?))?;
-    record(&actor, "group.member_add", &id.to_string(), &address);
-    Ok(StatusCode::NO_CONTENT)
+    let address = req.address.trim().to_ascii_lowercase();
+    if !state
+        .core
+        .login_principal(&address)
+        .await
+        .map_err(crate::handlers::admin::map_err)?
+        .active
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    edit_group(
+        &operator.id,
+        id,
+        "group.member_add",
+        &address,
+        groups::Edit::Add(&address),
+    )
 }
 
 pub async fn remove_group_member(
-    _: crate::session::confirm::Confirmed,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path((id, address)): Path<(i64, String)>,
 ) -> Result<StatusCode, StatusCode> {
-    let member = address.clone();
-    with_kevy(move |c| Ok(groups::remove_member(c, id, &member)?))?;
-    record(&actor, "group.member_remove", &id.to_string(), &address);
-    Ok(StatusCode::NO_CONTENT)
+    edit_group(
+        &operator.id,
+        id,
+        "group.member_remove",
+        &address,
+        groups::Edit::Remove(&address),
+    )
 }
 
 pub async fn list_permissions() -> Json<serde_json::Value> {
-    Json(serde_json::json!({
-        "permissions": [
-            "mail.send", "mail.read", "mail.read_domain",
-            "admin.domains", "admin.accounts", "admin.aliases",
-            "admin.groups", "admin.queue", "admin.sieve",
-            "admin.impersonate", "internal.rpc",
-        ],
-    }))
+    Json(serde_json::json!({ "permissions": groups::MAILBOX_GRANTS }))
 }
 
 pub async fn list_email_groups() -> Result<Json<serde_json::Value>, StatusCode> {
@@ -179,7 +196,7 @@ pub struct CreateEmailGroupRequest {
 }
 
 pub async fn create_email_group(
-    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<CreateEmailGroupRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     create_distribution_group(&operator.id, req)
@@ -221,7 +238,7 @@ pub(crate) fn create_distribution_group(
 /// audit line (`email_group.soft_deleted`): the MCP tool comes through here.
 pub async fn delete_email_group(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::WebState>>,
-    Extension(operator): Extension<crate::handlers::management_login::ManagementAdministrator>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, StatusCode> {
     delete_distribution_group(&state, &operator.id, id).await

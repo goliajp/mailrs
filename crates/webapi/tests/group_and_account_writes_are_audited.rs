@@ -70,11 +70,6 @@ async fn group_and_account_writes_leave_one_row_each() {
     live.make_super(ADMIN);
     let token = live.login(ADMIN, "pw").await;
     live.confirm(&token, "pw").await;
-    let call = |method: Method, path: String, body: Option<Value>| {
-        let (live, token) = (&live, token.clone());
-        async move { live.call(method, &path, &token, body).await }
-    };
-
     let op = |method: Method, path: String, body: Option<Value>| {
         let (live, operator) = (&live, &operator);
         async move { operator.call(live, method, &path, body).await }
@@ -159,23 +154,23 @@ async fn group_and_account_writes_leave_one_row_each() {
     .await;
     assert_eq!(status, 200, "{pg}");
     let pid = pg["id"].as_i64().unwrap().to_string();
-    let (status, _) = call(
+    let (status, _) = op(
         Method::PUT,
         format!("/api/admin/groups/{pid}/permissions"),
-        Some(json!({ "permissions": ["admin.queue", "admin.sieve"] })),
+        Some(json!({ "permissions": ["mail.read", "mail.send"] })),
     )
     .await;
     assert_eq!(status, 204);
-    let (status, _) = call(
+    let (status, _) = op(
         Method::POST,
         format!("/api/admin/groups/{pid}/members"),
-        Some(json!({ "address": "c@example.test" })),
+        Some(json!({ "address": ADMIN })),
     )
     .await;
     assert_eq!(status, 204);
-    let (status, _) = call(
+    let (status, _) = op(
         Method::DELETE,
-        format!("/api/admin/groups/{pid}/members/c%40example.test"),
+        format!("/api/admin/groups/{pid}/members/admin%40example.test"),
         None,
     )
     .await;
@@ -192,13 +187,13 @@ async fn group_and_account_writes_leave_one_row_each() {
     assert_eq!(status, 204);
     one_by(&operator.id, "group.create", &pid, "ops");
     one_by(
-        ADMIN,
+        &operator.id,
         "group.permissions_set",
         &pid,
-        "admin.queue,admin.sieve",
+        "mail.read,mail.send",
     );
-    one_by(ADMIN, "group.member_add", &pid, "c@example.test");
-    one_by(ADMIN, "group.member_remove", &pid, "c@example.test");
+    one_by(&operator.id, "group.member_add", &pid, ADMIN);
+    one_by(&operator.id, "group.member_remove", &pid, ADMIN);
     one_by(ADMIN, "group.member_add", &pid, "d@example.test");
     one_by(ADMIN, "group.member_remove", &pid, "d@example.test");
     one_by(&operator.id, "group.delete", &pid, "");

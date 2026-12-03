@@ -208,3 +208,41 @@ fn deletion_preserves_corrupt_parents_and_their_children() {
         0
     );
 }
+
+#[test]
+fn managed_edits_can_remove_legacy_grants_without_spreading_them() {
+    let mut db = Connection::connect("mem://permission-group-management").unwrap();
+    group(&mut db, 4, &["admin.accounts"], &["Retired@Example.test"]);
+    let restricted = vec!["admin.accounts".to_string()];
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Add("new@example.test")).unwrap(),
+        EditResult::Protected
+    );
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Remove("retired@example.test")).unwrap(),
+        EditResult::Applied
+    );
+    assert!(group_members(&mut db, 4).unwrap().is_empty());
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Permissions(&restricted)).unwrap(),
+        EditResult::Applied
+    );
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Permissions(&[])).unwrap(),
+        EditResult::Applied
+    );
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Permissions(&restricted)).unwrap(),
+        EditResult::Protected
+    );
+    db.hset(
+        GROUPS_KEY.as_bytes(),
+        &[(b"4", br#"{"id":4,"is_builtin":true}"#)],
+    )
+    .unwrap();
+    assert_eq!(
+        edit_mailbox_group(&mut db, 4, Edit::Add("new@example.test")).unwrap(),
+        EditResult::Protected
+    );
+    assert!(group_members(&mut db, 4).unwrap().is_empty());
+}

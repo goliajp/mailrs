@@ -164,6 +164,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.groups.add': 'グループを追加',
   'admin.groups.added': 'グループ「{name}」を追加しました',
   'admin.groups.builtin': '組み込み',
+  'admin.groups.builtinReadOnly': '組み込みグループはシステムが管理します。',
   'admin.groups.custom': 'カスタム',
   'admin.groups.delete': 'グループを削除',
   'admin.groups.deleteConsequence':
@@ -172,6 +173,7 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.groups.empty': '権限グループはまだありません',
   'admin.groups.emptyHelp':
     '権限グループを使うと、複数のアカウントで同じ権限をまとめて持てます。グループを追加して権限を選び、メンバーを追加します',
+  'admin.groups.legacyGrants': 'メンバーを追加するには、旧バージョンの権限を解除してください。',
   'admin.groups.listName': '権限グループ一覧',
   'admin.groups.manage': '管理',
   'admin.groups.name': 'グループ名',

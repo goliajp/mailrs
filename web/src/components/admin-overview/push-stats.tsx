@@ -6,7 +6,9 @@ import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { AdminTable, AdminTableSkeleton } from '@/components/admin-page'
+import { MobileRecordList } from '@/components/admin-page/mobile-record-list'
 import { ActionButton } from '@/components/ui/form-controls'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { wireAdminPushStats } from '@/wire/endpoints/admin-push-stats'
@@ -48,46 +50,76 @@ export function PushStats() {
 
 function Body({ error, stats }: { error: Error | null; stats: AdminPushStats | null }) {
   const t = useT()
+  const mobile = useIsMobile()
   const [expanded, setExpanded] = useState<Channel | null>(null)
   if (error)
     return (
       <p className="text-danger text-sm">{t('admin.push.unreadable', { reason: error.message })}</p>
     )
   if (stats === null) return <AdminTableSkeleton cols={5} rows={3} />
+  const rows = CHANNELS.map((c) => ({ ...c, total: sum(stats.days.map((d) => d[c.key])) }))
+  const counts = totalColumns(t)
+  const detailCounts = counts.filter((column) => column.key !== 'sent')
+  const sentLabel = (row: { total: ChannelTotals }) => (
+    <span className="text-fg-muted text-xs">
+      {t('admin.push.sent')} {count(row.total.sent)}
+    </span>
+  )
   return (
     <>
       <p className="text-fg-muted mb-2 text-xs">{t('admin.push.note', { n: stats.accounts })}</p>
-      <AdminTable
-        columns={[
-          {
-            header: t('admin.push.channel'),
-            key: 'channel',
-            cell: (row) => (
-              <ActionButton
-                aria-expanded={expanded === row.key}
-                onClick={() => setExpanded(expanded === row.key ? null : row.key)}
-                type="button"
-                variant="disclosure"
-              >
-                <ChevronRight
-                  aria-hidden
-                  className={expanded === row.key ? 'size-4 rotate-90' : 'size-4'}
-                />
-                {t(row.label)}
-              </ActionButton>
-            ),
-          },
-          ...totalColumns(t),
-        ]}
-        detail={(row) =>
-          expanded === row.key ? (
-            <ChannelTable channel={row.key} label={t(row.label)} stats={stats} />
-          ) : null
-        }
-        label={t('admin.push.title', { n: DAYS })}
-        rowKey={(row) => row.key}
-        rows={CHANNELS.map((c) => ({ ...c, total: sum(stats.days.map((d) => d[c.key])) }))}
-      />
+      {mobile ? (
+        <MobileRecordList
+          columns={detailCounts}
+          detail={(row) => (
+            <MobileRecordList
+              columns={detailCounts}
+              label={t(row.label)}
+              rowKey={(day) => day.day}
+              rows={stats.days.map((d) => ({ day: d.day, total: d[row.key] }))}
+              status={sentLabel}
+              summary={(day) => dayLabel(day.day)}
+            />
+          )}
+          label={t('admin.push.title', { n: DAYS })}
+          rowKey={(row) => row.key}
+          rows={rows}
+          status={sentLabel}
+          summary={(row) => t(row.label)}
+        />
+      ) : (
+        <AdminTable
+          columns={[
+            {
+              header: t('admin.push.channel'),
+              key: 'channel',
+              cell: (row) => (
+                <ActionButton
+                  aria-expanded={expanded === row.key}
+                  onClick={() => setExpanded(expanded === row.key ? null : row.key)}
+                  type="button"
+                  variant="disclosure"
+                >
+                  <ChevronRight
+                    aria-hidden
+                    className={expanded === row.key ? 'size-4 rotate-90' : 'size-4'}
+                  />
+                  {t(row.label)}
+                </ActionButton>
+              ),
+            },
+            ...counts,
+          ]}
+          detail={(row) =>
+            expanded === row.key ? (
+              <ChannelTable channel={row.key} label={t(row.label)} stats={stats} />
+            ) : null
+          }
+          label={t('admin.push.title', { n: DAYS })}
+          rowKey={(row) => row.key}
+          rows={rows}
+        />
+      )}
     </>
   )
 }

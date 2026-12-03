@@ -261,92 +261,11 @@ pub fn delete(conn: &mut Connection, id: i64) -> KevyResult<bool> {
     Ok(true)
 }
 
-/// Change the child set only while the group row exists. On the network
-/// WATCH serializes the write against deletion of the parent row.
-fn write_group_set(
-    conn: &mut Connection,
-    id: i64,
-    key: &str,
-    values: &[&[u8]],
-    replace: bool,
-) -> KevyResult<()> {
-    let groups = GROUPS_KEY.as_bytes();
-    let field = id.to_string();
-    let key = key.as_bytes();
-    let check = |row: Option<Vec<u8>>| {
-        if row
-            .as_deref()
-            .and_then(parse_group)
-            .is_some_and(|g| g.id == id)
-        {
-            Ok(())
-        } else {
-            Err(kevy_client::KevyError::Protocol(format!(
-                "no permission group with ID {id}"
-            )))
-        }
-    };
-    if let Connection::Embedded(store) = conn {
-        return store.atomic_all_shards(|ctx| {
-            check(ctx.hget(groups, field.as_bytes())?)?;
-            if replace {
-                ctx.del(&[key]);
-            }
-            if !values.is_empty() {
-                ctx.sadd(key, values)?;
-            }
-            Ok(())
-        });
-    }
-    conn.watch(&[groups])?;
-    if let Err(error) = conn.hget(groups, field.as_bytes()).and_then(check) {
-        conn.unwatch()?;
-        return Err(error);
-    }
-    let mut tx = conn.multi()?;
-    if replace {
-        tx.queue(&[b"DEL", key])?;
-    }
-    if !values.is_empty() {
-        let mut insert = vec![b"SADD".as_slice(), key];
-        insert.extend_from_slice(values);
-        tx.queue(&insert)?;
-    }
-    let mut replies = tx.exec_watched_typed()?.ok_or_else(|| {
-        kevy_client::KevyError::Protocol("permission groups changed during update; retry".into())
-    })?;
-    while replies.remaining() > 0 {
-        replies.next_int()?;
-    }
-    Ok(())
-}
-
-/// Replace a group's permissions.
-pub fn set_permissions(conn: &mut Connection, id: i64, permissions: &[String]) -> KevyResult<()> {
-    let values: Vec<&[u8]> = permissions.iter().map(|s| s.as_bytes()).collect();
-    write_group_set(conn, id, &permissions_key(id), &values, true)
-}
-
-pub fn add_member(conn: &mut Connection, id: i64, address: &str) -> KevyResult<()> {
-    let canonical = address.trim().to_ascii_lowercase();
-    write_group_set(conn, id, &members_key(id), &[canonical.as_bytes()], false)
-}
-
-pub fn remove_member(conn: &mut Connection, id: i64, address: &str) -> KevyResult<()> {
-    let key = members_key(id);
-    let canonical = address.trim().to_ascii_lowercase();
-    let stored = conn.smembers(key.as_bytes())?;
-    // Older writers preserved case. Remove all spellings that currently grant access.
-    let mut variants = vec![canonical.as_bytes()];
-    variants.extend(
-        stored
-            .iter()
-            .map(Vec::as_slice)
-            .filter(|v| *v != canonical.as_bytes() && v.eq_ignore_ascii_case(canonical.as_bytes())),
-    );
-    conn.srem(key.as_bytes(), &variants)?;
-    Ok(())
-}
+mod edit;
+pub use edit::{
+    Edit, EditResult, MAILBOX_GRANTS, add_member, edit_mailbox_group, remove_member,
+    set_permissions,
+};
 
 #[cfg(test)]
 mod tests;

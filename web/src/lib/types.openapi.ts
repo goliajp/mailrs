@@ -1581,7 +1581,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all available permission strings */
+        /** List assignable mailbox group permissions */
         get: operations["getAllPermissions"];
         put?: never;
         post?: never;
@@ -13192,6 +13192,34 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Current administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, CSRF token and editable mailbox grants required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group or requested mailbox missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot record audit intent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setGroupPermissionsPost: {
@@ -13216,15 +13244,22 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No valid session; empty body */
+            /** @description Current administrator session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Instance scope, CSRF token and editable mailbox grants required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group or requested mailbox missing */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13239,6 +13274,13 @@ export interface operations {
             };
             /** @description Internal error (kevy unreachable); empty body */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot record audit intent */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13306,6 +13348,34 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Current administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, CSRF token and editable mailbox grants required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group or requested mailbox missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot record audit intent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     removeGroupMember: {
@@ -13322,6 +13392,34 @@ export interface operations {
         responses: {
             /** @description Done; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Current administrator session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, CSRF token and editable mailbox grants required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group or requested mailbox missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot record audit intent */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13347,17 +13445,8 @@ export interface operations {
                     "application/json": {
                         /**
                          * @example [
-                         *       "mail.send",
                          *       "mail.read",
-                         *       "mail.read_domain",
-                         *       "admin.domains",
-                         *       "admin.accounts",
-                         *       "admin.aliases",
-                         *       "admin.groups",
-                         *       "admin.queue",
-                         *       "admin.sieve",
-                         *       "admin.impersonate",
-                         *       "internal.rpc"
+                         *       "mail.send"
                          *     ]
                          */
                         permissions: string[];

@@ -160,6 +160,7 @@ export const adminEn = {
   'admin.groups.add': 'Add group',
   'admin.groups.added': 'Group "{name}" added',
   'admin.groups.builtin': 'Built-in',
+  'admin.groups.builtinReadOnly': 'The system manages this built-in group.',
   'admin.groups.custom': 'Custom',
   'admin.groups.delete': 'Delete group',
   'admin.groups.deleteConsequence':
@@ -168,6 +169,7 @@ export const adminEn = {
   'admin.groups.empty': 'No permission groups yet',
   'admin.groups.emptyHelp':
     'A permission group lets several accounts share a set of permissions. Add a group, tick its permissions, then add its members',
+  'admin.groups.legacyGrants': 'Remove legacy permissions before adding members to this group.',
   'admin.groups.listName': 'the permission group list',
   'admin.groups.manage': 'Manage',
   'admin.groups.name': 'Group name',

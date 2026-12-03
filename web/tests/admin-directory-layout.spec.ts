@@ -444,9 +444,16 @@ for (const { width, mailbox } of [
         : route.fulfill({ status: 503, json: { error: 'unavailable' } })
     })
     await page.goto('/admin/overview')
-    const report = page.getByRole('table', { name: '推送通知，最近 14 天' })
-    await expect(report.getByRole('button')).toHaveCount(3)
-    await expect(report.getByRole('cell', { name: '1,134', exact: true })).toHaveCount(3)
+    const report = page.getByRole(width === 390 ? 'list' : 'table', {
+      name: '推送通知，最近 14 天',
+      exact: true,
+    })
+    if (width === 390) {
+      await expect(report.locator(':scope > li')).toHaveCount(3)
+    } else {
+      await expect(report.getByRole('button')).toHaveCount(3)
+      await expect(report.getByRole('cell', { name: '1,134', exact: true })).toHaveCount(3)
+    }
     const incoming = await page.getByRole('region', { name: '收信', exact: true }).boundingBox()
     const outgoing = await page.getByRole('region', { name: '发信', exact: true }).boundingBox()
     if (width === 2160 && !mailbox) {
@@ -459,6 +466,26 @@ for (const { width, mailbox } of [
     else expect(outgoing!.y).toBeGreaterThan(incoming!.y)
     await expect(page.getByText('mail.send.agent_key')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('overview.png') })
+    if (width === 390) {
+      await report.locator('summary').filter({ hasText: '浏览器（Web Push）' }).first().click()
+      const days = report.getByRole('list', { name: '浏览器（Web Push）', exact: true })
+      await expect(days.locator(':scope > li')).toHaveCount(14)
+      await expect(
+        report.getByText('1,134', { exact: true }).filter({ visible: true })
+      ).toHaveCount(1)
+      await days.locator('summary').filter({ hasText: '12-03' }).click()
+      await expect(days.getByText('68', { exact: true })).toBeVisible()
+      await expect(
+        page.getByRole('region', { name: '最近的改动' }).getByText('mail.send.agent_key')
+      ).toBeVisible()
+      await page.getByText('mail.send.agent_key').click()
+      await expect(page.getByText('relay@example.test')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width
+      )
+      await page.screenshot({ path: testInfo.outputPath('daily-detail.png') })
+      return
+    }
     await report.getByRole('button', { name: '浏览器（Web Push）' }).click()
     const detail = page.getByRole('table', { name: '浏览器（Web Push）', exact: true })
     await expect(detail.getByRole('rowheader')).toHaveCount(14)
@@ -725,5 +752,71 @@ for (const width of [390, 2160]) {
     await page.getByLabel('组名', { exact: true }).press('Enter')
     await expect(page.getByText('support@example.test', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '添加邮件组' })).toBeVisible()
+  })
+}
+
+for (const width of [390, 2160]) {
+  test(`instance administrator creates a permission group without a mailbox at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 })
+    await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+    const groups = [{ id: 3, name: '旧权限组', description: '', is_builtin: false }]
+    let permissions = ['admin.accounts']
+    await page.route('**/api/**', (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/api/auth/me') return route.fulfill({ status: 401, json: {} })
+      if (path === '/api/management/session')
+        return route.fulfill({
+          json: {
+            id: 'operator',
+            username: 'operator',
+            scope: { kind: 'instance' },
+            csrf_token: 'proof',
+          },
+        })
+      if (request.method() !== 'GET') expect(request.headers()['x-mailrs-admin-csrf']).toBe('proof')
+      if (path === '/api/admin/groups') {
+        if (request.method() === 'POST') {
+          expect(request.postDataJSON()).toEqual({ name: '支持团队', description: '' })
+          const group = { ...request.postDataJSON(), id: 4, is_builtin: false }
+          groups.push(group)
+          return route.fulfill({ json: group })
+        }
+        return route.fulfill({ json: { items: groups } })
+      }
+      if (path === '/api/admin/groups/3/permissions') {
+        if (request.method() === 'PUT') {
+          permissions = request.postDataJSON().permissions
+          return route.fulfill({ status: 204 })
+        }
+        return route.fulfill({ json: { permissions } })
+      }
+      if (path === '/api/admin/permissions')
+        return route.fulfill({ json: { permissions: ['mail.read', 'mail.send'] } })
+      if (path === '/api/admin/groups/3/members') return route.fulfill({ json: { members: [] } })
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/admin/groups')
+    await page.getByRole('button', { name: '添加权限组' }).click()
+    await page.getByLabel('组名', { exact: true }).fill('支持团队')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('permission-group-form.png') })
+    await page.getByLabel('组名', { exact: true }).press('Enter')
+    await expect(page.getByText('支持团队', { exact: true })).toBeVisible()
+    await page
+      .getByRole('row')
+      .filter({ hasText: '旧权限组' })
+      .getByRole('button', { name: '管理' })
+      .click()
+    await expect(page.getByRole('button', { name: '添加成员' })).toHaveCount(0)
+    const legacyGrant = page.getByLabel('admin.accounts', { exact: true })
+    await expect(legacyGrant).toBeChecked()
+    await legacyGrant.click()
+    await expect(page.getByRole('button', { name: '添加成员' })).toBeVisible()
+    await expect(page.getByLabel('admin.accounts', { exact: true })).toHaveCount(0)
   })
 }

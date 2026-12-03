@@ -86,26 +86,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
             format!("/api/admin/accounts/{OTHER}/overrides"),
             empty.clone(),
         ),
-        (
-            Method::PUT,
-            "/api/admin/groups/999/permissions".into(),
-            empty.clone(),
-        ),
-        (
-            Method::POST,
-            "/api/admin/groups/999/permissions".into(),
-            empty.clone(),
-        ),
-        (
-            Method::POST,
-            "/api/admin/groups/999/members".into(),
-            empty.clone(),
-        ),
-        (
-            Method::DELETE,
-            "/api/admin/groups/999/members/a%40example.test".into(),
-            None,
-        ),
     ]
 }
 
@@ -167,6 +147,26 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     // 1. without a confirmation every listed operation is refused, saying why
     let admin = live.login(ADMIN, PW).await;
     let group_writes: Vec<(Method, String, Option<Value>)> = vec![
+        (
+            Method::PUT,
+            "/api/admin/groups/999/permissions".into(),
+            Some(json!({})),
+        ),
+        (
+            Method::POST,
+            "/api/admin/groups/999/permissions".into(),
+            Some(json!({})),
+        ),
+        (
+            Method::POST,
+            "/api/admin/groups/999/members".into(),
+            Some(json!({})),
+        ),
+        (
+            Method::DELETE,
+            "/api/admin/groups/999/members/a%40example.test".into(),
+            None,
+        ),
         (Method::POST, "/api/admin/groups".into(), Some(json!({}))),
         (Method::DELETE, "/api/admin/groups/999".into(), None),
         (

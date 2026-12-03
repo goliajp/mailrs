@@ -36,6 +36,7 @@ export const ManagementRoleContext = createContext<'domains' | 'instance' | null
 export const managementPages = [
   '/admin/accounts',
   '/admin/email-groups',
+  '/admin/groups',
   '/admin/domains',
   '/admin/aliases',
   '/admin/administrators',

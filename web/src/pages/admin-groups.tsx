@@ -14,8 +14,12 @@ import {
   type Column,
   ConfirmAction,
 } from '@/components/admin-page'
+import {
+  DirectoryField,
+  DirectoryFields,
+  DirectoryForm,
+} from '@/components/admin-page/directory-form'
 import { ActionButton, TextField } from '@/components/ui/form-controls'
-import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -177,26 +181,31 @@ export function AdminGroups() {
       title={t('admin.permissionGroups')}
     >
       {adding && (
-        <Panel className="mb-4 space-y-2">
-          <TextField
-            aria-label={t('admin.groups.name')}
-            autoFocus
-            className="w-full"
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder={t('admin.groups.name')}
-            value={form.name}
-          />
-          <TextField
-            aria-label={t('admin.col.description')}
-            className="w-full"
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder={t('admin.col.description')}
-            value={form.description}
-          />
+        <DirectoryForm
+          onSubmit={(event) => {
+            event.preventDefault()
+            handleAdd()
+          }}
+        >
+          <DirectoryFields>
+            <DirectoryField label={t('admin.groups.name')}>
+              <TextField
+                autoFocus
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                value={form.name}
+              />
+            </DirectoryField>
+            <DirectoryField label={t('admin.col.description')}>
+              <TextField
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                value={form.description}
+              />
+            </DirectoryField>
+          </DirectoryFields>
           <div className="flex gap-2">
             <ActionButton
               disabled={!form.name.trim() || addGroup.isPending}
-              onClick={handleAdd}
+              type="submit"
               variant="primary"
             >
               {t(pendingLabel(addGroup.isPending, 'admin.saving', 'admin.save'))}
@@ -206,12 +215,13 @@ export function AdminGroups() {
                 setForm(EMPTY_FORM)
                 setAdding(false)
               }}
+              type="button"
               variant="secondary"
             >
               {t('common.cancel')}
             </ActionButton>
           </div>
-        </Panel>
+        </DirectoryForm>
       )}
 
       {renderList()}

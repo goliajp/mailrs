@@ -435,19 +435,4 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/audit/messages/{uid}/raw",
             get(handlers::complete::audit_message_raw),
         )
-        .route(
-            // Same story: the page saves with PUT, this lane took POST
-            // only, so a group's permissions could never be saved.
-            "/api/admin/groups/{id}/permissions",
-            axum::routing::put(handlers::complete::set_group_permissions)
-                .post(handlers::complete::set_group_permissions),
-        )
-        .route(
-            "/api/admin/groups/{id}/members",
-            post(handlers::complete::add_group_member),
-        )
-        .route(
-            "/api/admin/groups/{id}/members/{address}",
-            delete(handlers::complete::remove_group_member),
-        )
 }

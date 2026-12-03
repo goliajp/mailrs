@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { AdminTable, AdminTableSkeleton } from '@/components/admin-page'
+import { AdminTableSkeleton } from '@/components/admin-page'
+import { ResponsiveAdminTable } from '@/components/admin-page/responsive-admin-table'
 import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -63,7 +64,7 @@ function Rows({ error, rows }: { error: Error | null; rows: AuditEntry[] }) {
     )
   if (rows.length === 0) return <p className="text-fg-muted text-sm">{t('admin.recent.empty')}</p>
   return (
-    <AdminTable
+    <ResponsiveAdminTable
       columns={[
         { header: t('admin.audit.action'), key: 'action', cell: (e) => e.action },
         { header: t('admin.aliases.target'), key: 'target', cell: (e) => e.target },
@@ -80,6 +81,9 @@ function Rows({ error, rows }: { error: Error | null; rows: AuditEntry[] }) {
       label={t('admin.recent.title')}
       rowKey={(e) => String(e.id)}
       rows={rows}
+      status={(row) => ago(row.timestamp, t)}
+      summary={(row) => <span className="break-all">{row.action}</span>}
+      summaryKeys={['action', 'time']}
     />
   )
 }

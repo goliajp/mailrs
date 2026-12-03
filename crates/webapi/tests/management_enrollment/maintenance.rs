@@ -87,6 +87,16 @@ pub(super) async fn check(
     for (method, path) in [
         (reqwest::Method::POST, "/api/admin/groups"),
         (reqwest::Method::DELETE, "/api/admin/groups/999999"),
+        (reqwest::Method::PUT, "/api/admin/groups/999999/permissions"),
+        (
+            reqwest::Method::POST,
+            "/api/admin/groups/999999/permissions",
+        ),
+        (reqwest::Method::POST, "/api/admin/groups/999999/members"),
+        (
+            reqwest::Method::DELETE,
+            "/api/admin/groups/999999/members/test",
+        ),
         (reqwest::Method::POST, "/api/admin/email-groups"),
         (reqwest::Method::DELETE, "/api/admin/email-groups/999999"),
         (
@@ -103,7 +113,7 @@ pub(super) async fn check(
                 .header("cookie", cookie)
                 .header("origin", origin)
                 .header("x-mailrs-admin-csrf", csrf)
-                .json(&serde_json::json!({"address":"group@example.test","name":"Group","domain":"example.test"}))
+                .json(&serde_json::json!({"address":"quota@east.test","name":"Group","domain":"east.test","permissions":[]}))
                 .send()
         };
         assert_eq!(

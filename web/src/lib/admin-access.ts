@@ -11,7 +11,6 @@ import { isManagementPage } from './management-pages'
 type Need = 'any-admin' | 'super' | `admin.${string}`
 
 export const PAGE_NEED: Record<string, Need> = {
-  '/admin/groups': 'admin.groups',
   '/admin/mail-audit': 'super',
 }
 

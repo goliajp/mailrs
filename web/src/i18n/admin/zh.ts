@@ -153,6 +153,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.groups.add': '添加权限组',
   'admin.groups.added': '已添加权限组“{name}”',
   'admin.groups.builtin': '内置',
+  'admin.groups.builtinReadOnly': '内置权限组由系统管理。',
   'admin.groups.custom': '自定义',
   'admin.groups.delete': '删除权限组',
   'admin.groups.deleteConsequence':
@@ -160,6 +161,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.groups.deleted': '权限组已删除',
   'admin.groups.empty': '还没有权限组',
   'admin.groups.emptyHelp': '权限组让多个账号共用一组权限。先添加一个组，勾选权限，再加入成员',
+  'admin.groups.legacyGrants': '此组含有旧版权限。移除这些权限后才能添加成员。',
   'admin.groups.listName': '权限组列表',
   'admin.groups.manage': '管理',
   'admin.groups.name': '组名',

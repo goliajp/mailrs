@@ -3893,8 +3893,25 @@
         "responses": {
           "204": {
             "description": "Stored; empty body"
+          },
+          "401": {
+            "description": "Current administrator session required"
+          },
+          "403": {
+            "description": "Instance scope, CSRF token and editable mailbox grants required"
+          },
+          "404": {
+            "description": "Group or requested mailbox missing"
+          },
+          "503": {
+            "description": "Cannot record audit intent"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "setGroupPermissionsPost",
@@ -3935,12 +3952,23 @@
             "description": "Internal error (kevy unreachable); empty body"
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Current administrator session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Instance scope, CSRF token and editable mailbox grants required"
+          },
+          "404": {
+            "description": "Group or requested mailbox missing"
+          },
+          "503": {
+            "description": "Cannot record audit intent"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/groups/{id}/members": {
@@ -4026,8 +4054,25 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Current administrator session required"
+          },
+          "403": {
+            "description": "Instance scope, CSRF token and editable mailbox grants required"
+          },
+          "404": {
+            "description": "Group or requested mailbox missing"
+          },
+          "503": {
+            "description": "Cannot record audit intent"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/groups/{id}/members/{address}": {
@@ -4059,14 +4104,31 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Current administrator session required"
+          },
+          "403": {
+            "description": "Instance scope, CSRF token and editable mailbox grants required"
+          },
+          "404": {
+            "description": "Group or requested mailbox missing"
+          },
+          "503": {
+            "description": "Cannot record audit intent"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/permissions": {
       "get": {
         "operationId": "getAllPermissions",
-        "summary": "List all available permission strings",
+        "summary": "List assignable mailbox group permissions",
         "tags": [
           "Admin Groups"
         ],
@@ -4087,17 +4149,8 @@
                         "type": "string"
                       },
                       "example": [
-                        "mail.send",
                         "mail.read",
-                        "mail.read_domain",
-                        "admin.domains",
-                        "admin.accounts",
-                        "admin.aliases",
-                        "admin.groups",
-                        "admin.queue",
-                        "admin.sieve",
-                        "admin.impersonate",
-                        "internal.rpc"
+                        "mail.send"
                       ]
                     }
                   }

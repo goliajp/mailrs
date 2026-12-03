@@ -79,8 +79,14 @@ export function GroupDetail({ group }: { group: GroupInfo }) {
     return <AdminTableSkeleton cols={2} rows={2} />
   }
   const allPermissions = [...new Set([...catalog.data, ...permissions])]
+  const restricted = permissions.some((perm) => !catalog.data.includes(perm))
   return (
     <div className="space-y-4">
+      {group.is_builtin || restricted ? (
+        <p className="text-fg-secondary text-sm">
+          {t(group.is_builtin ? 'admin.groups.builtinReadOnly' : 'admin.groups.legacyGrants')}
+        </p>
+      ) : null}
       <div>
         <h4 className="text-fg-secondary mb-2 text-xs font-medium">
           {t('admin.groups.permissions')}
@@ -93,7 +99,7 @@ export function GroupDetail({ group }: { group: GroupInfo }) {
             >
               <ChoiceField
                 checked={permissions.includes(perm)}
-                disabled={updatePermissions.isPending}
+                disabled={group.is_builtin || updatePermissions.isPending}
                 onChange={(e) => handleTogglePermission(perm, e.target.checked)}
                 type="checkbox"
               />
@@ -108,6 +114,8 @@ export function GroupDetail({ group }: { group: GroupInfo }) {
 
       <MemberEditor
         adding={addMember.isPending}
+        canAdd={!group.is_builtin && !restricted}
+        canRemove={!group.is_builtin}
         draft={newMember}
         empty={t('admin.groups.noMembers')}
         members={members}

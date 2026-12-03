@@ -490,11 +490,17 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         )
         .route(
             "/api/admin/groups/{id}/permissions",
-            get(handlers::complete::get_group_permissions),
+            get(handlers::complete::get_group_permissions)
+                .put(handlers::complete::set_group_permissions)
+                .post(handlers::complete::set_group_permissions),
         )
         .route(
             "/api/admin/groups/{id}/members",
-            get(handlers::complete::list_group_members),
+            get(handlers::complete::list_group_members).post(handlers::complete::add_group_member),
+        )
+        .route(
+            "/api/admin/groups/{id}/members/{address}",
+            delete(handlers::complete::remove_group_member),
         )
         .route(
             "/api/admin/permissions",

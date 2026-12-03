@@ -119,34 +119,34 @@ async fn admins_cannot_reach_past_what_they_hold() {
     let perms = format!("/api/admin/groups/{id}/permissions");
     let members = format!("/api/admin/groups/{id}/members");
     let grant = |p: &str| Some(json!({ "permissions": [p] }));
-    assert_eq!(
-        call(GRP, Method::PUT, perms.clone(), grant("admin.accounts")).await,
-        403
-    );
-    assert_eq!(
-        call(GRP, Method::PUT, perms.clone(), grant("mail.read")).await,
-        403,
-        "not held"
-    );
-    assert_eq!(
-        call(
-            GRP,
-            Method::PUT,
-            perms.clone(),
-            Some(json!({ "permissions": [] }))
-        )
-        .await,
-        204,
-        "control"
-    );
-    assert_eq!(
-        call(SUPER, Method::PUT, perms.clone(), grant("admin.accounts")).await,
-        204,
-        "control"
-    );
     let add = |a: &str| Some(json!({ "address": a }));
     assert_eq!(
-        call(GRP, Method::POST, members.clone(), add(GRP)).await,
+        call(GRP, Method::PUT, perms.clone(), grant("mail.read")).await,
+        401
+    );
+    assert_eq!(
+        call(SUPER, Method::POST, members.clone(), add(PLAIN)).await,
+        401
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::PUT, &perms, grant("admin.accounts"))
+            .await
+            .0,
+        403
+    );
+    // Pre-v3 grants may be removed, but never assigned to another mailbox.
+    mailrs_core_sidestate::families::permission_groups::set_permissions(
+        &mut kevy_client::Connection::connect(&url).unwrap(),
+        id,
+        &["admin.accounts".into()],
+    )
+    .unwrap();
+    assert_eq!(
+        operator
+            .call(&live, Method::POST, &members, add(GRP))
+            .await
+            .0,
         403
     );
 
@@ -175,9 +175,25 @@ async fn admins_cannot_reach_past_what_they_hold() {
         "admin.groups joined an admin.accounts group"
     );
     assert_eq!(
-        call(SUPER, Method::POST, members, add(PLAIN)).await,
-        204,
-        "control"
+        operator
+            .call(&live, Method::PUT, &perms, grant("mail.read"))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::POST, &members, add(PLAIN))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::PUT, &perms, grant("admin.accounts"))
+            .await
+            .0,
+        403
     );
 
     // creating an account makes no super administrator, whatever is asked
