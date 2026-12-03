@@ -31,11 +31,6 @@ async fn only_admin_accounts_changes_an_account() {
     let writes = [
         (
             Method::POST,
-            format!("{alice}/quota"),
-            Some(json!({ "quota_bytes": 1024 })),
-        ),
-        (
-            Method::POST,
             format!("{alice}/password"),
             Some(json!({ "password": "a long new passphrase" })),
         ),
@@ -72,16 +67,15 @@ async fn only_admin_accounts_changes_an_account() {
         "{refused:?}"
     );
 
-    let (status, _) = live
-        .call(
-            Method::POST,
-            &format!("{alice}/quota"),
-            &accounts,
-            Some(json!({ "quota_bytes": 1024 })),
-        )
-        .await;
-    assert!(
-        (200..300).contains(&status),
-        "admin.accounts: quota {status}"
-    );
+    for cookie in [&accounts, &queue] {
+        for method in [Method::GET, Method::POST] {
+            let body = (method == Method::POST).then(|| json!({ "quota_bytes": 1024 }));
+            assert_eq!(
+                live.call(method, &format!("{alice}/quota"), cookie, body)
+                    .await
+                    .0,
+                401
+            );
+        }
+    }
 }

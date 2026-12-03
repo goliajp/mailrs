@@ -91,6 +91,12 @@ impl Client {
         self.put_authed_json(path, req, "update_account").await
     }
 
+    /// Read the public quota projection without fetching credentials.
+    pub async fn get_quota(&self, address: &str) -> ApiResult<method::admin::GetQuotaResponse> {
+        let path = format!("/v1/admin/accounts/{}/quota", Self::enc(address));
+        self.get_authed(path, "get_quota").await
+    }
+
     /// POST /v1/admin/accounts/{address}/quota
     pub async fn set_quota(
         &self,

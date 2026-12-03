@@ -2927,9 +2927,20 @@
             }
           },
           "404": {
-            "description": "Account not found"
+            "description": "Mailbox not found"
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Outside delegated scope or invalid management request proof"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "setQuota",
@@ -2960,8 +2971,25 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Outside delegated scope or invalid management request proof"
+          },
+          "404": {
+            "description": "Mailbox not found"
+          },
+          "422": {
+            "description": "Quota below the unlimited sentinel (-1)"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/sieve": {
@@ -21229,6 +21257,8 @@
         "properties": {
           "quota_bytes": {
             "type": "integer",
+            "minimum": -1,
+            "description": "Maximum stored bytes. Zero and -1 disable the limit.",
             "format": "int64"
           }
         },

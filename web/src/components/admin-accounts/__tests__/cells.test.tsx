@@ -116,7 +116,7 @@ describe('admin account cells', () => {
     expect(quotaLabel(null, 'Unlimited')).toBe('—')
     expect(quotaLabel(undefined, 'Unlimited')).toBe('—')
     expect(quotaLabel(-1, 'Unlimited')).toBe('Unlimited')
-    expect(quotaLabel(0, 'Unlimited')).toBe('0 B')
+    expect(quotaLabel(0, 'Unlimited')).toBe('Unlimited')
   })
 
   it('shows a dash when the account has no quota to read', async () => {

@@ -104,6 +104,23 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         pg.set_quota(ALICE, &req).await,
         &[],
     );
+    d.both(
+        "get_quota",
+        fc.get_quota(ALICE).await,
+        pg.get_quota(ALICE).await,
+        &[],
+    );
+    for core in [fc, pg] {
+        assert_eq!(core.get_quota(ALICE).await.unwrap().quota_bytes, 1 << 30);
+    }
+    let missing = "unused-quota@example.test";
+    for (core, url) in [(fc, FASTCORE_KEVY), (pg, PG_CORE_KEVY)] {
+        let err = core.set_quota(missing, &req).await.unwrap_err();
+        assert_eq!(err.status_code(), 404);
+        let mut db = kevy_client::Connection::connect(url).unwrap();
+        let key = mailrs_core_sidestate::keys::quota::limit_key(missing);
+        assert_eq!(db.get(key.as_bytes()).unwrap(), None);
+    }
     let req = UpdateRecoveryEmailRequest {
         recovery_email: "alice@elsewhere.test".into(),
     };

@@ -9807,7 +9807,10 @@ export interface components {
             quota_bytes: number;
         };
         SetQuotaRequest: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Maximum stored bytes. Zero and -1 disable the limit.
+             */
             quota_bytes: number;
         };
         SieveResponse: {
@@ -12256,7 +12259,21 @@ export interface operations {
                     "application/json": components["schemas"]["QuotaResponse"];
                 };
             };
-            /** @description Account not found */
+            /** @description Management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside delegated scope or invalid management request proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12282,6 +12299,34 @@ export interface operations {
         responses: {
             /** @description Done; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside delegated scope or invalid management request proof */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota below the unlimited sentinel (-1) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

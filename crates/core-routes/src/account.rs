@@ -282,13 +282,48 @@ pub async fn update_account<S: AccountStore>(
     .await
 }
 
-/// POST /v1/admin/accounts/{address}/quota — the limit the receiver
-/// enforces, in the shared store, and the figure the account shows.
+// Resolve an actual mailbox before reading or writing shared quota state.
+async fn mailbox_quota<S: AccountStore>(
+    state: &S,
+    address: &str,
+) -> Result<adm::GetQuotaResponse, Response> {
+    match state.receive_only(address).await {
+        Ok(true) => return Err(StatusCode::NOT_FOUND.into_response()),
+        Err(e) => return Err(failed(e, address)),
+        Ok(false) => {}
+    }
+    match state.account(address).await {
+        Ok(Some(a)) => Ok(adm::GetQuotaResponse {
+            quota_bytes: a.public.quota_bytes,
+        }),
+        Ok(None) => Err(StatusCode::NOT_FOUND.into_response()),
+        Err(e) => Err(failed(e, address)),
+    }
+}
+
+pub async fn get_quota<S: AccountStore>(
+    State(state): State<Arc<S>>,
+    Path(address): Path<String>,
+) -> Response {
+    match mailbox_quota(&*state, &address.to_ascii_lowercase()).await {
+        Ok(quota) => Json(quota).into_response(),
+        Err(response) => response,
+    }
+}
+
+/// Update the limit enforced by the receiver and the quota displayed by the directory.
 pub async fn set_quota<S: AccountStore>(
     State(state): State<Arc<S>>,
     Path(address): Path<String>,
     Json(req): Json<adm::SetQuotaRequest>,
 ) -> Response {
+    if req.quota_bytes < -1 {
+        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+    }
+    let address = address.to_ascii_lowercase();
+    if let Err(response) = mailbox_quota(&*state, &address).await {
+        return response;
+    }
     if let Err(code) = on_net(&*state, |c| {
         quota_limits::set_limit(c, &address, req.quota_bytes)
     }) {

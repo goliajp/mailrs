@@ -143,7 +143,7 @@ pub struct AddAliasRequest {
 
 /// A domain operator controls routing inside their delegated domains. An
 /// instance operator can approve a destination outside that boundary.
-fn alias_scope(actor: &ManagementAdministrator, address: &str) -> Result<(), StatusCode> {
+fn directory_address_scope(actor: &ManagementAdministrator, address: &str) -> Result<(), StatusCode> {
     let (local, domain) = address.split_once('@').ok_or(StatusCode::BAD_REQUEST)?;
     if address.trim() != address
         || domain.is_empty()
@@ -169,11 +169,11 @@ pub async fn add_alias(
     Json(req): Json<AddAliasRequest>,
 ) -> Result<Json<serde_json::Value>, axum::response::Response> {
     use axum::response::IntoResponse;
-    alias_scope(&actor, &req.source_address).map_err(IntoResponse::into_response)?;
+    directory_address_scope(&actor, &req.source_address).map_err(IntoResponse::into_response)?;
     if req.target_address.starts_with('@') {
         return Err(StatusCode::BAD_REQUEST.into_response());
     }
-    alias_scope(&actor, &req.target_address).map_err(IntoResponse::into_response)?;
+    directory_address_scope(&actor, &req.target_address).map_err(IntoResponse::into_response)?;
     super::audit::record_required(
         &actor.id,
         "alias.create.requested",
@@ -204,7 +204,7 @@ pub async fn remove_alias(
 ) -> Result<StatusCode, StatusCode> {
     // An instance operator can remove a malformed historical row by its exact ID.
     if actor.scope != mailrs_core_api::management::ManagementScope::Instance {
-        alias_scope(&actor, &source)?;
+        directory_address_scope(&actor, &source)?;
     }
     super::audit::record_required(&actor.id, "alias.delete.requested", &source, "")?;
     delete_alias(&state, &source).await?;

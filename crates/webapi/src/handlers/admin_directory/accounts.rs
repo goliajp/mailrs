@@ -197,17 +197,16 @@ pub async fn update_account(
 /// read from fastcore, which holds the account. 404 for no such account.
 pub async fn get_account_quota(
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
 ) -> Result<Json<wire::GetQuotaResponse>, StatusCode> {
-    let acc = state
+    super::directory_address_scope(&operator, &address)?;
+    state
         .core
-        .get_account_with_hash(&address)
+        .get_quota(&address)
         .await
-        .map_err(map_err)?;
-    Ok(Json(wire::GetQuotaResponse {
-        quota_bytes: acc.public.quota_bytes,
-    }))
+        .map(Json)
+        .map_err(map_err)
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -219,11 +218,21 @@ pub struct SetQuotaRequest {
 /// fastcore RPC. `-1` sentinel means unlimited.
 pub async fn set_account_quota(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<SetQuotaRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
+    super::directory_address_scope(&operator, &address)?;
+    let address = address.to_ascii_lowercase();
+    if req.quota_bytes < -1 {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    crate::handlers::audit::record_required(
+        &operator.id,
+        "account.quota.requested",
+        &address,
+        &req.quota_bytes.to_string(),
+    )?;
     let wire_req = wire::SetQuotaRequest {
         quota_bytes: req.quota_bytes,
     };
@@ -233,7 +242,7 @@ pub async fn set_account_quota(
         .await
         .map_err(map_err)?;
     crate::handlers::audit::record(
-        &actor,
+        &operator.id,
         "account.quota",
         &address,
         &format!("{} bytes", req.quota_bytes),

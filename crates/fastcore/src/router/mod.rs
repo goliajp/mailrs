@@ -220,7 +220,8 @@ pub fn build_router_with_secret(state: Arc<FastcoreState>, secret: String) -> Ro
         )
         .route(
             adm::PATH_SET_QUOTA,
-            post(mailrs_core_routes::account::set_quota::<FastcoreState>),
+            get(mailrs_core_routes::account::get_quota::<FastcoreState>)
+                .post(mailrs_core_routes::account::set_quota::<FastcoreState>),
         )
         .route(
             adm::PATH_UPDATE_RECOVERY_EMAIL,

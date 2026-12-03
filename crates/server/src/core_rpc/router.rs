@@ -273,7 +273,8 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
         )
         .route(
             adm_paths::PATH_SET_QUOTA,
-            post(mailrs_core_routes::account::set_quota::<CoreRpcState>),
+            get(mailrs_core_routes::account::get_quota::<CoreRpcState>)
+                .post(mailrs_core_routes::account::set_quota::<CoreRpcState>),
         )
         .route(
             adm_paths::PATH_QUOTA_LIMITS,

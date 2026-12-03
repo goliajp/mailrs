@@ -31,10 +31,6 @@ pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
             get(admin::list_account_agent_keys),
         )
         .route(
-            "/api/admin/accounts/{address}/quota",
-            get(admin::get_account_quota).post(admin::set_account_quota),
-        )
-        .route(
             "/api/admin/accounts/{address}/forwards",
             get(admin::get_account_forwards).put(admin::set_account_forwards),
         )

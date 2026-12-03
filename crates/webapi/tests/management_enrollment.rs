@@ -427,6 +427,35 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         me["scope"],
         json!({"kind":"domains","domains":["east.test","west.test"]})
     );
+    live.add_account("quota@east.test", "pw").await;
+    let quota = "/api/admin/accounts/Quota%40East.Test/quota";
+    let other_quota = "/api/admin/accounts/quota%40private.test/quota";
+    let missing = "/api/admin/accounts/missing%40east.test/quota";
+    let value = json!({"quota_bytes": 4096});
+    for (path, proof, body, expected) in [
+        (other_quota, csrf, value.clone(), 403),
+        (missing, csrf, value.clone(), 404),
+        (quota, "", value.clone(), 403),
+        (quota, csrf, json!({"quota_bytes":-2}), 422),
+        (quota, csrf, value.clone(), 204),
+    ] {
+        assert_eq!(
+            post(path, &cookie, proof, body).await.unwrap().status(),
+            expected
+        );
+    }
+    assert_eq!(get(other_quota, &cookie).await.unwrap().status(), 403);
+    for session in [&cookie[..], owner_cookie] {
+        let got: serde_json::Value = get(quota, session)
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(got, value);
+    }
     let rows: serde_json::Value = get("/api/admin/domains", &cookie)
         .await
         .unwrap()
