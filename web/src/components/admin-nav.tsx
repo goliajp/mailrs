@@ -3,6 +3,7 @@ import type { Key } from '@/i18n'
 import {
   Activity,
   ArrowLeftRight,
+  Bot,
   Eye,
   Filter,
   Flag,
@@ -122,6 +123,7 @@ export const navGroups: { items: NavItem[]; label: Key }[] = [
         label: 'admin.passkeys.title',
         to: '/admin/passkeys',
       },
+      { icon: <Bot className="h-4 w-4" />, label: 'admin.services.title', to: '/admin/services' },
       {
         icon: <Settings className="h-4 w-4" />,
         label: 'admin.nav.systemConfig',

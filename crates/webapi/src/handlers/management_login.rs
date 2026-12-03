@@ -1,5 +1,6 @@
 //! Passkey authentication and the dedicated host-only administrator cookie.
 pub(crate) mod devices;
+pub(crate) mod services;
 mod passkeys;
 use passkeys::KeySet;
 use std::{io, time::Duration};

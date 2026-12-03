@@ -312,6 +312,11 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route("/api/management/services", get(management::services::list))
+        .route(
+            "/api/management/services/{id}",
+            axum::routing::put(management::services::create).delete(management::services::retire),
+        )
         .merge(rejudge::rejudge_routes())
         .route(
             "/api/admin/fraud/rules/{rule}/triggers",

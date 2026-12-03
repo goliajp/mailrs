@@ -12,6 +12,8 @@ mod passkeys;
 mod recall;
 #[path = "management_enrollment/screening.rs"]
 mod screening;
+#[path = "management_enrollment/services.rs"]
+mod services;
 #[path = "management_enrollment/suppressions.rs"]
 mod suppressions;
 use management::{cookie, enroll_named, pending_assertion, sign_in};
@@ -568,6 +570,16 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         );
     }
     recall::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        owner["id"].as_str().unwrap(),
+        &cookie,
+        csrf,
+    )
+    .await;
+    services::check(
         live,
         origin,
         owner_cookie,

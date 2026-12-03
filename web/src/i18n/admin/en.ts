@@ -299,6 +299,18 @@ export const adminEn = {
   'admin.save': 'Save',
   'admin.saving': 'Saving...',
   'admin.selectDomain': 'Select domain...',
+  'admin.services.add': 'Register service',
+  'admin.services.consequence':
+    'This service ID will be permanently retired. Its audit history will remain available.',
+  'admin.services.created': 'Created',
+  'admin.services.empty': 'No registered services',
+  'admin.services.help': 'Register an external service before granting it access to a mailbox.',
+  'admin.services.id': 'Service ID',
+  'admin.services.registered': 'Service registered',
+  'admin.services.retire': 'Retire',
+  'admin.services.retired': 'Retired',
+  'admin.services.retireName': 'Retire {name}?',
+  'admin.services.title': 'Service identities',
   'admin.showing': 'Showing {from}–{to} of {total}',
   'admin.sieve.delete': 'Delete script',
   'admin.sieve.deleteConsequence':

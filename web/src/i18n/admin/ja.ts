@@ -305,6 +305,18 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.save': '保存',
   'admin.saving': '保存しています…',
   'admin.selectDomain': 'ドメインを選択…',
+  'admin.services.add': 'サービスを登録',
+  'admin.services.consequence':
+    'このサービス ID は永久に停止されます。監査履歴は引き続き参照できます。',
+  'admin.services.created': '登録日時',
+  'admin.services.empty': '登録済みのサービスはありません',
+  'admin.services.help': '外部サービスを登録し、必要なメールボックスへのアクセスを別途許可します。',
+  'admin.services.id': 'サービス ID',
+  'admin.services.registered': 'サービスを登録しました',
+  'admin.services.retire': '利用を終了',
+  'admin.services.retired': '停止済み',
+  'admin.services.retireName': '{name} の利用を終了しますか？',
+  'admin.services.title': 'サービス ID',
   'admin.showing': '{total} 件中 {from}–{to} 件を表示',
   'admin.sieve.delete': 'スクリプトを削除',
   'admin.sieve.deleteConsequence':

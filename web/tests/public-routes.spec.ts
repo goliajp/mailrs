@@ -843,3 +843,44 @@ test('a pending recall offers only the decision already recorded', async ({page}
   await expect(row).toContainText('Discarded')
   await expect(row.getByRole('button')).toHaveCount(0)
 })
+
+test('an operator registers and retires a service after a lost registration response', async ({page}) => {
+  const name = 'Dispatch desk'
+  let id = ''
+  let attempts = 0
+  let retired = false
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'operator-id', username: 'operator', scope: {kind: 'instance'}, csrf_token: 'service-proof',
+  }}))
+  const service = () => ({id,name,created_at:100,created_by:'operator-id',
+    retired_at: retired ? 200 : null, retired_by: retired ? 'operator-id' : null})
+  await page.route('**/api/management/services', route => route.fulfill({json:{items:id?[service()]:[]}}))
+  await page.route('**/api/management/services/*', route => {
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('service-proof')
+    const requested = new URL(route.request().url()).pathname.split('/').pop()!
+    if (id) expect(requested).toBe(id)
+    if (route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({name})
+      id = requested
+      attempts++
+      if (attempts===1) return route.abort('failed')
+      return route.fulfill({json:service()})
+    }
+    expect(route.request().method()).toBe('DELETE')
+    retired=true
+    return route.fulfill({status:204})
+  })
+  await page.goto('/admin/services')
+  await page.getByRole('button',{name:'Register service'}).click()
+  await page.getByRole('textbox',{name:'Name'}).fill(name)
+  const save=page.getByRole('button',{name:'Save',exact:true})
+  await save.click()
+  await expect.poll(()=>attempts).toBe(1)
+  await save.click()
+  const row=page.getByRole('row').filter({hasText:name})
+  await expect(row).toContainText(id)
+  await row.getByRole('button',{name:'Retire',exact:true}).click()
+  await page.getByRole('alertdialog').getByRole('button',{name:'Retire',exact:true}).click()
+  await expect(row).toContainText('Retired')
+  expect(attempts).toBe(2)
+})

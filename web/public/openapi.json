@@ -18423,6 +18423,153 @@
         }
       }
     },
+    "/api/management/services": {
+      "get": {
+        "summary": "List active and retired service identities",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ManagementService"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Requires instance scope, with recent passkey authentication, origin and CSRF for writes"
+          },
+          "503": {
+            "description": "Directory or audit store unavailable"
+          }
+        }
+      }
+    },
+    "/api/management/services/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "Stable UUID v4 chosen for this service"
+        }
+      ],
+      "put": {
+        "summary": "Register a service identity with no grants",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "New identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementService"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Identical registration retried by its creator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementService"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ID retired or belongs to another registration"
+          },
+          "422": {
+            "description": "Invalid service ID or name"
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Requires instance scope, with recent passkey authentication, origin and CSRF for writes"
+          },
+          "503": {
+            "description": "Directory or audit store unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Permanently retire a service identity",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Service retired or already retired"
+          },
+          "404": {
+            "description": "Unknown identity"
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Requires instance scope, with recent passkey authentication, origin and CSRF for writes"
+          },
+          "503": {
+            "description": "Directory or audit store unavailable"
+          }
+        }
+      }
+    },
     "/api/management/passkeys": {
       "get": {
         "summary": "List the signed-in administrator’s passkeys",
@@ -18824,6 +18971,44 @@
       }
     },
     "schemas": {
+      "ManagementService": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_by",
+          "created_at",
+          "retired_at",
+          "retired_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "retired_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retired_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ManagementScope": {
         "oneOf": [
           {

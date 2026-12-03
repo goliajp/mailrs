@@ -8,6 +8,7 @@ mod factor;
 pub mod key_inventory;
 pub mod login;
 pub mod recovery;
+pub mod services;
 
 use std::io::{self, Read};
 

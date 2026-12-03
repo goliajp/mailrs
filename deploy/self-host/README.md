@@ -1203,3 +1203,13 @@ Activation verifies that the saved envelope can be decrypted on the owner's devi
 To recover on a private terminal, use the code command below. Enter the account password and then the displayed code at the verification prompt. Source restrictions still apply. Each code works once. Rotate a depleted kit using prepare and activate. If the root loses its primary password, the host operator must use the separate password recovery procedure.
 
     python3 scripts/root-recovery/manage.py --host HOST --address ADDRESS code --kit KIT --identity IDENTITY --number 1
+
+### Registering a service
+
+Sign in to the server console as an installation administrator. Open **Service identities**
+and register a name to obtain a stable service ID. Keep this ID when recording
+which integration your organization operates. Registration and retirement appear
+in the management audit log with the acting administrator. Retiring a registration
+keeps its history and closes that ID permanently.
+
+Registration alone grants no mailbox permissions and issues no token.
