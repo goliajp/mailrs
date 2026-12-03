@@ -1259,17 +1259,6 @@ class H(BaseHTTPRequestHandler):
         # Counted before anything else: a post that reaches here came out
         # of a rendered message body, and the client is supposed to make
         # that impossible.
-        if self.path.startswith("/debug/mail-image/"):
-            key = self.path.removeprefix("/debug/mail-image/")
-            if not re.fullmatch(r"[A-Fa-f0-9-]{36}", key):
-                self._send({}, 400)
-                return
-            IMAGE_REQUESTS.add(key)
-            self._send_bytes(PIXEL_PNG, "image/png", "image.png")
-            return
-        if self.path.startswith("/debug/mail-image-seen/"):
-            self._send({"seen": self.path.rsplit("/", 1)[1] in IMAGE_REQUESTS})
-            return
         if self.path.split("?")[0] == "/debug/phish":
             PHISH_HITS[0] += 1
             self._send({"hits": PHISH_HITS[0]})
