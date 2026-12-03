@@ -66,11 +66,11 @@ function proxyLinks(html: string): string {
 // are referenced from HTML via `<img src="cid:abc@d.com">` and the
 // browser has no idea how to fetch a `cid:` URI. Walk every img tag
 // and, when the src matches a known Content-ID, rewrite it to
-// `/api/mail/messages/<uid>/attachments/<index>/content`. Any cid:
+// `/api/mail/messages/<uid>/attachments/<index>`. Any cid:
 // with no matching attachment falls through and DOMPurify's default
 // `ALLOW_UNKNOWN_PROTOCOLS: false` strips it — the previous behavior.
 function rewriteCidImages(html: string, uid: number, attachments: AttachmentInfo[]): string {
-  if (!html.includes('cid:')) return html
+  if (!/cid:/i.test(html)) return html
   // Build the cid → attachment-index map once. cid comparison is
   // case-insensitive per RFC 2392 and reads without angle brackets
   // (the wire type already strips them; strip again defensively).
@@ -87,7 +87,7 @@ function rewriteCidImages(html: string, uid: number, attachments: AttachmentInfo
       const key = rawCid.replace(/^<|>$/g, '').trim().toLowerCase()
       const idx = cidToIndex.get(key)
       if (idx === undefined) return match
-      return `${before}/api/mail/messages/${uid}/attachments/${idx}/content${after}`
+      return `${before}/api/mail/messages/${uid}/attachments/${idx}${after}`
     }
   )
 }

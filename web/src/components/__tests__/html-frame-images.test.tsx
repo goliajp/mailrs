@@ -32,6 +32,21 @@ beforeAll(() => {
 })
 
 describe('remote images in mail', () => {
+  it('loads a Content-ID image from the attachment bytes endpoint', () => {
+    const { container } = render(
+      <HtmlFrame
+        attachments={[
+          { content_type: 'text/plain', filename: 'note.txt', size: 12 },
+          { content_id: 'logo@x', content_type: 'image/png', filename: 'logo.png', size: 40 },
+        ]}
+        html='<img src="CID:logo@x">'
+        uid={17}
+      />
+    )
+    const image = container.querySelector('div')?.shadowRoot?.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('/api/mail/messages/17/attachments/1')
+  })
+
   it('leave no remote address on the image put into the page', () => {
     const img = document.createElement('img')
     img.setAttribute('src', ' https://tracker.example/a.gif?x=1&y=2 ')

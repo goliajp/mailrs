@@ -313,7 +313,7 @@ pub(crate) fn parse_body(data: &[u8]) -> (Option<String>, Option<String>, Vec<se
             // `multipart/related` inline image to its `<img src="cid:..">`
             // reference in the HTML body. Emit it so the frontend
             // HtmlFrame can rewrite the cid: URIs into
-            // `/api/mail/messages/{uid}/attachments/{index}/content`
+            // `/api/mail/messages/{uid}/attachments/{index}`
             // and the browser fetches the image inline. Omitted when
             // the part has no Content-ID (regular non-inline
             // attachments).
