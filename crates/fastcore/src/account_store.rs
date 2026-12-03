@@ -133,6 +133,37 @@ impl AccountStore for FastcoreState {
         Ok(())
     }
 
+    async fn ensure_identity(
+        &self,
+        address: &str,
+    ) -> StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>> {
+        use mailrs_core_api::method::admin::AccountIdentity;
+        let key = mailrs_mailbox_kevy::keys::account(address);
+        self.mailbox
+            .store_ref()
+            .atomic(|ctx| {
+                let Some(raw) = ctx.hget(key.as_bytes(), b"blob")? else {
+                    return Ok(None);
+                };
+                let mut fields: Map<String, Value> =
+                    serde_json::from_slice(&raw).map_err(std::io::Error::from)?;
+                if let Some(stored) = fields.get("identity").filter(|v| !v.is_null()) {
+                    let identity =
+                        serde_json::from_value(stored.clone()).map_err(std::io::Error::from)?;
+                    return Ok(Some(identity));
+                }
+                let identity = AccountIdentity::generate();
+                fields.insert(
+                    "identity".into(),
+                    serde_json::to_value(identity).map_err(std::io::Error::from)?,
+                );
+                let updated = serde_json::to_vec(&fields).map_err(std::io::Error::from)?;
+                ctx.hset(key.as_bytes(), &[(b"blob".as_slice(), updated.as_slice())])?;
+                Ok(Some(identity))
+            })
+            .map_err(|e| StoreError(format!("account {address}: {e}")))
+    }
+
     async fn patch_account(&self, address: &str, patch: AccountPatch<'_>) -> StoreResult<bool> {
         let key = mailrs_mailbox_kevy::keys::account(address);
         self.mailbox

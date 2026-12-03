@@ -425,6 +425,9 @@ Create aliases only for a source domain in the hosted directory or in `MAILRS_LO
 
 The V3 SQL core marks existing domains as hosted at schema 76. Schema 77 adds separate identifiers for a user and the mailbox they own. Accounts created through either V3 core receive both identifiers. Existing SQL accounts keep their data and have empty identity columns until backfill. Record the schema version of your backup and rehearse restoring that exact version in an isolated installation. Before reopening a rolled-back installation to traffic, reconcile mail accepted since the snapshot, queue state, and intervening credential revocations.
 
+On a quiescent, upgraded **copy** of the source, run `mailrs-core-sync --backfill-identities --from <core-rpc-url> --dry-run` with the source core RPC secret in `MAILRS_CORE_SYNC_SECRET_FROM`. Compare the listed count to the source storage inventory. The normal directory can omit a damaged Fastcore row; reconcile such differences before applying. Run the same command without `--dry-run` to assign missing IDs, then repeat the dry run. It should report zero unmapped accounts. Keep this updated copy and its mapping for retries. Applying the mapping ends old unbound mailbox sessions and API keys for those accounts; plan user sign-in and service-key replacement around cutover.
+
+
 
 ### Review aliases before upgrading from 2.x
 

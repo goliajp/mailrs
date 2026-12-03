@@ -23,6 +23,9 @@
 //! set once per thread and only delivers what's missing. Re-running is a
 //! no-op.
 
+mod identities;
+pub use identities::backfill_identities;
+
 use std::collections::HashSet;
 
 use mailrs_core_api::client::Client;

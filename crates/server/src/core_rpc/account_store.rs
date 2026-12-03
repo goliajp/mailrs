@@ -97,6 +97,30 @@ impl AccountStore for CoreRpcState {
             .map_err(failed)
     }
 
+    async fn ensure_identity(
+        &self,
+        address: &str,
+    ) -> StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>> {
+        use mailrs_core_api::method::admin::AccountIdentity;
+        let id = AccountIdentity::generate();
+        sqlx::query("UPDATE accounts SET principal_id=$1, mailbox_resource_id=$2
+            WHERE address=$3 AND deleted_at IS NULL AND principal_id IS NULL AND mailbox_resource_id IS NULL")
+            .bind(id.principal_id.0.to_string()).bind(id.mailbox_id.0.to_string()).bind(address)
+            .execute(&self.pool).await.map_err(failed)?;
+        match self
+            .domain
+            .credential_record(address)
+            .await
+            .map_err(failed)?
+        {
+            Some((account, _)) => account
+                .identity
+                .map(Some)
+                .ok_or_else(|| StoreError("identity assignment not visible".into())),
+            None => Ok(None),
+        }
+    }
+
     async fn patch_account(&self, address: &str, patch: AccountPatch<'_>) -> StoreResult<bool> {
         let d = &self.domain;
         let done = match patch {

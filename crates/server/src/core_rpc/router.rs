@@ -255,6 +255,10 @@ pub(super) fn build_full_router(state: Arc<CoreRpcState>, secret: String) -> Rou
                 .post(mailrs_core_routes::account::add_account::<CoreRpcState>),
         )
         .route(
+            adm_paths::PATH_ENSURE_ACCOUNT_IDENTITY,
+            post(mailrs_core_routes::account::ensure_identity::<CoreRpcState>),
+        )
+        .route(
             adm_paths::PATH_UPDATE_ACCOUNT,
             put(mailrs_core_routes::account::update_account::<CoreRpcState>)
                 .delete(mailrs_core_routes::account::remove_account::<CoreRpcState>),

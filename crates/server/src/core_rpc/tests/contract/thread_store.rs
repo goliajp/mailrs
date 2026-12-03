@@ -92,3 +92,55 @@ async fn both_stores_read_a_users_messages_as_the_trait_says() {
     mailrs_core_routes::store::check_account_store(&*c.pg_core_state, "check-account@example.org")
         .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_legacy_account_receives_one_identity_across_repeated_backfills() {
+    let c = harness::start_on(
+        "mem://identity-backfill-fastcore",
+        "mem://identity-backfill-sql",
+    )
+    .await;
+    let mut d = Diffs::default();
+    accounts::seed(&c, &mut d).await;
+    assert!(d.0.is_empty(), "{:?}", d.0);
+    let mailbox = &c.fastcore_state.mailbox;
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&mailbox.get_account_blob(ALICE).unwrap().unwrap()).unwrap();
+    raw.as_object_mut().unwrap().remove("identity");
+    mailbox.upsert_account(ALICE, &raw.to_string()).unwrap();
+    sqlx::query("UPDATE accounts SET principal_id=NULL, mailbox_resource_id=NULL WHERE address=$1")
+        .bind(ALICE)
+        .execute(&c.pg_core_state.pool)
+        .await
+        .unwrap();
+
+    for core in [&c.fastcore, &c.pg_core] {
+        let before = core.get_account_with_hash(ALICE).await.unwrap();
+        assert!(before.public.identity.is_none());
+        let dry = mailrs_core_sync::backfill_identities(core, true)
+            .await
+            .unwrap();
+        assert!(dry.contains("unmapped_before=1 assigned=0"), "{dry}");
+        assert!(
+            core.login_principal(ALICE)
+                .await
+                .unwrap()
+                .identity
+                .is_none()
+        );
+        let (a, b) = tokio::join!(
+            core.ensure_account_identity(ALICE),
+            core.ensure_account_identity(ALICE)
+        );
+        let id = a.unwrap();
+        assert_eq!(b.unwrap(), id);
+        let after = core.get_account_with_hash(ALICE).await.unwrap();
+        assert_eq!(after.public.identity, Some(id));
+        assert_eq!(after.password_hash, before.password_hash);
+        assert_eq!(after.public.created_at, before.public.created_at);
+        let again = mailrs_core_sync::backfill_identities(core, false)
+            .await
+            .unwrap();
+        assert!(again.contains("unmapped_before=0 assigned=0"), "{again}");
+    }
+}

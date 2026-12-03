@@ -51,6 +51,17 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         MINTED,
     );
 
+    for core in [fc, pg] {
+        let identity = core
+            .ensure_account_identity(ALICE)
+            .await
+            .expect("existing mailbox");
+        assert_eq!(
+            core.login_principal(ALICE).await.unwrap().identity,
+            Some(identity)
+        );
+    }
+
     let req = UpdateAccountRequest {
         display_name: "Alice A.".into(),
     };

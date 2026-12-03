@@ -89,6 +89,26 @@ fn hash_of(initial: adm::InitialPassword<'_>) -> Option<String> {
     }
 }
 
+/// Explicit V3 upgrade operation, reachable only on the authenticated core RPC.
+pub async fn ensure_identity<S: AccountStore>(
+    State(state): State<Arc<S>>,
+    Path(address): Path<String>,
+) -> Response {
+    if maildir::address_parts(&address).is_err() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match state.receive_only(&address).await {
+        Ok(true) => return StatusCode::CONFLICT.into_response(),
+        Err(e) => return failed(e, &address),
+        Ok(false) => {}
+    }
+    match state.ensure_identity(&address).await {
+        Ok(Some(identity)) => Json(identity).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => failed(e, &address),
+    }
+}
+
 /// POST /v1/admin/accounts — a new account. An address that has one is a
 /// 409: creating over it would reset its quota and recovery email, and
 /// passwords have their own route. So is one whose deleted account waits

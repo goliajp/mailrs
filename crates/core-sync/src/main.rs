@@ -30,6 +30,7 @@ async fn main() -> ExitCode {
     let mut from: Option<String> = None;
     let mut to: Option<String> = None;
     let mut dry_run = false;
+    let mut backfill_identities = false;
     let mut page_size: Option<u32> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -37,6 +38,7 @@ async fn main() -> ExitCode {
             "--from" => from = args.next(),
             "--to" => to = args.next(),
             "--dry-run" => dry_run = true,
+            "--backfill-identities" => backfill_identities = true,
             "--page-size" => {
                 page_size = match args.next().as_deref().map(str::parse) {
                     Some(Ok(n)) if n > 0 => Some(n),
@@ -48,7 +50,8 @@ async fn main() -> ExitCode {
             }
             "-h" | "--help" => {
                 eprintln!(
-                    "usage: mailrs-core-sync --from <SRC> --to <DST> [--dry-run] \
+                    "usage: mailrs-core-sync --backfill-identities --from <SRC> [--dry-run]\n\
+                     or: mailrs-core-sync --from <SRC> --to <DST> [--dry-run] \
                      [--page-size N]\n\
                      \n\
                      --dry-run   read both sides, write nothing, report what a real\n\
@@ -69,6 +72,30 @@ async fn main() -> ExitCode {
         }
     }
 
+    if backfill_identities {
+        let Some(url) = from else {
+            eprintln!("--backfill-identities requires --from");
+            return ExitCode::FAILURE;
+        };
+        if to.is_some() || page_size.is_some() {
+            eprintln!("identity backfill takes a source directory only");
+            return ExitCode::FAILURE;
+        }
+        let secret = std::env::var("MAILRS_CORE_SYNC_SECRET_FROM")
+            .or_else(|_| std::env::var(mailrs_core_api::AUTH_SECRET_ENV))
+            .unwrap_or_default();
+        return match mailrs_core_sync::backfill_identities(&Client::new(url, secret), dry_run).await
+        {
+            Ok(report) => {
+                println!("{report}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("identity backfill: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let (Some(from), Some(to)) = (from, to) else {
         eprintln!("both --from and --to are required");
         return ExitCode::FAILURE;

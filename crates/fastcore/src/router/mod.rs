@@ -202,6 +202,10 @@ pub fn build_router_with_secret(state: Arc<FastcoreState>, secret: String) -> Ro
                 .post(mailrs_core_routes::account::add_account::<FastcoreState>),
         )
         .route(
+            adm::PATH_ENSURE_ACCOUNT_IDENTITY,
+            post(mailrs_core_routes::account::ensure_identity::<FastcoreState>),
+        )
+        .route(
             adm::PATH_UPDATE_ACCOUNT,
             put(mailrs_core_routes::account::update_account::<FastcoreState>)
                 .delete(mailrs_core_routes::account::remove_account::<FastcoreState>),

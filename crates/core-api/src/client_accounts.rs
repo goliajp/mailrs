@@ -336,6 +336,16 @@ impl Client {
         self.get_authed(path, "login_principal").await
     }
 
+    /// Backfill an existing directory row without changing its other fields.
+    pub async fn ensure_account_identity(
+        &self,
+        address: &str,
+    ) -> ApiResult<method::admin::AccountIdentity> {
+        let path = format!("/v1/admin/accounts/{}/identity", Self::enc(address));
+        self.post_authed_no_body(path, "ensure_account_identity")
+            .await
+    }
+
     /// GET /v1/admin/aliases:local — every alias currently in fastcore.
     pub async fn list_local_aliases(&self) -> ApiResult<serde_json::Value> {
         self.get_authed("/v1/admin/aliases:local".to_string(), "list_local_aliases")

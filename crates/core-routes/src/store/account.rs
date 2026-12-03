@@ -58,6 +58,13 @@ pub trait AccountStore: NetKevy {
         new: &NewAccount<'_>,
     ) -> impl Future<Output = StoreResult<bool>> + Send;
 
+    /// Atomically give an unmapped mailbox its own IDs, preserving a pair
+    /// assigned by another call. None if the account no longer exists.
+    fn ensure_identity(
+        &self,
+        address: &str,
+    ) -> impl Future<Output = StoreResult<Option<mailrs_core_api::method::admin::AccountIdentity>>> + Send;
+
     /// `false` when there is no account at `address`.
     fn patch_account(
         &self,

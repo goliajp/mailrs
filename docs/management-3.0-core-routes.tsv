@@ -46,6 +46,7 @@ GET	/v1/users/{user}/templates	yes	yes
 GET	/v1/users/{user}/threads/{thread_id}/messages	yes	yes
 GET	/v1/users/{user}/threads/{thread_id}/releases	yes	yes
 POST	/v1/admin/accounts	yes	yes
+POST	/v1/admin/accounts/{address}/identity	yes	yes
 POST	/v1/admin/accounts/{address}/password	yes	yes
 POST	/v1/admin/accounts/{address}/password:clear	yes	yes
 POST	/v1/admin/accounts/{address}/quota	yes	yes
