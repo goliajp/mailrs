@@ -7,7 +7,8 @@ import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { makeLocalStorageMock } from './mock-storage'
-import { makeConversation, makeMessage, makeStore } from './thread-view-fixtures'
+import { makeConversation, makeMessage } from './thread-view-fixtures'
+import { makeStore } from './thread-view-store'
 
 vi.stubGlobal('localStorage', makeLocalStorageMock())
 
