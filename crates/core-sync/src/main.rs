@@ -164,6 +164,10 @@ async fn main() -> ExitCode {
                     "  accounts only on the destination: {}",
                     report.accounts_only_on_dst
                 );
+                println!(
+                    "  aliases only on the destination: {}",
+                    report.aliases_only_on_dst
+                );
                 if report.accounts_only_on_dst > 0 {
                     println!(
                         "  NOTE: those accounts exist on the destination and not the \

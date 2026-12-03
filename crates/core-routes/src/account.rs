@@ -70,16 +70,10 @@ pub async fn account_with_hash<S: AccountStore>(
     }
 }
 
-#[derive(serde::Deserialize)]
-pub struct DirectoryQuery {
-    #[serde(default)]
-    migration_inventory: bool,
-}
-
 /// GET /v1/admin/accounts
 pub async fn list_accounts<S: AccountStore>(
     State(state): State<Arc<S>>,
-    Query(query): Query<DirectoryQuery>,
+    Query(query): Query<adm::InventoryQuery>,
 ) -> Response {
     if query.migration_inventory {
         return match state.migration_accounts().await {

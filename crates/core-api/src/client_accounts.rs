@@ -369,6 +369,14 @@ impl Client {
             .await
     }
 
+    pub async fn migration_aliases(&self) -> ApiResult<method::admin::AliasInventory> {
+        self.get_authed(
+            "/v1/admin/aliases:local?migration_inventory=true".into(),
+            "migration_aliases",
+        )
+        .await
+    }
+
     /// POST /v1/admin/aliases:local — insert/replace one alias.
     pub async fn upsert_local_alias(&self, source: &str, target: &str) -> ApiResult<()> {
         let body = serde_json::json!({"source": source, "target": target});

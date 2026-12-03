@@ -16,11 +16,28 @@ pub(crate) struct AliasBody {
 /// GET `/v1/admin/aliases:local` — list every fastcore-embedded alias.
 pub(crate) async fn list_local_aliases(
     State(state): State<Arc<FastcoreState>>,
+    axum::extract::Query(query): axum::extract::Query<
+        mailrs_core_api::method::admin::InventoryQuery,
+    >,
 ) -> Result<Json<serde_json::Value>, axum::http::StatusCode> {
     let items = state.alias_store.list().map_err(|err| {
         tracing::error!(%err, "list_local_aliases failed");
         axum::http::StatusCode::INTERNAL_SERVER_ERROR
     })?;
+    if query.migration_inventory {
+        let aliases: Vec<_> = items
+            .into_iter()
+            .map(
+                |(source, target)| mailrs_core_api::method::admin::MigrationAlias {
+                    source,
+                    target,
+                    active: true,
+                    alias_type: "alias".into(),
+                },
+            )
+            .collect();
+        return Ok(Json(serde_json::json!({ "aliases": aliases })));
+    }
     let payload: Vec<serde_json::Value> = items
         .into_iter()
         .map(|(source, target)| serde_json::json!({"source": source, "target": target}))

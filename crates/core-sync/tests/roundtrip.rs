@@ -340,3 +340,44 @@ async fn copying_a_disabled_account_preserves_its_sign_in_status_on_every_run() 
     ));
     assert!(!dst.login_principal(&req.address).await.unwrap().active);
 }
+
+#[tokio::test]
+async fn a_destination_alias_conflict_stops_the_copy_before_account_changes() {
+    let (src, dst) = (client(&spawn_core().await), client(&spawn_core().await));
+    let source = "employee@example.test";
+    seed(&src, "center@example.test", 0, 0).await;
+    src.upsert_local_alias(source, "center@example.test")
+        .await
+        .unwrap();
+    dst.upsert_local_alias(source, "prior@example.test")
+        .await
+        .unwrap();
+    for dry_run in [true, false] {
+        assert!(matches!(
+            sync(
+                &src,
+                &dst,
+                &SyncOpts {
+                    dry_run,
+                    ..Default::default()
+                }
+            )
+            .await,
+            Err(mailrs_core_api::error::CoreApiError::Conflict(_))
+        ));
+        assert!(dst.list_accounts().await.unwrap().items.is_empty());
+        assert_eq!(
+            dst.migration_aliases().await.unwrap().aliases[0].target,
+            "prior@example.test"
+        );
+    }
+    dst.delete_local_alias(source).await.unwrap();
+    dst.upsert_local_alias("extra@example.test", "prior@example.test")
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let r = sync(&src, &dst, &SyncOpts::default()).await.unwrap();
+        assert_eq!((r.aliases, r.aliases_only_on_dst), (1, 1));
+        assert_eq!(dst.migration_aliases().await.unwrap().aliases.len(), 2);
+    }
+}

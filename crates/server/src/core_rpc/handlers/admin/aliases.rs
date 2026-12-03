@@ -26,11 +26,26 @@ pub struct LocalAliasBody {
 /// GET /v1/admin/aliases:local — `{ items: [{source, target}] }`.
 pub async fn list_local_aliases(
     State(state): State<Arc<CoreRpcState>>,
+    axum::extract::Query(query): axum::extract::Query<
+        mailrs_core_api::method::admin::InventoryQuery,
+    >,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let rows = state.domain.list_aliases().await.map_err(|e| {
         tracing::warn!(error = %e, "list_local_aliases failed");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
+    if query.migration_inventory {
+        let aliases: Vec<_> = rows
+            .into_iter()
+            .map(|a| wire::MigrationAlias {
+                source: a.source_address,
+                target: a.target_address,
+                active: a.active,
+                alias_type: a.alias_type,
+            })
+            .collect();
+        return Ok(Json(serde_json::json!({ "aliases": aliases })));
+    }
     let items: Vec<serde_json::Value> = rows
         .into_iter()
         .map(|a| serde_json::json!({"source": a.source_address, "target": a.target_address}))

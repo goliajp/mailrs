@@ -23,6 +23,7 @@
 //! set once per thread and only delivers what's missing. Re-running is a
 //! no-op.
 
+mod aliases;
 mod identities;
 pub use identities::backfill_identities;
 
@@ -85,6 +86,8 @@ pub struct SyncReport {
     /// to and read on one core and not the other, and the sync has no reason to
     /// notice it while copying in one direction.
     pub accounts_only_on_dst: u64,
+    /// Extra destination routes left in place by a one-way copy.
+    pub aliases_only_on_dst: u64,
     /// Threads whose message-id set is identical on both sides already.
     ///
     /// Separated from `threads` so a dry run can say how much of the difference
@@ -101,25 +104,18 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     let accounts = src.migration_inventory().await?.accounts;
     let dst_accounts = dst.migration_inventory().await?.accounts;
     identities::check_transfer(&accounts, &dst_accounts)?;
+    let aliases = aliases::transfer_plan(src, dst, &accounts, &dst_accounts).await?;
+    report.aliases_only_on_dst = aliases.destination_only;
+    report.aliases = aliases.source_count;
     for a in &accounts {
         sync_account(src, dst, a, opts).await?;
         report.accounts += 1;
     }
 
     // ── 2. aliases (source-keyed, backend-neutral) ───────────────────
-    let aliases = src.list_local_aliases().await?;
-    if let Some(items) = aliases.get("items").and_then(|v| v.as_array()) {
-        for it in items {
-            let (Some(source), Some(target)) = (
-                it.get("source").and_then(|v| v.as_str()),
-                it.get("target").and_then(|v| v.as_str()),
-            ) else {
-                continue;
-            };
-            if !opts.dry_run {
-                dst.upsert_local_alias(source, target).await?;
-            }
-            report.aliases += 1;
+    if !opts.dry_run {
+        for alias in aliases.missing {
+            dst.upsert_local_alias(&alias.source, &alias.target).await?;
         }
     }
 

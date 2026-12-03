@@ -207,6 +207,26 @@ pub struct AliasWire {
     pub created_at: i64,
 }
 
+/// Full local routing record needed to evaluate a switch between cores.
+#[derive(Serialize, Deserialize)]
+pub struct MigrationAlias {
+    pub source: String,
+    pub target: String,
+    pub active: bool,
+    pub alias_type: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AliasInventory {
+    pub aliases: Vec<MigrationAlias>,
+}
+
+#[derive(Deserialize, Default)]
+pub struct InventoryQuery {
+    #[serde(default)]
+    pub migration_inventory: bool,
+}
+
 /// `GET` — whether mail to `address` would be delivered here, answered
 /// without changing anything. `500` when a store it consults cannot be
 /// read: that is not the same as "no such recipient".
