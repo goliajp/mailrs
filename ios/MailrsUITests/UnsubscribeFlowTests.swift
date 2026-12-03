@@ -28,7 +28,7 @@ final class UnsubscribeFlowTests: MailrsUITestCase {
         // Existence is not reach: the footer sits under a rendered
         // body, and a tap on an element below the fold lands somewhere
         // else entirely.
-        scrollTo(app, element: button, named: "unsubscribe")
+        revealFooter(button, in: app)
         tapWhenSteady(button, named: "the unsubscribe button")
 
         XCTAssertTrue(
@@ -66,7 +66,7 @@ final class UnsubscribeFlowTests: MailrsUITestCase {
         row.tap()
 
         let button = app.buttons["unsubscribe"].firstMatch
-        scrollTo(app, element: button, named: "unsubscribe")
+        revealFooter(button, in: app)
         tapWhenSteady(button, named: "the unsubscribe button")
 
         XCTAssertTrue(
@@ -75,6 +75,17 @@ final class UnsubscribeFlowTests: MailrsUITestCase {
         )
         XCTAssertEqual(unsubscribeRequests().count, 1, "the unsubscribe should reach the server once")
         XCTAssertTrue(app.buttons["unsubscribe"].exists, "the way to try again vanished")
+    }
+
+    private func revealFooter(_ button: XCUIElement, in app: XCUIApplication) {
+        // WebKit measures the HTML asynchronously. Give the on-screen
+        // footer time to appear before scrolling through a longer message.
+        _ = button.waitForExistence(timeout: 5)
+        for _ in 0..<6 {
+            if button.exists && button.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(button.isHittable, "the unsubscribe button never became reachable")
     }
 
     /// Tell the stub to refuse the next unsubscribe. `POST` because the
