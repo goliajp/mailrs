@@ -1424,6 +1424,21 @@ def check_ios_mailbox(stack, password):
     verify_mobile_submission(stack, "iPhone", ADDRESS)
 
 
+def check_macos_mailbox(stack, password):
+    from self_host_browser import https_proxy
+    project = ROOT / "macapp"
+    with https_proxy(stack, "localhost") as port, tempfile.TemporaryDirectory() as build:
+        env = dict(os.environ, TEST_RUNNER_MAILRS_INSTALL_PASSWORD=password,
+                   TEST_RUNNER_MAILRS_INSTALL_ORIGIN=f"https://localhost:{port}",
+                   TEST_RUNNER_MAILRS_INSTALL_CA=str(stack.install / "ca.pem"))
+        run(["xcodegen", "generate"], cwd=project)
+        run(["xcodebuild", "-scheme", "Mailrs", "-destination", "platform=macOS",
+             "-derivedDataPath", build, "-parallel-testing-enabled", "NO",
+             "-only-testing:MailrsTests/SelfHostedMailTests", "CODE_SIGNING_ALLOWED=NO", "test"],
+            cwd=project, env=env)
+    verify_mobile_submission(stack, "Mac", ADDRESS)
+
+
 def check_android_mailbox(stack, password):
     from self_host_browser import https_proxy
     with https_proxy(stack, "localhost") as port:
@@ -1671,7 +1686,7 @@ def check_owner_kit(stack, identity):
         return offer["to"]
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False, source_commit=None):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False, source_commit=None, check_macos=False):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
     if expected_commit or source_commit:
@@ -1772,6 +1787,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         change_subscription(stack, ADDRESS, password, tls, "Trash", subscribe=False)
     if check_ios:
         check_ios_mailbox(stack, password)
+    if check_macos:
+        check_macos_mailbox(stack, password)
     if check_android:
         check_android_mailbox(stack, password)
     samples = []
@@ -2232,6 +2249,7 @@ def main():
     parser.add_argument("--check-reports", action="store_true", help="check the target core’s DMARC failure report against an IMAPS mailbox")
     parser.add_argument("--check-web-mail", action="store_true", help="read a restored message and send signed mail from Chromium")
     parser.add_argument("--check-browser", action="store_true", help="check administrator setup, password recovery and mail exchange in Chromium through Caddy")
+    parser.add_argument("--check-macos", action="store_true", help="use the Mac app services to sign in, reopen, read and send mail")
     parser.add_argument("--check-android", action="store_true", help="sign in and send from the local Android emulator")
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
@@ -2280,6 +2298,9 @@ def main():
             parser.error("browser checks require Caddy, Node.js and Playwright Chromium installed under web/")
     if args.check_android and (not shutil.which("caddy") or not (ROOT / "android/gradlew").is_file()):
         parser.error("--check-android requires Caddy and the source checkout with the Android emulator")
+    if args.check_macos and (sys.platform != "darwin" or not shutil.which("caddy") or not shutil.which("xcodegen")
+                             or not (ROOT / "macapp/project.yml").is_file()):
+        parser.error("--check-macos requires Caddy, XcodeGen and the macapp checkout on a Mac")
     if args.check_ios and (sys.platform != "darwin" or not shutil.which("caddy") or not (ROOT / "ios/project.yml").is_file()):
         parser.error("--check-ios requires Caddy and the source checkout on a Mac with the iOS simulator")
     try:
@@ -2327,7 +2348,7 @@ def main():
                 if args.upgrade_pg_core_image and not args.source_layout:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull), check_management=args.check_management, source_commit=args.expect_source_commit)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull), check_management=args.check_management, source_commit=args.expect_source_commit, check_macos=args.check_macos)
         except Exception:
             stack.report_failure()
             restored.report_failure()
