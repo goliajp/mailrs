@@ -470,11 +470,15 @@ test('the instance overview loads mail flow without a mailbox', async ({ page })
   await expect(page.getByRole('region',{name:'Overview',exact:true}).getByRole('group',{name:'Mail flow'})).toBeVisible()
   await expect(page.getByRole('link',{name:'Instance administrators'})).toBeVisible()
   await page.setViewportSize({width:390,height:844})
-  await page.getByRole('button',{name:'Browsers (Web Push)'}).click()
-  const daily = page.getByRole('table',{name:'Browsers (Web Push)'})
-  const day = daily.getByRole('rowheader',{name:'12-03'})
+  await page.locator('summary').filter({hasText:'Browsers (Web Push)'}).click()
+  const daily = page.getByRole('list',{name:'Browsers (Web Push)',exact:true})
+  const day = daily.getByText('12-03',{exact:true})
   await expect(day).toBeVisible()
-  expect(await day.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap')
+  expect(await day.evaluate(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return new Set(Array.from(range.getClientRects(), rect => rect.bottom)).size
+  })).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
@@ -582,7 +586,7 @@ test('delegating hosted domains permits revocation and rejects a stale editor', 
   domains = ['west.test']
   const save = page.getByRole('button',{name:'Save',exact:true})
   await save.click()
-  await expect(page.getByRole('alert')).toContainText('This delegation has changed')
+  await expect(page.getByRole('region',{name:'Edit domains'}).getByRole('alert')).toContainText('This delegation has changed')
   await expect(save).toBeDisabled()
   await page.getByRole('button',{name:'Cancel'}).click()
   await edit.click()
