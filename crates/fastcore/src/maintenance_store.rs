@@ -19,9 +19,8 @@ impl MaintenanceStore for FastcoreState {
             .collect())
     }
 
-    /// Never `None`: an unreadable part costs the addresses it gives, as
-    /// in sending.
+    /// A sender must still have a mailbox when its rules run.
     async fn send_as_permissions(&self, user: &str) -> Option<EffectivePermissionsResponse> {
-        Some(crate::routes::send_as_permissions_blocking(self, user))
+        crate::routes::send_as_permissions_blocking(self, user)
     }
 }

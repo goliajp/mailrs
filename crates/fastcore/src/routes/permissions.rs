@@ -116,7 +116,7 @@ fn read_derived(state: &FastcoreState, addr: &str) -> std::io::Result<DerivedSen
 /// (the spool drain). Degrades the same way: unreadable stores cost the
 /// derived addresses, never grant one.
 pub(crate) fn may_send_as_blocking(state: &FastcoreState, user: &str, from: &str) -> bool {
-    send_as_permissions_blocking(state, user).may_send_as(from)
+    send_as_permissions_blocking(state, user).is_some_and(|p| p.may_send_as(from))
 }
 
 /// The permissions [`may_send_as_blocking`] decides by: the account's own
@@ -124,7 +124,15 @@ pub(crate) fn may_send_as_blocking(state: &FastcoreState, user: &str, from: &str
 pub(crate) fn send_as_permissions_blocking(
     state: &FastcoreState,
     user: &str,
-) -> adm::EffectivePermissionsResponse {
+) -> Option<adm::EffectivePermissionsResponse> {
+    match state.mailbox.get_account_blob(user) {
+        Ok(Some(_)) => {}
+        Ok(None) => return None,
+        Err(e) => {
+            tracing::warn!(error = %e, %user, "could not verify sender mailbox");
+            return None;
+        }
+    }
     let own = match state.mailbox.get_permissions_blob(user) {
         Ok(Some(json)) => serde_json::from_str::<adm::EffectivePermissionsResponse>(&json).ok(),
         Ok(None) => None,
@@ -143,7 +151,7 @@ pub(crate) fn send_as_permissions_blocking(
     };
     perms.send_as = send_as::union(&perms.send_as, derived.groups);
     perms.masks = derived.masks;
-    perms
+    Some(perms)
 }
 
 /// `GET /v1/admin/accounts/{address}/send-as` — the granted list only.
@@ -221,5 +229,33 @@ fn own_blob(
             tracing::warn!(error = %e, %address, "get_permissions_blob failed");
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
+    }
+}
+
+#[cfg(test)]
+mod sender_mailbox_tests {
+    use super::*;
+
+    #[test]
+    fn spool_senders_need_a_live_mailbox_even_with_stored_grants() {
+        let store = Arc::new(kevy_embedded::Store::open(kevy_embedded::Config::default()).unwrap());
+        let mailbox = mailrs_mailbox_kevy::KevyMailboxStore::new(store);
+        let state = FastcoreState::new(mailbox);
+        let user = "sender@example.test";
+        let other = "alias@example.test";
+        let mut grants = mailbox_permissions(user);
+        grants.send_as.push(other.to_owned());
+        state
+            .mailbox
+            .upsert_permissions(user, &serde_json::to_string(&grants).unwrap())
+            .unwrap();
+        assert!(!may_send_as_blocking(&state, user, user));
+        assert!(!may_send_as_blocking(&state, user, other));
+        state
+            .mailbox
+            .upsert_account(user, r#"{"address":"sender@example.test","active":true}"#)
+            .unwrap();
+        assert!(may_send_as_blocking(&state, user, user));
+        assert!(may_send_as_blocking(&state, user, other));
     }
 }

@@ -101,14 +101,33 @@ async fn membership_grants_and_removal_revokes() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_address_without_its_own_blob_is_answered_from_its_groups() {
+async fn only_an_existing_mailbox_inherits_grants_without_its_own_permissions_blob() {
     const KEVY: &str = "mem://fastcore-permission-groups-no-blob";
-    let core = serve_fastcore(KEVY).await;
+    let (core, mailbox) = serve_fastcore_on(KEVY).await;
     let mut kv = Connection::connect(KEVY).unwrap();
     put_group(&mut kv, 1, &["admin.queue", "mail.send"]);
     kv.sadd(members_key(1).as_bytes(), &[b"ops@example.test"])
         .unwrap();
 
+    assert_eq!(
+        core.effective_permissions("ops@example.test")
+            .await
+            .expect_err("group membership alone cannot create a mailbox")
+            .status_code(),
+        404
+    );
+    mailbox
+        .upsert_account(
+            "ops@example.test",
+            r#"{"address":"ops@example.test","active":true,"created_at":0}"#,
+        )
+        .unwrap();
+    assert!(
+        mailbox
+            .get_permissions_blob("ops@example.test")
+            .unwrap()
+            .is_none()
+    );
     let p = perms(&core, "ops@example.test").await;
     assert_eq!(p.address, "ops@example.test");
     assert_eq!(p.permissions, ["admin.queue", "mail.send"]);
