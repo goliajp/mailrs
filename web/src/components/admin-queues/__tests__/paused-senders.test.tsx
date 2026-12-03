@@ -17,6 +17,16 @@ function stub(routes: Record<string, unknown[]>) {
       const path = String(input)
       const method = init?.method ?? 'GET'
       calls.push({ body: init?.body && JSON.parse(String(init.body)), method, path })
+      if (path === '/api/management/session') {
+        return Response.json({
+          id: 'operator',
+          scope: { kind: 'instance' },
+          csrf_token: 'release-proof',
+        })
+      }
+      if (method === 'POST') {
+        expect(new Headers(init?.headers).get('x-mailrs-admin-csrf')).toBe('release-proof')
+      }
       const queue = routes[`${method} ${path}`] ?? []
       const body = queue.length > 1 ? queue.shift() : queue[0]
       if (body instanceof Response) return body
