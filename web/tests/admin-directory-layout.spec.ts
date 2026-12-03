@@ -227,3 +227,29 @@ for (const width of [390, 2160]) {
     }
   })
 }
+
+test('a delegated account directory opens without signing in to a mailbox', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/auth/me') return route.fulfill({ status: 401 })
+    if (path === '/api/management/session') return route.fulfill({ json: {
+      id: 'delegate', username: 'regional', csrf_token: 'delegate-proof',
+      scope: { kind: 'domains', domains: ['example.test'] },
+    } })
+    if (path === '/api/admin/accounts') return route.fulfill({ json: { items: [{
+      active: true, address: 'reader@example.test', domain: 'example.test',
+      display_name: 'Reader', quota_bytes: 1024, created_at: 1,
+    }] } })
+    return route.fulfill({ status: 404 })
+  })
+  await page.goto('/admin/accounts?delete=reader%40example.test')
+  await expect(page.getByRole('button', { name: 'Reader', exact: true })).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Change', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add account' }).click()
+  await page.getByLabel('Username', { exact: true }).fill('draft')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByLabel('Username', { exact: true })).toHaveValue('draft')
+})

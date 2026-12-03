@@ -3,7 +3,7 @@ import type { AccountInfo } from '@/lib/types'
 
 import { useQuery } from '@tanstack/react-query'
 import { Users } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { GroupsPanel, SievePanel } from '@/components/admin-accounts'
@@ -23,21 +23,14 @@ import { ActionButton, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { type Key, useT } from '@/i18n'
+import { ManagementRoleContext } from '@/lib/management-pages'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminListGet } from '@/wire/endpoints/admin'
 
 const PAGE_SIZE = 20
-const HEADERS: Key[] = [
-  'admin.col.address',
-  'admin.displayName',
-  'admin.col.domain',
-  'admin.col.quota',
-  'admin.col.status',
-  'admin.password',
-]
-
 export function AdminAccounts() {
   const t = useT()
+  const instance = useContext(ManagementRoleContext) === 'instance'
   const mobile = useIsMobile()
   const [searchParams, setSearchParams] = useSearchParams()
   const filter = searchParams.get('q') ?? ''
@@ -90,6 +83,7 @@ export function AdminAccounts() {
   }
 
   const columns = accountColumns({
+    instance,
     onToggle: toggle,
     open,
     t,
@@ -104,7 +98,13 @@ export function AdminAccounts() {
 
   const renderList = () => {
     if (isPending) {
-      return <AdminTableSkeleton cols={7} headers={[...HEADERS.map((h) => t(h)), '']} rows={6} />
+      return (
+        <AdminTableSkeleton
+          cols={columns.length}
+          headers={columns.map((c) => (c.hideHeader ? '' : c.header))}
+          rows={6}
+        />
+      )
     }
     if (error) {
       return (
@@ -200,7 +200,7 @@ export function AdminAccounts() {
 
       {renderList()}
 
-      {deleteTarget && (
+      {instance && deleteTarget && (
         <ConfirmAction
           confirmLabel={t(
             pendingLabel(deleteAccount.isPending, 'admin.deleting', 'admin.accounts.delete')

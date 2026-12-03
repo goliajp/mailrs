@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AccountDraftProvider } from '@/components/admin-accounts/account-draft-provider'
+import { ManagementRoleContext } from '@/lib/management-pages'
 
 import { AdminAccounts } from '../admin-accounts'
 
@@ -17,13 +18,15 @@ const QA = {
   recovery_email: '',
 }
 
-function renderPage() {
+function renderPage(role: 'domains' | 'instance' = 'instance') {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <AccountDraftProvider>
-          <AdminAccounts />
+          <ManagementRoleContext.Provider value={role}>
+            <AdminAccounts />
+          </ManagementRoleContext.Provider>
         </AccountDraftProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -56,6 +59,15 @@ afterEach(() => {
 })
 
 describe('<AdminAccounts />', () => {
+  it('offers a domain administrator mailbox creation and profile editing without credential or deletion controls', async () => {
+    stub({ 'GET /api/admin/accounts': { items: [QA] } })
+    renderPage('domains')
+    await screen.findByText(QA.address)
+    expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument()
+    for (const name of ['Delete', 'Groups', 'Sieve', 'Account compromised']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+  })
   it('says what deleting keeps, then deletes by address', async () => {
     const calls = stub({
       'DELETE /api/admin/accounts/qa%40golia.jp': null,

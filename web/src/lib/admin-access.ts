@@ -9,7 +9,7 @@ import type { AuthInfo } from '@/store/auth'
 type Need = 'any-admin' | 'management-session' | 'super' | `admin.${string}`
 
 export const PAGE_NEED: Record<string, Need> = {
-  '/admin/accounts': 'admin.accounts',
+  '/admin/accounts': 'management-session',
   '/admin/administrators': 'management-session',
   '/admin/aliases': 'admin.aliases',
   '/admin/audit-log': 'super',

@@ -3274,8 +3274,23 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Instance scope required"
+          },
+          "404": {
+            "description": "Mailbox not found"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Lists the permission group names of an existing mailbox. Requires an instance administrator session."
       }
     },
     "/api/admin/accounts/{address}/overrides": {

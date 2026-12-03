@@ -10,6 +10,7 @@
   "DELETE /api/management/services/{id}",
   "GET /api/admin/accounts",
   "GET /api/admin/accounts/{address}/agent-keys",
+  "GET /api/admin/accounts/{address}/groups",
   "GET /api/admin/accounts/{address}/quota",
   "GET /api/admin/accounts/{address}/sieve",
   "GET /api/admin/accounts/{address}/webhook-subscriptions",

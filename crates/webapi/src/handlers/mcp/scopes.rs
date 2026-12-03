@@ -406,24 +406,86 @@ mod tests {
     fn admin_tools_take_their_permission_from_the_route_table() {
         use crate::handlers::route_permissions::ADMIN_ROUTES;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/handlers/mcp");
-        let mut named = 0;
-        for entry in std::fs::read_dir(&dir).unwrap() {
+        // These tools still authorize their callers against a legacy route.
+        // The three personal webhook tools have separate mailbox-ownership tests.
+        let expected = std::collections::BTreeMap::from([
+            ("add_account_to_group", "/api/admin/groups/{id}/members"),
+            ("add_alias", "/api/admin/aliases"),
+            ("add_domain", "/api/admin/domains"),
+            (
+                "add_email_group_member",
+                "/api/admin/email-groups/{id}/members",
+            ),
+            ("create_email_group", "/api/admin/email-groups"),
+            ("delete_email_group", "/api/admin/email-groups/{id}"),
+            (
+                "get_account_permissions",
+                "/api/admin/accounts/{address}/groups",
+            ),
+            (
+                "get_email_group_members",
+                "/api/admin/email-groups/{id}/members",
+            ),
+            ("get_system_config", "/api/admin/system-config"),
+            ("greylist_local_add", "/api/admin/greylist/local-lists"),
+            (
+                "greylist_local_remove",
+                "/api/admin/greylist/local-lists/{id}",
+            ),
+            ("list_accounts", "/api/admin/accounts"),
+            ("list_aliases_admin", "/api/admin/aliases"),
+            ("list_domains", "/api/admin/domains"),
+            ("list_email_groups", "/api/admin/email-groups"),
+            ("list_greylist_local", "/api/admin/greylist/local-lists"),
+            ("list_groups", "/api/admin/groups"),
+            ("reconcile_maildir", "/api/admin/reconcile-maildir"),
+            (
+                "remove_account_from_group",
+                "/api/admin/groups/{id}/members",
+            ),
+            ("remove_alias", "/api/admin/aliases/{id}"),
+            ("remove_domain", "/api/admin/domains/{name}"),
+            (
+                "remove_email_group_member",
+                "/api/admin/email-groups/{id}/members",
+            ),
+            ("reset_system_config", "/api/admin/system-config"),
+            ("restore_account", "/api/admin/accounts/{address}/restore"),
+            ("retry_queue_message", "/api/admin/queues"),
+            ("set_system_config", "/api/admin/system-config"),
+        ]);
+        let mut found = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
-            let code = std::fs::read_to_string(&path).unwrap();
-            let file = path.file_name().unwrap().to_string_lossy().to_string();
-            for (at, _) in code.match_indices("require_route(&user, \"") {
-                let rest = &code[at + "require_route(&user, \"".len()..];
-                let template = &rest[..rest.find('"').unwrap()];
-                assert!(
-                    ADMIN_ROUTES.iter().any(|(t, _)| *t == template),
-                    "{file}: {template} is not a declared admin route"
-                );
-                named += 1;
+            if !path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("tools")
+            {
+                continue;
+            }
+            let code = std::fs::read_to_string(path).unwrap();
+            for function in code.split("async fn ").skip(1) {
+                let name = function.split_once('(').unwrap().0.trim();
+                for (index, prefix) in function.match_indices("self.require_route(") {
+                    let start = index + prefix.len();
+                    let args = function[start..].split_once(')').unwrap().0;
+                    let template = args.split_once('"').unwrap().1.split_once('"').unwrap().0;
+                    assert!(
+                        ADMIN_ROUTES.iter().any(|(t, _)| *t == template),
+                        "{name}: {template}"
+                    );
+                    assert!(found.insert(name.to_owned(), template.to_owned()).is_none());
+                }
             }
         }
-        assert!(
-            named >= 28,
-            "found {named} tools naming a route; the scan read nothing?"
+        assert_eq!(
+            found
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect::<std::collections::BTreeMap<_, _>>(),
+            expected
         );
     }
 }

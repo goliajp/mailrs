@@ -280,10 +280,15 @@ pub async fn set_account_quota(
 /// GET /api/admin/accounts/{address}/groups — names of the permission
 /// groups whose member set holds the account.
 pub async fn list_account_groups(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
+    State(state): State<Arc<WebState>>,
     Path(address): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    let address = address.to_ascii_lowercase();
+    state
+        .core
+        .login_principal(&address)
+        .await
+        .map_err(map_err)?;
     let held = with_kevy(move |c| {
         permission_groups::groups_of(c, &address).map_err(std::io::Error::from)
     })?;

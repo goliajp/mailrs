@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, directory, exerciseMailbox, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -96,6 +97,30 @@ try {
     }
     process.stdout.write(JSON.stringify({ items, credential: credentials[0], session: cookie }))
   } else {
+    stage = 'open mailbox management without a mailbox session'
+    await page.getByRole('link', {name: 'Accounts', exact: true}).click()
+    await page.getByRole('button', {name: 'Add account'}).click()
+    if (exerciseMailbox) {
+      stage = 'create and delete a rehearsal mailbox using the operator session'
+      const local = 'installation-' + randomUUID()
+      const address = local + '@example.test'
+      await page.getByLabel('Username', {exact:true}).fill(local)
+      await page.getByLabel('Domain', {exact:true}).fill('example.test')
+      await page.getByLabel('Display name', {exact:true}).fill('Installation check')
+      await page.getByLabel('Password', {exact:true}).fill(randomUUID())
+      const saved = page.waitForResponse(r => r.url() === origin + '/api/admin/accounts' && r.request().method() === 'POST')
+      await page.getByRole('button', {name:'Save',exact:true}).click()
+      assert.equal((await saved).status(),204)
+      const row = page.getByRole('row').filter({hasText:address})
+      await row.getByRole('button',{name:'Delete',exact:true}).click()
+      const removed = page.waitForResponse(r => r.request().method() === 'DELETE' && decodeURIComponent(new URL(r.url()).pathname) === '/api/admin/accounts/' + address)
+      await page.getByRole('alertdialog').getByRole('button',{name:'Delete account',exact:true}).click()
+      assert.equal((await removed).status(),204)
+      await row.waitFor({state:'detached'})
+    } else {
+      await page.getByRole('button', {name:'Cancel', exact:true}).click()
+    }
+    assert.equal(await status('/api/auth/me'),401)
     stage = 'verify the administrator directory and identity'
     await page.getByRole('link', {name: 'Instance administrators'}).click()
     const table = page.getByRole('table', {name: 'Instance administrators'})

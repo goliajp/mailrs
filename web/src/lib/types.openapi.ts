@@ -1376,7 +1376,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get groups an account belongs to */
+        /**
+         * Get groups an account belongs to
+         * @description Lists the permission group names of an existing mailbox. Requires an instance administrator session.
+         */
         get: operations["getAccountGroups"];
         put?: never;
         post?: never;
@@ -12579,6 +12582,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GroupInfo"][];
                 };
+            };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mailbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

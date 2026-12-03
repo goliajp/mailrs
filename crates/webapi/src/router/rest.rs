@@ -435,6 +435,10 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/accounts/{address}/restore",
             post(handlers::admin::restore_account),
         )
+        .route(
+            "/api/admin/accounts/{address}/groups",
+            get(handlers::admin::list_account_groups),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

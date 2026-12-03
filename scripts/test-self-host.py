@@ -1513,7 +1513,7 @@ def check_empty_installation_management(stack):
 
         def verify(operator, grant, directory):
             result = browser_check(stack, "self-host-management.mjs",
-                                   dict(username=operator, grant=grant, directory=directory),
+                                   dict(username=operator, grant=grant, directory=directory, exerciseMailbox=True),
                                    stdout=subprocess.PIPE)
             return json.loads(result.stdout)["id"]
 

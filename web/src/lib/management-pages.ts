@@ -34,6 +34,7 @@ export function displayedManagementSession() {
 export const ManagementRoleContext = createContext<'domains' | 'instance' | null>(null)
 
 export const managementPages = [
+  '/admin/accounts',
   '/admin/domains',
   '/admin/aliases',
   '/admin/administrators',
@@ -53,7 +54,12 @@ export const managementPages = [
 ] as const
 
 export function isDelegatedManagementPage(path: string) {
-  return path === '/admin/domains' || path === '/admin/aliases' || path === '/admin/passkeys'
+  return (
+    path === '/admin/accounts' ||
+    path === '/admin/domains' ||
+    path === '/admin/aliases' ||
+    path === '/admin/passkeys'
+  )
 }
 
 export function isManagementPage(path: string) {

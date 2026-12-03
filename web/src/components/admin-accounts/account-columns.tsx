@@ -15,11 +15,13 @@ export type AccountPanel = 'groups' | 'sieve'
 export type OpenPanel = null | { address: string; panel: AccountPanel }
 
 export function accountColumns({
+  instance,
   onDelete,
   onToggle,
   open,
   t,
 }: {
+  instance: boolean
   onDelete: (address: string) => void
   onToggle: (address: string, panel: AccountPanel) => void
   open: OpenPanel
@@ -29,7 +31,7 @@ export function accountColumns({
     if (open?.address === address && open.panel === panel) return t('admin.hide')
     return t(idle)
   }
-  return [
+  const columns: Column<AccountInfo>[] = [
     {
       header: t('admin.col.address'),
       key: 'address',
@@ -57,6 +59,10 @@ export function accountColumns({
       // the word next to the dot: colour alone does not say whether it is on
       cell: (a) => <AccountStatus active={a.active} />,
     },
+  ]
+  if (!instance) return columns
+  return [
+    ...columns,
     { header: t('admin.password'), key: 'password', cell: (a) => <PasswordCell account={a} /> },
     {
       align: 'end',

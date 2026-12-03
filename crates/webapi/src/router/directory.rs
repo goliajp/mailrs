@@ -19,10 +19,6 @@ pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
             get(admin::get_account_send_as).put(admin::set_account_send_as),
         )
         .route(
-            "/api/admin/accounts/{address}/groups",
-            get(admin::list_account_groups),
-        )
-        .route(
             "/api/admin/accounts/{address}/overrides",
             get(admin::get_account_overrides).put(admin::set_account_overrides),
         )

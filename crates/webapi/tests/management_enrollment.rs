@@ -564,6 +564,27 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             403
         );
     }
+    let groups = "/api/admin/accounts/quota%40east.test/groups";
+    assert_eq!(get(groups, &cookie).await.unwrap().status(), 403);
+    assert_eq!(
+        get(groups, owner_cookie)
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap(),
+        json!({"groups":[]})
+    );
+    assert_eq!(
+        get(
+            "/api/admin/accounts/missing%40east.test/groups",
+            owner_cookie
+        )
+        .await
+        .unwrap()
+        .status(),
+        404
+    );
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await

@@ -125,7 +125,6 @@ const router = createBrowserRouter([
             return access
           },
         })),
-        Component: ManagementShell,
       },
       { element: <Login />, errorElement: <RouteErrorFallback />, path: '/login' },
       {
@@ -181,21 +180,14 @@ export function App() {
  * from `<Outlet />`.
  */
 function AuthShellLayout() {
-  const accounts = useMatch('/admin/accounts')
   const auth = useAtomValue(authAtom)
   return (
     <RequireAuth>
       <MailboxControls />
       <LiveAnnouncer />
-      {accounts ? (
-        <AccountDraftProvider key={auth?.address}>
-          <ResponsiveShell />
-        </AccountDraftProvider>
-      ) : (
-        <PageComposerHost key={auth?.address}>
-          <ResponsiveShell />
-        </PageComposerHost>
-      )}
+      <PageComposerHost key={auth?.address}>
+        <ResponsiveShell />
+      </PageComposerHost>
     </RequireAuth>
   )
 }
@@ -267,25 +259,35 @@ function ManagementPage() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [revalidate])
-  return <ManagementSessionPage key={access.key} role={access.role} />
+  const mailbox = useAtomValue(authAtom)
+  return (
+    <ManagementSessionPage
+      key={JSON.stringify([access.key, mailbox?.address])}
+      role={access.role}
+    />
+  )
 }
 
 function ManagementSessionPage({ role }: { role: 'domains' | 'instance' }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
   )
+  const mailbox = useAtomValue(authAtom)
+  const accounts = useMatch('/admin/accounts')
+  const page = mailbox ? (
+    <ResponsiveShell>
+      <PageAdmin />
+    </ResponsiveShell>
+  ) : (
+    <PageAdmin />
+  )
   return (
     <QueryClientProvider client={client}>
       <ManagementRoleContext.Provider value={role}>
-        <PageAdmin />
+        {accounts ? <AccountDraftProvider>{page}</AccountDraftProvider> : page}
       </ManagementRoleContext.Provider>
     </QueryClientProvider>
   )
-}
-
-function ManagementShell() {
-  const mailbox = useAtomValue(authAtom)
-  return mailbox ? <ResponsiveShell /> : <Outlet />
 }
 
 function PageAdmin() {
@@ -346,7 +348,7 @@ function PageSettings() {
   )
 }
 
-function ResponsiveShell() {
+function ResponsiveShell({ children = <Outlet /> }: { children?: React.ReactNode }) {
   // One shell, not both hidden behind CSS. `hidden md:contents` mounted
   // the desktop tree on phones and the mobile tree on desktops: 83% of a
   // phone's DOM was the copy nobody could see, and opening a thread sent
@@ -356,9 +358,7 @@ function ResponsiveShell() {
   return (
     <>
       {isMobile ? (
-        <MobileShell>
-          <Outlet />
-        </MobileShell>
+        <MobileShell>{children}</MobileShell>
       ) : (
         <AppShell
           className="bg-bg-secondary"
@@ -366,7 +366,7 @@ function ResponsiveShell() {
           sidebarWidth={56}
           statusBar={<StatusBar />}
         >
-          <Outlet />
+          {children}
         </AppShell>
       )}
       <FloatingComposers />
