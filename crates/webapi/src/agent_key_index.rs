@@ -3,7 +3,7 @@
 //! The index is stored under the sha256 of the key, never the key: a key
 //! name shows up in every SCAN, and one that is the key works as a bearer
 //! credential for whoever reads it. Keys are 24 random bytes, so a plain
-//! digest cannot be reversed by guessing. Agent keys do not expire, so the
+//! digest cannot be reversed by guessing. Legacy keys have no expiry, so
 //! entries written under the bare key before 2026-10-30 are moved once at
 //! startup rather than on use, which would leave an unused key behind
 //! forever.
