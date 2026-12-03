@@ -46,3 +46,22 @@ def reconcile_delivery(imap, folder, message_id, saved):
         current = find_delivery(imap, message_id)
     if current != saved:
         raise RuntimeError("Rollback did not preserve message content, flags and internal date")
+
+
+def revoke_session(stack, owner_token, session_token, session_id):
+    """Apply one owner-scoped revocation and require immediate loss of access."""
+    from urllib.error import HTTPError
+    from self_host_service_consent import bearer, request
+
+    try:
+        request(stack, "/api/auth/sessions/" + session_id, bearer(owner_token), "DELETE")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    try:
+        request(stack, "/api/auth/me", bearer(session_token))
+    except HTTPError as error:
+        if error.code == 401:
+            return
+        raise
+    raise RuntimeError("Mailbox session survived replay of its revocation")

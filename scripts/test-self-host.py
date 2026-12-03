@@ -39,7 +39,7 @@ from self_host_browser import browser_check
 from self_host_authenticator import enroll_management
 from self_host_drafts import WEB_FIELDS, NATIVE_FIELDS, create_web_draft, edit_native_draft, verify_draft
 import self_host_service_consent
-from self_host_rollback import find_delivery, reconcile_delivery
+from self_host_rollback import find_delivery, reconcile_delivery, revoke_session
 from self_host_dav import check_dav
 from self_host_tls import check_renewal
 from self_host_import import check_mbox_import
@@ -1659,6 +1659,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     local, domain = ADDRESS.rsplit("@", 1)
     run([*create_mailbox, f"{local}@{domain.upper()}", "--name", "Reader"], **prompt)
     token = stack.login(password)
+    rollback_session = None
+    if source_layout and check_admin and upgrade_to and upgrade_to.startswith("3."):
+        # A second session survives the backup; only this session will be withdrawn on v3.
+        rollback_session = stack.login(password)
     service_consent = None
     if check_management:
         origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
@@ -1855,6 +1859,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             verify_release_build(stack, expected_commit, ops_token, release_version)
             verify_international_folder(stack, password, token, tls)
             check_app_password(stack, tls)
+        if rollback_session is not None:
+            rows = self_host_service_consent.request(stack, "/api/auth/sessions", self_host_service_consent.bearer(rollback_session))
+            current, = (row for row in rows if row["current"])
+            revoke_session(stack, token, rollback_session, current["id"])
+            audit = read_installation_audit(stack, admin_token, actor=ADDRESS, action="auth.session.end")
+            event, = (row for row in audit if row["target"] == current["id"])
+            revoked_session_id = event["target"]
         if saved_draft:
             verify_draft(stack, token, *saved_draft, WEB_FIELDS)
             edit_native_draft(stack, token, *saved_draft)
@@ -1961,6 +1972,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup, expected_domain="example.test", expected_project=stack.project)
     volumes_restored = time.monotonic()
     restored.start()
+    if rollback_session is not None:
+        for _ in range(2):
+            revoke_session(restored, token, rollback_session, revoked_session_id)
+        print("Replayed the post-upgrade session revocation; the old credential is denied on rollback.", flush=True)
     if source_commit:
         verify_release_build(restored, source_commit, ops_token)
     verify_recovered_project(restored)
