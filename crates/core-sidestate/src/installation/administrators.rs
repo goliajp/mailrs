@@ -16,16 +16,93 @@ pub struct Administrator {
     pub revision: u64,
 }
 
-impl From<Installation> for Administrator {
-    fn from(record: Installation) -> Self {
-        Self {
-            installation_id: record.installation_id,
-            id: record.founding_admin_id,
-            username: record.founding_username,
-            scope: ManagementScope::Instance,
-            revision: 0,
+const OWNER: &[u8] = b"owner";
+
+#[derive(Serialize, Deserialize)]
+struct Ownership {
+    username: String,
+    id: String,
+    revision: u64,
+}
+
+/// Retain the exact bytes for transactions which must reject a concurrent handoff.
+pub(super) struct Owner {
+    pub admin: Administrator,
+    pub revision: u64,
+    pub raw: Vec<u8>,
+}
+
+pub(super) fn owner(db: &mut Connection, installation: &Installation) -> io::Result<Owner> {
+    let authority = super::login::authority_key(&installation.installation_id);
+    let raw = match db.hget(authority.as_bytes(), OWNER)? {
+        Some(raw) => raw,
+        None => {
+            let initial = serde_json::to_vec(&Ownership {
+                username: installation.founding_username.clone(),
+                id: installation.founding_admin_id.clone(),
+                revision: 0,
+            })?;
+            let initialized = db.pipeline(|p| {
+                p.cmd(&[b"HSETNX", authority.as_bytes(), OWNER, &initial]);
+            })?;
+            if !matches!(initialized.as_slice(), [Reply::Int(0 | 1)]) {
+                return Err(io::Error::other(
+                    "could not initialize installation ownership",
+                ));
+            }
+            db.hget(authority.as_bytes(), OWNER)?
+                .ok_or_else(|| io::Error::other("installation ownership missing"))?
         }
+    };
+    let binding: Ownership = serde_json::from_slice(&raw)?;
+    let admin = lookup(db, &binding.username)?;
+    if admin.id != binding.id || admin.scope != ManagementScope::Instance {
+        return Err(io::Error::other(
+            "installation owner does not match administrator directory",
+        ));
     }
+    Ok(Owner {
+        admin,
+        revision: binding.revision,
+        raw,
+    })
+}
+
+impl Owner {
+    pub(super) fn successor(&self, admin: &Administrator) -> io::Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&Ownership {
+            username: admin.username.clone(),
+            id: admin.id.clone(),
+            revision: self
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("ownership revision exhausted"))?,
+        })?)
+    }
+}
+
+pub(super) fn instance_snapshot(
+    db: &mut Connection,
+    installation: &Installation,
+    admin: &Administrator,
+) -> io::Result<(String, Vec<u8>)> {
+    let key = directory(db, installation)?;
+    let raw = db
+        .hget(key.as_bytes(), admin.username.as_bytes())?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "administrator retired"))?;
+    let binding = Binding::read(&raw)?;
+    if binding.id != admin.id || binding.scope != ManagementScope::Instance {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "instance administrator changed",
+        ));
+    }
+    Ok((key, raw))
+}
+
+pub fn current_owner(db: &mut Connection) -> io::Result<Administrator> {
+    let installation = load(db)?;
+    Ok(owner(db, &installation)?.admin)
 }
 
 const IMPORTED: &[u8] = b":imported";
@@ -34,7 +111,7 @@ const FOUNDER_IMPORTED: &[u8] = b":founder-imported";
 /// The directory and the audit list must share a store shard for one Lua edit.
 /// Import the early V3 layout once. The marker is published in the same script
 /// as the copy so concurrent readers never observe an incomplete directory.
-fn directory(db: &mut Connection, installation: &Installation) -> io::Result<String> {
+pub(super) fn directory(db: &mut Connection, installation: &Installation) -> io::Result<String> {
     let old = format!(
         "management:v3:administrators:{}",
         installation.installation_id
@@ -306,10 +383,11 @@ pub fn set_domains(
 pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
     let name = normalize_username(name)?;
     let installation = load(db)?;
-    if name == installation.founding_username {
+    let owner = owner(db, &installation)?;
+    if id == owner.admin.id {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "transfer installation ownership before retiring the founder",
+            "transfer installation ownership before retiring its owner",
         ));
     }
     let key = directory(db, &installation)?;
@@ -333,7 +411,16 @@ pub fn retire(db: &mut Connection, name: &str, id: &str) -> io::Result<()> {
         &name,
         chrono::Utc::now().timestamp(),
     )?;
-    if super::change_audited_field(db, key.as_bytes(), &name, Some(&raw), None, &fact)? {
+    let authority = super::login::authority_key(&installation.installation_id);
+    if super::change_guarded_field(
+        db,
+        key.as_bytes(),
+        &name,
+        Some(&raw),
+        None,
+        &fact,
+        Some((authority.as_bytes(), OWNER, &owner.raw)),
+    )? {
         Ok(())
     } else {
         Err(missing())

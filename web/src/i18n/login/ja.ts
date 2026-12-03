@@ -90,4 +90,17 @@ export const loginJa = {
   'login.totpHelp': '認証アプリのコード、またはリカバリーコードを入力してください',
   'login.totpLabel': '2 段階認証コード',
   'login.verify': '確認',
+  'owner.accept': '所有権を受け取り再ログイン',
+  'owner.cancel': '引き継ぎを取り消す',
+  'owner.changed': '引き継ぎが変更されたか期限切れです。現在の状態をご確認ください。',
+  'owner.current': '現在の所有者：{name}',
+  'owner.offer': '所有権の引き継ぎを開始',
+  'owner.pending': '{name} の承認待ちです。期限は {until} です。',
+  'owner.proof': '引き継ぎコード',
+  'owner.refused': '管理者、パスキー、引き継ぎコードをご確認ください。',
+  'owner.select': 'パスキーを登録済みのインスタンス管理者を選択',
+  'owner.stage':
+    'recovery-kit.py prepare --handoff {id} で受取人の復旧キットを準備し、stage-handoff で引き継ぎコードを取得してください。',
+  'owner.target': '受取人',
+  'owner.title': 'インストールの所有権',
 } as const

@@ -1548,12 +1548,12 @@ def check_owner_kit(stack, identity):
 
     with tempfile.TemporaryDirectory() as private:
         directory = Path(private)
-        def custodian(name):
+        def custodian(name, *prepare_args):
             key = directory / (name + ".key")
             run(["age-keygen", "-o", key], capture_output=True)
             recipient = run(["age-keygen", "-y", key], capture_output=True, text=True).stdout.strip()
             path = directory / (name + ".age")
-            gen = invoke("prepare", "--file", path, "--recipient", recipient)
+            gen = invoke("prepare", "--file", path, "--recipient", recipient, *prepare_args)
             return ["--file", path, "--identity", key, "--generation", gen]
 
         first = custodian("first")
@@ -1569,11 +1569,36 @@ def check_owner_kit(stack, identity):
         if grant.stat().st_mode & 0o077 or json.loads(invoke("status"))["remaining"] != 7:
             raise RuntimeError("Incorrect recovery grant mode or consumption count")
         username = identity["founding_username"]
-        result = browser_check(stack, "self-host-management.mjs",
-                               dict(username=username, grant=grant.read_text().strip(), directory=[username]),
-                               stdout=subprocess.PIPE)
-        if json.loads(result.stdout)["id"] != identity["founding_admin_id"]:
+        def console(operator, **options):
+            result = browser_check(stack, "self-host-management.mjs", dict(username=operator, **options),
+                                   stdout=subprocess.PIPE)
+            return json.loads(result.stdout) if result.stdout.strip() else None
+
+        successor = "successor.operator"
+        enrollment = directory / "successor-enrollment"
+        run([sys.executable, stack.install / "setup-admin.py", "--add-instance-admin", successor,
+             "--enrollment-file", enrollment], env=stack.env)
+        enrolled = console(successor, grant=enrollment.read_text().strip(), auditQuery={})
+        offer = console(username, grant=grant.read_text().strip(), ownership={"recipient": successor})
+        if offer["from"] != identity["founding_admin_id"]:
             raise RuntimeError("Owner kit failed to recover the founding identity")
+        transferred = custodian("successor", "--handoff", offer["offer"])
+        proof = directory / "acceptance"
+        invoke("stage-handoff", *transferred, "--proof-file", proof)
+        if proof.stat().st_mode & 0o077 or json.loads(invoke("status"))["owner_id"] != offer["from"]:
+            raise RuntimeError("Staging should retain the existing owner and protect the acceptance proof")
+        console(successor, credential=enrolled["credential"],
+                ownership={"offer": offer["offer"], "proof": proof.read_text().strip()})
+        status = json.loads(invoke("status"))
+        if status["owner_id"] != offer["to"] or status["username"] != successor or status["remaining"] != 7:
+            raise RuntimeError("Accepted transfer failed to activate the successor kit")
+        invoke("redeem", *second, "--number", "2", "--enrollment-file", directory / "retired", success=False)
+        invoke("redeem", *transferred, "--number", "1", "--enrollment-file", directory / "used", success=False)
+        recovered = directory / "successor-recovery"
+        invoke("redeem", *transferred, "--number", "2", "--enrollment-file", recovered)
+        if console(successor, grant=recovered.read_text().strip(), directory=[username, successor])["id"] != offer["to"]:
+            raise RuntimeError("Recovery did not retain the new owner's administrator ID")
+        return offer["to"]
 
 
 def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False, source_commit=None):
@@ -1598,8 +1623,7 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             project.env["COMPOSE_FILE"] += ":signing.yml"
     stack.start()
     identity = check_empty_installation_management(stack) if check_management else None
-    if identity is not None:
-        check_owner_kit(stack, identity)
+    expected_owner = check_owner_kit(stack, identity) if identity is not None else None
     verify_public_ports(stack, tls, check_pop3)
     verify_image(stack)
     if (stack.install / "release-images.txt").is_file():
@@ -1929,7 +1953,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if identity is not None:
         kit = run([sys.executable, restored.install / "recovery-kit.py", "status"], env=restored.env,
                   capture_output=True, text=True)
-        if json.loads(kit.stdout)["generation"] is not None:
+        restored_kit = json.loads(kit.stdout)
+        if restored_kit["owner_id"] != expected_owner:
+            raise RuntimeError("Restore changed the installation owner")
+        if restored_kit["generation"] is not None:
             raise RuntimeError("Restore reactivated a pre-backup owner recovery kit")
     if identity is not None and installation_identity(restored) != identity:
         raise RuntimeError("Cold restore changed the installation identity or founding administrator")

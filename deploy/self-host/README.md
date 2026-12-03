@@ -379,7 +379,20 @@ python3 recovery-kit.py redeem --identity owner.agekey --file owner-kit.age --ge
 
 Use the generation printed by `prepare` as `GENERATION`. For DevOps SecretStore, replace `--file owner-kit.age` with `--secretstore` on each command. Preparation verifies the stored ciphertext by reading it back. Activation requires its successful decryption, invalidates outstanding management sessions, and records the new custodian's recipient fingerprint. To transfer custody, prepare a fresh kit for the new recipient and have the new custodian activate it. The earlier generation then expires. Remove the former custodian's host and SecretStore access as part of the handover.
 
-Each kit holds eight numbered, single-use proofs. Redemption creates a new private enrollment file and authorizes it for ten minutes. Open `/admin/enroll` with the founding username and file contents. After a failed or interrupted command, check the remaining count and retain the private file until you establish whether that proof was consumed. Restoring a backup invalidates its kit. The installation owner must prepare and activate a fresh generation on the restored host. Host administrators retain the separate local rescue command.
+Each kit holds eight numbered, single-use proofs. Redemption creates a new private enrollment file and authorizes it for ten minutes. Open `/admin/enroll` with the current owner's username and file contents. After a failed or interrupted command, check the remaining count and retain the private file until you establish whether that proof was consumed. Restoring a backup invalidates its kit. The installation owner must prepare and activate a fresh generation on the restored host. Host administrators retain the separate local rescue command.
+
+### Transfer installation ownership to another administrator
+
+The receiving administrator must first enroll their own passkey for an instance-wide administrator account. In **Server → Instance administrators**, the current owner selects that administrator and starts the transfer. Share the offer ID with the recipient and confirm their age public key. The offer expires after one hour. Either party can cancel it before acceptance.
+
+On the new custodian's device, prepare a fresh kit using the offer ID and a different age recipient from the active kit. Use a new path for the proof file. The commands below use a local encrypted file. For DevOps SecretStore, substitute `--secretstore` for `--file successor.age` in both commands.
+
+```sh
+GENERATION=$(python3 recovery-kit.py prepare --handoff "$OFFER_ID" --recipient "$NEW_AGE_RECIPIENT" --file successor.age)
+python3 recovery-kit.py stage-handoff --identity successor.agekey --generation "$GENERATION" --file successor.age --proof-file ./handoff-proof
+```
+
+The receiving administrator signs in with their own passkey, opens **Instance administrators**, checks the named recipient and enters the proof from the private file. Acceptance changes ownership, activates the new kit, expires the former kit and ends existing management sessions. Sign in again to confirm the new owner. The new custodian should retain the encrypted kit and its private age identity separately. Proof 1 was consumed at acceptance. Proofs 2 through 8 remain for recovery. Remove the temporary proof file after confirming acceptance. The former owner still has an instance administrator account until it is retired. Review their host and SecretStore access separately.
 
 Run `python3 setup-admin.py --status` on the installation host to read its immutable identity, founding administrator ID, username, and creation time as JSON. A fresh installation reports `{"installation":null}`. The command needs the shared state store and works while Web, SMTP, and the mailbox core are stopped. Compare this record before and after restoring a backup. For v3 images that advertise the management restore hook, the volume tool starts only the restored shared store, rotates the management session epoch, records the change in the audit log, and stops the store. Existing administrator cookies and unfinished passkey logins then expire. A backup may contain a passkey retired after the backup date. The restore hook invalidates every restored administrator passkey. Use the host recovery command below for each enrolled administrator and register a fresh passkey before signing in.
 
@@ -403,7 +416,7 @@ Instance administrators can review the latest 200 events at `/admin/audit-log`. 
 
 When upgrading an installation that ran an early 3.0 development build, stop its old Web API and administrative writers before starting the replacement. The new process copies the existing management directory on first access and preserves administrator IDs, scope revisions and passkeys. The factor revision stream moves to the audit shard on its first update. A factor recovery or session revocation requires its audit entry to commit with that revision. Take the shared store backup before the switch. Restore that backup as part of rolling back to the earlier development build.
 
-To retire a named administrator, open **Instance administrators** and confirm the username and ID. On the installation host, substitute both values in the following command. Their management sessions and pending sign-ins lose access. Provisioning the same username later creates a new ID and requires a new passkey. The founding administrator is retained.
+To retire a named administrator, open **Instance administrators** and confirm the username and ID. On the installation host, substitute both values in the following command. Their management sessions and pending sign-ins lose access. Provisioning the same username later creates a new ID and requires a new passkey. The current owner must transfer ownership before their administrator identity can be retired.
 
 ```sh
 docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core retire-instance-admin second.operator ADMIN_ID

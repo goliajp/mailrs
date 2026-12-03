@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { AdminDelegation, type EditableDelegation } from '@/components/admin-delegation'
+import { AdminOwnership } from '@/components/admin-ownership'
 import {
   AdminErrorState,
   AdminPageShell,
@@ -111,6 +112,11 @@ export function AdminAdministrators() {
           label={title}
           rowKey={(row) => row.id}
           rows={query.data.items}
+        />
+      )}
+      {query.data && (
+        <AdminOwnership
+          candidates={query.data.items.filter((row) => row.scope?.kind === 'instance')}
         />
       )}
       {query.data?.recovery_kit && (

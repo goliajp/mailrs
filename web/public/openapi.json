@@ -19792,6 +19792,311 @@
         }
       }
     },
+    "/api/management/ownership": {
+      "get": {
+        "summary": "Review installation ownership and the pending offer",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "owner",
+                    "revision",
+                    "viewer_id",
+                    "offer",
+                    "generation"
+                  ],
+                  "properties": {
+                    "owner": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "username"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "viewer_id": {
+                      "type": "string"
+                    },
+                    "offer": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "from_id",
+                        "to_id",
+                        "to_username",
+                        "revision",
+                        "expires_at"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "from_id": {
+                          "type": "string"
+                        },
+                        "to_id": {
+                          "type": "string"
+                        },
+                        "to_username": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "expires_at": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "generation": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Instance permission, recent passkey authentication or proof refused"
+          },
+          "409": {
+            "description": "Ownership or offer changed"
+          }
+        }
+      },
+      "post": {
+        "summary": "Offer ownership to an enrolled instance administrator",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "from_id",
+                    "to_id",
+                    "to_username",
+                    "revision",
+                    "expires_at"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from_id": {
+                      "type": "string"
+                    },
+                    "to_id": {
+                      "type": "string"
+                    },
+                    "to_username": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "expires_at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Instance permission, recent passkey authentication or proof refused"
+          },
+          "409": {
+            "description": "Ownership or offer changed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "target_id",
+                  "revision"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/management/ownership/{id}": {
+      "delete": {
+        "summary": "Cancel or decline the current handoff",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Instance permission, recent passkey authentication or proof refused"
+          },
+          "409": {
+            "description": "Ownership or offer changed"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/management/ownership/{id}/accept": {
+      "post": {
+        "summary": "Accept ownership with a proof from the staged recovery kit and revoke prior management sessions",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Management session required"
+          },
+          "403": {
+            "description": "Instance permission, recent passkey authentication or proof refused"
+          },
+          "409": {
+            "description": "Ownership or offer changed"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "proof"
+                ],
+                "properties": {
+                  "proof": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "writeOnly": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/management/mcp": {
       "post": {
         "summary": "Call an instance management tool over stateless MCP",

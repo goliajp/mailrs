@@ -998,3 +998,64 @@ test('audit thread requires a reason and discards the body after revocation', as
   await expect(page.getByText('只在授权期间显示')).toHaveCount(0)
   expect(revoked).toBe(true)
 })
+
+test('ownership handoff uses the selected administrator and requires the recipient proof', async ({
+  page,
+}) => {
+  const admin = (id: string) => ({ id, username: id, scope: { kind: 'instance' }, revision: 1 })
+  let viewer = 'first'
+  let pending = false
+  let accepted = false
+  const privateProof = 'c'.repeat(64)
+  await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
+  await page.route('**/api/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (path === '/api/management/session')
+      return route.fulfill({ json: { ...admin(viewer), csrf_token: 'proof-for-session' } })
+    if (path === '/api/management/administrators')
+      return route.fulfill({ json: { items: ['first', 'second'].map(admin) } })
+    if (path === '/api/management/ownership' && req.method() === 'GET')
+      return route.fulfill({
+        json: {
+          viewer_id: viewer,
+          revision: 0,
+          owner: admin('first'),
+          generation: pending ? 'new-kit' : null,
+          offer: pending
+            ? {
+                id: 'transfer',
+                from_id: 'first',
+                to_id: 'second',
+                to_username: 'second',
+                expires_at: 2000000000,
+              }
+            : null,
+        },
+      })
+    if (path.startsWith('/api/management/ownership') && req.method() === 'POST') {
+      expect(req.headers()['x-mailrs-admin-csrf']).toBe('proof-for-session')
+      if (path.endsWith('/accept')) {
+        expect(req.postDataJSON()).toEqual({ proof: privateProof })
+        accepted = true
+      } else {
+        expect(req.postDataJSON()).toEqual({ target_id: 'second', username: 'second', revision: 0 })
+        pending = true
+      }
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({ json: { items: [] } })
+  })
+  await page.goto('/admin/administrators')
+  await page.getByLabel('接收管理员').selectOption('second')
+  await page.getByRole('button', { name: '发起所有权移交' }).click()
+  await expect(page.getByRole('button', { name: '取消交接' })).toBeVisible()
+  await expect(page.getByLabel('交接凭证')).toHaveCount(0)
+  viewer = 'second'
+  await page.reload()
+  const accept = page.getByRole('button', { name: '接受所有权并重新登录' })
+  await expect(accept).toBeDisabled()
+  await page.getByLabel('交接凭证').fill(privateProof)
+  await accept.click()
+  await expect.poll(() => accepted).toBe(true)
+})

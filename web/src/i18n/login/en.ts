@@ -86,4 +86,17 @@ export const loginEn = {
   'login.totpHelp': 'Enter the code from your authenticator app, or a recovery code',
   'login.totpLabel': 'Verification code',
   'login.verify': 'Verify',
+  'owner.accept': 'Accept ownership and sign in again',
+  'owner.cancel': 'Cancel handoff',
+  'owner.changed': 'The handoff changed or expired. Review its current status.',
+  'owner.current': 'Current owner: {name}',
+  'owner.offer': 'Offer ownership',
+  'owner.pending': 'Waiting for {name} to accept by {until}.',
+  'owner.proof': 'Acceptance proof',
+  'owner.refused': 'Check the administrator identity, passkey and acceptance proof.',
+  'owner.select': 'Select an instance administrator with an enrolled passkey',
+  'owner.stage':
+    'Prepare the recipient’s kit with recovery-kit.py prepare --handoff {id}, then use stage-handoff to obtain the acceptance proof.',
+  'owner.target': 'Receiving administrator',
+  'owner.title': 'Installation ownership',
 } as const

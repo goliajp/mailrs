@@ -2,6 +2,7 @@
 pub(crate) mod audit_access;
 pub(crate) mod devices;
 pub(crate) mod mcp;
+pub(crate) mod ownership;
 mod mcp_ops_params;
 mod passkeys;
 pub(crate) mod services;
@@ -142,7 +143,7 @@ pub(crate) async fn start(
                 "too many login requests",
             ));
         }
-        // Unknown and unenrolled names also receive a challenge when the founder
+        // Unknown and unenrolled names also receive a challenge when the owner
         // is enrolled. Finish always resolves the requested name again.
         let (admin, raw) = match login::registered(db, &req.username) {
             Err(error)
@@ -153,8 +154,8 @@ pub(crate) async fn start(
                         | io::ErrorKind::InvalidInput
                 ) =>
             {
-                let founder = mailrs_core_sidestate::installation::load(db)?;
-                login::registered(db, &founder.founding_username)?
+                let owner = mailrs_core_sidestate::installation::administrators::current_owner(db)?;
+                login::registered(db, &owner.username)?
             }
             result => result?,
         };

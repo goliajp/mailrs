@@ -476,6 +476,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
             get(handlers::shared_inbox::notes::deleted_original),
         )
+        .route(
+            "/api/management/ownership",
+            get(management::ownership::status).post(management::ownership::begin),
+        )
+        .route(
+            "/api/management/ownership/{id}",
+            delete(management::ownership::cancel),
+        )
+        .route(
+            "/api/management/ownership/{id}/accept",
+            post(management::ownership::accept),
+        )
         .route("/api/management/mcp", post(management::mcp::handle))
         .route(
             "/api/management/audit-access",

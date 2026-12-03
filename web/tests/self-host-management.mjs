@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory, exerciseMailbox, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, directory, exerciseMailbox, ownership, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -80,7 +80,28 @@ try {
   stage = 'keep the authenticated operator separate from the mailbox session'
   assert.equal(await status('/api/auth/me'), 401)
 
-  if (auditQuery !== undefined) {
+  if (ownership) {
+    await page.goto(origin + '/admin/administrators')
+    if (ownership.recipient) {
+      stage = 'offer ownership to the enrolled successor'
+      await page.getByLabel('Receiving administrator').selectOption({ label: ownership.recipient })
+      const offered = page.waitForResponse(r => r.url() === origin + '/api/management/ownership' && r.request().method() === 'POST')
+      await page.getByRole('button', {name: 'Offer ownership'}).click()
+      const response = await offered
+      assert.equal(response.status(), 200)
+      const offer = await response.json()
+      assert.equal(offer.to_username, ownership.recipient)
+      process.stdout.write(JSON.stringify({offer: offer.id, from: offer.from_id, to: offer.to_id}))
+    } else {
+      stage = 'accept ownership with the new custodian proof'
+      await page.getByLabel('Acceptance proof').fill(ownership.proof)
+      const accepted = page.waitForResponse(r => r.url() === origin + '/api/management/ownership/' + ownership.offer + '/accept')
+      await page.getByRole('button', {name: 'Accept ownership and sign in again'}).click()
+      assert.equal((await accepted).status(), 204)
+      await page.waitForURL(/\/admin\/login/)
+      assert.equal(await status('/api/management/session'), 401)
+    }
+  } else if (auditQuery !== undefined) {
     stage = 'read retained audit records with the reviewer passkey'
     const items = await page.evaluate(async query => {
       const response = await fetch('/api/admin/audit-log/export?' + new URLSearchParams(query), { cache: 'no-store' })

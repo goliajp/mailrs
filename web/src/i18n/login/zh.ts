@@ -80,4 +80,17 @@ export const loginZh = {
   'login.totpHelp': '填写验证器 App 里的验证码，或一个恢复码',
   'login.totpLabel': '两步验证码',
   'login.verify': '验证',
+  'owner.accept': '接受所有权并重新登录',
+  'owner.cancel': '取消交接',
+  'owner.changed': '交接已变更或过期，请查看当前状态。',
+  'owner.current': '当前所有者：{name}',
+  'owner.offer': '发起所有权移交',
+  'owner.pending': '待 {name} 接受，有效至 {until}。',
+  'owner.proof': '交接凭证',
+  'owner.refused': '请核对管理员身份、通行密钥和交接凭证。',
+  'owner.select': '选择已登记通行密钥的实例管理员',
+  'owner.stage':
+    '请用 recovery-kit.py prepare --handoff {id} 准备接收人的恢复包，再用 stage-handoff 生成交接凭证。',
+  'owner.target': '接收管理员',
+  'owner.title': '安装所有权',
 } as const

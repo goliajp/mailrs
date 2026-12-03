@@ -204,7 +204,16 @@ fn store() -> io::Result<Connection> {
 pub fn host_command(args: &[String]) -> Option<std::process::ExitCode> {
     Some(match args {
         [cmd] if cmd == "installation-status" => host_status(),
-        [cmd] if matches!(cmd.as_str(), "kit-status" | "kit-activate" | "kit-redeem") => {
+        [cmd]
+            if matches!(
+                cmd.as_str(),
+                "kit-status"
+                    | "kit-activate"
+                    | "kit-redeem"
+                    | "kit-handoff-status"
+                    | "kit-handoff-stage"
+            ) =>
+        {
             recovery::host(cmd)
         }
         [cmd] if cmd == "after-restore" => login::host_after_restore(),

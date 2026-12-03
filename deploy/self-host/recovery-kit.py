@@ -61,9 +61,15 @@ def read_ciphertext(args, generation):
 def prepare(args):
     status = json.loads(host(args, "kit-status"))
     generation = secrets.token_hex(16)
-    kit = {"version": 3, "installation": status["installation"], "founder": status["founder"],
+    kit = {"version": 3, "installation": status["installation"], "owner_id": status.get("owner_id", status["founder"]),
            "previous_epoch": status["epoch"], "generation": generation, "custodian": digest(args.recipient),
            "codes": [secrets.token_hex(32) for _ in range(8)]}
+    if args.handoff:
+        pending = json.loads(host(args, "kit-handoff-status")).get("offer")
+        if not pending or pending["id"] != args.handoff:
+            raise ValueError("Ownership offer is no longer current")
+        kit["owner_id"] = pending["to_id"]
+        kit["handoff"] = args.handoff
     ciphertext = run(["age", "--armor", "--recipient", args.recipient], json.dumps(kit).encode())
     if args.file:
         private_file(args.file, ciphertext)
@@ -92,16 +98,19 @@ def main():
     parser.add_argument("--ssh", help="run the host command over SSH; the age identity stays on this device")
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("status")
-    for name in ("prepare", "activate", "redeem"):
+    for name in ("prepare", "activate", "redeem", "stage-handoff"):
         command = actions.add_parser(name)
         store = command.add_mutually_exclusive_group(required=True)
         store.add_argument("--file", type=Path, help="local encrypted kit")
         store.add_argument("--secretstore", action="store_true", help="use DevOps SecretStore")
         if name == "prepare":
+            command.add_argument("--handoff", help="prepare for the named ownership offer")
             command.add_argument("--recipient", required=True, help="age public recipient")
         else:
             command.add_argument("--identity", required=True, type=Path)
             command.add_argument("--generation", required=True)
+        if name == "stage-handoff":
+            command.add_argument("--proof-file", required=True, type=Path, help="new private file for the receiving administrator")
         if name == "redeem":
             command.add_argument("--number", type=int, choices=range(1, 9), required=True)
             command.add_argument("--enrollment-file", type=Path, required=True)
@@ -114,12 +123,20 @@ def main():
         kit = open_kit(args)
         codes = kit.pop("codes")
         del kit["version"]
-        if args.action == "activate":
+        if "founder" in kit:
+            kit["owner_id"] = kit.pop("founder")
+        if args.action == "stage-handoff":
+            handoff = kit.pop("handoff")
+            host(args, "kit-handoff-stage", {"id": handoff, "kit": {**kit, "proofs": [digest(code) for code in codes]}})
+            private_file(args.proof_file, (codes[0] + "\n").encode())
+            print("Kit staged. Accept the handoff in the administrator console using the private proof file.")
+        elif args.action == "activate":
             host(args, "kit-activate", {**kit, "proofs": [digest(code) for code in codes]})
             print("Recovery generation activated:", args.generation)
         else:
             status = json.loads(host(args, "kit-status"))
-            if any(status[key] != kit[key] for key in ("generation", "founder", "installation")):
+            if (status.get("owner_id", status["founder"]) != kit["owner_id"]
+                    or any(status[key] != kit[key] for key in ("generation", "installation"))):
                 raise ValueError("Kit is not active for this installation")
             grant = secrets.token_urlsafe(32)
             private_file(args.enrollment_file, (grant + "\n").encode())
