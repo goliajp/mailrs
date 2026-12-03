@@ -202,6 +202,7 @@ echo '{"installation":null}'
         docker.write_text("""#!/bin/sh
 set -eu
 test "$PWD" = "$PROJECT"
+if read -r unexpected_input; then exit 3; fi
 shift 7
 test "$1" = fastcore
 case "$2" in installation-status|kit-status) echo "$2";; *) exit 1;; esac
@@ -212,7 +213,7 @@ case "$2" in installation-status|kit-status) echo "$2";; *) exit 1;; esac
         for tool, operation, expected in [("setup-admin.py", "--status", "installation-status"),
                                           ("recovery-kit.py", "status", "kit-status")]:
             script = ROOT / "deploy/self-host" / tool
-            result = subprocess.run([sys.executable, script, *options, operation], env=env,
+            result = subprocess.run([sys.executable, script, *options, operation], env=env, input="caller input\n",
                                     check=True, capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), expected)
 
