@@ -7,6 +7,7 @@ export const adminZh: Record<AdminKey, string> = {
   'admin.access.read': '读取邮件',
   'admin.access.saved': '邮箱权限已更新',
   'admin.access.send': '发送邮件',
+  'admin.access.stale': '此邮箱或权限已变更。请刷新并核对后重新编辑。',
   'admin.access.title': '邮箱权限',
   'admin.accounts.add': '添加账号',
   'admin.accounts.added': '已添加账号“{address}”',

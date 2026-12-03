@@ -139,7 +139,7 @@ describe('<AdminAccounts />', () => {
     stub({
       'GET /api/admin/accounts': { items: [QA] },
       'GET /api/admin/accounts/qa%40golia.jp/groups': { groups: ['ops'] },
-      'GET /api/admin/accounts/qa%40golia.jp/overrides': { overrides: [] },
+      'GET /api/admin/accounts/qa%40golia.jp/overrides': { overrides: [], revision: 'initial' },
       'GET /api/admin/accounts/qa%40golia.jp/sieve': { script: 'keep;' },
     })
     renderPage()

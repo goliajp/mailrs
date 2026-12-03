@@ -3381,7 +3381,10 @@
             "description": "Active primary mailbox not found"
           },
           "409": {
-            "description": "Mailbox identity requires migration"
+            "description": "Mailbox identity requires migration or the submitted revision is stale"
+          },
+          "422": {
+            "description": "Missing revision or malformed permission snapshot"
           },
           "400": {
             "description": "Unknown or duplicate permission"
@@ -22204,6 +22207,10 @@
       "SetOverridesRequest": {
         "type": "object",
         "properties": {
+          "revision": {
+            "type": "string",
+            "description": "Opaque mailbox and policy revision from GET. Submit the one originally edited."
+          },
           "overrides": {
             "type": "array",
             "items": {
@@ -22212,7 +22219,8 @@
           }
         },
         "required": [
-          "overrides"
+          "overrides",
+          "revision"
         ]
       },
       "SmtpConfigSnapshot": {

@@ -310,10 +310,10 @@ async fn override_owner(
 pub async fn get_account_overrides(
     State(state): State<Arc<WebState>>,
     Path(address): Path<String>,
-) -> Result<Json<mailbox_overrides::Overrides>, StatusCode> {
+) -> Result<Json<mailbox_overrides::Snapshot>, StatusCode> {
     let identity = override_owner(&state, &address.to_ascii_lowercase()).await?;
     Ok(Json(with_kevy(|conn| {
-        mailbox_overrides::load(conn, identity)
+        mailbox_overrides::snapshot(conn, identity)
     })?))
 }
 
@@ -321,8 +321,10 @@ pub async fn set_account_overrides(
     State(state): State<Arc<WebState>>,
     Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
-    Json(req): Json<mailbox_overrides::Overrides>,
+    Json(snapshot): Json<mailbox_overrides::Snapshot>,
 ) -> Result<StatusCode, StatusCode> {
+    let expected = snapshot.revision.clone();
+    let req = snapshot.into_settings();
     if !req.valid() {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -335,13 +337,18 @@ pub async fn set_account_overrides(
         &target,
         &detail,
     )?;
-    with_kevy(|conn| {
-        mailbox_overrides::replace(conn, identity, &req)?;
+    let applied = with_kevy(|conn| {
+        if !mailbox_overrides::replace_if_current(conn, identity, &expected, &req)? {
+            return Ok(false);
+        }
         if req.denies("mail.read") {
             mailrs_core_sidestate::keys::signout::publish(conn, &address.to_ascii_lowercase())?;
         }
-        Ok(())
+        Ok(true)
     })?;
+    if !applied {
+        return Err(StatusCode::CONFLICT);
+    }
     super::super::audit::record(&operator.id, "overrides.update", &target, &detail);
     Ok(StatusCode::NO_CONTENT)
 }

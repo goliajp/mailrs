@@ -9925,6 +9925,8 @@ export interface components {
             granted: boolean;
         };
         SetOverridesRequest: {
+            /** @description Opaque mailbox and policy revision from GET. Submit the one originally edited. */
+            revision: string;
             overrides: components["schemas"]["OverrideEntry"][];
         };
         SmtpConfigSnapshot: {
@@ -12784,8 +12786,15 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Mailbox identity requires migration */
+            /** @description Mailbox identity requires migration or the submitted revision is stale */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing revision or malformed permission snapshot */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

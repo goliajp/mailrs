@@ -6,6 +6,8 @@ export const adminEn = {
   'admin.access.read': 'Read mail',
   'admin.access.saved': 'Mailbox access updated',
   'admin.access.send': 'Send mail',
+  'admin.access.stale':
+    'This mailbox or its permissions changed. Refresh and review before editing again.',
   'admin.access.title': 'Mailbox access',
   'admin.accounts.add': 'Add account',
   'admin.accounts.added': 'Account "{address}" added',

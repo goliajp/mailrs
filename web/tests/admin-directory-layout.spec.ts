@@ -828,6 +828,7 @@ for (const width of [390, 2160]) {
     await page.setViewportSize({ width, height: 950 })
     await page.addInitScript(() => localStorage.setItem('mailrs_lang', 'zh'))
     const address = 'staff@example.test'
+    let revision = 'initial'
     let overrides: { permission: string; granted: boolean }[] = []
     await page.route('**/api/**', (route) => {
       const req = route.request()
@@ -860,13 +861,19 @@ for (const width of [390, 2160]) {
       if (path.endsWith('/overrides')) {
         if (req.method() === 'PUT') {
           expect(req.headers()['x-mailrs-admin-csrf']).toBe('proof')
+          if (req.postDataJSON().revision !== revision)
+            return route.fulfill({ status: 409, json: {} })
           expect(req.postDataJSON()).toEqual({
+            revision: 'initial',
             overrides: [{ permission: 'mail.send', granted: false }],
           })
+          revision = 'changed'
           overrides = req.postDataJSON().overrides
           return route.fulfill({ status: 204 })
         }
-        return route.fulfill({ json: { overrides } })
+        return route.fulfill({
+          json: { overrides, revision },
+        })
       }
       return route.fulfill({ json: { items: [] } })
     })
@@ -888,5 +895,16 @@ for (const width of [390, 2160]) {
       width
     )
     await page.screenshot({ path: testInfo.outputPath('mailbox-access.png') })
+    await send.selectOption('allow')
+    revision = 'another-operator'
+    overrides = [{ permission: 'mail.read', granted: false }]
+    await save.click()
+    const alert = page.getByRole('alert').filter({ hasText: '此邮箱或权限已变更' })
+    await expect(alert).toBeVisible()
+    await expect(save).toBeDisabled()
+    await alert.getByRole('button', { name: '刷新' }).click()
+    await expect(alert).toHaveCount(0)
+    await expect(send).toHaveValue('default')
+    await expect(page.getByRole('combobox', { name: '读取邮件', exact: true })).toHaveValue('deny')
   })
 }

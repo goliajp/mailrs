@@ -7,6 +7,8 @@ export const adminJa: Record<AdminKey, string> = {
   'admin.access.read': 'メールの閲覧',
   'admin.access.saved': 'メールボックス権限を更新しました',
   'admin.access.send': 'メールの送信',
+  'admin.access.stale':
+    'メールボックスまたは権限が更新されました。再読み込みしてから編集してください。',
   'admin.access.title': 'メールボックス権限',
   'admin.accounts.add': 'アカウントを追加',
   'admin.accounts.added': 'アカウント「{address}」を追加しました',
