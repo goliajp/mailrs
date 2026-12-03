@@ -200,3 +200,22 @@ describe('http', () => {
     expect(mock).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('management endpoint audience', () => {
+  it('uses the administrator session for each instance report and keeps method boundaries', async () => {
+    const { usesManagementSession } = await import('@/lib/management-pages')
+    for (const endpoint of ['rbl-status', 'reputation', 'spam-feedback-stats', 'dane/tlsa']) {
+      expect(usesManagementSession('/api/admin/' + endpoint + '?refresh=1')).toBe(true)
+      expect(usesManagementSession('/api/admin/' + endpoint, 'POST')).toBe(false)
+    }
+    expect(
+      usesManagementSession('/api/admin/accounts/user%40example.test/protocol-password', 'PUT')
+    ).toBe(true)
+    expect(
+      usesManagementSession('/api/admin/accounts/user%40example.test/protocol-password', 'GET')
+    ).toBe(false)
+    expect(usesManagementSession('/api/admin/domains/example.test/check', 'POST')).toBe(true)
+    expect(usesManagementSession('/api/admin/domains/example.test/check', 'DELETE')).toBe(false)
+    expect(usesManagementSession('/api/admin/domains', 'HEAD')).toBe(true)
+  })
+})

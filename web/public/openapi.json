@@ -14279,7 +14279,7 @@
     "/api/admin/screening/observations": {
       "get": {
         "operationId": "listScreeningObservations",
-        "summary": "Every reputation and file-hash observation, newest first (super administrators)",
+        "summary": "Every reputation and file-hash observation, newest first (instance administrators)",
         "tags": [
           "Admin"
         ],
@@ -14295,13 +14295,24 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance scope, origin, CSRF token or recent authentication required"
+          },
+          "401": {
+            "description": "Installation administrator session required."
+          },
+          "503": {
+            "description": "The control request could not be audited."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "operationId": "addScreeningObservation",
-        "summary": "Record an incident, a manual allow or deny, or withdraw one (super administrators, audited)",
+        "summary": "Record an incident, a manual allow or deny, or withdraw one (instance administrators, audited)",
         "tags": [
           "Admin"
         ],
@@ -14390,15 +14401,26 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance scope, origin, CSRF token or recent authentication required"
+          },
+          "401": {
+            "description": "Installation administrator session required."
+          },
+          "503": {
+            "description": "The control request could not be audited."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/screening/hashes": {
       "post": {
         "operationId": "addScreeningHash",
-        "summary": "Record a file hash as known bad or known good (the allowlist wins), or withdraw one (super administrators, audited)",
+        "summary": "Record a file hash as known bad or known good (the allowlist wins), or withdraw one (instance administrators, audited)",
         "tags": [
           "Admin"
         ],
@@ -14468,9 +14490,20 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Instance scope, origin, CSRF token or recent authentication required"
+          },
+          "401": {
+            "description": "Installation administrator session required."
+          },
+          "503": {
+            "description": "The control request could not be audited."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/mail/import": {

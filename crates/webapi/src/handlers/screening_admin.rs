@@ -1,5 +1,5 @@
 //! The server's own observations behind the reputation judgement and the
-//! attachment scan, recorded by a super administrator with a reason, and
+//! attachment scan, recorded by an instance administrator with a reason, and
 //! the freshness of the sets built from them, for health.
 //!
 //! Observations are facts: added, never changed. A mistake is withdrawn by
@@ -14,8 +14,8 @@ use axum::response::{IntoResponse, Response};
 use mailrs_core_sidestate::families::screening::{self, Live};
 
 use crate::WebState;
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::management_login::ManagementAdministrator;
 use crate::handlers::rules::refused;
 
 static LIVE: OnceLock<Live> = OnceLock::new();
@@ -124,7 +124,7 @@ pub async fn list(
 /// by hand; the other sources are written by the server itself.
 pub async fn add(
     State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<ObservationRequest>,
 ) -> Response {
     use mailrs_reputation::{Source, Stance};
@@ -147,12 +147,20 @@ pub async fn add(
         stance: req.stance,
         retracts: req.retracts,
         reason: req.reason.trim().to_string(),
-        actor: Some(actor.clone()),
+        actor: Some(operator.id.clone()),
     };
     let detail = format!("{:?} {:?} {:?} {}", o.source, o.stance, o.kind, o.value);
+    if let Err(status) = super::audit::record_required(
+        &operator.id,
+        "screening.observation.requested",
+        o.retracts.as_deref().unwrap_or(""),
+        &detail,
+    ) {
+        return status.into_response();
+    }
     match with_kevy(move |c| screening::add_observation(c, o)) {
         Ok(id) => {
-            super::audit::record(&actor, "screening.observation", &id, &detail);
+            super::audit::record(&operator.id, "screening.observation", &id, &detail);
             (StatusCode::CREATED, Json(serde_json::json!({ "id": id }))).into_response()
         }
         Err(status) => status.into_response(),
@@ -172,7 +180,7 @@ pub struct HashRequest {
 /// (the allowlist wins), or a withdrawal.
 pub async fn add_hash(
     State(_state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(req): Json<HashRequest>,
 ) -> Response {
     use mailrs_attachment_scan::Stance;
@@ -192,12 +200,20 @@ pub async fn add_hash(
         stance: req.stance,
         retracts: req.retracts,
         reason: req.reason.trim().to_string(),
-        actor: Some(actor.clone()),
+        actor: Some(operator.id.clone()),
     };
     let detail = format!("{:?} {}", o.stance, o.sha256);
+    if let Err(status) = super::audit::record_required(
+        &operator.id,
+        "screening.hash.requested",
+        o.retracts.as_deref().unwrap_or(""),
+        &detail,
+    ) {
+        return status.into_response();
+    }
     match with_kevy(move |c| screening::add_hash_observation(c, o)) {
         Ok(id) => {
-            super::audit::record(&actor, "screening.hash", &id, &detail);
+            super::audit::record(&operator.id, "screening.hash", &id, &detail);
             (StatusCode::CREATED, Json(serde_json::json!({ "id": id }))).into_response()
         }
         Err(status) => status.into_response(),

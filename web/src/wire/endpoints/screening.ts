@@ -1,7 +1,7 @@
 /**
  * The server's own observations behind the reputation judgement and the
  * attachment scan (`crates/webapi/src/handlers/screening_admin.rs`), for
- * super administrators. A refusal comes back 400 with `{error}`.
+ * instance administrators. A refusal comes back 400 with `{error}`.
  */
 
 import { wireFetch } from '../client'

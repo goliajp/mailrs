@@ -6176,10 +6176,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every reputation and file-hash observation, newest first (super administrators) */
+        /** Every reputation and file-hash observation, newest first (instance administrators) */
         get: operations["listScreeningObservations"];
         put?: never;
-        /** Record an incident, a manual allow or deny, or withdraw one (super administrators, audited) */
+        /** Record an incident, a manual allow or deny, or withdraw one (instance administrators, audited) */
         post: operations["addScreeningObservation"];
         delete?: never;
         options?: never;
@@ -6196,7 +6196,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a file hash as known bad or known good (the allowlist wins), or withdraw one (super administrators, audited) */
+        /** Record a file hash as known bad or known good (the allowlist wins), or withdraw one (instance administrators, audited) */
         post: operations["addScreeningHash"];
         delete?: never;
         options?: never;
@@ -18780,8 +18780,22 @@ export interface operations {
                     "application/json": Record<string, never>;
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The control request could not be audited. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18835,8 +18849,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The control request could not be audited. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18885,8 +18913,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The control request could not be audited. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

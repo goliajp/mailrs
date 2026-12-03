@@ -79,7 +79,7 @@ export async function wireFetch<T>(schema: z.ZodType<T>, req: WireRequest): Prom
   }
 
   if (res.status === 401 && req.onUnauthorized) return req.onUnauthorized()
-  if (res.status === 401 && usesManagementSession(url)) {
+  if (res.status === 401 && usesManagementSession(url, req.method)) {
     const current = window.location.pathname
     if (isManagementPage(current)) window.location.assign(managementLoginFor(current))
     throw new WireErrorException({ kind: 'auth' })

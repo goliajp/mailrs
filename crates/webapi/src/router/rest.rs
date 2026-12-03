@@ -98,14 +98,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
         .merge(directory::directory_routes())
         .merge(rejudge::rejudge_routes())
         .route(
-            "/api/admin/screening/observations",
-            get(handlers::screening_admin::list).post(handlers::screening_admin::add),
-        )
-        .route(
-            "/api/admin/screening/hashes",
-            post(handlers::screening_admin::add_hash),
-        )
-        .route(
             "/api/admin/accounts/{address}/sieve",
             get(handlers::admin::get_account_sieve)
                 .post(handlers::admin::set_account_sieve)
@@ -333,6 +325,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/screening/observations",
+            get(handlers::screening_admin::list).post(handlers::screening_admin::add),
+        )
+        .route(
+            "/api/admin/screening/hashes",
+            post(handlers::screening_admin::add_hash),
+        )
         .route(
             "/api/admin/rbl-status",
             get(handlers::admin::get_rbl_status),

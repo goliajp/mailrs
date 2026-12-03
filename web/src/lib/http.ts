@@ -35,7 +35,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const MAX_WAIT_MS = 30_000
 
 export async function http(input: string, init?: RequestInit): Promise<Response> {
-  const management = usesManagementSession(input)
+  const management = usesManagementSession(input, init?.method)
+  // The login screen sends the proof belonging to the session it displays.
+  // Do not substitute a newer tab's proof on sign-out or session revocation.
+  if (input === '/api/management/logout' || input === '/api/management/sessions/revoke')
+    return fetch(input, init)
   // Enrollment and login flows handle their own challenges and cookies.
   if (init?.credentials === 'omit' || (input.startsWith('/api/management/') && !management))
     return fetch(input, init)

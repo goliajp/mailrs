@@ -4,6 +4,8 @@ mod delivery_reports;
 mod live;
 #[path = "live/management.rs"]
 mod management;
+#[path = "management_enrollment/screening.rs"]
+mod screening;
 use management::{cookie, enroll_named, pending_assertion, sign_in};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -514,6 +516,29 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
+    let observations = "/api/admin/screening/observations";
+    assert_eq!(get(observations, &cookie).await.unwrap().status(), 403);
+    for path in [observations, "/api/admin/screening/hashes"] {
+        assert_eq!(
+            post(path, &cookie, csrf, json!({})).await.unwrap().status(),
+            403
+        );
+        assert_eq!(
+            post(path, owner_cookie, "", json!({}))
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+    }
+    screening::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        owner["id"].as_str().unwrap(),
+    )
+    .await;
     delivery_reports::check(live, owner_cookie).await;
     // An authorized read reaches the receiver cache; this fixture has no receiver.
     let dane = "/api/admin/dane/tlsa";

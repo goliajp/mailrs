@@ -13,7 +13,7 @@
     "check": "bun run gen-types && tsc --noEmit && eslint src/ && prettier --check src/ && bun scripts/check-ui-text.ts",
     "fix": "eslint --fix src/ && prettier --write src/",
     "preview": "vite preview",
-    "gen-types": "openapi-typescript public/openapi.json -o src/lib/types.openapi.ts",
+    "gen-types": "openapi-typescript public/openapi.json -o src/lib/types.openapi.ts && node scripts/generate-management-routes.mjs",
     "test:website": "node --test tests/website-*.mjs",
     "test:perf": "vite build && playwright test"
   },

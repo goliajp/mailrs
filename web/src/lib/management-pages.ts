@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 
+import routes from './management-routes.json'
 import { z } from './zod'
 
 const sessionAccess = z.object({
@@ -41,6 +42,7 @@ export const managementPages = [
   '/admin/protocol-sign-ins',
   '/admin/overview',
   '/admin/monitor',
+  '/admin/screening',
   '/admin/dmarc',
   '/admin/queues',
   '/protocol',
@@ -66,16 +68,20 @@ export function managementPageAfterLogin(search: URLSearchParams) {
   return managementPages.find((page) => search.has(page.split('/').pop()!)) ?? '/admin/domains'
 }
 
-export function usesManagementSession(url: string): boolean {
-  const path = url.split('?', 1)[0]
-  return (
-    path === '/api/queue' ||
-    /^\/api\/queue\/\d+\/retry$/.test(path) ||
-    /^\/api\/admin\/outbound\/paused(?:\/[^/]+\/resume)?$/.test(path) ||
-    /^\/api\/management\/administrators(?:\/[^/]+\/domains)?$/.test(path) ||
-    /^\/api\/admin\/accounts\/[^/]+\/protocol-password$/.test(path) ||
-    /^\/api\/admin\/(?:domains|aliases|audit-log|auth-events|protocol-logins|ops|dmarc|flow|push-stats|queues)(?:\/|$)/.test(
-      path
-    )
+const managementOperations = routes.map((operation) => {
+  const [method, template] = operation.split(' ')
+  return { method, segments: template.split('/') }
+})
+
+export function usesManagementSession(url: string, method = 'GET'): boolean {
+  const verb = method.toUpperCase()
+  const segments = url.split('?', 1)[0].split('/')
+  return managementOperations.some(
+    (route) =>
+      route.method === (verb === 'HEAD' ? 'GET' : verb) &&
+      route.segments.length === segments.length &&
+      route.segments.every((part, i) =>
+        part.startsWith('{') ? segments[i].length > 0 : segments[i] === part
+      )
   )
 }

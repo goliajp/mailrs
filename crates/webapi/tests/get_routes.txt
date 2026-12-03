@@ -153,7 +153,7 @@
 /metrics	read only
 /oauth/authorize	issues an authorization code; registering clients is closed until a consent step exists
 /oauth/userinfo	read only
-/api/admin/screening/observations	read only, super administrators
+/api/admin/screening/observations	read only, instance administrator session
 /api/contacts/important	read only
 /api/notify	read only
 /api/notify/overrides	read only
