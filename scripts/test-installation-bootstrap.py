@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise both V3 host bootstrap programs and reopen the shared volume."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -41,6 +42,12 @@ def exercise(bin_dir):
                     again = subprocess.check_output([binary, "init", "host-owner"], env=env, text=True)
                     if again != original:
                         raise RuntimeError("bootstrap programs returned different identities")
+                    counts = subprocess.check_output(
+                        [binary, "inventory-web-overrides"], env=env,
+                        input='{"items":[{"address":"review@example.test"}]}', text=True,
+                    )
+                    if json.loads(counts).get("stored_documents") != 0:
+                        raise RuntimeError("an empty side-store reported historical override documents")
                     denied = subprocess.run([binary, "init", "different"], env=env,
                                             capture_output=True, text=True)
                     if not denied.returncode or "already initialized" not in denied.stderr:

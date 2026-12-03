@@ -37,7 +37,7 @@ export function AdminSidebar() {
     }))
     .filter((g) => g.items.length > 0)
   const id = useId()
-  const itemCount = groups.reduce((n, g) => n + g.items.length, isManagementPage(pathname) ? 1 : 0)
+  const itemCount = groups.reduce((n, g) => n + g.items.length, role ? 1 : 0)
   const nav = useActiveMenuItem(pathname, itemCount)
   return (
     <SectionMenu aria-label={t('nav.admin')} ref={nav}>
@@ -50,7 +50,7 @@ export function AdminSidebar() {
           ))}
         </SectionMenuGroup>
       ))}
-      {isManagementPage(pathname) && (
+      {role && (
         <SectionMenuGroup id={id + '-management-session'} label={t('adminLogin.title')}>
           <SectionMenuLink to="/admin/login">
             <SectionMenuItemLabel icon={<KeyRound size={16} />} label={t('adminLogin.logout')} />

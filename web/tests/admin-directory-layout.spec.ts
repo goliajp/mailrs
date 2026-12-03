@@ -205,6 +205,7 @@ for (const width of [390, 1024, 2160]) {
         } else {
           await menu.locator(`a[href="${path}"]`).click()
           await expect.poll(() => new URL(page.url()).pathname).toBe(path)
+          await expect(items).toHaveCount(count)
         }
         const region = page.locator(
           'main[role=region]:visible:has(> header > h2):not(:has(> div > [role=status][aria-busy=true]))'
@@ -219,8 +220,13 @@ for (const width of [390, 1024, 2160]) {
           await expect(sample).toBeVisible()
           expect(await sample.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
         }
-        const h = (await header.boundingBox())!
-        const b = (await body.boundingBox())!
+        // Lazy routes can replace a visible loading page between two separate measurements.
+        const [h, b] = await region.evaluate(el =>
+          [el.firstElementChild!, el.firstElementChild!.nextElementSibling!].map(child => {
+            const { x, y, width } = child.getBoundingClientRect()
+            return { x, y, width }
+          })
+        )
         expect([h.x, h.y, h.width]).toEqual(baseline ?? [h.x, h.y, h.width])
         baseline = [h.x, h.y, h.width]
         if (width >= 1280) {

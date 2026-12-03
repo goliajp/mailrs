@@ -84,9 +84,16 @@ def signed_alias(stack, headers, token, password, mailbox, service):
     raw = peer_message(stack, "MessageID", result["message_id"].strip("<>"))
     received = BytesParser(policy=policy.default).parsebytes(raw)
     authors = received["From"].addresses
-    if (len(authors) != 1 or authors[0].addr_spec != sender or authors[0].display_name != "Ada"
-            or received["To"].addresses[0].addr_spec != recipient or received["In-Reply-To"] != parent):
-        raise RuntimeError("Service mail did not preserve the permitted author, recipient and reply header")
+    checks = {
+        "From address": len(authors) == 1 and authors[0].addr_spec == sender,
+        "From display name": len(authors) == 1 and authors[0].display_name == "Ada",
+        "To": len(received["To"].addresses) == 1 and received["To"].addresses[0].addr_spec == recipient,
+        "In-Reply-To": received["In-Reply-To"] == parent,
+        "References": received["References"] == parent,
+    }
+    failed = [name for name, ok in checks.items() if not ok]
+    if failed:
+        raise RuntimeError("Service mail changed the following header fields: " + ", ".join(failed))
     verify_dkim(raw, stack.install)
     request(stack, management_path, headers, "PUT", original)
     try:

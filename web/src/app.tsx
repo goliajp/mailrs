@@ -143,7 +143,18 @@ const router = createBrowserRouter([
         : []),
       {
         children: [
-          { element: <PageAdmin />, errorElement: <RouteErrorFallback />, path: '/admin/*' },
+          {
+            element: <MailboxAdminPage />,
+            errorElement: <RouteErrorFallback />,
+            path: '/admin/*',
+            loader: async ({ request }) => {
+              const response = await http('/api/management/session', {
+                cache: 'no-store',
+                signal: request.signal,
+              })
+              return response.ok ? managementSessionAccess(await response.json()).role : null
+            },
+          },
           { element: <PageSettings />, errorElement: <RouteErrorFallback />, path: '/settings' },
           { element: <PageCalendar />, errorElement: <RouteErrorFallback />, path: '/calendar' },
           { element: <PageMock />, errorElement: <RouteErrorFallback />, path: '/mock' },
@@ -217,6 +228,19 @@ function initMailrsTheme() {
   })
 }
 
+function MailboxAdminPage() {
+  const role = useLoaderData() as null | ReturnType<typeof managementSessionAccess>['role']
+  return (
+    <ManagementRoleContext.Provider value={role}>
+      <PageAdmin />
+    </ManagementRoleContext.Provider>
+  )
+}
+
+// Each `PageX` is `PagePane` + `Suspense` + the lazy-loaded page —
+// hoisted out of the JSX-in-a-Route form so the router config stays
+// declarative.
+
 /**
  * The realtime connection, held for every signed-in page. It lived in the
  * mail page alone, so the status bar showed "connecting" forever on admin,
@@ -243,10 +267,6 @@ function MailboxControls() {
     </>
   )
 }
-
-// Each `PageX` is `PagePane` + `Suspense` + the lazy-loaded page —
-// hoisted out of the JSX-in-a-Route form so the router config stays
-// declarative.
 
 function ManagementPage() {
   const access = useLoaderData() as ReturnType<typeof managementSessionAccess>

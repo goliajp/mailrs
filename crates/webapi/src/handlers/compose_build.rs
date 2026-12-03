@@ -72,9 +72,18 @@ pub(crate) fn build_rfc5322(parts: &ComposeParts, from: &str) -> (String, Vec<u8
     out.push_str(&format!("Subject: {encoded_subject}\r\n"));
     out.push_str(&format!("Message-ID: <{message_id}>\r\n"));
     out.push_str("MIME-Version: 1.0\r\n");
-    if let Some(ref irt) = parts.in_reply_to {
-        out.push_str(&format!("In-Reply-To: <{irt}>\r\n"));
-        out.push_str(&format!("References: <{irt}>\r\n"));
+    if let Some(parent) = parts.in_reply_to.as_deref() {
+        // Core message IDs are bare, while callers replying from a raw header
+        // may supply the RFC 5322 angle brackets already.
+        let parent = parent.trim();
+        let irt = parent
+            .strip_prefix('<')
+            .and_then(|s| s.strip_suffix('>'))
+            .unwrap_or(parent);
+        if !irt.is_empty() {
+            out.push_str(&format!("In-Reply-To: <{irt}>\r\n"));
+            out.push_str(&format!("References: <{irt}>\r\n"));
+        }
     }
 
     let mut entity = text_entity(parts);
@@ -174,6 +183,28 @@ mod tests {
             reply_to_thread_id: None,
             attachments,
             scheduled_at: None,
+        }
+    }
+
+    #[test]
+    fn replies_preserve_a_header_message_id_or_a_bare_core_id() {
+        for id in ["parent@example.test", " <parent@example.test> "] {
+            let mut p = parts("", Vec::new());
+            p.in_reply_to = Some(id.into());
+            let (_, raw) = build_rfc5322(&p, "Ada <ada@example.test>");
+            let message = std::str::from_utf8(&raw).unwrap();
+            for field in ["In-Reply-To", "References"] {
+                assert!(
+                    message
+                        .lines()
+                        .any(|l| l == format!("{field}: <parent@example.test>"))
+                );
+            }
+            assert!(
+                message
+                    .lines()
+                    .any(|line| line == "From: \"Ada\" <ada@example.test>")
+            );
         }
     }
 
