@@ -46,13 +46,13 @@ class ConfigureTests(unittest.TestCase):
                     member = f"mailrs-self-host-{version}/web/tests/{script.name}"
                     self.assertEqual(kit.extractfile(member).read(), script.read_bytes())
 
-    def test_management_recovery_exercises_both_browser_sessions(self):
+    def test_management_rehearsal_preserves_the_founder_and_retires_the_named_operator(self):
         exercise = runpy.run_path(str(ROOT / "scripts/test-self-host.py"))["check_empty_installation_management"]
         stack = Mock(install=self.install, env={})
         events = []
 
         def compose(*args, **options):
-            events.append(args[:1])
+            events.append(args[-3:] if args[0] == "run" else args[:1])
             return subprocess.CompletedProcess(args, 0, stdout='{"items":[]}')
 
         def setup(args, **options):
@@ -61,10 +61,16 @@ class ConfigureTests(unittest.TestCase):
             Path(args[-1]).touch(mode=0o600)
             Path(args[-1]).write_text(action + "-grant")
 
-        def browser(project, script, data):
+        def browser(project, script, data, stdout):
             self.assertIs(project, stack)
             self.assertEqual(script, "self-host-management.mjs")
+            self.assertEqual(stdout, subprocess.PIPE)
+            directory = ["installation.operator"]
+            if data["username"] == "second.operator":
+                directory.append("second.operator")
+            self.assertEqual(data["directory"], directory)
             events.append(("browser", data["grant"]))
+            return subprocess.CompletedProcess([], 0, stdout=json.dumps({"id": data["username"] + "-id"}))
 
         stack.compose.side_effect = compose
         stack.start.side_effect = lambda: events.append(("start",))
@@ -74,7 +80,9 @@ class ConfigureTests(unittest.TestCase):
             exercise(stack)
         self.assertEqual(events, [("exec",), ("--username",), ("browser", "--username-grant"),
                                   ("stop",), ("--recover",), ("start",),
-                                  ("browser", "--recover-grant"), ("exec",)])
+                                  ("browser", "--recover-grant"), ("--add-instance-admin",),
+                                  ("browser", "--add-instance-admin-grant"),
+                                  ("retire-instance-admin", "second.operator", "second.operator-id"), ("exec",)])
 
     def test_release_kit_can_inventory_a_legacy_account_listing(self):
         version = "3.0.0-rc.1"

@@ -1370,23 +1370,33 @@ def check_empty_installation_management(stack):
     username = "installation.operator"
     setup = [sys.executable, stack.install / "setup-admin.py"]
     with tempfile.TemporaryDirectory(dir=stack.install) as private:
-        def enroll(action):
+        def enroll(action, operator):
             grant = Path(private) / action
-            run([*setup, action, username, "--enrollment-file", grant], env=stack.env)
+            run([*setup, action, operator, "--enrollment-file", grant], env=stack.env)
             if grant.stat().st_mode & 0o077:
                 raise RuntimeError("Enrollment grant accessible outside its owner")
             return grant.read_text().strip()
 
-        def verify(grant):
-            browser_check(stack, "self-host-management.mjs", dict(username=username, grant=grant))
+        def verify(operator, grant, directory):
+            result = browser_check(stack, "self-host-management.mjs",
+                                   dict(username=operator, grant=grant, directory=directory),
+                                   stdout=subprocess.PIPE)
+            return json.loads(result.stdout)["id"]
 
-        verify(enroll("--username"))
+        founder_id = verify(username, enroll("--username", username), [username])
         stack.compose("stop", "web", "receiver", "core")
         try:
-            replacement = enroll("--recover")
+            replacement = enroll("--recover", username)
         finally:
             stack.start()
-        verify(replacement)
+        if verify(username, replacement, [username]) != founder_id:
+            raise RuntimeError("Host recovery changed the founding administrator identity")
+        second = "second.operator"
+        second_id = verify(second, enroll("--add-instance-admin", second), [username, second])
+        if second_id == founder_id:
+            raise RuntimeError("Independent administrators share an identity")
+        stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin",
+                      "core", "retire-instance-admin", second, second_id)
     assert_empty()
 
 
