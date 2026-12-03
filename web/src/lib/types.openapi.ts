@@ -8644,8 +8644,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Call a management audit tool over stateless MCP
-         * @description JSON-RPC tools/list and tools/call use a current instance administrator passkey session, the configured administrator origin, and its CSRF token. audit_list_conversations returns metadata. audit_read_thread requires a thread grant issued to the same session in X-Mailrs-Audit-Grant. Mailbox bearer credentials cannot use this endpoint.
+         * Call an instance management tool over stateless MCP
+         * @description JSON-RPC tools/list and tools/call use a current instance administrator passkey session, the configured administrator origin, and its CSRF token. audit_list_conversations returns metadata. audit_read_thread requires a thread grant issued to the same session in X-Mailrs-Audit-Grant. get_ops_state and get_ops_history read the ops daemon. set_ops_silence, end_ops_silence and set_ops_maintenance record the signed-in administrator as the actor.
          */
         post: {
             parameters: {
