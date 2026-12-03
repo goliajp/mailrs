@@ -244,27 +244,13 @@
               "application/json": {
                 "schema": {
                   "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/LoginResponse"
-                    },
+                    { "$ref": "#/components/schemas/LoginResponse" },
                     {
                       "type": "object",
-                      "required": [
-                        "requires_totp"
-                      ],
+                      "required": ["requires_totp"],
                       "properties": {
-                        "requires_totp": {
-                          "type": "boolean",
-                          "enum": [
-                            true
-                          ]
-                        },
-                        "factor": {
-                          "type": "string",
-                          "enum": [
-                            "administrator"
-                          ]
-                        }
+                        "requires_totp": { "type": "boolean", "enum": [true] },
+                        "factor": { "type": "string", "enum": ["administrator"] }
                       }
                     }
                   ]
@@ -2241,45 +2227,24 @@
     },
     "/api/queue": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "getQueue",
         "summary": "Installation-wide outbound queue counters",
-        "tags": [
-          "Queue"
-        ],
+        "tags": ["Queue"],
         "responses": {
-          "401": {
-            "description": "Installation administrator session required."
-          },
-          "403": {
-            "description": "Instance scope required."
-          },
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
             "description": "Current queue counters",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "pending",
-                    "inflight",
-                    "suppression"
-                  ],
+                  "required": ["pending", "inflight", "suppression"],
                   "properties": {
-                    "pending": {
-                      "type": "integer",
-                      "description": "Queued plus waiting for retry"
-                    },
-                    "inflight": {
-                      "type": "integer"
-                    },
-                    "suppression": {
-                      "type": "integer"
-                    }
+                    "pending": { "type": "integer", "description": "Queued plus waiting for retry" },
+                    "inflight": { "type": "integer" },
+                    "suppression": { "type": "integer" }
                   }
                 }
               }
@@ -2290,11 +2255,7 @@
     },
     "/api/queue/{id}/retry": {
       "post": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "retryQueueMessage",
         "summary": "Release an outbound message waiting for its next retry",
         "tags": [
@@ -3786,18 +3747,10 @@
                     "root_recovery": {
                       "type": "object",
                       "properties": {
-                        "generation": {
-                          "type": "string"
-                        },
-                        "remaining": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
+                        "generation": { "type": "string" },
+                        "remaining": { "type": "integer", "minimum": 0 }
                       },
-                      "required": [
-                        "generation",
-                        "remaining"
-                      ]
+                      "required": ["generation", "remaining"]
                     },
                     "enabled": {
                       "type": "boolean"
@@ -6286,11 +6239,7 @@
       "get": {
         "summary": "SMTP live monitor stream",
         "description": "WebSocket upgrade with the instance administrator cookie and configured management Origin. Each text frame contains one SMTP trace event. Expiration or revocation closes the connection (1008).",
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "responses": {
           "101": {
             "description": "Switching Protocols — WebSocket"
@@ -6723,11 +6672,7 @@
       "get": {
         "operationId": "listDmarcReports",
         "summary": "List inbound DMARC aggregate reports, newest window first",
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "description": "Requires an instance administrator session on the management origin.",
         "tags": [
           "Admin DMARC"
@@ -6745,12 +6690,8 @@
           }
         ],
         "responses": {
-          "401": {
-            "description": "Management session required"
-          },
-          "403": {
-            "description": "Instance administrator required"
-          },
+          "401": { "description": "Management session required" },
+          "403": { "description": "Instance administrator required" },
           "200": {
             "description": "Reports",
             "content": {
@@ -6776,11 +6717,7 @@
       "get": {
         "operationId": "listDmarcSources",
         "summary": "Per-source-IP rollup with alignment rate",
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "description": "Requires an instance administrator session on the management origin.",
         "tags": [
           "Admin DMARC"
@@ -6806,12 +6743,8 @@
           }
         ],
         "responses": {
-          "401": {
-            "description": "Management session required"
-          },
-          "403": {
-            "description": "Instance administrator required"
-          },
+          "401": { "description": "Management session required" },
+          "403": { "description": "Instance administrator required" },
           "200": {
             "description": "Source rollup",
             "content": {
@@ -7927,47 +7860,26 @@
     },
     "/api/admin/flow": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "adminFlow",
         "summary": "Where mail is in the server right now; a stage is null when its owner could not be read",
         "tags": [
           "Admin"
         ],
         "responses": {
-          "401": {
-            "description": "Installation administrator session required."
-          },
-          "403": {
-            "description": "Instance scope required."
-          },
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
             "description": "Flow",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "receiving",
-                    "spool_backlog",
-                    "outbound",
-                    "mock"
-                  ],
+                  "required": ["receiving", "spool_backlog", "outbound", "mock"],
                   "properties": {
                     "receiving": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "required": [
-                        "active_connections",
-                        "connections",
-                        "spooled",
-                        "uptime_secs"
-                      ],
+                      "type": ["object", "null"],
+                      "required": ["active_connections", "connections", "spooled", "uptime_secs"],
                       "properties": {
                         "active_connections": {
                           "type": "integer"
@@ -7984,23 +7896,11 @@
                       }
                     },
                     "spool_backlog": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
+                      "type": ["integer", "null"]
                     },
                     "outbound": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "required": [
-                        "queued",
-                        "retrying",
-                        "scheduled",
-                        "failed",
-                        "failed_recent"
-                      ],
+                      "type": ["object", "null"],
+                      "required": ["queued", "retrying", "scheduled", "failed", "failed_recent"],
                       "properties": {
                         "queued": {
                           "type": "integer"
@@ -8022,16 +7922,8 @@
                       }
                     },
                     "mock": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "required": [
-                        "stored",
-                        "received",
-                        "bytes",
-                        "max_bytes"
-                      ],
+                      "type": ["object", "null"],
+                      "required": ["stored", "received", "bytes", "max_bytes"],
                       "properties": {
                         "stored": {
                           "type": "integer"
@@ -8057,11 +7949,7 @@
     },
     "/api/admin/push-stats": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "adminPushStats",
         "summary": "Pushes sent, failed and held back per channel per day, summed over every account in the installation",
         "tags": [
@@ -8082,12 +7970,8 @@
           }
         ],
         "responses": {
-          "401": {
-            "description": "Installation administrator session required."
-          },
-          "403": {
-            "description": "Instance scope required."
-          },
+          "401": { "description": "Installation administrator session required." },
+          "403": { "description": "Instance scope required." },
           "200": {
             "description": "PushStats",
             "content": {
@@ -10656,11 +10540,7 @@
     },
     "/api/admin/queues": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "listAdminQueue",
         "summary": "List outbound jobs that are queued, waiting to retry, in flight, or failed for good",
         "tags": [
@@ -10685,12 +10565,8 @@
                             "type": "integer",
                             "format": "int64"
                           },
-                          "kind": {
-                            "type": "string"
-                          },
-                          "account": {
-                            "type": "string"
-                          },
+                          "kind": { "type": "string" },
+                          "account": { "type": "string" },
                           "sender": {
                             "type": "string"
                           },
@@ -11800,11 +11676,7 @@
     },
     "/api/admin/outbound/paused": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "listOutboundPaused",
         "summary": "Accounts whose outbound mail is paused",
         "tags": [
@@ -11854,11 +11726,7 @@
     },
     "/api/admin/outbound/paused/{address}/resume": {
       "post": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "resumeOutbound",
         "summary": "Lift an account's outbound pause, sending or discarding the held mail",
         "tags": [
@@ -11927,11 +11795,7 @@
     },
     "/api/admin/ops/state": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "getOpsState",
         "summary": "The ops daemon's state, or why webapi cannot see it",
         "tags": [
@@ -11939,9 +11803,7 @@
         ],
         "description": "webapi asks the ops daemon (MAILRS_OPS_URL, with the shared admin secret). `reach` is `ok`, `not_configured`, `unreachable` or `refused`; only with `ok` are `stale` (the last completed check is older than MAILRS_OPS_SILENT_SECS), `silent_after_secs` and the daemon's `state` present. Requires an instance administrator session.",
         "responses": {
-          "401": {
-            "description": "Installation administrator session required."
-          },
+          "401": { "description": "Installation administrator session required." },
           "200": {
             "description": "The state",
             "content": {
@@ -12363,11 +12225,7 @@
     },
     "/api/admin/ops/history": {
       "get": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "getOpsHistory",
         "summary": "The ops daemon's alert transitions, notifications and control events",
         "tags": [
@@ -12394,9 +12252,7 @@
           }
         ],
         "responses": {
-          "401": {
-            "description": "Installation administrator session required."
-          },
+          "401": { "description": "Installation administrator session required." },
           "200": {
             "description": "The history",
             "content": {
@@ -12494,27 +12350,14 @@
     },
     "/api/admin/ops/silences": {
       "post": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "setOpsSilence",
         "summary": "Silence an ops rule, or one object of it, for a while",
         "tags": [
           "Admin"
         ],
         "description": "`for_secs` and `reason` are required; the daemon records the administrator. Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.silence.set.",
-        "parameters": [
-          {
-            "name": "X-Mailrs-Admin-CSRF",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [{ "name": "X-Mailrs-Admin-CSRF", "in": "header", "required": true, "schema": { "type": "string" } }],
         "requestBody": {
           "required": true,
           "content": {
@@ -12549,12 +12392,8 @@
           }
         },
         "responses": {
-          "503": {
-            "description": "The control request could not be audited."
-          },
-          "401": {
-            "description": "Installation administrator session required."
-          },
+          "503": { "description": "The control request could not be audited." },
+          "401": { "description": "Installation administrator session required." },
           "200": {
             "description": "The silence",
             "content": {
@@ -12609,11 +12448,7 @@
     },
     "/api/admin/ops/silences/{id}/end": {
       "post": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "endOpsSilence",
         "summary": "End an ops silence before its time",
         "tags": [
@@ -12621,14 +12456,7 @@
         ],
         "description": "Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.silence.end.",
         "parameters": [
-          {
-            "name": "X-Mailrs-Admin-CSRF",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
+          { "name": "X-Mailrs-Admin-CSRF", "in": "header", "required": true, "schema": { "type": "string" } },
           {
             "name": "id",
             "in": "path",
@@ -12657,12 +12485,8 @@
           }
         },
         "responses": {
-          "503": {
-            "description": "The control request could not be audited."
-          },
-          "401": {
-            "description": "Installation administrator session required."
-          },
+          "503": { "description": "The control request could not be audited." },
+          "401": { "description": "Installation administrator session required." },
           "200": {
             "description": "Ended",
             "content": {
@@ -12695,27 +12519,14 @@
     },
     "/api/admin/ops/maintenance": {
       "post": {
-        "security": [
-          {
-            "adminSession": []
-          }
-        ],
+        "security": [{ "adminSession": [] }],
         "operationId": "setOpsMaintenance",
         "summary": "Start, extend or end the ops daemon's maintenance state",
         "tags": [
           "Admin"
         ],
         "description": "While it is on, alerts are checked but notifications are held and summed up when it ends. `start` and `extend` need `for_secs`. Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.maintenance.<action>.",
-        "parameters": [
-          {
-            "name": "X-Mailrs-Admin-CSRF",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [{ "name": "X-Mailrs-Admin-CSRF", "in": "header", "required": true, "schema": { "type": "string" } }],
         "requestBody": {
           "required": true,
           "content": {
@@ -12748,12 +12559,8 @@
           }
         },
         "responses": {
-          "503": {
-            "description": "The control request could not be audited."
-          },
-          "401": {
-            "description": "Installation administrator session required."
-          },
+          "503": { "description": "The control request could not be audited." },
+          "401": { "description": "Installation administrator session required." },
           "200": {
             "description": "The maintenance state now",
             "content": {
@@ -18359,23 +18166,11 @@
                   "properties": {
                     "recovery_kit": {
                       "type": "object",
-                      "required": [
-                        "generation",
-                        "remaining"
-                      ],
+                      "required": ["generation", "remaining"],
                       "additionalProperties": false,
                       "properties": {
-                        "generation": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "remaining": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 8
-                        }
+                        "generation": { "type": ["string", "null"] },
+                        "remaining": { "type": "integer", "minimum": 0, "maximum": 8 }
                       }
                     },
                     "items": {
@@ -19440,10 +19235,7 @@
                 "description": "Spool files set aside in quarantine/ because the core stopped while delivering each of them three times"
               },
               "unresolved": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "description": "Messages set aside after a week of incomplete delivery. Null when the count is unavailable."
               },
               "oldest_incoming_age_seconds": {
@@ -20099,36 +19891,16 @@
               "oneOf": [
                 {
                   "type": "object",
-                  "required": [
-                    "type",
-                    "utf16_length"
-                  ],
+                  "required": ["type", "utf16_length"],
                   "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "text"
-                      ]
-                    },
-                    "utf16_length": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
+                    "type": { "type": "string", "enum": ["text"] },
+                    "utf16_length": { "type": "integer", "minimum": 0 }
                   }
                 },
                 {
                   "type": "object",
-                  "required": [
-                    "type"
-                  ],
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "divider"
-                      ]
-                    }
-                  }
+                  "required": ["type"],
+                  "properties": { "type": { "type": "string", "enum": ["divider"] } }
                 }
               ]
             }
@@ -20198,36 +19970,16 @@
               "oneOf": [
                 {
                   "type": "object",
-                  "required": [
-                    "type",
-                    "utf16_length"
-                  ],
+                  "required": ["type", "utf16_length"],
                   "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "text"
-                      ]
-                    },
-                    "utf16_length": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
+                    "type": { "type": "string", "enum": ["text"] },
+                    "utf16_length": { "type": "integer", "minimum": 0 }
                   }
                 },
                 {
                   "type": "object",
-                  "required": [
-                    "type"
-                  ],
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "divider"
-                      ]
-                    }
-                  }
+                  "required": ["type"],
+                  "properties": { "type": { "type": "string", "enum": ["divider"] } }
                 }
               ]
             }
