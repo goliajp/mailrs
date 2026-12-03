@@ -75,8 +75,8 @@ pub(crate) async fn basic_or_session(
     let event = |credential, result| LoginEvent::new(channel, credential, source, &address, result);
     match guard.protocol_password(&address, &password).await {
         ProtocolCheck::AppPassword(id) => {
-            match crate::session::active_principal(&state, &address).await {
-                Ok(()) => {}
+            let identity = match crate::session::active_principal(&state, &address).await {
+                Ok(identity) => identity,
                 Err(StatusCode::UNAUTHORIZED) => {
                     guard.failed(source, &address).await;
                     guard
@@ -85,7 +85,7 @@ pub(crate) async fn basic_or_session(
                     return challenge();
                 }
                 Err(status) => return status.into_response(),
-            }
+            };
             guard.app_succeeded(source, &address).await;
             let mut e = event(Credential::AppPassword, Outcome::Ok);
             e.key_id = Some(id.clone());
@@ -94,7 +94,7 @@ pub(crate) async fn basic_or_session(
             let user = address.trim().to_ascii_lowercase();
             req.extensions_mut().insert(Held {
                 user: user.clone(),
-                grant: Grant::AppPassword(id.to_string()),
+                grant: Grant::AppPassword { id, identity },
             });
             req.extensions_mut().insert(AuthedUser(user));
             req.extensions_mut().insert(AgentScopes::default());
@@ -129,9 +129,10 @@ pub(crate) async fn basic_or_session(
             req.extensions_mut().insert(AuthedDisplayName::default());
             req.extensions_mut().insert(Held {
                 user: acct.public.address.to_ascii_lowercase(),
-                grant: Grant::Password(fingerprint(
-                    acct.password_hash.as_deref().unwrap_or_default(),
-                )),
+                grant: Grant::Password {
+                    hash: fingerprint(acct.password_hash.as_deref().unwrap_or_default()),
+                    identity: acct.public.identity,
+                },
             });
             req.extensions_mut().insert(AuthedUser(acct.public.address));
             req.extensions_mut().insert(AgentScopes::default());

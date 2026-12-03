@@ -12,6 +12,7 @@
 use std::time::Duration;
 
 use axum::http::HeaderMap;
+use mailrs_core_api::method::admin::AccountIdentity;
 use sha2::{Digest, Sha256};
 
 use crate::WebState;
@@ -30,9 +31,15 @@ pub enum Grant {
         scopes: Vec<String>,
     },
     /// An app password, by its id.
-    AppPassword(String),
+    AppPassword {
+        id: String,
+        identity: Option<AccountIdentity>,
+    },
     /// The account password, by a fingerprint of its stored hash.
-    Password([u8; 32]),
+    Password {
+        hash: [u8; 32],
+        identity: Option<AccountIdentity>,
+    },
 }
 
 /// The account a connection serves and what let it in.
@@ -112,11 +119,6 @@ impl Held {
 
     /// Whether this connection may stay open.
     pub async fn still_valid(&self, state: &WebState) -> bool {
-        if matches!(self.grant, Grant::Password(_) | Grant::AppPassword(_))
-            && super::active_principal(state, &self.user).await.is_err()
-        {
-            return false;
-        }
         match &self.grant {
             Grant::Session(key) => {
                 let key = key.clone();
@@ -146,14 +148,20 @@ impl Held {
                         .await
                         .is_ok()
             }
-            Grant::AppPassword(id) => {
+            Grant::AppPassword { id, identity } => {
+                if super::check_mailbox_binding(state, &self.user, *identity)
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
                 let (user, id) = (self.user.clone(), id.clone());
                 crate::handlers::kevy_util::with_kevy(move |c| {
                     mailrs_auth_guard::app_passwords::is_registered(c, &user, &id)
                 })
                 .unwrap_or(false)
             }
-            Grant::Password(fp) => {
+            Grant::Password { hash, identity } => {
                 use mailrs_auth_guard::app_passwords::{allows_account_password, default_policy};
                 let Ok(default) = default_policy() else {
                     return false;
@@ -169,8 +177,9 @@ impl Held {
                         .await
                         .is_ok_and(|account| {
                             account.public.active
+                                && account.public.identity == *identity
                                 && fingerprint(account.password_hash.as_deref().unwrap_or_default())
-                                    == *fp
+                                    == *hash
                         })
             }
         }

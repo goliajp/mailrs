@@ -399,21 +399,20 @@ async fn check_mailbox_binding(
     address: &str,
     identity: Option<AccountIdentity>,
 ) -> Result<(), StatusCode> {
-    use mailrs_core_api::error::CoreApiError;
-    match state.core.login_principal(address).await {
-        Ok(principal) if principal.active && principal.identity == identity => Ok(()),
-        Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
-            Err(StatusCode::UNAUTHORIZED)
-        }
-        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+    if active_principal(state, address).await? == identity {
+        Ok(())
+    } else {
+        Err(StatusCode::UNAUTHORIZED)
     }
 }
 
-/// A persisted token can outlive its account or an old address migration.
-pub(crate) async fn active_principal(state: &WebState, address: &str) -> Result<(), StatusCode> {
+pub(crate) async fn active_principal(
+    state: &WebState,
+    address: &str,
+) -> Result<Option<AccountIdentity>, StatusCode> {
     use mailrs_core_api::error::CoreApiError;
-    match state.core.login_active(address).await {
-        Ok(true) => Ok(()),
+    match state.core.login_principal(address).await {
+        Ok(principal) if principal.active => Ok(principal.identity),
         Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
             Err(StatusCode::UNAUTHORIZED)
         }

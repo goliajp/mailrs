@@ -45,6 +45,29 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
         .unwrap();
     assert_eq!(stream.status(), 200);
 
+    let (status, device) = live
+        .call(
+            Method::POST,
+            "/api/auth/app-passwords",
+            &token,
+            Some(json!({"name":"device"})),
+        )
+        .await;
+    assert_eq!(status, 201);
+    let mut basic_streams = Vec::new();
+    for secret in ["pw", device["password"].as_str().unwrap()] {
+        let response = live
+            .http
+            .get(format!("{}/jmap/eventsource/?ping=5", live.base))
+            .header("x-forwarded-proto", "https")
+            .basic_auth(address, Some(secret))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        basic_streams.push(response);
+    }
+
     // Model a restored session store alongside a different directory generation.
     let replacement = AccountIdentity::generate();
     assert_ne!(original, replacement);
@@ -83,6 +106,9 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
     tokio::time::timeout(Duration::from_secs(15), async {
         while stream.chunk().await.unwrap().is_some() {}
         while agent_stream.chunk().await.unwrap().is_some() {}
+        for mut basic in basic_streams {
+            while basic.chunk().await.unwrap().is_some() {}
+        }
     })
     .await
     .expect("the old mailbox subscription closes");
