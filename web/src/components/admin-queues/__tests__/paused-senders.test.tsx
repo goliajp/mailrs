@@ -19,9 +19,9 @@ function stub(routes: Record<string, unknown[]>) {
       calls.push({ body: init?.body && JSON.parse(String(init.body)), method, path })
       if (path === '/api/management/session') {
         return Response.json({
+          csrf_token: 'release-proof',
           id: 'operator',
           scope: { kind: 'instance' },
-          csrf_token: 'release-proof',
         })
       }
       if (method === 'POST') {

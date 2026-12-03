@@ -96,7 +96,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
 
     axum::Router::new()
         .merge(directory::directory_routes())
-        .merge(rejudge::rejudge_routes())
         .route(
             "/api/admin/accounts/{address}/sieve",
             get(handlers::admin::get_account_sieve)
@@ -313,6 +312,7 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .merge(rejudge::rejudge_routes())
         .route(
             "/api/admin/fraud/rules/{rule}/triggers",
             get(handlers::rejudge::rule_triggers),

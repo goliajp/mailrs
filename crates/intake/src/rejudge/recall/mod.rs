@@ -160,7 +160,7 @@ fn remember<S: RejudgeStore>(
     store
         .state_sadd(&batch_key(observation), &format!("{user}\t{tid}"))
         .map_err(|e| e.to_string())?;
-    if batches::entry(store, observation).is_none() {
+    if batches::entry(store, observation)?.is_none() {
         batches::put_entry(store, observation, &batches::Entry::new(at, false, 0, &[]))?;
     }
     let key = recalled_key(user, tid);

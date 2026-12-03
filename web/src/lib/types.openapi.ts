@@ -5538,7 +5538,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Conversations taken back into Review when stored mail was judged again, one batch per observation, and the rounds waiting for a decision. Super administrators only */
+        /** Conversations taken back into Review when stored mail was judged again, one batch per observation, and the rounds waiting for a decision. Instance administrators only */
         get: operations["listRejudgeBatches"];
         put?: never;
         post?: never;
@@ -5557,7 +5557,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put every conversation one batch still holds back where it was, each recorded in the audit log. Super administrators only, after a recent password confirmation */
+        /** Put every conversation one batch still holds back where it was, each recorded in the audit log. Instance administrators with recent passkey authentication */
         post: operations["releaseRejudgeBatch"];
         delete?: never;
         options?: never;
@@ -5574,7 +5574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hold the conversations a waiting round recorded, each recorded in the audit log; one held since, released by a person since its message came, or no longer held by the rules stays out. Each reader is told once. Super administrators only, after a recent password confirmation */
+        /** Hold the conversations a waiting round recorded, each recorded in the audit log; one held since, released by a person since its message came, or no longer held by the rules stays out. Each reader is told once. Instance administrators with recent passkey authentication */
         post: operations["confirmRejudgeBatch"];
         delete?: never;
         options?: never;
@@ -5591,7 +5591,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hold nothing of a waiting round. Super administrators only, after a recent password confirmation */
+        /** Hold nothing of a waiting round. Instance administrators with recent passkey authentication */
         post: operations["discardRejudgeBatch"];
         delete?: never;
         options?: never;
@@ -16929,8 +16929,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Requires a management session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires instance scope */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Batch data could not be read or saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16960,7 +16974,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Requires a management session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, a valid origin, management CSRF and recent passkey authentication are required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16981,7 +17002,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Put back, but the audit row could not be written */
+            /** @description Batch data could not be read or saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit storage unavailable. Refresh the batch state before retrying. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -17012,7 +17040,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Requires a management session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, a valid origin, management CSRF and recent passkey authentication are required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17033,7 +17068,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Decided, but the audit row could not be written */
+            /** @description Batch data could not be read or saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit storage unavailable. Refresh the batch state before retrying. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -17064,7 +17106,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes */
+            /** @description Requires a management session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, a valid origin, management CSRF and recent passkey authentication are required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17085,7 +17134,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Decided, but the audit row could not be written */
+            /** @description Batch data could not be read or saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Audit storage unavailable. Refresh the batch state before retrying. */
             503: {
                 headers: {
                     [name: string]: unknown;

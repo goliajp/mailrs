@@ -43,6 +43,7 @@ export const managementPages = [
   '/admin/overview',
   '/admin/monitor',
   '/admin/screening',
+  '/admin/recall-batches',
   '/admin/dmarc',
   '/admin/passkeys',
   '/admin/queues',

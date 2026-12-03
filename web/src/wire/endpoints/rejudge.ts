@@ -1,9 +1,3 @@
-/**
- * The batches re-judging took back, and the super administrator's
- * decisions on them. Each write needs a recent password confirmation,
- * which `http` asks for when the server wants it.
- */
-
 import type { WireRecallBatch } from '../schemas/rejudge'
 
 import { wireFetch } from '../client'

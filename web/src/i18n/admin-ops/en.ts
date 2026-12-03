@@ -259,7 +259,6 @@ export const adminOpsEn = {
   'admin.recall.state.pending': 'Waiting for a decision',
   'admin.recall.state.released': 'Put back',
   'admin.recall.title': 'Recall batches',
-  'admin.recall.unconfirmed': 'Nothing was done: the password was not confirmed',
   'admin.reports.confirm': 'Take them back',
   'admin.reports.confirmed': 'Taken back from {count} inboxes into Review',
   'admin.reports.description':

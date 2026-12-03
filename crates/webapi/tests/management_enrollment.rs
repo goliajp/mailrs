@@ -2,12 +2,14 @@
 #[path = "management_enrollment/delivery_reports.rs"]
 mod delivery_reports;
 mod live;
-#[path = "management_enrollment/oauth_clients.rs"]
-mod oauth_clients;
 #[path = "live/management.rs"]
 mod management;
+#[path = "management_enrollment/oauth_clients.rs"]
+mod oauth_clients;
 #[path = "management_enrollment/passkeys.rs"]
 mod passkeys;
+#[path = "management_enrollment/recall.rs"]
+mod recall;
 #[path = "management_enrollment/screening.rs"]
 mod screening;
 #[path = "management_enrollment/suppressions.rs"]
@@ -565,6 +567,16 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             403
         );
     }
+    recall::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        owner["id"].as_str().unwrap(),
+        &cookie,
+        csrf,
+    )
+    .await;
     oauth_clients::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     suppressions::check(live, origin, owner_cookie, owner_csrf, &cookie, csrf).await;
     screening::check(

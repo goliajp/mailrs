@@ -11184,11 +11184,14 @@
     "/api/admin/rejudge/batches": {
       "get": {
         "operationId": "listRejudgeBatches",
-        "summary": "Conversations taken back into Review when stored mail was judged again, one batch per observation, and the rounds waiting for a decision. Super administrators only",
+        "summary": "Conversations taken back into Review when stored mail was judged again, one batch per observation, and the rounds waiting for a decision. Instance administrators only",
         "tags": [
           "Admin"
         ],
+        "security": [{"adminSession": []}],
         "responses": {
+          "401": {"description": "Requires a management session"},
+          "500": {"description": "Batch data could not be read or saved"},
           "200": {
             "description": "Newest first",
             "content": {
@@ -11249,7 +11252,7 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Requires instance scope"
           }
         }
       }
@@ -11257,7 +11260,7 @@
     "/api/admin/rejudge/batches/{observation}/release": {
       "post": {
         "operationId": "releaseRejudgeBatch",
-        "summary": "Put every conversation one batch still holds back where it was, each recorded in the audit log. Super administrators only, after a recent password confirmation",
+        "summary": "Put every conversation one batch still holds back where it was, each recorded in the audit log. Instance administrators with recent passkey authentication",
         "tags": [
           "Admin"
         ],
@@ -11271,7 +11274,10 @@
             }
           }
         ],
+        "security": [{"adminSession": []}],
         "responses": {
+          "401": {"description": "Requires a management session"},
+          "500": {"description": "Batch data could not be read or saved"},
           "200": {
             "description": "How many were put back",
             "content": {
@@ -11288,13 +11294,13 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Instance scope, a valid origin, management CSRF and recent passkey authentication are required"
           },
           "404": {
             "description": "No such batch"
           },
           "503": {
-            "description": "Put back, but the audit row could not be written"
+            "description": "Audit storage unavailable. Refresh the batch state before retrying."
           },
           "409": {
             "description": "The round is waiting for a decision or was discarded, and holds nothing to put back"
@@ -11305,7 +11311,7 @@
     "/api/admin/rejudge/batches/{observation}/confirm": {
       "post": {
         "operationId": "confirmRejudgeBatch",
-        "summary": "Hold the conversations a waiting round recorded, each recorded in the audit log; one held since, released by a person since its message came, or no longer held by the rules stays out. Each reader is told once. Super administrators only, after a recent password confirmation",
+        "summary": "Hold the conversations a waiting round recorded, each recorded in the audit log; one held since, released by a person since its message came, or no longer held by the rules stays out. Each reader is told once. Instance administrators with recent passkey authentication",
         "tags": [
           "Admin"
         ],
@@ -11319,7 +11325,10 @@
             }
           }
         ],
+        "security": [{"adminSession": []}],
         "responses": {
+          "401": {"description": "Requires a management session"},
+          "500": {"description": "Batch data could not be read or saved"},
           "200": {
             "description": "How many were held",
             "content": {
@@ -11336,7 +11345,7 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Instance scope, a valid origin, management CSRF and recent passkey authentication are required"
           },
           "404": {
             "description": "No such batch"
@@ -11345,7 +11354,7 @@
             "description": "The round is not waiting for a decision"
           },
           "503": {
-            "description": "Decided, but the audit row could not be written"
+            "description": "Audit storage unavailable. Refresh the batch state before retrying."
           }
         }
       }
@@ -11353,7 +11362,7 @@
     "/api/admin/rejudge/batches/{observation}/discard": {
       "post": {
         "operationId": "discardRejudgeBatch",
-        "summary": "Hold nothing of a waiting round. Super administrators only, after a recent password confirmation",
+        "summary": "Hold nothing of a waiting round. Instance administrators with recent passkey authentication",
         "tags": [
           "Admin"
         ],
@@ -11367,7 +11376,10 @@
             }
           }
         ],
+        "security": [{"adminSession": []}],
         "responses": {
+          "401": {"description": "Requires a management session"},
+          "500": {"description": "Batch data could not be read or saved"},
           "200": {
             "description": "How many it would have held",
             "content": {
@@ -11384,7 +11396,7 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`: the password was not confirmed in the last ten minutes"
+            "description": "Instance scope, a valid origin, management CSRF and recent passkey authentication are required"
           },
           "404": {
             "description": "No such batch"
@@ -11393,7 +11405,7 @@
             "description": "The round is not waiting for a decision"
           },
           "503": {
-            "description": "Decided, but the audit row could not be written"
+            "description": "Audit storage unavailable. Refresh the batch state before retrying."
           }
         }
       }

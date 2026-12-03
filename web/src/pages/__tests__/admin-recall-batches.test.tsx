@@ -1,8 +1,3 @@
-// The batches re-judging took back into Review, and the super
-// administrator's three decisions on them. Driven through the real wire
-// client and `http` with `fetch` stubbed, so the password confirmation the
-// server asks for goes through the same asker the app mounts.
-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createStore, getDefaultStore, Provider } from 'jotai'
@@ -21,8 +16,8 @@ vi.mock('@goliapkg/gds', async () => {
 
 import { AdminSidebar } from '@/components/admin-sidebar'
 import { chosenLangAtom } from '@/i18n'
-import { registerConfirmAsker } from '@/lib/confirm-asker'
 import { formatFullDate } from '@/lib/format'
+import { ManagementRoleContext } from '@/lib/management-pages'
 import { AdminRecallBatches } from '@/pages/admin-recall-batches'
 import { authAtom } from '@/store/auth'
 
@@ -79,6 +74,12 @@ function serve(writes: Record<string, Answer[]>) {
     const method = (init?.method ?? 'GET').toUpperCase()
     calls.push(`${method} ${input}`)
     if (method === 'GET' && input === LIST) return Response.json({ items: ITEMS })
+    if (input === '/api/management/session') return Response.json({ csrf_token: 'operator-proof' })
+    if (
+      method === 'POST' &&
+      new Headers(init?.headers).get('X-Mailrs-Admin-CSRF') !== 'operator-proof'
+    )
+      return Response.json({}, { status: 403 })
     const next = writes[input]?.shift()
     if (!next) return Response.json({ error: 'unexpected' }, { status: 500 })
     return Response.json(next.body, { status: next.status })
@@ -95,7 +96,7 @@ function show() {
   )
 }
 
-const refused = { body: { error: 'confirm_required' }, status: 403 }
+const refused = { body: { error: 'management_reauthentication_required' }, status: 403 }
 
 beforeEach(() => {
   getDefaultStore().set(chosenLangAtom, 'zh')
@@ -103,7 +104,6 @@ beforeEach(() => {
 
 afterEach(() => {
   getDefaultStore().set(chosenLangAtom, null)
-  registerConfirmAsker(null)
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -195,17 +195,14 @@ describe('recall batches', () => {
   ]
 
   for (const w of writes) {
-    it(`asks for the password before ${w.verb}, then sends it again and refreshes`, async () => {
+    it(`uses the management proof for ${w.verb} and refreshes`, async () => {
       const path = `${LIST}/${w.observation}/${w.verb}`
-      const calls = serve({ [path]: [refused, { body: w.done, status: 200 }] })
-      const asker = vi.fn(async () => true)
-      registerConfirmAsker(asker)
+      const calls = serve({ [path]: [{ body: w.done, status: 200 }] })
       show()
       await screen.findByText(w.observation)
       act(w)
       await waitFor(() => expect(listReads(calls)).toBe(2))
-      expect(asker).toHaveBeenCalledTimes(1)
-      expect(calls.filter((c) => c === `POST ${path}`)).toHaveLength(2)
+      expect(calls.filter((c) => c === `POST ${path}`)).toHaveLength(1)
       expect(toastSuccess).toHaveBeenCalledTimes(1)
       expect(toastError).not.toHaveBeenCalled()
     })
@@ -221,20 +218,19 @@ describe('recall batches', () => {
     })
   }
 
-  it('does nothing when the password is not given', async () => {
+  it('never replays a write when management authentication expires', async () => {
     const path = `${LIST}/r39/release`
     const calls = serve({ [path]: [refused] })
-    registerConfirmAsker(async () => false)
     show()
     await screen.findByText('r39')
     fireEvent.click(within(row('r39')).getByRole('button', { name: '整批放回' }))
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('没有确认密码，什么都没有做'))
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
     expect(calls.filter((c) => c === `POST ${path}`)).toHaveLength(1)
   })
 })
 
 describe('who sees the recall batches page', () => {
-  function sidebar(isSuper: boolean) {
+  function sidebar(role: 'domains' | 'instance' | null) {
     const store = createStore()
     store.set(chosenLangAtom, 'zh')
     store.set(authAtom, {
@@ -242,26 +238,31 @@ describe('who sees the recall batches page', () => {
       address: 'admin@example.com',
       display_name: 'A',
       is_admin: true,
-      is_super: isSuper,
+      is_super: true,
       permissions: ['admin.accounts', 'admin.domains', 'admin.system_config'],
     })
     render(
       <Provider store={store}>
         <MemoryRouter>
-          <AdminSidebar />
+          <ManagementRoleContext.Provider value={role}>
+            <AdminSidebar />
+          </ManagementRoleContext.Provider>
         </MemoryRouter>
       </Provider>
     )
   }
 
-  it('is in the admin navigation for a super administrator', () => {
-    sidebar(true)
+  it('is in the admin navigation for an instance administrator', () => {
+    sidebar('instance')
     expect(screen.getAllByText('撤回批次').length).toBeGreaterThan(0)
   })
 
-  it('is not there for an administrator who is not super', () => {
-    sidebar(false)
-    expect(screen.getAllByText('账号').length).toBeGreaterThan(0)
-    expect(screen.queryAllByText('撤回批次')).toEqual([])
-  })
+  it.each([null, 'domains'] as const)(
+    'hides recall from mailbox administrators and domain delegates (%s)',
+    (role) => {
+      sidebar(role)
+      expect(screen.getAllByText('账号').length).toBeGreaterThan(0)
+      expect(screen.queryAllByText('撤回批次')).toEqual([])
+    }
+  )
 })

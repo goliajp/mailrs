@@ -4,18 +4,18 @@
 //!   in the last seven days, newest first, for the line shown where each
 //!   used to be
 //! - `GET /api/admin/rejudge/batches` — every round that took mail back
-//!   (super administrator)
+//!   (instance administrator)
 //! - `POST /api/admin/rejudge/batches/{observation}/release` — put one round
-//!   back whole (super administrator, recent password confirmation); each
+//!   back whole (instance administrator, recent passkey authentication); each
 //!   conversation is audited by the core, the round once here
 //! - `POST /api/admin/rejudge/batches/{observation}/confirm` and
 //!   `…/discard` — decide on a round that would have held more than one
 //!   observation may on its own and so held nothing: hold what it recorded,
-//!   or nothing (super administrator, recent password confirmation; the
+//!   or nothing (instance administrator, recent passkey authentication; the
 //!   core and this tier each write an audit line)
 //! - `GET /api/admin/fraud/rules/{rule}/triggers?days=30` — every delivery a
 //!   rule under review fired on, one by one: recipients, sending domain,
-//!   what the rule saw, when (super administrator: it names whose mail)
+//!   what the rule saw, when (recently authenticated instance administrator)
 
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ pub async fn recalled(
 }
 
 /// GET /api/admin/rejudge/batches
-pub async fn batches(
+pub(crate) async fn batches(
     State(state): State<Arc<WebState>>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let found = state
@@ -79,20 +79,26 @@ pub(crate) async fn rule_triggers(
 }
 
 /// POST /api/admin/rejudge/batches/{observation}/release
-pub async fn release(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn release(
+    _: super::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<super::management_login::ManagementAdministrator>,
     Path(observation): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    super::audit::record_required(
+        &actor.id,
+        "rejudge.batch_release.requested",
+        &observation,
+        "",
+    )?;
     let done = state
         .core
-        .release_rejudge_batch(&observation, &actor)
+        .release_rejudge_batch(&observation, &actor.id)
         .await
         .map_err(crate::handlers::admin::map_err)?;
     let detail = format!("released={}", done.released);
     crate::handlers::audit::record_required(
-        &actor,
+        &actor.id,
         "rejudge.batch_release",
         &observation,
         &detail,
@@ -101,20 +107,26 @@ pub async fn release(
 }
 
 /// POST /api/admin/rejudge/batches/{observation}/confirm
-pub async fn confirm(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn confirm(
+    _: super::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<super::management_login::ManagementAdministrator>,
     Path(observation): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    super::audit::record_required(
+        &actor.id,
+        "rejudge.batch_confirm.requested",
+        &observation,
+        "",
+    )?;
     let done = state
         .core
-        .confirm_rejudge_batch(&observation, &actor)
+        .confirm_rejudge_batch(&observation, &actor.id)
         .await
         .map_err(crate::handlers::admin::map_err)?;
     let detail = format!("held={}", done.held);
     crate::handlers::audit::record_required(
-        &actor,
+        &actor.id,
         "rejudge.batch_confirm",
         &observation,
         &detail,
@@ -123,20 +135,26 @@ pub async fn confirm(
 }
 
 /// POST /api/admin/rejudge/batches/{observation}/discard
-pub async fn discard(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn discard(
+    _: super::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<super::management_login::ManagementAdministrator>,
     Path(observation): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    super::audit::record_required(
+        &actor.id,
+        "rejudge.batch_discard.requested",
+        &observation,
+        "",
+    )?;
     let done = state
         .core
-        .discard_rejudge_batch(&observation, &actor)
+        .discard_rejudge_batch(&observation, &actor.id)
         .await
         .map_err(crate::handlers::admin::map_err)?;
     let detail = format!("would_hold={}", done.would_hold);
     crate::handlers::audit::record_required(
-        &actor,
+        &actor.id,
         "rejudge.batch_discard",
         &observation,
         &detail,

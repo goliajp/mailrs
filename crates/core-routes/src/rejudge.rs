@@ -31,7 +31,7 @@ pub async fn batches<H: RejudgeHost>(State(host): State<Arc<H>>) -> Response {
     let store = host.rejudge_store();
     let found = tokio::task::spawn_blocking(move || recall::batches(&*store)).await;
     match found {
-        Ok(items) => Json(RejudgeBatchesResponse {
+        Ok(Ok(items)) => Json(RejudgeBatchesResponse {
             items: items
                 .into_iter()
                 .map(|b| RejudgeBatchWire {
@@ -48,6 +48,10 @@ pub async fn batches<H: RejudgeHost>(State(host): State<Arc<H>>) -> Response {
                 .collect(),
         })
         .into_response(),
+        Ok(Err(e)) => {
+            tracing::error!(error = %e, "rejudge batch listing failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
         Err(e) => {
             tracing::error!(error = %e, "rejudge batches: listing panicked");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -64,6 +68,10 @@ async fn decided<T: serde::Serialize>(
 ) -> Response {
     match tokio::task::spawn_blocking(run).await {
         Ok(Ok(n)) => Json(ok(n)).into_response(),
+        Ok(Err(Refused::Storage(error))) => {
+            tracing::error!(%error, what, "rejudge batch storage failure");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
         Ok(Err(Refused::Missing)) => StatusCode::NOT_FOUND.into_response(),
         Ok(Err(Refused::Conflict)) => StatusCode::CONFLICT.into_response(),
         Err(e) => {

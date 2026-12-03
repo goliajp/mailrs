@@ -252,7 +252,6 @@ export const adminOpsZh: Record<AdminOpsKey, string> = {
   'admin.recall.state.pending': '等待确认',
   'admin.recall.state.released': '已放回',
   'admin.recall.title': '撤回批次',
-  'admin.recall.unconfirmed': '没有确认密码，什么都没有做',
   'admin.reports.confirm': '撤回这些信',
   'admin.reports.confirmed': '已从 {count} 个收件箱撤回到待审',
   'admin.reports.description':

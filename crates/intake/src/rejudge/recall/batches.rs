@@ -37,9 +37,15 @@ impl Entry {
     }
 }
 
-pub(super) fn entry<S: RejudgeStore>(store: &S, observation: &str) -> Option<Entry> {
-    let raw = store.state_hget(BATCHES, observation).ok().flatten()?;
-    serde_json::from_slice(&raw).ok()
+pub(super) fn entry<S: RejudgeStore>(
+    store: &S,
+    observation: &str,
+) -> Result<Option<Entry>, String> {
+    store
+        .state_hget(BATCHES, observation)
+        .map_err(|e| e.to_string())?
+        .map(|raw| serde_json::from_slice(&raw).map_err(|e| e.to_string()))
+        .transpose()
 }
 
 pub(super) fn put_entry<S: RejudgeStore>(
@@ -76,38 +82,33 @@ pub enum Refused {
     /// discarded one holds nothing to put back, a decided one cannot be
     /// decided again.
     Conflict,
+    /// The stored batch could not be read or updated.
+    Storage(String),
 }
 
 /// Every batch, newest first.
-pub fn batches<S: RejudgeStore>(store: &S) -> Vec<Batch> {
-    let mut out: Vec<Batch> = store
-        .state_hgetall(BATCHES)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(observation, raw)| {
-            let e: Entry = serde_json::from_slice(&raw).ok()?;
-            let conversations = store
-                .state_smembers(&batch_key(&observation))
-                .map(|m| m.len() as u64)
-                .unwrap_or(0);
-            Some(Batch {
-                observation,
-                at: e.at,
-                conversations,
-                released_at: e.released_at,
-                pending: e.pending,
-                would_hold: e.would_hold,
-                rules: e.rules,
-                discarded_at: e.discarded_at,
-                confirmed_at: e.confirmed_at,
-            })
-        })
-        .collect();
+pub fn batches<S: RejudgeStore>(store: &S) -> std::io::Result<Vec<Batch>> {
+    let mut out = Vec::new();
+    for (observation, raw) in store.state_hgetall(BATCHES)? {
+        let e: Entry = serde_json::from_slice(&raw)?;
+        let conversations = store.state_smembers(&batch_key(&observation))?.len() as u64;
+        out.push(Batch {
+            observation,
+            at: e.at,
+            conversations,
+            released_at: e.released_at,
+            pending: e.pending,
+            would_hold: e.would_hold,
+            rules: e.rules,
+            discarded_at: e.discarded_at,
+            confirmed_at: e.confirmed_at,
+        });
+    }
     out.sort_by(|a, b| {
         b.at.cmp(&a.at)
             .then_with(|| a.observation.cmp(&b.observation))
     });
-    out
+    Ok(out)
 }
 
 fn audit<S: RejudgeStore>(store: &S, actor: &str, action: &str, observation: &str, detail: &str) {
@@ -128,7 +129,9 @@ fn audit<S: RejudgeStore>(store: &S, actor: &str, action: &str, observation: &st
 }
 
 fn pending_entry<S: RejudgeStore>(store: &S, observation: &str) -> Result<Entry, Refused> {
-    let e = entry(store, observation).ok_or(Refused::Missing)?;
+    let e = entry(store, observation)
+        .map_err(Refused::Storage)?
+        .ok_or(Refused::Missing)?;
     if !e.pending {
         return Err(Refused::Conflict);
     }
@@ -145,22 +148,19 @@ pub fn confirm_batch<S: RejudgeStore>(
     actor: &str,
 ) -> Result<u64, Refused> {
     let mut e = pending_entry(store, observation)?;
-    let recorded: Vec<Candidate> = candidates(store, observation)
-        .into_iter()
-        .filter(|c| {
-            store
-                .ledger_verdict(&c.user, &c.mid)
-                .ok()
-                .flatten()
-                .is_some_and(|v| v.holds)
-        })
-        .collect();
+    let mut recorded = Vec::new();
+    for candidate in candidates(store, observation).map_err(Refused::Storage)? {
+        let verdict = store
+            .ledger_verdict(&candidate.user, &candidate.mid)
+            .map_err(|e| Refused::Storage(e.to_string()))?;
+        if verdict.is_some_and(|v| v.holds) {
+            recorded.push(candidate);
+        }
+    }
     let held = hold_all(store, observation, &recorded);
     e.pending = false;
     e.confirmed_at = now();
-    if let Err(error) = put_entry(store, observation, &e) {
-        tracing::error!(%error, %observation, "rejudge: the confirmed batch was not marked");
-    }
+    put_entry(store, observation, &e).map_err(Refused::Storage)?;
     forget(store, observation);
     let detail = format!(
         "batch={observation} would_hold={} held={held} rules={}",
@@ -179,7 +179,7 @@ pub fn discard_batch<S: RejudgeStore>(
 ) -> Result<u64, Refused> {
     let mut e = pending_entry(store, observation)?;
     // their verdicts read "hold": the mark lets a later observation offer them
-    for c in candidates(store, observation) {
+    for c in candidates(store, observation).map_err(Refused::Storage)? {
         if let Err(error) = leave_unheld(store, &c.user, &c.mid, observation) {
             tracing::warn!(%error, user = %c.user, tid = %c.tid,
                 "rejudge: a discarded conversation was not marked; no later observation offers it");
@@ -187,9 +187,7 @@ pub fn discard_batch<S: RejudgeStore>(
     }
     e.pending = false;
     e.discarded_at = now();
-    if let Err(error) = put_entry(store, observation, &e) {
-        tracing::error!(%error, %observation, "rejudge: the discarded batch was not marked");
-    }
+    put_entry(store, observation, &e).map_err(Refused::Storage)?;
     forget(store, observation);
     let detail = format!(
         "batch={observation} would_hold={} rules={}",
@@ -208,13 +206,15 @@ pub fn release_batch<S: RejudgeStore>(
     observation: &str,
     actor: &str,
 ) -> Result<u64, Refused> {
-    let mut e = entry(store, observation).ok_or(Refused::Missing)?;
+    let mut e = entry(store, observation)
+        .map_err(Refused::Storage)?
+        .ok_or(Refused::Missing)?;
     if e.pending || e.discarded_at != 0 || e.released_at != 0 {
         return Err(Refused::Conflict);
     }
     let members = store
         .state_smembers(&batch_key(observation))
-        .unwrap_or_default();
+        .map_err(|e| Refused::Storage(e.to_string()))?;
     let mut released = 0;
     let conversations = members.len();
     // the rules the batch held for, for the line that says what was put back
@@ -270,8 +270,6 @@ pub fn release_batch<S: RejudgeStore>(
     );
     audit(store, actor, "rejudge.batch_release", observation, &detail);
     e.released_at = now();
-    if let Err(error) = put_entry(store, observation, &e) {
-        tracing::error!(%error, %observation, "rejudge: the released batch was not marked");
-    }
+    put_entry(store, observation, &e).map_err(Refused::Storage)?;
     Ok(released)
 }

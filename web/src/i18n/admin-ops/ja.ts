@@ -263,7 +263,6 @@ export const adminOpsJa: Record<AdminOpsKey, string> = {
   'admin.recall.state.pending': '判断待ち',
   'admin.recall.state.released': '戻し済み',
   'admin.recall.title': '取り下げのバッチ',
-  'admin.recall.unconfirmed': 'パスワードが確認されなかったため、何もしていません',
   'admin.reports.confirm': '取り下げる',
   'admin.reports.confirmed': '{count} 件の受信箱から確認待ちに取り下げました',
   'admin.reports.description':

@@ -42,15 +42,17 @@ pub fn offer<S: RejudgeStore>(store: &S, observation: &str, c: &Candidate) -> Re
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn candidates<S: RejudgeStore>(store: &S, observation: &str) -> Vec<Candidate> {
-    let mut out: Vec<(String, Candidate)> = store
+pub(super) fn candidates<S: RejudgeStore>(
+    store: &S,
+    observation: &str,
+) -> Result<Vec<Candidate>, String> {
+    let mut rows = store
         .state_hgetall(&candidates_key(observation))
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(f, v)| Some((f, serde_json::from_slice(&v).ok()?)))
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out.into_iter().map(|(_, c)| c).collect()
+        .map_err(|e| e.to_string())?;
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows.into_iter()
+        .map(|(_, raw)| serde_json::from_slice(&raw).map_err(|e| e.to_string()))
+        .collect()
 }
 
 pub(super) fn forget<S: RejudgeStore>(store: &S, observation: &str) {
@@ -70,8 +72,8 @@ pub(super) fn rules_of_all(cs: &[Candidate]) -> Vec<String> {
 /// more than `MAILRS_REJUDGE_HOLD_CAP` (50) conversations, or record it as a pending batch
 /// that holds nothing. A round already recorded as pending stays so.
 pub fn settle<S: RejudgeStore>(store: &S, observation: &str) -> Result<(), String> {
-    let gathered = candidates(store, observation);
-    if gathered.is_empty() || entry(store, observation).is_some_and(|e| e.pending) {
+    let gathered = candidates(store, observation)?;
+    if gathered.is_empty() || entry(store, observation)?.is_some_and(|e| e.pending) {
         return Ok(());
     }
     let mut takeable = Vec::new();

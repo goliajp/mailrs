@@ -26,7 +26,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/password-clear': 'super',
   '/admin/protocol-sign-ins': 'super',
   '/admin/queues': 'super',
-  '/admin/recall-batches': 'super',
+  '/admin/recall-batches': 'management-session',
   '/admin/reports': 'super',
   '/admin/screening': 'management-session',
   '/admin/sign-ins': 'super',

@@ -74,13 +74,6 @@ const HEADERS: Key[] = [
   'admin.recall.decidedAt',
 ]
 
-/**
- * The batches re-judging took back into Review, one per round, and the
- * three decisions a super administrator makes on them: hold or drop a
- * round that waits over the cap, and put a held batch back whole. Holding
- * or dropping a round is asked about first; each write asks for the
- * password again when the server wants it.
- */
 export function AdminRecallBatches() {
   const t = useT()
   const { data, error, isFetching, isPending, refetch } = useQuery({
@@ -221,7 +214,6 @@ function decisionsFor(state: RecallBatchState): Decision[] {
 
 function failureText(e: unknown, t: Translate): string {
   if (!isWireError(e)) return t('admin.recall.failed')
-  if (e.detail.kind === 'unconfirmed') return t('admin.recall.unconfirmed')
   if (e.detail.kind === 'server' && e.detail.status === 409) return t('admin.recall.conflict')
   return t('admin.recall.failed')
 }

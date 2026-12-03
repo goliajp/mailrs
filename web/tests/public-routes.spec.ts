@@ -795,3 +795,26 @@ test('a delegated operator retires their backup passkey and keeps the last key',
   await expect(page.getByRole('row').filter({hasText:'Office key'})).toHaveCount(0)
   await expect(page.getByRole('row').filter({hasText:'First passkey'}).getByRole('button',{name:'Delete'})).toBeDisabled()
 })
+
+test('an instance administrator releases a recall batch with the management session', async ({page}) => {
+  let released = 0
+  await page.route('**/api/management/session', route => route.fulfill({json: {
+    id: 'operator-id', username: 'operator', scope: {kind: 'instance'}, csrf_token: 'recall-proof',
+  }}))
+  await page.route('**/api/admin/rejudge/batches', route => route.fulfill({json: {items: [{
+    observation: 'review-17', at: 1000, confirmed_at: 1100, conversations: 3,
+    discarded_at: 0, pending: false, released_at: released, rules: [], would_hold: 3,
+  }]}}))
+  await page.route('**/api/admin/rejudge/batches/review-17/release', route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('recall-proof')
+    expect(route.request().headers().authorization).toBeUndefined()
+    released = 1200
+    return route.fulfill({json: {released: 3}})
+  })
+  await page.goto('/admin/recall-batches')
+  const row = page.getByRole('row').filter({hasText: 'review-17'})
+  await row.getByRole('button', {name: 'Put all back'}).click()
+  await expect(row.getByRole('button')).toHaveCount(0)
+  expect(released).toBe(1200)
+})
