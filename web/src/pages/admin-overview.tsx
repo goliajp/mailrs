@@ -6,7 +6,7 @@ import { FlowStrip } from '@/components/admin-overview/flow-strip'
 import { uptime } from '@/components/admin-overview/format'
 import { PushStats } from '@/components/admin-overview/push-stats'
 import { RecentAudit } from '@/components/admin-overview/recent-audit'
-import { AdminErrorState, AdminPageShell } from '@/components/admin-page'
+import { AdminErrorState, AdminPageShell, AdminTableSkeleton } from '@/components/admin-page'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminObjectGet } from '@/wire/endpoints/admin'
@@ -55,10 +55,7 @@ function Body({
 }) {
   const t = useT()
   if (error) return <AdminErrorState error={error} onRetry={onRetry} />
-  if (flow === null)
-    return (
-      <div aria-busy className="bg-surface border-border h-40 animate-pulse rounded-lg border" />
-    )
+  if (flow === null) return <AdminTableSkeleton cols={2} rows={3} />
   return (
     <div className="space-y-6">
       <FlowStrip flow={flow} />

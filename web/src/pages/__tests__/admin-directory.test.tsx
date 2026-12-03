@@ -147,7 +147,9 @@ describe('<AdminGroups />', () => {
         ],
       },
       'GET /api/admin/groups/1/members': { members: ['qa@golia.jp'] },
-      'GET /api/admin/groups/1/permissions': { permissions: ['admin.accounts'] },
+      'GET /api/admin/groups/1/permissions': {
+        permissions: ['admin.accounts', 'legacy.permission'],
+      },
       'GET /api/admin/permissions': { permissions: ['admin.accounts', 'admin.aliases'] },
     })
     renderPage(<AdminGroups />)
@@ -160,7 +162,21 @@ describe('<AdminGroups />', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Manage' })[0])
     expect(await screen.findByText('qa@golia.jp')).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'admin.accounts' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'legacy.permission' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'admin.aliases' })).not.toBeChecked()
+  })
+
+  it('reports a failed permission read before offering any edits', async () => {
+    stub({
+      'GET /api/admin/groups': { items: [{ description: '', id: 1, name: 'ops' }] },
+      'GET /api/admin/groups/1/members': { members: [] },
+      'GET /api/admin/permissions': { permissions: ['mail.send'] },
+    })
+    renderPage(<AdminGroups />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
   it('deletes a group after saying what its members lose', async () => {

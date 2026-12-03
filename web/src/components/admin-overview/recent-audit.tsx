@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { AdminTable, AdminTableSkeleton } from '@/components/admin-page'
 import { TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -33,7 +34,11 @@ export function RecentAudit() {
           {t('admin.auditLog')}
         </TextLink>
       </div>
-      <Rows error={audit.error} rows={rows} />
+      {audit.isPending ? (
+        <AdminTableSkeleton cols={4} rows={2} />
+      ) : (
+        <Rows error={audit.error} rows={rows} />
+      )}
     </section>
   )
 }
@@ -58,20 +63,23 @@ function Rows({ error, rows }: { error: Error | null; rows: AuditEntry[] }) {
     )
   if (rows.length === 0) return <p className="text-fg-muted text-sm">{t('admin.recent.empty')}</p>
   return (
-    <ul className="border-border divide-border divide-y rounded-lg border">
-      {rows.map((e) => (
-        <li className="flex items-baseline gap-3 px-4 py-2 text-sm" key={e.id}>
-          <span className="text-fg shrink-0 font-medium">{e.action}</span>
-          <span className="text-fg-secondary min-w-0 flex-1 truncate">{e.target}</span>
-          <span className="text-fg-muted hidden shrink-0 sm:inline">{e.actor}</span>
-          <time
-            className="text-fg-muted shrink-0 text-xs tabular-nums"
-            dateTime={new Date(e.timestamp * 1000).toISOString()}
-          >
-            {ago(e.timestamp, t)}
-          </time>
-        </li>
-      ))}
-    </ul>
+    <AdminTable
+      columns={[
+        { header: t('admin.audit.action'), key: 'action', cell: (e) => e.action },
+        { header: t('admin.aliases.target'), key: 'target', cell: (e) => e.target },
+        { header: t('admin.audit.actor'), key: 'actor', cell: (e) => e.actor },
+        {
+          align: 'end',
+          header: t('admin.time'),
+          key: 'time',
+          cell: (e) => (
+            <time dateTime={new Date(e.timestamp * 1000).toISOString()}>{ago(e.timestamp, t)}</time>
+          ),
+        },
+      ]}
+      label={t('admin.recent.title')}
+      rowKey={(e) => String(e.id)}
+      rows={rows}
+    />
   )
 }

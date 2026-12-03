@@ -19,7 +19,7 @@ import { Panel } from '@/components/ui/panel'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
-import { adminDelete, adminListGet, adminPost, adminStringListGet } from '@/wire/endpoints/admin'
+import { adminDelete, adminListGet, adminPost } from '@/wire/endpoints/admin'
 
 const HEADERS: Key[] = ['admin.col.name', 'admin.col.type', 'admin.col.description']
 
@@ -32,12 +32,6 @@ export function AdminGroups() {
     queryFn: ({ signal }) => adminListGet<GroupInfo>('/admin/groups', signal),
   })
   const groups = data ?? []
-
-  const { data: allPermissionsData } = useQuery({
-    queryKey: adminKeys.permissions(),
-    queryFn: ({ signal }) => adminStringListGet('/admin/permissions', signal),
-  })
-  const allPermissions = allPermissionsData ?? []
 
   const [adding, setAdding] = useState(false)
   const [expandedId, setExpandedId] = useState<null | number>(null)
@@ -128,7 +122,7 @@ export function AdminGroups() {
 
   const detailOf = (g: GroupInfo) => {
     if (expandedId !== g.id) return null
-    return <GroupDetail allPermissions={allPermissions} group={g} />
+    return <GroupDetail group={g} />
   }
 
   const renderList = () => {

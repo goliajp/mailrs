@@ -3,35 +3,33 @@ import type { GroupInfo } from './group-info'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { ConfirmAction } from '@/components/admin-page'
+import { AdminErrorState, AdminTableSkeleton, ConfirmAction } from '@/components/admin-page'
 import { ActionButton, ChoiceField, TextField } from '@/components/ui/form-controls'
 import { useAdminMutation } from '@/hooks/use-admin-mutations'
 import { type Key, useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
 import { adminDelete, adminPost, adminPut, adminStringListGet } from '@/wire/endpoints/admin'
 
-export function GroupDetail({
-  allPermissions,
-  group,
-}: {
-  allPermissions: string[]
-  group: GroupInfo
-}) {
+export function GroupDetail({ group }: { group: GroupInfo }) {
   const t = useT()
   const [newMember, setNewMember] = useState('')
   const [removeTarget, setRemoveTarget] = useState<null | string>(null)
 
-  const { data: permissionsData } = useQuery({
+  const catalog = useQuery({
+    queryKey: adminKeys.permissions(),
+    queryFn: ({ signal }) => adminStringListGet('/admin/permissions', signal),
+  })
+  const grants = useQuery({
     queryKey: adminKeys.groupPermissions(group.id),
     queryFn: ({ signal }) => adminStringListGet(`/admin/groups/${group.id}/permissions`, signal),
   })
-  const permissions = permissionsData ?? []
+  const permissions = grants.data ?? []
 
-  const { data: membersData } = useQuery({
+  const membership = useQuery({
     queryKey: adminKeys.groupMembers(group.id),
     queryFn: ({ signal }) => adminStringListGet(`/admin/groups/${group.id}/members`, signal),
   })
-  const members = membersData ?? []
+  const members = membership.data ?? []
 
   const updatePermissions = useAdminMutation({
     invalidateKey: adminKeys.groupPermissions(group.id),
@@ -53,8 +51,6 @@ export function GroupDetail({
     successMsg: (address) => t('admin.memberRemoved', { address }),
   })
 
-  const loading = !permissionsData || !membersData
-
   const handleTogglePermission = (perm: string, checked: boolean) => {
     updatePermissions.mutate(toggled(permissions, perm, checked))
   }
@@ -73,10 +69,15 @@ export function GroupDetail({
     removeMember.mutate(address, { onSettled: () => setRemoveTarget(null) })
   }
 
-  if (loading) {
-    return <div className="text-fg-muted text-sm">{t('admin.loading')}</div>
+  for (const query of [catalog, grants, membership]) {
+    if (query.isError) {
+      return <AdminErrorState error={query.error} onRetry={() => void query.refetch()} />
+    }
   }
-
+  if (!catalog.data || !grants.data || !membership.data) {
+    return <AdminTableSkeleton cols={2} rows={2} />
+  }
+  const allPermissions = [...new Set([...catalog.data, ...permissions])]
   return (
     <div className="space-y-4">
       <div>

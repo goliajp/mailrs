@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
-import { AdminTable } from '@/components/admin-page'
+import { AdminTable, AdminTableSkeleton } from '@/components/admin-page'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
@@ -53,10 +53,7 @@ function Body({ error, stats }: { error: Error | null; stats: AdminPushStats | n
     return (
       <p className="text-danger text-sm">{t('admin.push.unreadable', { reason: error.message })}</p>
     )
-  if (stats === null)
-    return (
-      <div aria-busy className="bg-surface border-border h-24 animate-pulse rounded-lg border" />
-    )
+  if (stats === null) return <AdminTableSkeleton cols={5} rows={3} />
   return (
     <>
       <p className="text-fg-muted mb-2 text-xs">{t('admin.push.note', { n: stats.accounts })}</p>

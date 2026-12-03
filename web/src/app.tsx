@@ -299,7 +299,9 @@ function ManagementSessionPage({ role }: { role: 'domains' | 'instance' }) {
       <PageAdmin />
     </ResponsiveShell>
   ) : (
-    <PageAdmin />
+    <div className="flex h-dvh min-w-0 flex-col">
+      <PageAdmin />
+    </div>
   )
   return (
     <QueryClientProvider client={client}>

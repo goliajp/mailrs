@@ -281,3 +281,115 @@ test('a delegated account directory opens without signing in to a mailbox', asyn
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByLabel('Username', { exact: true })).toHaveValue('draft')
 })
+
+for (const { width, mailbox } of [
+  { width: 390, mailbox: false },
+  { width: 2160, mailbox: false },
+  { width: 2160, mailbox: true },
+]) {
+  test(`populated Chinese overview keeps the 14-day report readable at ${width}px (mailbox ${mailbox})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 1200 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const profile = {
+      address: 'qa@example.test',
+      display_name: 'QA',
+      is_admin: true,
+      is_super: true,
+      permissions: ['*'],
+      accessible_domains: ['example.test'],
+    }
+    await page.addInitScript(
+      ({ mailbox, profile }) => {
+        localStorage.setItem('mailrs_lang', 'zh')
+        if (mailbox) localStorage.setItem('mailrs_auth', JSON.stringify(profile))
+      },
+      { mailbox, profile }
+    )
+    const counts = [68, 116, 132, 61, 75, 56, 112, 121, 115, 86, 56, 33, 36, 67]
+    const days = counts.map((suppressed_policy, i) => {
+      const day = new Date(Date.UTC(2026, 11, 3 - i)).toISOString().slice(0, 10).replaceAll('-', '')
+      const totals = { sent: 0, failed: 0, suppressed_policy, suppressed_quiet: 0 }
+      return { day, apns: totals, web: totals, unifiedpush: totals }
+    })
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      const data: Record<string, unknown> = {
+        '/api/management/session': {
+          id: 'operator',
+          username: 'operator',
+          scope: { kind: 'instance' },
+          csrf_token: 'fixture',
+        },
+        '/api/health': { kevy: true, version: '3.0.0-preview', uptime_secs: 594000 },
+        '/api/admin/flow': {
+          receiving: {
+            active_connections: 12,
+            connections: 7724,
+            spooled: 715,
+            uptime_secs: 594000,
+          },
+          spool_backlog: 0,
+          outbound: { failed: 14, failed_recent: 0, queued: 0, retrying: 0, scheduled: 0 },
+          mock: { bytes: 0, max_bytes: 2147483648, received: 5, stored: 0 },
+        },
+        '/api/admin/push-stats': { accounts: 22, days },
+        '/api/admin/audit-log': {
+          items: [
+            {
+              id: 1,
+              timestamp: Date.now() / 1000 - 2100,
+              actor: 'service@example.test',
+              action: 'mail.send.agent_key',
+              target: 'relay@example.test',
+            },
+          ],
+        },
+      }
+      if (path === '/api/auth/me')
+        return mailbox ? route.fulfill({ json: profile }) : route.fulfill({ status: 401, json: {} })
+      if (path === '/api/conversations/unseen-count')
+        return route.fulfill({ json: { count: 0, inbox: 0, np: 0 } })
+      if (path === '/api/mail/templates') return route.fulfill({ json: [] })
+      return path in data
+        ? route.fulfill({ json: data[path] })
+        : route.fulfill({ status: 503, json: { error: 'unavailable' } })
+    })
+    await page.goto('/admin/overview')
+    const report = page.getByRole('table', { name: '推送通知，最近 14 天' })
+    await expect(report.getByRole('button')).toHaveCount(3)
+    await expect(report.getByRole('cell', { name: '1,134', exact: true })).toHaveCount(3)
+    const incoming = await page.getByRole('region', { name: '收信', exact: true }).boundingBox()
+    const outgoing = await page.getByRole('region', { name: '发信', exact: true }).boundingBox()
+    if (width === 2160 && !mailbox) {
+      const bounds = (await page.locator('nav.section-menu').boundingBox())!
+      // The shared page pane has a 4px inset around the sidebar.
+      expect(1200 - bounds.y - bounds.height).toBeGreaterThanOrEqual(0)
+      expect(1200 - bounds.y - bounds.height).toBeLessThanOrEqual(4)
+    }
+    if (width === 2160) expect(outgoing!.y).toEqual(incoming!.y)
+    else expect(outgoing!.y).toBeGreaterThan(incoming!.y)
+    await expect(page.getByText('mail.send.agent_key')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('overview.png') })
+    await report.getByRole('button', { name: '浏览器（Web Push）' }).click()
+    const detail = page.getByRole('table', { name: '浏览器（Web Push）', exact: true })
+    await expect(detail.getByRole('rowheader')).toHaveCount(14)
+    for (const cells of [report.getByRole('columnheader'), detail.getByRole('rowheader')]) {
+      const wrapped = await cells.evaluateAll((items) =>
+        items
+          .filter((item) => {
+            const range = document.createRange()
+            range.selectNodeContents(item)
+            return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size > 1
+          })
+          .map((item) => item.textContent)
+      )
+      expect(wrapped).toEqual([])
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    )
+    await page.screenshot({ path: testInfo.outputPath('daily-detail.png') })
+  })
+}
