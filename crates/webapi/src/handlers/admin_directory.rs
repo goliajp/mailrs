@@ -8,7 +8,6 @@ use axum::{
     extract::{Extension, Path, State},
     http::StatusCode,
 };
-use mailrs_core_api::method::admin as wire;
 
 use crate::WebState;
 use crate::handlers::admin::*;
