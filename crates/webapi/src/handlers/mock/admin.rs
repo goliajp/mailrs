@@ -1,14 +1,11 @@
-//! `/api/admin/mock`: the mock store's usage and its settings, for the
-//! admin page. Behind `admin_middleware` like every `/api/admin` route.
-//! Namespaces themselves are managed on `/api/mock`, where an admin can
-//! list (`?all=true`), read and delete anyone's.
+//! Instance administrators manage mock storage limits and aggregate usage here.
 
 use axum::{Extension, Json};
 use mailrs_core_sidestate::families::mock::{self, Settings};
 use serde::Serialize;
 
 use super::service::{MockApiError, store};
-use crate::handlers::conversations::AuthedUser;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 #[derive(Debug, Serialize)]
 pub struct Usage {
@@ -53,16 +50,20 @@ pub async fn overview() -> Result<Json<AdminOverview>, MockApiError> {
 
 /// Replace the settings; every process reads them on its next use.
 pub async fn save_settings(
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Json(body): Json<Settings>,
 ) -> Result<Json<Settings>, MockApiError> {
+    if let Some(reason) = body.invalid() {
+        return Err(mock::MockError::BadSetting(reason).into());
+    }
+    audit::record_required(&operator.id, "mock.settings_update.requested", "mock", "")?;
     let before = store(move |c| {
         let before = mock::settings(c)?;
         mock::save_settings(c, &body)?;
         Ok(before)
     })?;
     let detail = changed_fields(&before, &body);
-    crate::handlers::audit::record(&actor, "mock.settings_update", "", &detail);
+    audit::record_required(&operator.id, "mock.settings_update", "mock", &detail)?;
     Ok(Json(body))
 }
 

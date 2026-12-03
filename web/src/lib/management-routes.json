@@ -30,6 +30,7 @@
   "GET /api/admin/flow",
   "GET /api/admin/fraud/rules/{rule}/triggers",
   "GET /api/admin/greylist/local-lists",
+  "GET /api/admin/mock",
   "GET /api/admin/oauth-clients",
   "GET /api/admin/ops/history",
   "GET /api/admin/ops/state",
@@ -89,6 +90,7 @@
   "PUT /api/admin/accounts/{address}/forwards",
   "PUT /api/admin/accounts/{address}/protocol-password",
   "PUT /api/admin/accounts/{address}/send-as",
+  "PUT /api/admin/mock/settings",
   "PUT /api/admin/system-config/{key}",
   "PUT /api/management/administrators/{id}/domains",
   "PUT /api/management/services/{id}"

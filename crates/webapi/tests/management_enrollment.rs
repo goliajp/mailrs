@@ -8,6 +8,8 @@ mod live;
 mod maintenance;
 #[path = "live/management.rs"]
 mod management;
+#[path = "management_enrollment/mock.rs"]
+mod mock;
 #[path = "management_enrollment/oauth_clients.rs"]
 mod oauth_clients;
 #[path = "management_enrollment/passkeys.rs"]
@@ -880,6 +882,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/reputation",
         "/api/admin/spam-feedback-stats",
         "/api/admin/ownerless-threads",
+        "/api/admin/mock",
         "/api/admin/reports/pending",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
@@ -955,6 +958,16 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .unwrap();
         assert_eq!(denied.status(), 403);
     }
+    mock::check(
+        live,
+        origin,
+        owner_cookie,
+        owner_csrf,
+        &cookie,
+        csrf,
+        &owner["id"],
+    )
+    .await;
     maintenance::check(
         live,
         origin,

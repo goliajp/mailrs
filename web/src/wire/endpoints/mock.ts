@@ -45,7 +45,7 @@ export function mockRawUrl(ns: string, id: string): string {
   return `/api${messagePath(ns, id)}/raw`
 }
 
-/** `GET /api/admin/mock` → every namespace and the store's totals. Admins only. */
+/** `GET /api/admin/mock` → aggregate store usage and settings for instance administrators. */
 export function wireAdminMockOverview(signal?: AbortSignal): Promise<MockAdminOverview> {
   return wireFetch(mockAdminOverviewSchema, { path: '/admin/mock', signal })
 }
@@ -141,7 +141,7 @@ export function wireRotateMockSmtpToken(ns: string): Promise<MockSmtpCredentials
   })
 }
 
-/** `PUT /api/admin/mock/settings` → the saved settings. Admins only. */
+/** `PUT /api/admin/mock/settings` → the saved settings for instance administrators. */
 export function wireSaveMockSettings(settings: MockSettings): Promise<MockSettings> {
   return wireFetch(mockSettingsSchema, {
     body: settings,

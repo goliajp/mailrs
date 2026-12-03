@@ -31,14 +31,18 @@ function renderPage() {
 }
 
 function stub(routes: Record<string, unknown>) {
-  const calls: { body: unknown; method: string; path: string }[] = []
+  const calls: { body: unknown; method: string; path: string; proof: null | string }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input)
       const method = init?.method ?? 'GET'
-      calls.push({ body: init?.body && JSON.parse(String(init.body)), method, path })
-      const body = routes[`${method} ${path}`]
+      const proof = new Headers(init?.headers).get('X-Mailrs-Admin-CSRF')
+      calls.push({ body: init?.body && JSON.parse(String(init.body)), method, path, proof })
+      const body =
+        path === '/api/management/session'
+          ? { csrf_token: 'mock-proof' }
+          : routes[`${method} ${path}`]
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           headers: { 'content-type': 'application/json' },
@@ -59,6 +63,7 @@ describe('<AdminMock />', () => {
     stub({ 'GET /api/admin/mock': OVERVIEW })
     renderPage()
     expect(await screen.findByText('2 owners')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open namespaces' })).toBeNull()
     expect(screen.getByText('4')).toBeInTheDocument()
     expect(screen.getByLabelText('Keep messages for (days)')).toHaveValue(3)
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
@@ -77,6 +82,7 @@ describe('<AdminMock />', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
     const put = calls.find((c) => c.method === 'PUT')
+    expect(put?.proof).toBe('mock-proof')
     expect(put?.body).toEqual({ ...OVERVIEW.settings, retention_days: 7 })
   })
 

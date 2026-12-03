@@ -469,6 +469,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/ownerless-threads/{thread_id}",
             axum::routing::delete(handlers::admin_ownerless::delete),
         )
+        .route(
+            "/api/admin/mock",
+            get(crate::handlers::mock::admin::overview),
+        )
+        .route(
+            "/api/admin/mock/settings",
+            axum::routing::put(crate::handlers::mock::admin::save_settings),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

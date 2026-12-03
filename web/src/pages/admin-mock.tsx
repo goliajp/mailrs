@@ -2,6 +2,7 @@ import type { MockAdminOverview } from '@/wire/schemas/mock'
 
 import { Button } from '@goliapkg/gds'
 import { useQuery } from '@tanstack/react-query'
+import { useAtomValue } from 'jotai'
 import { FlaskConical } from 'lucide-react'
 import { useNavigate } from 'react-router'
 
@@ -11,17 +12,20 @@ import {
   AdminErrorState,
   AdminPageShell,
   AdminSection,
+  AdminTableSkeleton,
 } from '@/components/admin-page'
 import { MockSettingsForm } from '@/components/mock/settings-form'
 import { UsageMeter } from '@/components/ui/usage-meter'
 import { useT } from '@/i18n'
 import { adminKeys } from '@/lib/query-keys'
+import { authAtom } from '@/store/auth'
 import { wireAdminMockOverview } from '@/wire/endpoints/mock'
 
 /** How much mock mail the server holds, and the rules it keeps it by. */
 export function AdminMock() {
   const t = useT()
   const navigate = useNavigate()
+  const mailboxAdmin = useAtomValue(authAtom)?.is_admin
   const overview = useQuery({
     queryKey: adminKeys.mock(),
     refetchInterval: 30_000,
@@ -30,9 +34,11 @@ export function AdminMock() {
   return (
     <AdminPageShell
       actions={
-        <Button onClick={() => navigate('/mock?scope=all')} size="sm" variant="secondary">
-          {t('admin.mock.open')}
-        </Button>
+        mailboxAdmin && (
+          <Button onClick={() => navigate('/mock?scope=all')} size="sm" variant="secondary">
+            {t('admin.mock.open')}
+          </Button>
+        )
       }
       subtitle={t('admin.mock.subtitle')}
       title={t('admin.audit.group.mock')}
@@ -59,7 +65,7 @@ function Body({
   if (error) {
     return <AdminErrorState error={error} onRetry={onRetry} what={t('admin.mock.listName')} />
   }
-  if (data === null) return <div aria-busy className="bg-surface h-40 animate-pulse rounded-lg" />
+  if (data === null) return <AdminTableSkeleton cols={3} rows={2} />
   if (data.domain === '') {
     return (
       <AdminEmptyState

@@ -4959,7 +4959,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Mock mail usage and settings (admins) */
+        /**
+         * Mock mail usage and settings (admins)
+         * @description Requires an instance management session.
+         */
         get: operations["adminMockOverview"];
         put?: never;
         post?: never;
@@ -5011,7 +5014,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace the mock mail settings; every process applies them on next use */
+        /**
+         * Replace the mock mail settings; every process applies them on next use
+         * @description Requires an instance management session, recent passkey verification and CSRF proof. Valid changes are audited.
+         */
         put: operations["saveMockSettings"];
         post?: never;
         delete?: never;
@@ -15272,6 +15278,20 @@ export interface operations {
                     };
                 };
             };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     adminFlow: {
@@ -15381,7 +15401,9 @@ export interface operations {
     saveMockSettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15402,6 +15424,20 @@ export interface operations {
             };
             /** @description A value outside its bounds */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

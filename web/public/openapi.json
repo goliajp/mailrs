@@ -8435,8 +8435,20 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Requires an instance management session."
       }
     },
     "/api/admin/flow": {
@@ -8633,8 +8645,30 @@
           },
           "400": {
             "description": "A value outside its bounds"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Requires an instance management session, recent passkey verification and CSRF proof. Valid changes are audited.",
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/forwards": {
