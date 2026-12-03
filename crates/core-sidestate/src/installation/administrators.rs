@@ -1,5 +1,5 @@
 //! Instance administrators provisioned by the installation host. Each has
-//! its own factor slot. The original installation record supplies the founder.
+//! its own factor slot. The immutable installation record seeds the first directory entry.
 use super::{Installation, load, new_id, normalize_username};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use kevy_client::{Connection, Reply};
@@ -29,6 +29,7 @@ impl From<Installation> for Administrator {
 }
 
 const IMPORTED: &[u8] = b":imported";
+const FOUNDER_IMPORTED: &[u8] = b":founder-imported";
 
 /// The directory and the audit list must share a store shard for one Lua edit.
 /// Import the early V3 layout once. The marker is published in the same script
@@ -39,24 +40,40 @@ fn directory(db: &mut Connection, installation: &Installation) -> io::Result<Str
         installation.installation_id
     );
     let key = format!("{{admin:audit_log}}:{old}");
-    if db.hget(key.as_bytes(), IMPORTED)?.is_some() {
+    if db.hget(key.as_bytes(), FOUNDER_IMPORTED)?.is_some() {
         return Ok(key);
     }
-    let entries = db.hgetall(old.as_bytes())?;
+    let entries = if db.hget(key.as_bytes(), IMPORTED)?.is_some() {
+        Vec::new()
+    } else {
+        db.hgetall(old.as_bytes())?
+    };
     for pair in entries.chunks_exact(2) {
         let username = std::str::from_utf8(&pair[0]).map_err(io::Error::other)?;
-        if normalize_username(username)? != username {
+        if normalize_username(username)? != username || username == installation.founding_username {
             return Err(io::Error::other("invalid legacy administrator name"));
         }
         Binding::read(&pair[1])?;
     }
     const IMPORT: &[u8] = br#"
-if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return 1 end
-for i = 2, #ARGV, 2 do redis.call('HSET', KEYS[1], ARGV[i], ARGV[i+1]) end
-redis.call('HSET', KEYS[1], ARGV[1], '1')
+if redis.call('HEXISTS', KEYS[1], ARGV[2]) == 1 then return 1 end
+if redis.call('HEXISTS', KEYS[1], ARGV[3]) == 1 then return 0 end
+if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 then
+    for i = 5, #ARGV, 2 do redis.call('HSET', KEYS[1], ARGV[i], ARGV[i+1]) end
+end
+redis.call('HSET', KEYS[1], ARGV[3], ARGV[4], ARGV[1], '1', ARGV[2], '1')
 return 1
 "#;
-    let mut args: Vec<&[u8]> = vec![b"EVAL", IMPORT, b"1", key.as_bytes(), IMPORTED];
+    let mut args: Vec<&[u8]> = vec![
+        b"EVAL",
+        IMPORT,
+        b"1",
+        key.as_bytes(),
+        IMPORTED,
+        FOUNDER_IMPORTED,
+        installation.founding_username.as_bytes(),
+        installation.founding_admin_id.as_bytes(),
+    ];
     args.extend(entries.iter().map(Vec::as_slice));
     let result = db.pipeline(|p| {
         p.cmd(&args);
@@ -116,9 +133,6 @@ impl Binding {
 pub fn lookup(db: &mut Connection, name: &str) -> io::Result<Administrator> {
     let record = load(db)?;
     let name = normalize_username(name)?;
-    if name == record.founding_username {
-        return Ok(record.into());
-    }
     let key = directory(db, &record)?;
     let raw = db
         .hget(key.as_bytes(), name.as_bytes())?
@@ -140,7 +154,7 @@ pub fn list(db: &mut Connection) -> io::Result<Vec<Administrator>> {
         ));
     }
     for item in fields {
-        if item[0] == IMPORTED {
+        if item[0] == IMPORTED || item[0] == FOUNDER_IMPORTED {
             continue;
         }
         let name = std::str::from_utf8(&item[0])
@@ -150,7 +164,6 @@ pub fn list(db: &mut Connection) -> io::Result<Vec<Administrator>> {
                 .administrator(installation.installation_id.clone(), name.to_owned()),
         );
     }
-    rows.push(installation.into());
     rows.sort_unstable_by(|a, b| a.username.cmp(&b.username));
     Ok(rows)
 }
@@ -208,9 +221,6 @@ fn create_scoped(
     };
     let name = normalize_username(name)?;
     let record = load(db)?;
-    if name == record.founding_username {
-        return existing(record.into());
-    }
     let key = directory(db, &record)?;
     if let Some(raw) = db.hget(key.as_bytes(), name.as_bytes())? {
         return existing(Binding::read(&raw)?.administrator(record.installation_id, name));

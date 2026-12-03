@@ -330,3 +330,47 @@ async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
     enrollment::finish(&mut db, "owner", |_, _| Ok(vec![4])).unwrap();
     assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![4]);
 }
+
+#[tokio::test]
+async fn an_upgraded_directory_imports_the_founder_once_and_preserves_retirements() {
+    use mailrs_core_sidestate::installation::administrators::{create, list, lookup, retire};
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
+    let mut db = Connection::connect(&url).unwrap();
+    let record = initialize(&mut db, "Owner").unwrap();
+    let old = format!("management:v3:administrators:{}", record.installation_id);
+    let dir = format!("{{admin:audit_log}}:{old}");
+    // This stale legacy row has already been imported and retired in v3.
+    db.hset(
+        old.as_bytes(),
+        &[(b"retired" as &[u8], record.founding_admin_id.as_bytes())],
+    )
+    .unwrap();
+    db.hset(dir.as_bytes(), &[(b":imported" as &[u8], b"1" as &[u8])])
+        .unwrap();
+    let workers: Vec<_> = (0..4)
+        .map(|_| {
+            let url = url.clone();
+            std::thread::spawn(move || list(&mut Connection::connect(&url).unwrap()).unwrap())
+        })
+        .collect();
+    for worker in workers {
+        let admins = worker.join().unwrap();
+        assert_eq!(admins.len(), 1);
+        assert_eq!(admins[0].id, record.founding_admin_id);
+        assert_eq!(admins[0].revision, 0);
+    }
+    assert_eq!(
+        create(&mut db, "OWNER").unwrap().id,
+        record.founding_admin_id
+    );
+    assert_eq!(
+        lookup(&mut db, "retired").unwrap_err().kind(),
+        ErrorKind::NotFound
+    );
+    assert_eq!(
+        retire(&mut db, "owner", &record.founding_admin_id)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::PermissionDenied
+    );
+}
