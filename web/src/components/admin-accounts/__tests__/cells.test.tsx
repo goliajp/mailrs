@@ -67,13 +67,16 @@ afterEach(() => {
 
 describe('admin account cells', () => {
   it('changes only the password, on its own route', async () => {
-    const calls = stub({ 'POST /api/admin/accounts/qa%40golia.jp/password': null })
+    const calls = stub({
+      'GET /api/management/session': { csrf_token: 'test-proof' },
+      'POST /api/admin/accounts/qa%40golia.jp/password': null,
+    })
     renderIn(<PasswordCell account={ACCOUNT} />)
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: ' s3cret ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await vi.waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toEqual({
+    await vi.waitFor(() => expect(calls).toHaveLength(2))
+    expect(calls[1]).toEqual({
       body: { password: ' s3cret ' },
       method: 'POST',
       path: '/api/admin/accounts/qa%40golia.jp/password',

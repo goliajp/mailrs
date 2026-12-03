@@ -419,6 +419,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
                 .post(handlers::admin::set_account_sieve)
                 .delete(handlers::admin::delete_account_sieve),
         )
+        .route(
+            "/api/admin/accounts/{address}/password",
+            post(handlers::admin::set_account_password),
+        )
+        .route(
+            "/api/admin/accounts/{address}/agent-keys",
+            get(handlers::admin::list_account_agent_keys),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

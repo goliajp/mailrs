@@ -521,6 +521,26 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .unwrap()
             .contains("private-recovery@external.test")
     );
+    let reset = "/api/admin/accounts/quota%40east.test/password";
+    assert_eq!(
+        post(
+            reset,
+            &cookie,
+            csrf,
+            json!({"password":"long enough example password"})
+        )
+        .await
+        .unwrap()
+        .status(),
+        403
+    );
+    assert_eq!(
+        get("/api/admin/accounts/quota%40east.test/agent-keys", &cookie)
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await
@@ -1136,6 +1156,7 @@ async fn management_session(
         200
     );
     for path in [
+        "/api/admin/accounts/quota%40east.test/agent-keys",
         "/api/admin/audit-log/export",
         "/api/admin/fraud/rules/burner-domain-outreach/triggers",
     ] {

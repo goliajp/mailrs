@@ -24,7 +24,7 @@ pub use account_restore::*;
 pub use accounts::*;
 pub use forwards::*;
 pub use password_reset::{KeyRow, LAST_USE_RECORDED_SINCE};
-pub(crate) use password_reset::{ResetRefused, key_rows, reset_password};
+pub(crate) use password_reset::{ResetActor, ResetRefused, key_rows, reset_password};
 pub use send_as::*;
 
 /// One alias as the store holds it: a source address and its target.
@@ -148,7 +148,10 @@ pub struct AddAliasRequest {
 
 /// A domain operator controls routing inside their delegated domains. An
 /// instance operator can approve a destination outside that boundary.
-fn directory_address_scope(actor: &ManagementAdministrator, address: &str) -> Result<(), StatusCode> {
+fn directory_address_scope(
+    actor: &ManagementAdministrator,
+    address: &str,
+) -> Result<(), StatusCode> {
     let (local, domain) = address.split_once('@').ok_or(StatusCode::BAD_REQUEST)?;
     if address.trim() != address
         || domain.is_empty()

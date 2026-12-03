@@ -4,12 +4,14 @@
 //! is audited. Keys record when they were last used, to the hour.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 
-const KEVY: &str = "mem://webapi-compromise-reset-revokes-every-key";
-const ADMIN: &str = "admin@example.test";
 const ALICE: &str = "alice@example.test";
 const NEW: &str = "a much longer new passphrase";
 const KEYS: &str = "/api/admin/accounts/alice%40example.test/agent-keys";
@@ -29,14 +31,15 @@ fn ids(v: &Value) -> Vec<i64> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_compromise_reset_revokes_every_key_it_was_shown() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
-    for who in [ADMIN, ALICE] {
-        live.add_account(who, "pw").await;
+    let (_store, url) = mailrs_test_docker::kevy::kevy_server().await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
     }
-    live.grant(ADMIN, "admin.accounts").await;
-    let admin = live.login(ADMIN, "pw").await;
-    live.confirm(&admin, "pw").await;
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.add_account(ALICE, "pw").await;
+
     let alice = live.login(ALICE, "pw").await;
     live.confirm(&alice, "pw").await;
     let mut secrets = Vec::new();
@@ -54,7 +57,7 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
     assert_eq!(me(secrets[0].clone()).await, 200);
 
     // the list says when each key was last used, and null when it was not
-    let (status, listed) = live.call(Method::GET, KEYS, &admin, None).await;
+    let (status, listed) = operator.call(&live, Method::GET, KEYS, None).await;
     assert_eq!(status, 200, "{listed}");
     assert!(listed["last_use_recorded_since"].is_string());
     let items = listed["items"].as_array().expect("items").clone();
@@ -69,7 +72,9 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
 
     // a list that is not every key is refused, with the keys as they are
     let partial = json!({ "password": NEW, "compromised": { "revoke_key_ids": [shown[0]] } });
-    let (status, got) = live.call(Method::POST, RESET, &admin, Some(partial)).await;
+    let (status, got) = operator
+        .call(&live, Method::POST, RESET, Some(partial))
+        .await;
     assert_eq!(
         (status, got["error"].as_str()),
         (409, Some("key_list_changed"))
@@ -88,13 +93,13 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
 
     // an app password goes with them
     {
-        let mut kevy = kevy_client::Connection::connect(KEVY).unwrap();
+        let mut kevy = kevy_client::Connection::connect(&url).unwrap();
         mailrs_auth_guard::app_passwords::create(&mut kevy, ALICE, "phone", 1)
             .unwrap()
             .unwrap();
     }
     let all = json!({ "password": NEW, "compromised": { "revoke_key_ids": shown } });
-    let (status, got) = live.call(Method::POST, RESET, &admin, Some(all)).await;
+    let (status, got) = operator.call(&live, Method::POST, RESET, Some(all)).await;
     assert_eq!(status, 200, "{got}");
     assert_eq!(got["agent_keys_revoked"], 2);
     assert_eq!(got["app_passwords_revoked"], 1);
@@ -103,9 +108,9 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
         assert_eq!(me(secret.clone()).await, 401, "a key survived");
     }
     assert_eq!(me(alice.clone()).await, 401);
-    let (_, after) = live.call(Method::GET, KEYS, &admin, None).await;
+    let (_, after) = operator.call(&live, Method::GET, KEYS, None).await;
     assert_eq!(after["items"], json!([]));
-    let mut kevy = kevy_client::Connection::connect(KEVY).unwrap();
+    let mut kevy = kevy_client::Connection::connect(&url).unwrap();
     let last_used = kevy
         .hgetall(
             mailrs_core_sidestate::keys::credentials::agent_keys_last_used_key(ALICE).as_bytes(),
@@ -119,6 +124,12 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
         .iter()
         .filter_map(|r| serde_json::from_slice(r).ok())
         .collect();
+    let operator_id = mailrs_core_sidestate::installation::load(&mut kevy)
+        .unwrap()
+        .founding_admin_id;
+    assert!(audit.iter().any(|r| r["actor"] == operator_id
+        && r["action"] == "account.password_reset.requested"
+        && r["target"] == ALICE));
     let revoked = audit
         .iter()
         .filter(|r| r["action"] == "agent_key.revoke" && r["target"] == ALICE)
@@ -126,6 +137,7 @@ async fn a_compromise_reset_revokes_every_key_it_was_shown() {
     assert_eq!(revoked, 2, "each key is audited");
     assert!(
         audit.iter().any(|r| r["action"] == "account.password_reset"
+            && r["actor"] == operator_id
             && r["target"] == ALICE
             && r["detail"]
                 .as_str()

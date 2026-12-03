@@ -90,19 +90,34 @@ impl From<StatusCode> for ResetRefused {
     }
 }
 
+pub(crate) enum ResetActor<'a> {
+    Management(&'a super::ManagementAdministrator),
+    MailboxMcp(&'a str),
+}
+
 /// Set `address`'s password to `password`, sign its sessions out, and,
 /// when `compromised` names the keys the administrator was shown, revoke
-/// every agent key it has. Audited as `actor`; `via` says which surface.
+/// every agent key it has. Record the authenticated actor and request surface.
 pub(crate) async fn reset_password(
     state: &Arc<WebState>,
-    actor: &str,
+    actor: ResetActor<'_>,
     address: &str,
     password: &str,
     compromised: Option<&[i64]>,
-    via: &str,
 ) -> Result<ResetDone, ResetRefused> {
     use argon2::{Argon2, password_hash::PasswordHasher};
-    crate::handlers::grants::require_may_touch(state, actor, address).await?;
+    let (actor, via) = match actor {
+        ResetActor::MailboxMcp(mailbox) => {
+            crate::handlers::grants::require_may_touch(state, mailbox, address).await?;
+            (mailbox, "via mcp")
+        }
+        ResetActor::Management(operator) => {
+            if operator.scope != mailrs_core_api::management::ManagementScope::Instance {
+                return Err(StatusCode::FORBIDDEN.into());
+            }
+            (operator.id.as_str(), "via management")
+        }
+    };
     if let Err(weak) = mailrs_auth_guard::password::check_new(password) {
         return Err(ResetRefused::Weak(
             crate::handlers::auth::password::refused(weak),
@@ -118,16 +133,14 @@ pub(crate) async fn reset_password(
             return Err(ResetRefused::KeyListChanged(rows));
         }
     }
-    let service_owner = if compromised.is_some() {
-        state
-            .core
-            .login_principal(address)
-            .await
-            .map_err(map_err)?
-            .identity
-    } else {
-        None
-    };
+    let principal = state.core.login_principal(address).await.map_err(map_err)?;
+    let service_owner = compromised.and(principal.identity);
+    crate::handlers::audit::record_required(
+        actor,
+        "account.password_reset.requested",
+        address,
+        via,
+    )?;
     let password_hash = Argon2::default()
         .hash_password(password.as_bytes())
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?

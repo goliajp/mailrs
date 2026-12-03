@@ -29,11 +29,6 @@ async fn only_admin_accounts_changes_an_account() {
 
     let alice = "/api/admin/accounts/alice%40example.test";
     let writes = [
-        (
-            Method::POST,
-            format!("{alice}/password"),
-            Some(json!({ "password": "a long new passphrase" })),
-        ),
         (Method::PUT, format!("{alice}/overrides"), Some(json!({}))),
         (Method::DELETE, alice.to_string(), None),
     ];

@@ -8,13 +8,16 @@
 //! and the steps below depend on each other's failure counts.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use mailrs_auth_guard::alerts::Kind;
 use mailrs_core_sidestate::keys::session::{confirm_failures_key, confirmed_key, session_ref};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-const KEVY: &str = "mem://webapi-recent-confirmation";
 const ADMIN: &str = "admin@example.test";
 const VICTIM: &str = "victim@example.test";
 const TOTP_USER: &str = "totp@example.test";
@@ -80,11 +83,6 @@ fn guarded() -> Vec<(Method, String, Option<Value>)> {
         ),
         (Method::GET, "/api/admin/export".into(), None),
         (Method::DELETE, format!("/api/admin/accounts/{OTHER}"), None),
-        (
-            Method::POST,
-            format!("/api/admin/accounts/{OTHER}/password"),
-            empty.clone(),
-        ),
         (
             Method::PUT,
             format!("/api/admin/accounts/{OTHER}/forwards"),
@@ -166,7 +164,7 @@ fn error_of(body: &Value) -> &str {
 }
 
 fn kevy() -> kevy_client::Connection {
-    kevy_client::Connection::connect(KEVY).expect("kevy")
+    kevy_client::Connection::connect(&std::env::var("MAILRS_KEVY_URL").unwrap()).expect("kevy")
 }
 
 fn ttl_of_mark(token: &str) -> i64 {
@@ -178,8 +176,13 @@ fn ttl_of_mark(token: &str) -> i64 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    let (_store, url) = mailrs_test_docker::kevy::kevy_server().await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    }
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
     for who in [ADMIN, VICTIM, TOTP_USER] {
         live.add_account(who, PW).await;
     }
@@ -296,15 +299,14 @@ async fn a_recent_confirmation_guards_what_a_stolen_session_could_abuse() {
     let other = live.login(ADMIN, PW).await;
     live.confirm(&other, PW).await;
     let other_mark = confirmed_key(&session_ref(&other));
-    let reset = live.login(ADMIN, PW).await;
-    live.confirm(&reset, PW).await;
-    let (status, _) = call(
-        reset.clone(),
-        Method::POST,
-        "/api/admin/accounts/admin%40example.test/password".into(),
-        Some(json!({ "password": "a much longer new passphrase" })),
-    )
-    .await;
+    let (status, _) = operator
+        .call(
+            &live,
+            Method::POST,
+            "/api/admin/accounts/admin%40example.test/password",
+            Some(json!({ "password": "a much longer new passphrase" })),
+        )
+        .await;
     assert_eq!(status, 204);
     assert_eq!(
         kevy().exists(&[other_mark.as_bytes()]).unwrap(),

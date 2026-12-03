@@ -8698,6 +8698,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -8766,7 +8774,7 @@
             "description": "The password fails the password rules"
           },
           "403": {
-            "description": "No admin.accounts, or `confirm_required`"
+            "description": "Operator scope or proof refused"
           },
           "404": {
             "description": "No such account"
@@ -8831,9 +8839,17 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
           }
         },
-        "description": "Needs admin.accounts and a recent confirmation. Without `compromised` the account's agent keys keep working. With it, every agent key is revoked, and `revoke_key_ids` must be the ids of all of them as GET .../agent-keys lists them; otherwise 409 `key_list_changed` carries the current keys."
+        "description": "Requires a recently authenticated instance administrator. Without `compromised` the account's agent keys keep working. With it, every agent key is revoked, and `revoke_key_ids` must be the ids of all of them as GET .../agent-keys lists them; otherwise 409 `key_list_changed` carries the current keys.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}/restore": {
@@ -12015,7 +12031,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "The keys a compromise reset revokes. Needs admin.accounts and a recent confirmation.",
+        "description": "Lists the keys that a compromise reset revokes. Requires a recently authenticated instance administrator.",
         "parameters": [
           {
             "name": "address",
@@ -12094,9 +12110,17 @@
             }
           },
           "403": {
-            "description": "No admin.accounts, or `confirm_required`"
+            "description": "Operator scope or proof refused"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/csp-report": {

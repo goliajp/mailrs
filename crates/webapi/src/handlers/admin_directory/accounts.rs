@@ -125,20 +125,28 @@ pub struct Compromised {
 /// account's sessions signed out. 204 for a routine reset; 200 with what
 /// was revoked for one after a compromise; 409 `key_list_changed` with the
 /// current keys when the ids named are not all of them.
-pub async fn set_account_password(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn set_account_password(
+    _: crate::handlers::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Path(address): Path<String>,
     Json(req): Json<SetAccountPasswordRequest>,
 ) -> Result<axum::response::Response, StatusCode> {
     use axum::response::IntoResponse;
-    require_permission(&state, &actor, "admin.accounts").await?;
+    let address = address.to_ascii_lowercase();
     let named = req
         .compromised
         .as_ref()
         .map(|c| c.revoke_key_ids.as_slice());
-    match super::reset_password(&state, &actor, &address, &req.password, named, "").await {
+    match super::reset_password(
+        &state,
+        super::ResetActor::Management(&operator),
+        &address,
+        &req.password,
+        named,
+    )
+    .await
+    {
         Ok(done) if named.is_some() => Ok(Json(done).into_response()),
         Ok(_) => Ok(StatusCode::NO_CONTENT.into_response()),
         Err(super::ResetRefused::Weak(resp)) => Ok(resp),
@@ -153,13 +161,17 @@ pub async fn set_account_password(
 
 /// GET /api/admin/accounts/{address}/agent-keys — the keys a compromise
 /// reset would revoke, with when each was last used.
-pub async fn list_account_agent_keys(
-    _: crate::session::confirm::Confirmed,
+pub(crate) async fn list_account_agent_keys(
+    _: crate::handlers::management_login::RecentManagement,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
     Path(address): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
+    let address = address.to_ascii_lowercase();
+    state
+        .core
+        .login_principal(&address)
+        .await
+        .map_err(map_err)?;
     let items = with_kevy(move |c| super::key_rows(c, &address))?;
     Ok(Json(serde_json::json!({
         "items": items,

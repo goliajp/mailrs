@@ -69,6 +69,10 @@ describe('compromise reset dialog', () => {
         [409, { error: 'key_list_changed', keys: [used, idle] }],
         [200, { agent_keys_revoked: 2, sessions_revoked: 1 }],
       ],
+      'GET /api/management/session': [
+        [200, { csrf_token: 'test-proof' }],
+        [200, { csrf_token: 'test-proof' }],
+      ],
     })
     renderDialog()
     await screen.findByText('insight')
@@ -78,7 +82,7 @@ describe('compromise reset dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset and revoke 1 keys' }))
     await screen.findByText('old')
     expect(screen.getByRole('status').textContent).toMatch(/keys changed/)
-    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1)
+    expect(calls.filter((c) => c.path === KEYS)).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset and revoke 2 keys' }))
     await screen.findByText(/2 agent keys revoked/)

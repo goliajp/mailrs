@@ -46,6 +46,26 @@ pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
 }
 
 impl Operator {
+    #[allow(dead_code)]
+    pub(crate) async fn call(
+        &self,
+        live: &live::Live,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> (u16, serde_json::Value) {
+        let mut req = self.request(live, method, path);
+        if let Some(body) = body {
+            req = req.json(&body);
+        }
+        let res = req.send().await.unwrap();
+        let status = res.status().as_u16();
+        (
+            status,
+            serde_json::from_slice(&res.bytes().await.unwrap()).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
     pub(crate) fn request(
         &self,
         live: &live::Live,

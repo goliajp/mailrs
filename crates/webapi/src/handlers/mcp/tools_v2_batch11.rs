@@ -38,11 +38,10 @@ impl MailrsMcpService {
         let named = params.compromised_revoke_key_ids.as_deref();
         let done = crate::handlers::admin_directory::reset_password(
             &self.state,
-            &user,
+            crate::handlers::admin_directory::ResetActor::MailboxMcp(&user),
             &params.address,
             &params.password,
             named,
-            "via mcp",
         )
         .await;
         match done {

@@ -4999,7 +4999,7 @@ export interface paths {
         put?: never;
         /**
          * Set an account's password and sign its sessions out; after a compromise, also revoke every agent key
-         * @description Needs admin.accounts and a recent confirmation. Without `compromised` the account's agent keys keep working. With it, every agent key is revoked, and `revoke_key_ids` must be the ids of all of them as GET .../agent-keys lists them; otherwise 409 `key_list_changed` carries the current keys.
+         * @description Requires a recently authenticated instance administrator. Without `compromised` the account's agent keys keep working. With it, every agent key is revoked, and `revoke_key_ids` must be the ids of all of them as GET .../agent-keys lists them; otherwise 409 `key_list_changed` carries the current keys.
          */
         post: operations["setAccountPassword"];
         delete?: never;
@@ -5988,7 +5988,7 @@ export interface paths {
         };
         /**
          * An account's agent keys, with when each was created and last used
-         * @description The keys a compromise reset revokes. Needs admin.accounts and a recent confirmation.
+         * @description Lists the keys that a compromise reset revokes. Requires a recently authenticated instance administrator.
          */
         get: operations["listAccountAgentKeys"];
         put?: never;
@@ -15411,7 +15411,9 @@ export interface operations {
     setAccountPassword: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -15456,7 +15458,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No admin.accounts, or `confirm_required` */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator scope or proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18083,7 +18092,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description No admin.accounts, or `confirm_required` */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator scope or proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

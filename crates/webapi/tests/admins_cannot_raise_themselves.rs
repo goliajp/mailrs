@@ -61,12 +61,12 @@ async fn admins_cannot_reach_past_what_they_hold() {
     let reset = |a: &str| format!("/api/admin/accounts/{}/password", enc(a));
     assert_eq!(
         call(ACC, Method::POST, reset(PLAIN), password()).await,
-        204,
-        "control"
+        401,
+        "mailbox permissions do not issue a management session"
     );
-    assert_eq!(call(ACC, Method::POST, reset(SUPER), password()).await, 403);
+    assert_eq!(call(ACC, Method::POST, reset(SUPER), password()).await, 401);
     let compromise = Some(json!({ "password": NEW, "compromised": { "revoke_key_ids": [] } }));
-    assert_eq!(call(ACC, Method::POST, reset(SUPER), compromise).await, 403);
+    assert_eq!(call(ACC, Method::POST, reset(SUPER), compromise).await, 401);
     let send_as = format!("/api/admin/accounts/{}/send-as", enc(SUPER));
     let forwards = format!("/api/admin/accounts/{}/forwards", enc(SUPER));
     assert_eq!(

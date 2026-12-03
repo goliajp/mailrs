@@ -4,7 +4,7 @@ use serde_json::json;
 
 /// Exercise the deadlines and a real compromise reset independently of restore.
 /// The second mailbox still has access after the first mailbox's reset.
-pub(super) async fn check(live: &Live, service: &str) {
+pub(super) async fn check(live: &Live, service: &str, operator: &crate::operator::Operator) {
     let path = "/api/auth/service-grants";
     let target = "automation@example.test";
     let peer = "manager@example.test";
@@ -54,11 +54,11 @@ pub(super) async fn check(live: &Live, service: &str) {
         .unwrap();
     assert_eq!(expired["status"], "expired");
     assert_eq!(check(lasting.clone()).await, 200);
-    let response = live
+    let response = operator
         .call(
+            live,
             Method::POST,
             "/api/admin/accounts/automation%40example.test/password",
-            &manager,
             Some(json!({
                 "password":"a much longer recovered password","compromised":{"revoke_key_ids":[]}
             })),

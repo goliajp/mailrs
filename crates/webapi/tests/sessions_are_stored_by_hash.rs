@@ -4,6 +4,10 @@
 //! use, and are ended by logout and by revocation wherever they are.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use kevy_client::Connection;
 use mailrs_core_sidestate::keys::session::{
@@ -11,8 +15,6 @@ use mailrs_core_sidestate::keys::session::{
 };
 use reqwest::Method;
 
-const KEVY: &str = "mem://webapi-sessions-are-stored-by-hash";
-const ADMIN: &str = "admin@example.test";
 const ALICE: &str = "alice@example.test";
 
 fn exists(kv: &mut Connection, key: &str) -> bool {
@@ -49,19 +51,20 @@ fn make_legacy(kv: &mut Connection, token: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sessions_live_under_the_hash_of_their_token() {
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
-    for who in [ADMIN, ALICE] {
-        live.add_account(who, "pw").await;
+    let (_store, url) = mailrs_test_docker::kevy::kevy_server().await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
     }
-    live.grant(ADMIN, "admin.accounts").await;
-    let admin = live.login(ADMIN, "pw").await;
-    live.confirm(&admin, "pw").await;
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.add_account(ALICE, "pw").await;
+
     let me = |token: String| {
         let live = &live;
         async move { live.call(Method::GET, "/api/auth/me", &token, None).await.0 }
     };
-    let mut kv = Connection::connect(KEVY).unwrap();
+    let mut kv = Connection::connect(&url).unwrap();
 
     let first = live.login(ALICE, "pw").await;
     let names: Vec<String> = kv
@@ -109,11 +112,11 @@ async fn sessions_live_under_the_hash_of_their_token() {
     let moved = live.login(ALICE, "pw").await;
     make_legacy(&mut kv, &moved);
     assert_eq!(me(moved.clone()).await, 200);
-    let (status, _) = live
+    let (status, _) = operator
         .call(
+            &live,
             Method::POST,
             "/api/admin/accounts/alice%40example.test/password",
-            &admin,
             Some(serde_json::json!({ "password": "a much longer new passphrase" })),
         )
         .await;

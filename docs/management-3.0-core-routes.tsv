@@ -13,6 +13,7 @@ DELETE	/v1/users/{user}/threads/{thread_id}/unsnooze	yes	yes
 GET	/v1/admin/accounts	yes	yes
 GET	/v1/admin/accounts/{address}/credentials	yes	yes
 GET	/v1/admin/accounts/{address}/effective-permissions	yes	yes
+GET	/v1/admin/accounts/{address}/quota	yes	yes
 GET	/v1/admin/accounts/{address}/send-as	yes	yes
 GET	/v1/admin/accounts/{address}/webhook-subscriptions	yes	yes
 GET	/v1/admin/aliases:local	yes	yes
@@ -183,5 +184,6 @@ POST	/v1/users/{user}/threads/{thread_id}/unstar	yes	yes
 POST	/v1/users/{user}/threads/{thread_id}/untrash	yes	yes
 POST	/v1/users/{user}/trash:empty	yes	yes
 PUT	/v1/admin/accounts/{address}	yes	yes
+PUT	/v1/admin/accounts/{address}/profile	yes	yes
 PUT	/v1/admin/accounts/{address}/send-as	yes	yes
 PUT	/v1/users/{user}/threads/{thread_id}/snooze	yes	yes

@@ -2,6 +2,10 @@
 #[path = "service_consents/expiry.rs"]
 mod expiry;
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 use kevy_client::Connection;
 use mailrs_core_sidestate::installation::{self, administrators::Administrator, services};
 use reqwest::Method;
@@ -13,6 +17,7 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
     let maildir = tempfile::tempdir().unwrap();
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_MAILDIR", maildir.path());
     }
     let live = live::start(&url).await;
@@ -215,7 +220,8 @@ async fn only_the_confirmed_owner_can_grant_mailbox_actions_to_an_active_service
     assert_eq!(status, 200);
     let active_key = active_key["secret"].as_str().unwrap();
     assert_eq!(live.call(Method::GET, list, active_key, None).await.0, 200);
-    expiry::check(&live, &service).await;
+    let operator = operator::operator(&live, &url).await;
+    expiry::check(&live, &service, &operator).await;
     services::retire(&mut db, &admin, &service).unwrap();
     assert_eq!(live.call(Method::GET, list, active_key, None).await.0, 401);
     let next = format!("{path}/{}", uuid::Uuid::new_v4());
