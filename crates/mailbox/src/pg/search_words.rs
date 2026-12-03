@@ -6,7 +6,24 @@
 use std::collections::HashSet;
 
 use crate::pg::PgMailboxStore;
-use crate::search::{Stage, indexed_words};
+use crate::search::Stage;
+
+/// These three vectors answer term-membership queries. Rank and phrase
+/// positions are kept separately in the message's weighted search_vector.
+fn membership_terms(text: &str) -> String {
+    let tokens = kevy_text::tokenize(text.as_bytes());
+    let mut seen = HashSet::new();
+    let mut value = String::new();
+    for token in &tokens {
+        if seen.insert(token.as_slice()) {
+            if !value.is_empty() {
+                value.push(' ');
+            }
+            value.push_str(&String::from_utf8_lossy(token));
+        }
+    }
+    value
+}
 
 impl PgMailboxStore {
     /// Cut the words of message row `id` again: its subject, sender and
@@ -23,7 +40,7 @@ impl PgMailboxStore {
         let Some((subject, sender, snippet, body)) = row else {
             return Ok(());
         };
-        let header = indexed_words(&format!("{subject} {sender} {snippet}"));
+        let header = membership_terms(&format!("{subject} {sender} {snippet}"));
         sqlx::query(
             "UPDATE messages SET header_words = to_tsvector('simple', $2),
                                  body_words = to_tsvector('simple', $3)
@@ -31,7 +48,7 @@ impl PgMailboxStore {
         )
         .bind(id)
         .bind(header)
-        .bind(indexed_words(&body))
+        .bind(membership_terms(&body))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -56,7 +73,7 @@ impl PgMailboxStore {
                 "UPDATE attachment_content SET words = to_tsvector('simple', $2) WHERE id = $1",
             )
             .bind(id)
-            .bind(indexed_words(&text))
+            .bind(membership_terms(&text))
             .execute(&mut **tx)
             .await?;
         }
@@ -87,7 +104,7 @@ impl PgMailboxStore {
                 "UPDATE attachment_content SET words = to_tsvector('simple', $2) WHERE id = $1",
             )
             .bind(id)
-            .bind(indexed_words(text))
+            .bind(membership_terms(text))
             .execute(&self.pool)
             .await?;
         }
@@ -173,5 +190,22 @@ impl PgMailboxStore {
             .filter(|t| !skip.contains(t))
             .take(want)
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod membership_tests {
+    use super::membership_terms;
+
+    #[test]
+    fn repeated_tokens_take_one_slot_and_the_ninth_term_remains_searchable() {
+        let text = format!(
+            "{}two three four five six seven eight nine",
+            "ONE one ".repeat(20000)
+        );
+        assert_eq!(
+            membership_terms(&text),
+            "one two three four five six seven eight nine"
+        );
     }
 }
