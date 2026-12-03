@@ -36,10 +36,38 @@ impl Authenticator {
     }
 }
 
-pub(super) fn verify(document: &mut Value, code: Option<&str>) -> io::Result<&'static str> {
+pub(super) fn verify(
+    db: &mut Connection,
+    admin: &ManagementAdministrator,
+    document: &mut Value,
+    code: Option<&str>,
+) -> io::Result<&'static str> {
     if let Some(entry) = document.get_mut("totp") {
         let mut factor: Authenticator = serde_json::from_value(entry.clone())?;
-        let method = factor.consume(code.ok_or_else(denied)?.trim())?;
+        let code = code.ok_or_else(denied)?.trim();
+        // Only the verified passkey holder or their recent management session can reach this counter.
+        let key = format!(
+            "management:v3:factor-attempt:{}:{}:{}",
+            admin.installation_id,
+            admin.id,
+            chrono::Utc::now().timestamp() / 300
+        );
+        let mut tx = db.multi()?;
+        tx.incr(key.as_bytes())?;
+        tx.queue(&[b"EXPIRE", key.as_bytes(), b"600"])?;
+        let mut replies = tx.exec_typed()?;
+        let count = replies.next_int()?;
+        if replies.next_int()? != 1 {
+            return Err(io::Error::other("factor attempt counter unavailable"));
+        }
+        if count > 5 {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "too many factor attempts",
+            ));
+        }
+        let method = factor.consume(code)?;
+        db.del(&[key.as_bytes()])?;
         *entry = serde_json::to_value(factor)?;
         return Ok(method);
     }
@@ -111,7 +139,11 @@ pub(crate) async fn finish(
             last_step: 0,
             backup_hashes: Vec::new(),
         };
-        factor.consume(input.code.trim())?;
+        match factor.consume(input.code.trim()) {
+            Ok(_) => (),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(None),
+            Err(e) => return Err(e),
+        }
         let codes: Vec<_> = (0..8)
             .map(|_| uuid::Uuid::new_v4().simple().to_string())
             .collect();
@@ -130,9 +162,10 @@ pub(crate) async fn finish(
             "management.totp.enable",
             "",
         )?;
-        Ok(codes)
+        Ok(Some(codes))
     })
-    .await?;
+    .await?
+    .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(json!({"backup_codes":codes})),
@@ -150,12 +183,16 @@ pub(crate) async fn remove(
     Extension(session): Extension<Session>,
     Json(input): Json<Removal>,
 ) -> Result<StatusCode, StatusCode> {
-    store(move |db| {
+    let removed = store(move |db| {
         let (admin, mut keys, snapshot) = devices::load(db, &session)?;
         if keys.document.get("totp").is_none() {
             return Err(denied());
         }
-        verify(&mut keys.document, Some(&input.code))?;
+        match verify(db, &admin, &mut keys.document, Some(&input.code)) {
+            Ok(_) => (),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
+            Err(e) => return Err(e),
+        }
         keys.document
             .as_object_mut()
             .ok_or_else(denied)?
@@ -169,8 +206,13 @@ pub(crate) async fn remove(
             session.installation_epoch.as_deref(),
             "management.totp.disable",
             "",
-        )
+        )?;
+        Ok(true)
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    if removed {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::UNPROCESSABLE_ENTITY)
+    }
 }

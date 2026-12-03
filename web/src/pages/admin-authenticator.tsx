@@ -6,6 +6,7 @@ import { ActionButton, TextLink } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { z } from '@/lib/zod'
 import { wireFetch } from '@/wire/client'
+import { WireErrorException } from '@/wire/errors'
 
 const base = '/management/authenticator/'
 const setupSchema = z.object({ flow: z.string(), secret: z.string() })
@@ -45,7 +46,15 @@ export function AdminAuthenticator({ enabled }: { enabled: boolean }) {
       }
     } catch (cause) {
       setSetup(null)
-      setError(cause instanceof Error ? cause : new Error(t('adminLogin.unavailable')))
+      if (
+        cause instanceof WireErrorException &&
+        cause.detail.kind === 'server' &&
+        cause.detail.status === 422
+      ) {
+        setError(new Error(t(enabled ? 'adminFactor.wrong' : 'adminFactor.restart')))
+      } else {
+        setError(cause instanceof Error ? cause : new Error(t('adminLogin.unavailable')))
+      }
     } finally {
       setBusy(false)
       setCode('')

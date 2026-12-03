@@ -234,6 +234,8 @@ pub(crate) async fn finish(
         }
         let enrolled_at = selected.enrolled_at;
         let method = authenticator::verify(
+            db,
+            &admin,
             &mut factors.document,
             assertion.verification_code.as_deref(),
         )?;

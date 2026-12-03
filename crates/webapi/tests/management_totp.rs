@@ -91,6 +91,25 @@ async fn management_second_factor_is_bound_and_single_use() {
                 &live,
                 Method::POST,
                 &format!("{base}/remove"),
+                Some(json!({"code":"invalid"}))
+            )
+            .await
+            .0,
+        422
+    );
+    assert_eq!(
+        operator
+            .call(&live, Method::GET, "/api/management/session", None)
+            .await
+            .0,
+        200
+    );
+    assert_eq!(
+        operator
+            .call(
+                &live,
+                Method::POST,
+                &format!("{base}/remove"),
                 Some(json!({"code":codes[2]}))
             )
             .await

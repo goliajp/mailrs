@@ -33,9 +33,11 @@ export const loginJa = {
   'adminFactor.enable': '認証アプリを設定',
   'adminFactor.enter': '認証アプリにこの設定キーを入力し、表示されたコードを入力してください。',
   'adminFactor.optional': '認証コードまたはバックアップコード（登録済みの場合）',
+  'adminFactor.restart': '設定をやり直し、新しい設定キーで生成したコードを入力してください。',
   'adminFactor.save':
     '再ログインの前に、これらの使い切りのバックアップコードを安全な場所に保存してください。',
   'adminFactor.title': '管理者の認証アプリ',
+  'adminFactor.wrong': '現在の認証コードまたは未使用のバックアップコードを入力してください。',
   'adminLogin.active': 'ログイン中の管理者',
   'adminLogin.confirmAll': 'もう一度ログインし、すべての端末からのログアウトを確定してください。',
   'adminLogin.failed':

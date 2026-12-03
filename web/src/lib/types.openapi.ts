@@ -8586,6 +8586,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Too many verification attempts after successful passkey verification. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Authentication store unavailable */
                 503: {
                     headers: {
@@ -9419,6 +9426,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Confirmation code rejected; start a new enrollment. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Management store unavailable */
                 503: {
                     headers: {
@@ -9482,6 +9496,20 @@ export interface paths {
                 };
                 /** @description Factor changed */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Code rejected; the current session and factor remain active. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many verification attempts. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };

@@ -19473,6 +19473,9 @@
           "204": {
             "description": "Issue a secure administrator session cookie"
           },
+          "429": {
+            "description": "Too many verification attempts after successful passkey verification."
+          },
           "401": {
             "description": "Administrator authentication required"
           },
@@ -20547,6 +20550,9 @@
           }
         ],
         "responses": {
+          "422": {
+            "description": "Confirmation code rejected; start a new enrollment."
+          },
           "401": {
             "description": "Factor or ceremony rejected"
           },
@@ -20614,6 +20620,12 @@
           }
         ],
         "responses": {
+          "422": {
+            "description": "Code rejected; the current session and factor remain active."
+          },
+          "429": {
+            "description": "Too many verification attempts."
+          },
           "401": {
             "description": "Factor or ceremony rejected"
           },
