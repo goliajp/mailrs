@@ -36,13 +36,21 @@ async fn only_a_super_administrator_sees_other_peoples_mail() {
 
     for path in [
         "/api/admin/suppressions",
-        "/api/admin/spam-feedback-stats",
         "/api/admin/accounts/admin%40example.test/sieve",
     ] {
         let (status, _) = live.call(Method::GET, path, &admin, None).await;
         assert_eq!(status, 403, "{path} for an administrator");
         let (status, body) = live.call(Method::GET, path, &root, None).await;
         assert_ne!(status, 403, "{path} for a super administrator: {body}");
+    }
+
+    for token in [&admin, &root] {
+        assert_eq!(
+            live.call(Method::GET, "/api/admin/spam-feedback-stats", token, None)
+                .await
+                .0,
+            401
+        );
     }
 
     // the audit reads also want a recent confirmation, asked only once the

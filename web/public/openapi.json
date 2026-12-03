@@ -5522,7 +5522,7 @@
     "/api/admin/rbl-status": {
       "get": {
         "summary": "Get admin rbl status",
-        "description": "Stub — full schema TBD.",
+        "description": "Instance administrator session. Returns the latest sending-IP blocklist check or unknown status before the first check.",
         "responses": {
           "200": {
             "description": "Success",
@@ -5533,14 +5533,28 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Instance administrator role required"
+          },
+          "500": {
+            "description": "Failed to read the stored monitoring data"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/reputation": {
       "get": {
         "summary": "Get admin reputation",
-        "description": "Stub — full schema TBD.",
+        "description": "Instance administrator session. Returns the stored sender reputation snapshot or an empty signals list before the first snapshot.",
         "responses": {
           "200": {
             "description": "Success",
@@ -5551,14 +5565,28 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Instance administrator role required"
+          },
+          "500": {
+            "description": "Failed to read the stored monitoring data"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/spam-feedback-stats": {
       "get": {
         "summary": "Get admin spam feedback stats",
-        "description": "Stub — full schema TBD.",
+        "description": "Instance administrator session. Returns spam and ham vote totals and counts by mailbox.",
         "responses": {
           "200": {
             "description": "Success",
@@ -5569,8 +5597,22 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Management sign-in required"
+          },
+          "403": {
+            "description": "Instance administrator role required"
+          },
+          "500": {
+            "description": "Failed to read the stored monitoring data"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/suppressions": {

@@ -2298,7 +2298,7 @@ export interface paths {
         };
         /**
          * Get admin rbl status
-         * @description Stub — full schema TBD.
+         * @description Instance administrator session. Returns the latest sending-IP blocklist check or unknown status before the first check.
          */
         get: {
             parameters: {
@@ -2317,6 +2317,27 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description Management sign-in required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance administrator role required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Failed to read the stored monitoring data */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -2337,7 +2358,7 @@ export interface paths {
         };
         /**
          * Get admin reputation
-         * @description Stub — full schema TBD.
+         * @description Instance administrator session. Returns the stored sender reputation snapshot or an empty signals list before the first snapshot.
          */
         get: {
             parameters: {
@@ -2356,6 +2377,27 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description Management sign-in required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance administrator role required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Failed to read the stored monitoring data */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -2376,7 +2418,7 @@ export interface paths {
         };
         /**
          * Get admin spam feedback stats
-         * @description Stub — full schema TBD.
+         * @description Instance administrator session. Returns spam and ham vote totals and counts by mailbox.
          */
         get: {
             parameters: {
@@ -2395,6 +2437,27 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description Management sign-in required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance administrator role required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Failed to read the stored monitoring data */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };

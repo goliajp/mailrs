@@ -239,29 +239,27 @@ pub async fn flush_conversations_cache(
 /// GET /api/admin/rbl-status — the sender's latest daily check of our
 /// sending addresses against the configured blocklists; empty until it
 /// has run (it is off while no zones are configured).
-pub async fn get_rbl_status(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
+pub async fn get_rbl_status() -> Result<Json<serde_json::Value>, StatusCode> {
     let val = with_kevy(|c| {
         c.get(mailrs_core_sidestate::families::egress::RBL_STATUS)
             .map_err(std::io::Error::from)
     })?;
     let parsed: serde_json::Value = val
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .map(|b| serde_json::from_slice(&b))
+        .transpose()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .unwrap_or_else(|| serde_json::json!({ "status": "unknown", "checked_at": null }));
     Ok(Json(parsed))
 }
 
 /// GET /api/admin/reputation — sender reputation snapshot from
 /// `admin:reputation`. Empty until the reputation subsystem writes.
-pub async fn get_reputation(
-    State(_state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
+pub async fn get_reputation() -> Result<Json<serde_json::Value>, StatusCode> {
     let val = with_kevy(|c| c.get(b"admin:reputation").map_err(std::io::Error::from))?;
     let parsed: serde_json::Value = val
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .map(|b| serde_json::from_slice(&b))
+        .transpose()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .unwrap_or_else(|| serde_json::json!({ "score": null, "signals": [] }));
     Ok(Json(parsed))
 }
@@ -271,30 +269,15 @@ pub async fn get_reputation(
 /// Sum labels into { spam, ham, per_user }.
 pub async fn get_spam_feedback_stats(
     State(state): State<Arc<WebState>>,
-    Extension(_user): Extension<AuthedUser>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    // Same swept key as `delete_webhook` used: this returned an empty
-    // `per_user` and zero totals on every call, which reads as "no feedback
-    // yet" rather than "did not look".
-    let accounts: Vec<Vec<u8>> = state
-        .core
-        .list_accounts()
-        .await
-        .map_err(map_err)?
-        .items
-        .into_iter()
-        .map(|a| a.address.into_bytes())
-        .collect();
+    let accounts = state.core.list_accounts().await.map_err(map_err)?.items;
     let mut spam_total = 0u64;
     let mut ham_total = 0u64;
     let mut per_user = serde_json::Map::new();
-    for addr in accounts {
-        let Some(addr_s) = String::from_utf8(addr).ok() else {
-            continue;
-        };
+    for account in accounts {
+        let addr_s = account.address;
         let key = format!("spam_feedback:{addr_s}");
-        let flat = with_kevy(move |c| c.hgetall(key.as_bytes()).map_err(std::io::Error::from))
-            .unwrap_or_default();
+        let flat = with_kevy(move |c| c.hgetall(key.as_bytes()).map_err(std::io::Error::from))?;
         let mut spam = 0u64;
         let mut ham = 0u64;
         let mut i = 0;

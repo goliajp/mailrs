@@ -124,18 +124,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::admin::flush_conversations_cache),
         )
         .route(
-            "/api/admin/rbl-status",
-            get(handlers::admin::get_rbl_status),
-        )
-        .route(
-            "/api/admin/reputation",
-            get(handlers::admin::get_reputation),
-        )
-        .route(
-            "/api/admin/spam-feedback-stats",
-            get(handlers::admin::get_spam_feedback_stats),
-        )
-        .route(
             "/api/admin/webhook-subscriptions",
             post(handlers::admin::create_webhook),
         )
@@ -345,6 +333,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/rbl-status",
+            get(handlers::admin::get_rbl_status),
+        )
+        .route(
+            "/api/admin/reputation",
+            get(handlers::admin::get_reputation),
+        )
+        .route(
+            "/api/admin/spam-feedback-stats",
+            get(handlers::admin::get_spam_feedback_stats),
+        )
         .route(
             "/api/admin/dane/tlsa",
             get(crate::handlers::smtp_monitor::dane_tlsa),

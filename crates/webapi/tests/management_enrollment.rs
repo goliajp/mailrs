@@ -1,4 +1,6 @@
 //! First-factor registration against the real HTTP router and network store.
+#[path = "management_enrollment/delivery_reports.rs"]
+mod delivery_reports;
 mod live;
 #[path = "live/management.rs"]
 mod management;
@@ -502,6 +504,9 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
     for path in [
         "/api/admin/flow",
         "/api/admin/push-stats?days=1",
+        "/api/admin/rbl-status",
+        "/api/admin/reputation",
+        "/api/admin/spam-feedback-stats",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
         "/api/queue",
@@ -509,6 +514,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         assert_eq!(get(path, owner_cookie).await.unwrap().status(), 200);
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
+    delivery_reports::check(live, owner_cookie).await;
     // An authorized read reaches the receiver cache; this fixture has no receiver.
     let dane = "/api/admin/dane/tlsa";
     assert_eq!(get(dane, owner_cookie).await.unwrap().status(), 503);

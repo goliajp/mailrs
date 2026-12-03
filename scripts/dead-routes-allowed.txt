@@ -71,7 +71,7 @@
 /api/mail/messages/{uid}/flags  # DEBT: per-message IMAP flags over REST. The web works in thread verbs and never reaches it.
 /api/mail/spam-feedback         # DEBT: "record the user's spam vote" — no UI votes, so the store is always empty, so /api/admin/spam-feedback-stats always reports zero. Bayesian training now runs off the mark-junk hook; this pair may simply be superseded.
 /api/admin/spam-feedback-stats  # DEBT: the reader for the above. Cannot report anything but zero while nothing writes.
-/api/admin/rbl-status           # DEBT: reads `admin:rbl:status`, "populated by an out-of-band worker" that does not exist. A reader with no writer.
+/api/admin/rbl-status           # Instance administrators can read the sender’s latest configured blocklist check.
 /api/admin/reputation           # DEBT: reads `admin:reputation`, "empty until the reputation subsystem writes". Same shape.
 /api/admin/reconcile-maildir    # DEBT: counts mailboxes and message files under the maildir root. No UI surfaces it; the MCP tool reconcile_maildir gives the same count.
 /api/admin/accounts/{address}/overrides  # DEBT: per-account policy overrides with no admin UI.
