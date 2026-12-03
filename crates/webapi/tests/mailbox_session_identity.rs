@@ -126,6 +126,15 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
         "the old device also cannot establish a new connection"
     );
     let new_token = live.login(address, "pw").await;
+    let (status, devices) = live
+        .call(Method::GET, "/api/auth/app-passwords", &new_token, None)
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        devices,
+        json!([]),
+        "the new owner cannot inspect the previous owner's device names"
+    );
     assert_eq!(
         live.call(Method::GET, "/api/auth/me", &new_token, None)
             .await

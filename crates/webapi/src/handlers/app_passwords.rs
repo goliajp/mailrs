@@ -22,9 +22,12 @@ fn now() -> i64 {
 /// GET /api/auth/app-passwords — the caller's, newest first; never the
 /// passwords themselves.
 pub async fn list(
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
 ) -> Result<Json<Vec<app_passwords::Info>>, StatusCode> {
-    Ok(Json(with_kevy(move |c| app_passwords::list(c, &user))?))
+    Ok(Json(with_kevy(move |c| {
+        app_passwords::list_for(c, &user, binding.0.map(|id| id.credential_owner()))
+    })?))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -94,11 +97,18 @@ pub async fn create(
 
 /// DELETE /api/auth/app-passwords/{id} — revoke one of the caller's.
 pub async fn revoke(
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
     let (u, i) = (user.clone(), id.clone());
-    if !with_kevy(move |c| app_passwords::revoke(c, &u, &i))? {
+    if !with_kevy(move |c| {
+        if !app_passwords::is_registered_for(c, &u, &i, binding.0.map(|id| id.credential_owner()))?
+        {
+            return Ok(false);
+        }
+        app_passwords::revoke(c, &u, &i)
+    })? {
         return Err(StatusCode::NOT_FOUND);
     }
     crate::handlers::audit::record(&user, "app_password.revoke", &user, &format!("id={id}"));
@@ -107,10 +117,13 @@ pub async fn revoke(
 
 /// POST /api/auth/app-passwords/revoke-all — revoke all of the caller's.
 pub async fn revoke_all(
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let u = user.clone();
-    let n = with_kevy(move |c| app_passwords::revoke_all(c, &u))?;
+    let n = with_kevy(move |c| {
+        app_passwords::revoke_all_for(c, &u, binding.0.map(|id| id.credential_owner()))
+    })?;
     crate::handlers::audit::record(
         &user,
         "app_password.revoke_all",

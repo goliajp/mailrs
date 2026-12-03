@@ -256,6 +256,18 @@ pub fn is_registered_for(
 /// # Errors
 /// The store could not be read.
 pub fn list(c: &mut Connection, account: &str) -> io::Result<Vec<Info>> {
+    list_for(c, account, None)
+}
+
+/// List the devices that belong to the authenticated owner.
+///
+/// # Errors
+/// Returns storage failures.
+pub fn list_for(
+    c: &mut Connection,
+    account: &str,
+    owner: Option<[String; 2]>,
+) -> io::Result<Vec<Info>> {
     let used = c.hgetall(used_key(account).as_bytes())?;
     let last = |id: &str| {
         used.chunks_exact(2)
@@ -264,6 +276,7 @@ pub fn list(c: &mut Connection, account: &str) -> io::Result<Vec<Info>> {
     };
     let mut out: Vec<Info> = stored(c, account)?
         .into_iter()
+        .filter(|(_, record)| record.owner == owner)
         .map(|(id, s)| Info {
             last_used_at: last(&id),
             id,
@@ -282,6 +295,28 @@ pub fn list(c: &mut Connection, account: &str) -> io::Result<Vec<Info>> {
 pub fn revoke(c: &mut Connection, account: &str, id: &str) -> io::Result<bool> {
     c.hdel(used_key(account).as_bytes(), &[id.as_bytes()])?;
     Ok(c.hdel(key(account).as_bytes(), &[id.as_bytes()])? > 0)
+}
+
+/// Revoke this owner's devices while preserving rows belonging to another generation.
+///
+/// # Errors
+/// Returns storage failures.
+pub fn revoke_all_for(
+    c: &mut Connection,
+    account: &str,
+    owner: Option<[String; 2]>,
+) -> io::Result<usize> {
+    let ids: Vec<_> = stored(c, account)?
+        .into_iter()
+        .filter(|(_, s)| s.owner == owner)
+        .map(|(id, _)| id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let fields: Vec<_> = ids.iter().map(String::as_bytes).collect();
+    c.hdel(used_key(account).as_bytes(), &fields)?;
+    Ok(c.hdel(key(account).as_bytes(), &fields)?)
 }
 
 /// Revoke every one. How many there were.
