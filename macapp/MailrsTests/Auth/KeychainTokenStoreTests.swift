@@ -50,6 +50,31 @@ struct KeychainTokenStoreTests {
         #expect(store.load() == "second")
     }
 
+    @Test("a late rejection cannot clear the replacement mailbox credential")
+    @MainActor
+    func lateRejection() async throws {
+        guard let keychain = Self.makeStore() else {
+            print("[skip] Keychain entitlement unavailable in this test host")
+            return
+        }
+        let suite = "jp.golia.mailrs.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            keychain.clear()
+        }
+        let store = AuthStore(keychain: keychain, userDefaults: defaults)
+        let replacement = AuthInfo(token: "new", address: "reader@example.test", display_name: nil,
+                                   permissions: [], accessible_domains: [], send_as: nil)
+        try store.persist(replacement)
+        await store.handleUnauthorized(token: "old")
+        #expect(store.authInfo == replacement)
+        #expect(keychain.load() == replacement.token)
+        await store.handleUnauthorized(token: replacement.token)
+        #expect(store.authInfo == nil)
+        #expect(keychain.load() == nil)
+    }
+
     @Test("clear removes the token")
     func clearRemoves() throws {
         guard let store = Self.makeStore() else {

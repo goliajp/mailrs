@@ -72,8 +72,9 @@ extension AuthStore: TokenProvider {
         await MainActor.run { self.authInfo?.token }
     }
 
-    nonisolated func handleUnauthorized() async {
-        await MainActor.run { self.signOut() }
+    func handleUnauthorized(token: String) async {
+        guard authInfo?.token == token else { return }
+        signOut()
     }
 }
 

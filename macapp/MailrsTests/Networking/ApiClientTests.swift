@@ -38,6 +38,19 @@ struct ApiClientTests {
         #expect(tokenProvider.unauthorizedCallCount == 1)
     }
 
+    @Test("refused sign-in leaves the active mailbox signed in")
+    func refusedLogin() async throws {
+        let (session, provider) = Self.makeSession(recorder: RequestRecorder(), response: (Data(), 401))
+        provider.tokenOverride = "existing-mailbox"
+        let client = ApiClient(baseURL: URL(string: "https://example.test")!, session: session, tokenProvider: provider)
+        do {
+            let _: EmptyResponse = try await client.post("/api/auth/login", body: EmptyBody())
+            Issue.record("expected refused credentials")
+        } catch ApiError.badCredentials {
+            #expect(provider.unauthorizedCallCount == 0)
+        }
+    }
+
     @Test("429 surfaces rate limit with Retry-After")
     func rateLimit() async throws {
         let recorder = RequestRecorder()
@@ -102,7 +115,9 @@ final class StubTokenProvider: TokenProvider, @unchecked Sendable {
     var unauthorizedCallCount: Int = 0
 
     func currentToken() async -> String? { tokenOverride }
-    func handleUnauthorized() async { unauthorizedCallCount += 1 }
+    func handleUnauthorized(token: String) async {
+        if token == tokenOverride { unauthorizedCallCount += 1 }
+    }
 }
 
 actor RequestRecorder {

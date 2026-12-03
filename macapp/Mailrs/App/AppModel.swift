@@ -85,7 +85,7 @@ final class AppModel {
         if authStore.isAuthenticated, let token = authStore.authInfo?.token {
             do {
                 let refreshed = try await authService.me(currentToken: token)
-                try authStore.persist(refreshed)
+                if authStore.authInfo?.token == token { try authStore.persist(refreshed) }
             } catch ApiError.unauthorized {
                 // AuthStore already cleared by the 401 handler.
             } catch {

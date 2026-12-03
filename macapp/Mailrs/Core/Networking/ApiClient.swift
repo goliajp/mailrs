@@ -2,7 +2,7 @@ import Foundation
 
 protocol TokenProvider: Sendable {
     func currentToken() async -> String?
-    func handleUnauthorized() async
+    func handleUnauthorized(token: String) async
 }
 
 actor ApiClient {
@@ -48,7 +48,8 @@ actor ApiClient {
         req.setValue(contentType, forHTTPHeaderField: "Content-Type")
         req.httpBody = body
 
-        if let token = await tokenProvider.currentToken() {
+        let token = await tokenProvider.currentToken()
+        if let token {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -72,7 +73,7 @@ actor ApiClient {
                 throw ApiError.decoding(dec)
             }
         case 401:
-            await tokenProvider.handleUnauthorized()
+            if let token { await tokenProvider.handleUnauthorized(token: token) }
             throw ApiError.unauthorized
         case 403: throw ApiError.forbidden
         case 404: throw ApiError.notFound
@@ -92,7 +93,9 @@ actor ApiClient {
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        if let token = await tokenProvider.currentToken() {
+        let isLogin = endpoint.path == "/api/auth/login"
+        let token = isLogin ? nil : await tokenProvider.currentToken()
+        if let token {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -123,7 +126,8 @@ actor ApiClient {
                 throw ApiError.decoding(dec)
             }
         case 401:
-            await tokenProvider.handleUnauthorized()
+            if isLogin { throw ApiError.badCredentials }
+            if let token { await tokenProvider.handleUnauthorized(token: token) }
             throw ApiError.unauthorized
         case 403:
             throw ApiError.forbidden

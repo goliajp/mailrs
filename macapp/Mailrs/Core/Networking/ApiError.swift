@@ -2,6 +2,7 @@ import Foundation
 
 enum ApiError: Error, LocalizedError {
     case invalidURL
+    case badCredentials
     case unauthorized
     case forbidden
     case notFound
@@ -14,6 +15,7 @@ enum ApiError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "Invalid URL"
+        case .badCredentials: return "登录信息有误，请检查后重试"
         case .unauthorized: return "登录已失效，请重新登录"
         case .forbidden: return "没有权限"
         case .notFound: return "资源不存在"
