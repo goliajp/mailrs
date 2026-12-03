@@ -41,18 +41,4 @@ impl MailrsMcpService {
             serde_json::json!({ "items": items }).to_string(),
         )]))
     }
-
-    #[tool(description = "List the local greylist allow/block rules (admin-gated).")]
-    async fn list_greylist_local(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_route(&user, "/api/admin/greylist/local-lists")
-            .await?;
-        // the page's reader: old not-junk rows and MCP's old words come back
-        // in the vocabulary the page and the delete tool use
-        let items = with_kevy(crate::handlers::complete::greylist::list_entries)
-            .map_err(|_| McpError::internal_error("greylist: kevy read failed", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "items": items }).to_string(),
-        )]))
-    }
 }

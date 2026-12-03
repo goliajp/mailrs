@@ -36,10 +36,10 @@ get_my_permissions	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
 get_notify_settings	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 get_public_key_of	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
 get_server_info	Read	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
-get_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+get_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 get_thread_summary	Read	crates/webapi/src/handlers/mcp/tools_v2_batch8.rs	/mcp
-greylist_local_add	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
-greylist_local_remove	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+greylist_local_add	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
+greylist_local_remove	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
 list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
 list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
@@ -49,7 +49,7 @@ list_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_domains	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/directory.rs	/api/management/mcp
 list_drafts	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
 list_email_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
-list_greylist_local	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
+list_greylist_local	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 list_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
 list_important_contacts	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 list_labels	Read	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
@@ -88,7 +88,7 @@ remove_domain	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mc
 remove_email_group_member	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch12.rs	/mcp
 reply_email	Write	crates/webapi/src/handlers/mcp/tools_v2_batch14.rs	/mcp
 reschedule_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs	/mcp
-reset_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+reset_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 restore_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 restore_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 save_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
@@ -106,7 +106,7 @@ set_important_contact	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/
 set_notify_settings	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_sender_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 set_sender_rule	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
-set_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
+set_system_config	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/config.rs	/api/management/mcp
 set_thread_notify	Write	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 snooze_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch9.rs	/mcp
 star_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp

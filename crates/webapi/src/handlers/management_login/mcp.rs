@@ -1,5 +1,6 @@
 //! Stateless MCP for a recently verified instance operator. Each JSON-RPC
 //! request passes the same cookie, origin and CSRF checks as a management write.
+mod config;
 mod directory;
 mod logs;
 mod queue;
@@ -190,6 +191,7 @@ impl ManagementTools {
             + Self::queue_router()
             + Self::logs_router()
             + Self::directory_router()
+            + Self::config_router()
     }
 }
 

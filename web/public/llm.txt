@@ -30,13 +30,14 @@ Use tools/list to discover the tools on each transport.
 **Webhooks:** list_webhooks, create_webhook, delete_webhook
 **Mailbox scheduling:** list_own_scheduled, cancel_scheduled, reschedule_scheduled
 **Encryption:** list_own_encryption_keys, get_public_key_of, set_encryption_key, delete_encryption_key
-**Greylist:** list_greylist_local, greylist_local_add, greylist_local_remove
 **Mock mail (disposable test mailboxes):** mock_create_namespace, mock_list_namespaces, mock_delete_namespace, mock_new_address, mock_list_messages, mock_wait_for_message, mock_read_message, mock_delete_messages, mock_send
-**System:** get_system_config, set_system_config, reset_system_config, get_server_info, reconcile_maildir
-Use POST /api/management/mcp for hosted domains, aliases, audit and sign-in logs, mail audit, delivery queues and the ops daemon. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
+**System:** get_server_info, reconcile_maildir
+Use POST /api/management/mcp for installation settings, greylist rules, hosted domains, aliases, audit and sign-in logs, mail audit, delivery queues and the ops daemon. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
 
 **Domains:** list_domains, add_domain, remove_domain
 **Aliases:** list_aliases_admin, add_alias, remove_alias
+**Installation settings:** get_system_config, set_system_config, reset_system_config
+**Greylist:** list_greylist_local, greylist_local_add, greylist_local_remove
 **Management delivery queue:** get_queue, list_admin_queue, list_failed_outbound, list_scheduled_outbound, list_outbound_paused, resume_outbound_paused, retry_queue_message
 **Management logs:** get_audit_log, list_auth_events
 **Management mail audit:** audit_list_conversations, audit_read_thread

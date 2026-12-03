@@ -146,7 +146,7 @@ pub struct SetSystemConfigRequest {
 /// A refused write: the status and `{"error": why}`.
 pub type Refused = (StatusCode, Json<serde_json::Value>);
 
-fn save(key: String, value: String, actor: Option<String>) -> Result<StatusCode, Refused> {
+fn save(key: String, value: String, actor: String) -> Result<StatusCode, Refused> {
     if let Some(why) = refusal(&key, &value) {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -160,14 +160,6 @@ fn save(key: String, value: String, actor: Option<String>) -> Result<StatusCode,
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// The MCP tool's entry point; the tool writes its own audit row.
-pub async fn set_system_config_key(
-    Path(k): Path<String>,
-    Json(req): Json<SetSystemConfigRequest>,
-) -> Result<StatusCode, Refused> {
-    save(k, req.value, None)
 }
 
 /// `PUT /api/admin/system-config/{key}` from the admin page. Only an
@@ -184,7 +176,7 @@ pub async fn put_system_config_key(
             Json(serde_json::json!({"error":"could not record configuration change"})),
         )
     })?;
-    let status = save(k.clone(), req.value, Some(actor.id.clone()))?;
+    let status = save(k.clone(), req.value, actor.id.clone())?;
     audit::record(&actor.id, "system_config.set", &k, "");
     Ok(status)
 }

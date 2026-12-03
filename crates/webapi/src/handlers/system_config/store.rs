@@ -5,14 +5,13 @@ use axum::http::StatusCode;
 
 use crate::handlers::kevy_util::with_kevy;
 
-/// What `set_system_config_key` stores beside the value: when it was saved
+/// Metadata stored beside each override: when it was saved
 /// and by whom. A cache of the newest `system_config.set` audit fact for the
 /// key, kept so the page need not scan the audit log.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct ConfigMeta {
     pub(super) updated_at: i64,
-    /// `None` for writes that came in without a known actor (the MCP tool,
-    /// which records its own audit row).
+    /// Older overrides may have no recorded actor.
     #[serde(default)]
     pub(super) updated_by: Option<String>,
 }
@@ -40,10 +39,10 @@ pub(super) fn with_meta(entry: &mut serde_json::Value, meta: Option<&ConfigMeta>
     }
 }
 
-pub(super) fn store(key: String, value: String, actor: Option<String>) -> Result<(), StatusCode> {
+pub(super) fn store(key: String, value: String, actor: String) -> Result<(), StatusCode> {
     let meta = serde_json::to_vec(&ConfigMeta {
         updated_at: crate::handlers::complete::now_secs(),
-        updated_by: actor,
+        updated_by: Some(actor),
     })
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     with_kevy(move |c| {
