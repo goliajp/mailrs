@@ -4,14 +4,13 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Extension, Json, Path, State};
+use axum::extract::{Json, Path, State};
 use axum::http::StatusCode;
 use mailrs_core_api::client::Client;
 use mailrs_core_api::method::admin as adm;
 use mailrs_core_sidestate::families::permission_groups as groups;
 use mailrs_webapi::WebState;
 use mailrs_webapi::handlers::admin_directory as dir;
-use mailrs_webapi::handlers::conversations::AuthedUser;
 use mailrs_webapi::handlers::kevy_util::{require_admin, require_permission};
 
 const KEVY: &str = "mem://webapi-permission-groups";
@@ -46,13 +45,9 @@ fn web_state(core: Client) -> Arc<WebState> {
 }
 
 async fn account_groups(st: &Arc<WebState>) -> serde_json::Value {
-    let Json(v) = dir::list_account_groups(
-        State(st.clone()),
-        Extension(AuthedUser("admin@example.test".into())),
-        Path(ALICE.into()),
-    )
-    .await
-    .expect("groups");
+    let Json(v) = dir::list_account_groups(State(st.clone()), Path(ALICE.into()))
+        .await
+        .expect("groups");
     v
 }
 
