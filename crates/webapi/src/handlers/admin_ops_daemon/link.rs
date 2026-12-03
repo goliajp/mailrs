@@ -100,6 +100,11 @@ fn refuse(status: StatusCode, message: impl Into<String>) -> Refusal {
     }
 }
 
+fn audit_request(actor: &str, action: &str, target: &str, detail: &str) -> Result<(), Refusal> {
+    crate::handlers::audit::record_required(actor, action, target, detail)
+        .map_err(|code| refuse(code, "The control request could not be audited."))
+}
+
 /// The daemon's answer on success, its own reason on a request it turned
 /// down, 502 when it could not be asked.
 fn passed_on(reply: Reply) -> Result<Value, Refusal> {
@@ -200,9 +205,10 @@ pub async fn silence(actor: &str, req: &SilenceRequest) -> Result<Value, Refusal
     let body = json!({
         "rule": req.rule, "object": req.object, "for_secs": req.for_secs, "reason": req.reason,
     });
-    let answer = passed_on(call(reqwest::Method::POST, "/v1/silences", actor, Some(body)).await)?;
     let target = format!("{}/{}", req.rule, req.object.as_deref().unwrap_or("*"));
     let detail = format!("for {}s: {}", req.for_secs, req.reason);
+    audit_request(actor, "ops.silence.set.requested", &target, &detail)?;
+    let answer = passed_on(call(reqwest::Method::POST, "/v1/silences", actor, Some(body)).await)?;
     crate::handlers::audit::record(actor, "ops.silence.set", &target, &detail);
     Ok(answer)
 }
@@ -220,6 +226,7 @@ pub async fn unsilence(actor: &str, id: &str, reason: &str) -> Result<Value, Ref
         ));
     }
     let path = format!("/v1/silences/{}?reason={}", encode(id), encode(reason));
+    audit_request(actor, "ops.silence.end.requested", id, reason)?;
     let answer = passed_on(call(reqwest::Method::DELETE, &path, actor, None).await)?;
     crate::handlers::audit::record(actor, "ops.silence.end", id, reason);
     Ok(answer)
@@ -266,13 +273,19 @@ pub async fn change_maintenance(actor: &str, req: &MaintenanceRequest) -> Result
     if needs_end {
         body["for_secs"] = json!(req.for_secs);
     }
-    let answer =
-        passed_on(call(reqwest::Method::POST, "/v1/maintenance", actor, Some(body)).await)?;
     let detail = match req.for_secs {
         Some(s) if needs_end => format!("for {s}s: {}", req.reason),
         _ => req.reason.clone(),
     };
     let action = format!("ops.maintenance.{}", req.action.as_str());
+    audit_request(
+        actor,
+        &format!("{action}.requested"),
+        "maintenance",
+        &detail,
+    )?;
+    let answer =
+        passed_on(call(reqwest::Method::POST, "/v1/maintenance", actor, Some(body)).await)?;
     crate::handlers::audit::record(actor, &action, "maintenance", &detail);
     Ok(answer)
 }

@@ -1,11 +1,7 @@
-//! What each admin route needs, declared once and enforced by
-//! `kevy_util::admin_middleware` from the route's template. A route not
-//! listed needs a super administrator: a new route is refused to everyone
-//! else until someone decides who may call it.
-//!
-//! Super administrators pass every check. The routes kept for them alone
-//! show other people's mail traffic, what they read or how they sign in,
-//! write someone's sieve script, lock people out, or hold someone's mail.
+//! Mailbox permission requirements for the legacy administration surface.
+//! Migrated HTTP routes use the independent management session and scope
+//! guards in `router/rest.rs`. The inventory retains their former mailbox
+//! requirements for upgrade review and the route coverage test.
 
 /// What a route asks of the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

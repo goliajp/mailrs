@@ -2,14 +2,13 @@ import type { MaintenanceAction } from '@/wire/endpoints/ops'
 import type { WireOpsDaemonState } from '@/wire/schemas/ops'
 
 import { Alert, Button } from '@goliapkg/gds'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { AdminSection, ConfirmAction } from '@/components/admin-page'
 import { SelectField, TextField } from '@/components/ui/form-controls'
 import { useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
-import { queryClient } from '@/lib/query-client'
 import { adminKeys } from '@/lib/query-keys'
 import { wireOpsMaintenance } from '@/wire/endpoints/ops'
 
@@ -20,6 +19,7 @@ import { DURATIONS } from './texts'
  * start or extend it (always with an end) or end it, each with a reason.
  */
 export function MaintenancePanel({ state }: { state: WireOpsDaemonState }) {
+  const queryClient = useQueryClient()
   const t = useT()
   const [forSecs, setForSecs] = useState(DURATIONS[0].secs)
   const [reason, setReason] = useState('')

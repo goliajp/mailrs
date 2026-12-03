@@ -1,11 +1,33 @@
-//! The admin page's ops routes, against a real ops daemon: only a super
-//! administrator reads the state, changes need a recent confirmation and
+//! The admin page's ops routes, against a real ops daemon: only an instance
+//! administrator reads the state, changes need recent passkey authentication and
 //! name the administrator, a silence and maintenance cannot be set without
 //! an end, and when the daemon is gone the state says so instead of
 //! answering an empty list. The shared secret appears in no answer and in
 //! no log line.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
+
+async fn control(
+    live: &live::Live,
+    operator: &operator::Operator,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> (u16, serde_json::Value) {
+    let mut request = operator.request(live, method, path);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.unwrap();
+    (
+        response.status().as_u16(),
+        response.json().await.unwrap_or_default(),
+    )
+}
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -69,6 +91,7 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     // SAFETY: the only test in this binary, before anything reads them
     unsafe {
         std::env::set_var("MAILRS_KEVY_URL", &kevy);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
         std::env::set_var("MAILRS_MAILDIR", tmp.path());
         std::env::set_var("MAILRS_OPS_URL", &ops_url);
         std::env::set_var("MAILRS_OPS_ADMIN_SECRET", SECRET);
@@ -81,11 +104,15 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     live.make_super(ADMIN);
     let admin = live.login(ADMIN, "pw").await;
     let alice = live.login(ALICE, "pw").await;
+    let operator = operator::operator(&live, &kevy).await;
+    let mut db = kevy_client::Connection::connect(&kevy).unwrap();
+    let operator_id = mailrs_core_sidestate::installation::load(&mut db)
+        .unwrap()
+        .founding_admin_id;
     let mut answers = Vec::new();
 
-    let (status, state) = live
-        .call(Method::GET, "/api/admin/ops/state", &admin, None)
-        .await;
+    let (status, state) =
+        control(&live, &operator, Method::GET, "/api/admin/ops/state", None).await;
     assert_eq!(status, 200, "{state}");
     assert_eq!(state["reach"], "ok", "{state}");
     assert_eq!(state["stale"], false, "a cycle just completed: {state}");
@@ -103,7 +130,7 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     // a person who is not a super administrator sees nothing of it
     for path in ["/api/admin/ops/state", "/api/admin/ops/history"] {
         let (status, _) = live.call(Method::GET, path, &alice, None).await;
-        assert_eq!(status, 403, "{path}");
+        assert_eq!(status, 401, "{path}");
     }
     let silence = json!({
         "rule": "spool_quarantined", "object": "spool", "for_secs": 3600, "reason": "known file",
@@ -116,130 +143,157 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
             Some(silence.clone()),
         )
         .await;
-    assert_eq!(status, 403);
+    assert_eq!(status, 401);
 
-    // changes wait for a recent confirmation
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/silences",
-            &admin,
-            Some(silence.clone()),
-        )
+    let response = live
+        .http
+        .post(format!("{}/api/admin/ops/silences", live.base))
+        .header("cookie", &operator.cookie)
+        .header("origin", operator::ORIGIN)
+        .json(&silence)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 403);
+    let (status, _) = live
+        .call(Method::GET, "/api/admin/ops/state", &admin, None)
         .await;
-    assert_eq!(
-        (status, got["error"].as_str()),
-        (403, Some("confirm_required"))
-    );
+    assert_eq!(status, 401);
     live.confirm(&admin, "pw").await;
 
     // no silence without an end, and the caller cannot name someone else
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/silences",
-            &admin,
-            Some(json!({ "rule": "spool_quarantined", "for_secs": 0, "reason": "x" })),
-        )
-        .await;
+    let (status, got) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/silences",
+        Some(json!({ "rule": "spool_quarantined", "for_secs": 0, "reason": "x" })),
+    )
+    .await;
     assert_eq!(status, 400, "{got}");
-    let (status, _) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/silences",
-            &admin,
-            Some(json!({ "rule": "spool_quarantined", "for_secs": 60, "reason": "x", "by": "someone" })),
-        )
-        .await;
+    let (status, _) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/silences",
+        Some(
+            json!({ "rule": "spool_quarantined", "for_secs": 60, "reason": "x", "by": "someone" }),
+        ),
+    )
+    .await;
     assert_eq!(status, 422, "a request may not say who made it");
     // the daemon's own refusal comes back with its reason
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/silences",
-            &admin,
-            Some(json!({ "rule": "no_such_rule", "for_secs": 60, "reason": "x" })),
-        )
-        .await;
+    let (status, got) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/silences",
+        Some(json!({ "rule": "no_such_rule", "for_secs": 60, "reason": "x" })),
+    )
+    .await;
     assert_eq!(status, 400);
     assert!(
         got["error"].as_str().unwrap().contains("no rule named"),
         "{got}"
     );
 
-    let (status, set) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/silences",
-            &admin,
-            Some(silence),
-        )
-        .await;
+    // A failed request audit must leave the live daemon's controls unchanged.
+    let counter_key = mailrs_core_sidestate::keys::admin::AUDIT_LOG_COUNTER;
+    let counter = db.get(counter_key).unwrap().unwrap();
+    db.set(counter_key, b"invalid counter").unwrap();
+    let (status, _) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/silences",
+        Some(silence.clone()),
+    )
+    .await;
+    assert_eq!(status, 503);
+    let (status, state) =
+        control(&live, &operator, Method::GET, "/api/admin/ops/state", None).await;
+    assert_eq!(status, 200);
+    assert_eq!(state["state"]["silences"], json!([]));
+    db.set(counter_key, &counter).unwrap();
+
+    let (status, set) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/silences",
+        Some(silence),
+    )
+    .await;
     assert_eq!(status, 200, "{set}");
-    assert_eq!(set["by"], format!("webapi:{ADMIN}"));
+    assert_eq!(set["by"], format!("webapi:{operator_id}"));
     let id = set["id"].as_str().unwrap().to_string();
     answers.push(set);
 
     // maintenance needs an end to start or extend
-    let (status, _) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/maintenance",
-            &admin,
-            Some(json!({ "action": "start", "reason": "upgrade" })),
-        )
-        .await;
+    let (status, _) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/maintenance",
+        Some(json!({ "action": "start", "reason": "upgrade" })),
+    )
+    .await;
     assert_eq!(status, 400);
     for (action, for_secs) in [("start", Some(1800)), ("extend", Some(3600)), ("end", None)] {
-        let (status, got) = live
-            .call(
-                Method::POST,
-                "/api/admin/ops/maintenance",
-                &admin,
-                Some(json!({ "action": action, "for_secs": for_secs, "reason": "upgrade" })),
-            )
-            .await;
+        let (status, got) = control(
+            &live,
+            &operator,
+            Method::POST,
+            "/api/admin/ops/maintenance",
+            Some(json!({ "action": action, "for_secs": for_secs, "reason": "upgrade" })),
+        )
+        .await;
         assert_eq!(status, 200, "{action}: {got}");
         answers.push(got);
     }
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/maintenance",
-            &admin,
-            Some(json!({ "action": "end", "reason": "again" })),
-        )
-        .await;
+    let (status, got) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/maintenance",
+        Some(json!({ "action": "end", "reason": "again" })),
+    )
+    .await;
     assert_eq!(status, 409, "ending maintenance that is not on: {got}");
 
     let end = format!("/api/admin/ops/silences/{id}/end");
-    let (status, got) = live
-        .call(
-            Method::POST,
-            &end,
-            &admin,
-            Some(json!({ "reason": "fixed" })),
-        )
-        .await;
+    let (status, got) = control(
+        &live,
+        &operator,
+        Method::POST,
+        &end,
+        Some(json!({ "reason": "fixed" })),
+    )
+    .await;
     assert_eq!(status, 200, "{got}");
-    let (status, _) = live
-        .call(
-            Method::POST,
-            &end,
-            &admin,
-            Some(json!({ "reason": "fixed" })),
-        )
-        .await;
+    let (status, _) = control(
+        &live,
+        &operator,
+        Method::POST,
+        &end,
+        Some(json!({ "reason": "fixed" })),
+    )
+    .await;
     assert_eq!(status, 404, "a silence already ended");
 
-    let (status, history) = live
-        .call(Method::GET, "/api/admin/ops/history", &admin, None)
-        .await;
+    let (status, history) = control(
+        &live,
+        &operator,
+        Method::GET,
+        "/api/admin/ops/history",
+        None,
+    )
+    .await;
     assert_eq!(status, 200, "{history}");
     let controls = history["controls"].as_array().unwrap();
     let by_admin = |kind: &str, action: &str| {
         controls.iter().any(|c| {
-            c["kind"] == kind && c["action"] == action && c["by"] == format!("webapi:{ADMIN}")
+            c["kind"] == kind && c["action"] == action && c["by"] == format!("webapi:{operator_id}")
         })
     };
     for (kind, action) in [
@@ -253,7 +307,7 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     }
     answers.push(history);
 
-    // the same through MCP, with the same checks
+    // The legacy MCP tools still authenticate a confirmed mailbox administrator.
     let mut mcp = live.mcp(&admin).await;
     let state = mcp.tool("get_ops_state", json!({})).await.expect("state");
     assert_eq!(state["reach"], "ok", "{state}");
@@ -279,21 +333,20 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
     // the daemon goes away: the state says so, writes are refused
     ops_server.abort();
     let _ = ops_server.await;
-    let (status, state) = live
-        .call(Method::GET, "/api/admin/ops/state", &admin, None)
-        .await;
+    let (status, state) =
+        control(&live, &operator, Method::GET, "/api/admin/ops/state", None).await;
     assert_eq!(status, 200);
     assert_eq!(state["reach"], "unreachable", "{state}");
     assert!(state.get("state").is_none(), "{state}");
     answers.push(state);
-    let (status, got) = live
-        .call(
-            Method::POST,
-            "/api/admin/ops/maintenance",
-            &admin,
-            Some(json!({ "action": "start", "for_secs": 60, "reason": "x" })),
-        )
-        .await;
+    let (status, got) = control(
+        &live,
+        &operator,
+        Method::POST,
+        "/api/admin/ops/maintenance",
+        Some(json!({ "action": "start", "for_secs": 60, "reason": "x" })),
+    )
+    .await;
     assert_eq!(status, 502, "{got}");
     assert!(
         got["error"].as_str().unwrap().contains("cannot reach"),
@@ -331,7 +384,7 @@ async fn the_admin_page_reads_and_changes_the_ops_daemon() {
         assert!(
             audit
                 .iter()
-                .any(|r| r["action"] == action && r["actor"] == ADMIN),
+                .any(|r| r["action"] == action && r["actor"] == operator_id),
             "{action} not audited"
         );
     }

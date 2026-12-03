@@ -176,24 +176,25 @@ async fn each_admin_route_lets_in_only_whom_it_names() {
                     .await;
                 // These REST endpoints now require an independent management
                 // session, including for holders of a mailbox super-admin grant.
-                let management_only = matches!(
-                    *template,
-                    "/api/admin/domains"
-                        | "/api/admin/domains/{name}"
-                        | "/api/admin/domains/{name}/check"
-                        | "/api/admin/audit-log"
-                        | "/api/admin/audit-log/export"
-                        | "/api/admin/aliases"
-                        | "/api/admin/aliases/{id}"
-                        | "/api/admin/auth-events"
-                        | "/api/admin/flow"
-                        | "/api/admin/push-stats"
-                        | "/api/admin/queues"
-                        | "/api/admin/outbound/paused"
-                        | "/api/admin/outbound/paused/{address}/resume"
-                        | "/api/admin/protocol-logins"
-                        | "/api/admin/accounts/{address}/protocol-password"
-                );
+                let management_only = template.starts_with("/api/admin/ops/")
+                    || matches!(
+                        *template,
+                        "/api/admin/domains"
+                            | "/api/admin/domains/{name}"
+                            | "/api/admin/domains/{name}/check"
+                            | "/api/admin/audit-log"
+                            | "/api/admin/audit-log/export"
+                            | "/api/admin/aliases"
+                            | "/api/admin/aliases/{id}"
+                            | "/api/admin/auth-events"
+                            | "/api/admin/flow"
+                            | "/api/admin/push-stats"
+                            | "/api/admin/queues"
+                            | "/api/admin/outbound/paused"
+                            | "/api/admin/outbound/paused/{address}/resume"
+                            | "/api/admin/protocol-logins"
+                            | "/api/admin/accounts/{address}/protocol-password"
+                    );
                 let matches_policy = if management_only {
                     status == 401
                 } else {

@@ -5569,7 +5569,7 @@ export interface paths {
         };
         /**
          * The ops daemon's state, or why webapi cannot see it
-         * @description webapi asks the ops daemon (MAILRS_OPS_URL, with the shared admin secret). `reach` is `ok`, `not_configured`, `unreachable` or `refused`; only with `ok` are `stale` (the last completed check is older than MAILRS_OPS_SILENT_SECS), `silent_after_secs` and the daemon's `state` present. Super administrators only.
+         * @description webapi asks the ops daemon (MAILRS_OPS_URL, with the shared admin secret). `reach` is `ok`, `not_configured`, `unreachable` or `refused`; only with `ok` are `stale` (the last completed check is older than MAILRS_OPS_SILENT_SECS), `silent_after_secs` and the daemon's `state` present. Requires an instance administrator session.
          */
         get: operations["getOpsState"];
         put?: never;
@@ -5589,7 +5589,7 @@ export interface paths {
         };
         /**
          * The ops daemon's alert transitions, notifications and control events
-         * @description Since `since` (unix seconds; the last day by default). Super administrators only.
+         * @description Since `since` (unix seconds; the last day by default). Requires an instance administrator session.
          */
         get: operations["getOpsHistory"];
         put?: never;
@@ -5611,7 +5611,7 @@ export interface paths {
         put?: never;
         /**
          * Silence an ops rule, or one object of it, for a while
-         * @description `for_secs` and `reason` are required; the daemon records the administrator. Super administrators only, with a recent confirmation. Audited as ops.silence.set.
+         * @description `for_secs` and `reason` are required; the daemon records the administrator. Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.silence.set.
          */
         post: operations["setOpsSilence"];
         delete?: never;
@@ -5631,7 +5631,7 @@ export interface paths {
         put?: never;
         /**
          * End an ops silence before its time
-         * @description Super administrators only, with a recent confirmation. Audited as ops.silence.end.
+         * @description Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.silence.end.
          */
         post: operations["endOpsSilence"];
         delete?: never;
@@ -5651,7 +5651,7 @@ export interface paths {
         put?: never;
         /**
          * Start, extend or end the ops daemon's maintenance state
-         * @description While it is on, alerts are checked but notifications are held and summed up when it ends. `start` and `extend` need `for_secs`. Super administrators only, with a recent confirmation. Audited as ops.maintenance.<action>.
+         * @description While it is on, alerts are checked but notifications are held and summed up when it ends. `start` and `extend` need `for_secs`. Requires instance scope, a recent passkey sign-in, the management origin and X-Mailrs-Admin-CSRF. Audited as ops.maintenance.<action>.
          */
         post: operations["setOpsMaintenance"];
         delete?: never;
@@ -17055,7 +17055,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17106,7 +17113,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17125,7 +17139,9 @@ export interface operations {
     setOpsSilence: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17168,7 +17184,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a super administrator, or `confirm_required` */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17182,12 +17205,21 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The control request could not be audited. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     endOpsSilence: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 id: string;
             };
@@ -17219,7 +17251,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a super administrator, or `confirm_required` */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17240,12 +17279,21 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The control request could not be audited. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setOpsMaintenance: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17283,7 +17331,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a super administrator, or `confirm_required` */
+            /** @description Installation administrator session required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Instance scope, origin, CSRF token or recent authentication required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17299,6 +17354,13 @@ export interface operations {
             };
             /** @description `{"error": <reason>}`: the request was refused (400), nothing matched (404), it conflicts with the current state (409), or webapi could not ask the ops daemon (502) */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The control request could not be audited. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

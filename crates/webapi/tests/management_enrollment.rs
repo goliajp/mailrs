@@ -514,6 +514,8 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/queues",
         "/api/admin/outbound/paused",
         "/api/admin/protocol-logins",
+        "/api/admin/ops/state",
+        "/api/admin/ops/history",
     ] {
         assert_eq!(get(path, &cookie).await.unwrap().status(), 403);
     }
@@ -876,6 +878,21 @@ async fn management_session(
     assert_eq!(export.status(), 403);
     assert_eq!(
         export.json::<serde_json::Value>().await.unwrap()["error"],
+        "management_reauthentication_required"
+    );
+    let control = live
+        .http
+        .post(format!("{}/api/admin/ops/maintenance", live.base))
+        .header("cookie", &management)
+        .header("origin", origin)
+        .header("x-mailrs-admin-csrf", csrf)
+        .json(&json!({"action":"start","for_secs":60,"reason":"rehearsal"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(control.status(), 403);
+    assert_eq!(
+        control.json::<serde_json::Value>().await.unwrap()["error"],
         "management_reauthentication_required"
     );
     let refused = add(origin, csrf).await.unwrap();

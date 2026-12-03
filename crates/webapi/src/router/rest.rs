@@ -97,7 +97,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     axum::Router::new()
         .merge(directory::directory_routes())
         .merge(rejudge::rejudge_routes())
-        .merge(ops::ops_routes())
         .route(
             "/api/admin/screening/observations",
             get(handlers::screening_admin::list).post(handlers::screening_admin::add),
@@ -347,12 +346,14 @@ pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crat
         .layer(DefaultBodyLimit::max(64 * 1024))
 }
 
-/// Canonical domain operations use the installation administrator session.
+/// Routes authorized by an installation administrator session. Instance-wide
+/// operations share the scope guard, including those mounted by nested routers.
 pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers::management_login as management;
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .merge(ops::ops_routes())
         .route("/api/queue", get(handlers::complete::get_queue_stats))
         .route("/api/admin/flow", get(crate::handlers::admin_flow::flow))
         .route(

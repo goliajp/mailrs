@@ -1,7 +1,7 @@
 import type { WireOpsDaemonState, WireOpsSilence } from '@/wire/schemas/ops'
 
 import { Alert, Button } from '@goliapkg/gds'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 
@@ -9,7 +9,6 @@ import { AdminSection, ConfirmAction } from '@/components/admin-page'
 import { SelectField, TextField } from '@/components/ui/form-controls'
 import { langAtom, useT } from '@/i18n'
 import { formatFullDate } from '@/lib/format'
-import { queryClient } from '@/lib/query-client'
 import { adminKeys } from '@/lib/query-keys'
 import { wireOpsEndSilence, wireOpsSilence } from '@/wire/endpoints/ops'
 
@@ -17,9 +16,14 @@ import { DURATIONS, titleOf } from './texts'
 
 /** The silences in force, ending one, and setting one: always with an end and a reason. */
 export function SilencesPanel({ state }: { state: WireOpsDaemonState }) {
+  const queryClient = useQueryClient()
   const t = useT()
   const lang = useAtomValue(langAtom)
   const [ending, setEnding] = useState<null | WireOpsSilence>(null)
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: adminKeys.opsState() })
+    queryClient.invalidateQueries({ queryKey: adminKeys.opsHistory() })
+  }
   const end = useMutation({
     mutationFn: (s: WireOpsSilence) => wireOpsEndSilence(s.id, 'ended from the admin page'),
     onSettled: () => {
@@ -61,7 +65,7 @@ export function SilencesPanel({ state }: { state: WireOpsDaemonState }) {
             </li>
           ))}
         </ul>
-        <SilenceForm state={state} />
+        <SilenceForm refresh={refresh} state={state} />
       </div>
       {ending && (
         <ConfirmAction
@@ -77,17 +81,12 @@ export function SilencesPanel({ state }: { state: WireOpsDaemonState }) {
   )
 }
 
-function refresh() {
-  queryClient.invalidateQueries({ queryKey: adminKeys.opsState() })
-  queryClient.invalidateQueries({ queryKey: adminKeys.opsHistory() })
-}
-
 function saveLabel(pending: boolean) {
   if (pending) return 'admin.monitor.saving' as const
   return 'admin.monitor.setSilence' as const
 }
 
-function SilenceForm({ state }: { state: WireOpsDaemonState }) {
+function SilenceForm({ refresh, state }: { refresh: () => void; state: WireOpsDaemonState }) {
   const t = useT()
   const lang = useAtomValue(langAtom)
   const [rule, setRule] = useState('')

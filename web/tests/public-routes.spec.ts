@@ -417,6 +417,28 @@ test('the instance administrator directory uses the server menu without a mailbo
   await expect(page.getByRole('link', {name:'Domains', exact:true})).toBeVisible()
 })
 
+test('the instance monitor refreshes after a maintenance change without a mailbox', async ({ page }) => {
+  const {default: daemon} = await import('../src/components/admin-monitor/__tests__/fixtures/daemon-state.json', { with: { type: 'json' } })
+  const {default: history} = await import('../src/components/admin-monitor/__tests__/fixtures/daemon-history.json', { with: { type: 'json' } })
+  let active = false
+  await page.route('**/api/management/session', route => route.fulfill({json:{username:'operator',scope:{kind:'instance'},csrf_token:'ops-proof'}}))
+  await page.route('**/api/admin/ops/history', route => route.fulfill({json:history}))
+  await page.route('**/api/admin/ops/state', route => route.fulfill({json:{
+    reach:'ok',stale:false,silent_after_secs:600,state:{...daemon,maintenance:active ? {by:'webapi:operator-id',reason:'rehearsal',started_at:daemon.now,until:daemon.now+3600} : null}
+  }}))
+  await page.route('**/api/admin/ops/maintenance',route => {
+    expect(route.request().headers()['x-mailrs-admin-csrf']).toBe('ops-proof')
+    expect(route.request().postDataJSON()).toMatchObject({action:'start',reason:'rehearsal'})
+    active = true
+    return route.fulfill({json:{}})
+  })
+  await page.goto('/admin/monitor')
+  const panel = page.getByRole('region',{name:'Maintenance',exact:true})
+  await panel.getByLabel('Reason').fill('rehearsal')
+  await panel.getByRole('button',{name:'Start maintenance'}).click()
+  await expect(panel.getByText(/webapi:operator-id/)).toBeVisible()
+})
+
 test('the instance overview loads mail flow without a mailbox', async ({ page }) => {
   const totals = {sent:3,failed:0,suppressed_policy:0,suppressed_quiet:0}
   await page.route('**/api/health', route => route.fulfill({json:{kevy:true}}))

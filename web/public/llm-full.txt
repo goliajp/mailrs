@@ -1304,23 +1304,17 @@ pending, inflight and suppression. GET /api/admin/queues returns job metadata.
 POST /api/queue/{id}/retry releases a waiting retry. Use the management
 origin, a recent passkey sign-in and the management CSRF header.
 
-### Ops Daemon (super administrator only)
+### Ops daemon controls
 
-```
-# state: reach is ok, not_configured, unreachable or refused
-curl https://mail.example.org/api/admin/ops/state \
-  -H "Authorization: Bearer mlrs_..."
+With an instance administrator session, GET /api/admin/ops/state reports
+reachability and daemon state. GET /api/admin/ops/history lists alert and
+control events. POST /api/admin/ops/silences starts a silence for a rule;
+include rule, for_secs, reason, and optionally object. POST
+/api/admin/ops/silences/{id}/end accepts reason. POST /api/admin/ops/maintenance
+accepts action and reason; start and extend also require for_secs.
 
-# silence one rule for an hour (needs a recent confirmation)
-curl -X POST https://mail.example.org/api/admin/ops/silences \
-  -H "Authorization: Bearer mlrs_..." -H "Content-Type: application/json" \
-  -d '{"rule": "spool_quarantined", "object": "spool", "for_secs": 3600, "reason": "known file"}'
-
-# start maintenance for two hours
-curl -X POST https://mail.example.org/api/admin/ops/maintenance \
-  -H "Authorization: Bearer mlrs_..." -H "Content-Type: application/json" \
-  -d '{"action": "start", "for_secs": 7200, "reason": "upgrade"}'
-```
+Writes require the management origin, CSRF header and recent authentication.
+The daemon records the installation administrator ID supplied by Web.
 
 ### Conversations Nobody Holds (super administrator only)
 
