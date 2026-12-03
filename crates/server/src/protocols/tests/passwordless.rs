@@ -6,7 +6,7 @@
 use base64::Engine;
 
 use super::Step;
-use super::harness::HOST;
+use super::harness::{HOST, PASSWORD, RECEIVE_ONLY};
 use super::script::CAPS;
 use super::steps::step;
 
@@ -21,11 +21,12 @@ fn plain(user: &str, password: &str) -> String {
 }
 
 /// Who tries, with what: the empty password and the stored value itself.
-const TRIES: [(&str, &str); 4] = [
+const TRIES: [(&str, &str); 5] = [
     (BLANK, ""),
     (BLANK, "anything"),
     (CLEAR, CLEAR_VALUE),
     (CLEAR, ""),
+    (RECEIVE_ONLY, PASSWORD),
 ];
 
 /// SASL PLAIN without a password is refused as malformed before any check.

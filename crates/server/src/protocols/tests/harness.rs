@@ -9,6 +9,7 @@ use mailrs_fastcore::{FastcoreDirectory, FastcoreState};
 use crate::protocols::PgDirectory;
 
 pub(super) const USER: &str = "alice@example.test";
+pub(super) const RECEIVE_ONLY: &str = "former@example.test";
 pub(super) const PASSWORD: &str = "correct horse";
 pub(super) const HOST: &str = "mail.example.test";
 
@@ -111,6 +112,9 @@ fn fastcore(net_url: &str, root: &std::path::Path) -> (Arc<FastcoreDirectory>, A
     let hash = crate::users::UserStore::hash_password(PASSWORD).unwrap();
     let blob = serde_json::json!({ "password_hash": hash }).to_string();
     state.mailbox.upsert_account(USER, &blob).unwrap();
+    // Older imports can leave a valid password behind a receive-only alias.
+    state.mailbox.upsert_account(RECEIVE_ONLY, &blob).unwrap();
+    state.mailbox.upsert_alias(RECEIVE_ONLY, USER).unwrap();
     state.mailbox.create_label(USER, LABEL, "blue", 0).unwrap();
     // the SQL side's domain store holds it too: mail to it stays here
     state.mailbox.upsert_domain("example.test", 0).unwrap();
@@ -144,6 +148,14 @@ async fn pg(
     let hash = crate::users::UserStore::hash_password(PASSWORD).unwrap();
     domain
         .add_account(USER, "example.test", "Alice", &hash, 0)
+        .await
+        .unwrap();
+    domain
+        .add_account(RECEIVE_ONLY, "example.test", "", &hash, 0)
+        .await
+        .unwrap();
+    domain
+        .upsert_alias_by_source(RECEIVE_ONLY, USER)
         .await
         .unwrap();
     for (who, stored) in passwordless_accounts() {
