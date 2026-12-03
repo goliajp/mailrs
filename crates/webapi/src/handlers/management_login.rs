@@ -233,7 +233,7 @@ pub(crate) async fn finish(
             return Err(denied());
         }
         let enrolled_at = selected.enrolled_at;
-        authenticator::verify(
+        let method = authenticator::verify(
             &mut factors.document,
             assertion.verification_code.as_deref(),
         )?;
@@ -259,7 +259,7 @@ pub(crate) async fn finish(
             &record.admin_id,
             "management.session.create",
             &record.installation_id,
-            "passkey",
+            method,
             record.authenticated_at,
         )?;
         Ok(session)

@@ -103,6 +103,14 @@ async fn management_second_factor_is_bound_and_single_use() {
             .status(),
         204
     );
+    let sessions = live.audit_facts("management.session.create");
+    for method in ["passkey", "passkey+totp", "passkey+backup-code"] {
+        assert!(
+            sessions
+                .iter()
+                .any(|row| row["detail"] == method && row["actor"] == operator.id)
+        );
+    }
     for action in ["management.totp.enable", "management.totp.disable"] {
         let facts = live.audit_facts(action);
         assert_eq!(facts.len(), 1);

@@ -11,7 +11,7 @@ struct Authenticator {
 }
 
 impl Authenticator {
-    fn consume(&mut self, code: &str) -> io::Result<()> {
+    fn consume(&mut self, code: &str) -> io::Result<&'static str> {
         if code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit()) {
             let step = build_totp(&self.secret, "administrator")
                 .map_err(io::Error::other)?
@@ -19,6 +19,7 @@ impl Authenticator {
                 .filter(|step| *step > self.last_step)
                 .ok_or_else(denied)?;
             self.last_step = step;
+            Ok("passkey+totp")
         } else {
             if code.len() != 32 || !code.bytes().all(|c| c.is_ascii_hexdigit()) {
                 return Err(denied());
@@ -30,18 +31,19 @@ impl Authenticator {
                 .position(|h| *h == digest)
                 .ok_or_else(denied)?;
             self.backup_hashes.remove(index);
+            Ok("passkey+backup-code")
         }
-        Ok(())
     }
 }
 
-pub(super) fn verify(document: &mut Value, code: Option<&str>) -> io::Result<()> {
+pub(super) fn verify(document: &mut Value, code: Option<&str>) -> io::Result<&'static str> {
     if let Some(entry) = document.get_mut("totp") {
         let mut factor: Authenticator = serde_json::from_value(entry.clone())?;
-        factor.consume(code.ok_or_else(denied)?.trim())?;
+        let method = factor.consume(code.ok_or_else(denied)?.trim())?;
         *entry = serde_json::to_value(factor)?;
+        return Ok(method);
     }
-    Ok(())
+    Ok("passkey")
 }
 
 #[derive(Serialize, Deserialize)]
