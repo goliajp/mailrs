@@ -63,7 +63,8 @@ const CONFIG = {
 }
 
 function renderPage() {
-  const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === '/api/management/session') return Response.json({ csrf_token: 'proof' })
     if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
     return Promise.resolve(
       new Response(JSON.stringify(CONFIG), {

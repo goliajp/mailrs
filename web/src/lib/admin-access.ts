@@ -32,7 +32,7 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/services': 'management-session',
   '/admin/sign-ins': 'super',
   '/admin/suppressions': 'management-session',
-  '/admin/system-config': 'admin.system_config',
+  '/admin/system-config': 'management-session',
   '/protocol': 'management-session',
 }
 

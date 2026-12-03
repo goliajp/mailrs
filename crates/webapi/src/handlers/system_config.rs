@@ -7,7 +7,7 @@ use axum::{
     http::StatusCode,
 };
 
-use crate::handlers::conversations::AuthedUser;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 mod catalog;
 mod store;
@@ -174,21 +174,28 @@ pub async fn set_system_config_key(
 /// editable key is stored; a setting read at process start answers 400
 /// with where it is set instead.
 pub async fn put_system_config_key(
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<ManagementAdministrator>,
     Path(k): Path<String>,
     Json(req): Json<SetSystemConfigRequest>,
 ) -> Result<StatusCode, Refused> {
-    let status = save(k.clone(), req.value.clone(), Some(actor.clone()))?;
-    crate::handlers::audit::record(&actor, "system_config.set", &k, &req.value);
+    audit::record_required(&actor.id, "system_config.set.requested", &k, "").map_err(|code| {
+        (
+            code,
+            Json(serde_json::json!({"error":"could not record configuration change"})),
+        )
+    })?;
+    let status = save(k.clone(), req.value, Some(actor.id.clone()))?;
+    audit::record(&actor.id, "system_config.set", &k, "");
     Ok(status)
 }
 
 /// `DELETE /api/admin/system-config/{key}` — back to the built-in default.
 pub async fn delete_system_config_key(
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(actor): Extension<ManagementAdministrator>,
     Path(k): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    audit::record_required(&actor.id, "system_config.reset.requested", &k, "")?;
     remove(k.clone())?;
-    crate::handlers::audit::record(&actor, "system_config.reset", &k, "");
+    audit::record(&actor.id, "system_config.reset", &k, "");
     Ok(StatusCode::NO_CONTENT)
 }

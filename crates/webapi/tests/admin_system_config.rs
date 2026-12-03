@@ -5,10 +5,18 @@ use axum::{
     Json,
     extract::{Extension, Path},
 };
-use mailrs_webapi::handlers::{conversations::AuthedUser, system_config};
+use mailrs_core_api::management::ManagementScope;
+use mailrs_core_sidestate::installation::administrators::Administrator;
+use mailrs_webapi::handlers::system_config;
 
-fn admin() -> Extension<AuthedUser> {
-    Extension(AuthedUser("lihao@golia.jp".into()))
+fn admin() -> Extension<Administrator> {
+    Extension(Administrator {
+        installation_id: "installation".into(),
+        id: "operator-1".into(),
+        username: "ops".into(),
+        scope: ManagementScope::Instance,
+        revision: 0,
+    })
 }
 
 fn audit_rows() -> Vec<serde_json::Value> {
@@ -50,7 +58,7 @@ async fn system_config_round_trip() {
     let e = entry(&cfg, "max_message_size_bytes");
     assert_eq!(e["value"], "1048576");
     assert_eq!(e["source"], "database");
-    assert_eq!(e["updated_by"], "lihao@golia.jp");
+    assert_eq!(e["updated_by"], "operator-1");
     assert!(e["updated_at"].as_i64().unwrap() > 1_700_000_000);
     // a key never overridden says nothing about who changed it
     assert!(entry(&cfg, "smtp_port").get("updated_at").is_none());

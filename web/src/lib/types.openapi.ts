@@ -2985,7 +2985,7 @@ export interface paths {
         };
         /**
          * Get admin system config
-         * @description Stub — full schema TBD.
+         * @description List the effective settings, their sources and whether each is editable.
          */
         get: {
             parameters: {
@@ -3004,6 +3004,20 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description Independent management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Instance administrator scope required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -3030,7 +3044,9 @@ export interface paths {
         put: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    "X-Mailrs-Admin-CSRF": string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -3056,14 +3072,14 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description No valid session; empty body */
+                /** @description Independent management session required */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Caller has no admin.* permission and is not super admin; empty body */
+                /** @description Scope, recent authentication, origin or CSRF proof refused */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3095,12 +3111,14 @@ export interface paths {
         post: operations["putSystemConfigKeyPost"];
         /**
          * Delete admin system config
-         * @description Stub — full schema TBD.
+         * @description Remove a stored override and restore the default.
          */
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    "X-Mailrs-Admin-CSRF": string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -3108,6 +3126,20 @@ export interface paths {
             responses: {
                 /** @description Reset to the built-in default; empty body */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Independent management session required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Scope, recent authentication, origin or CSRF proof refused */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14479,7 +14511,9 @@ export interface operations {
     putSystemConfigKeyPost: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 key: string;
             };
@@ -14507,14 +14541,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No valid session; empty body */
+            /** @description Independent management session required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Caller has no admin.* permission and is not super admin; empty body */
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

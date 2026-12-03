@@ -6248,7 +6248,7 @@
     "/api/admin/system-config": {
       "get": {
         "summary": "Get admin system config",
-        "description": "Stub — full schema TBD.",
+        "description": "List the effective settings, their sources and whether each is editable.",
         "responses": {
           "200": {
             "description": "Success",
@@ -6259,19 +6259,51 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Instance administrator scope required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/system-config/{key}": {
       "delete": {
         "summary": "Delete admin system config",
-        "description": "Stub — full schema TBD.",
+        "description": "Remove a stored override and restore the default.",
         "responses": {
           "204": {
             "description": "Reset to the built-in default; empty body"
+          },
+          "401": {
+            "description": "Independent management session required"
+          },
+          "403": {
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "put": {
         "summary": "Update admin system config",
@@ -6304,10 +6336,10 @@
             }
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
         },
         "requestBody": {
@@ -6319,7 +6351,22 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "putSystemConfigKeyPost",
@@ -6329,6 +6376,14 @@
           {
             "name": "key",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -6373,12 +6428,17 @@
             }
           },
           "401": {
-            "description": "No valid session; empty body"
+            "description": "Independent management session required"
           },
           "403": {
-            "description": "Caller has no admin.* permission and is not super admin; empty body"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/auth/change-password": {

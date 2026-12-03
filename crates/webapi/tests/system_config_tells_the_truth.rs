@@ -8,12 +8,20 @@ use axum::{
     extract::{Extension, Path},
     http::StatusCode,
 };
-use mailrs_webapi::handlers::{conversations::AuthedUser, system_config};
+use mailrs_core_api::management::ManagementScope;
+use mailrs_core_sidestate::installation::administrators::Administrator;
+use mailrs_webapi::handlers::system_config;
 
 const KEVY: &str = "mem://webapi-system-config-truth";
 
-fn admin() -> Extension<AuthedUser> {
-    Extension(AuthedUser("lihao@golia.jp".into()))
+fn admin() -> Extension<Administrator> {
+    Extension(Administrator {
+        installation_id: "installation".into(),
+        id: "operator-1".into(),
+        username: "ops".into(),
+        scope: ManagementScope::Instance,
+        revision: 0,
+    })
 }
 
 async fn put(key: &str, value: &str) -> Result<StatusCode, system_config::Refused> {

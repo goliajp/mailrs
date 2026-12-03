@@ -448,6 +448,19 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/greylist/local-lists/{id}",
             delete(handlers::complete::delete_greylist_entry),
         )
+        .route(
+            "/api/admin/system-config",
+            get(handlers::complete::get_system_config),
+        )
+        .route(
+            // PUT and DELETE are what the admin page sends and what the
+            // monolith serves. This lane had POST only, so editing or
+            // resetting a setting answered 405.
+            "/api/admin/system-config/{key}",
+            axum::routing::put(handlers::complete::put_system_config_key)
+                .post(handlers::complete::put_system_config_key)
+                .delete(handlers::complete::delete_system_config_key),
+        )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route("/api/management/passkeys", get(management::devices::list))

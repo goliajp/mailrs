@@ -643,6 +643,42 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
             .iter()
             .any(|r| r["actor"] == owner["id"] && r["target"] == "grey-test.invalid")
     );
+    let config_path = "/api/admin/system-config";
+    let max_size = format!("{config_path}/max_message_size_bytes");
+    assert_eq!(get(config_path, &cookie).await.unwrap().status(), 403);
+    assert_eq!(get(config_path, owner_cookie).await.unwrap().status(), 200);
+    for (session, proof, status) in [
+        (&cookie[..], csrf, 403),
+        (owner_cookie, "", 403),
+        (owner_cookie, owner_csrf, 204),
+    ] {
+        assert_eq!(
+            post(&max_size, session, proof, json!({"value":"31457280"}))
+                .await
+                .unwrap()
+                .status(),
+            status
+        );
+    }
+    assert!(
+        live.audit_facts("system_config.set")
+            .iter()
+            .any(|row| row["actor"] == owner["id"]
+                && row["target"] == "max_message_size_bytes"
+                && !row.to_string().contains("31457280"))
+    );
+    assert_eq!(
+        live.http
+            .delete(format!("{}{max_size}", live.base))
+            .header("cookie", owner_cookie)
+            .header("origin", origin)
+            .header("x-mailrs-admin-csrf", owner_csrf)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        204
+    );
     let directory_path = "/api/admin/accounts";
     let scoped: serde_json::Value = get(directory_path, &cookie)
         .await

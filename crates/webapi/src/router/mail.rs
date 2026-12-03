@@ -127,7 +127,7 @@ pub(super) fn conversation_routes() -> axum::Router<Arc<WebState>> {
 /// attachments, the AI assists, and the per-user settings.
 pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers;
-    use axum::routing::{delete, get, post, put};
+    use axum::routing::{delete, get, post};
 
     axum::Router::new()
         .route(
@@ -434,19 +434,6 @@ pub(super) fn mail_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/audit/messages/{uid}/raw",
             get(handlers::complete::audit_message_raw),
-        )
-        .route(
-            "/api/admin/system-config",
-            get(handlers::complete::get_system_config),
-        )
-        .route(
-            // PUT and DELETE are what the admin page sends and what the
-            // monolith serves. This lane had POST only, so editing or
-            // resetting a setting answered 405.
-            "/api/admin/system-config/{key}",
-            put(handlers::complete::put_system_config_key)
-                .post(handlers::complete::put_system_config_key)
-                .delete(handlers::complete::delete_system_config_key),
         )
         .route(
             "/api/admin/groups",
