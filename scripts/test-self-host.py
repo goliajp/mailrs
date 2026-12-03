@@ -621,9 +621,12 @@ def check_paused_mail(stack, admin_token, reader_token, password, tls, browser_p
     if copies(released) != 1 or copies(held) != 0:
         raise RuntimeError("the peer mailbox does not match the administrator's release decisions")
     rows = read_installation_audit(stack, admin_token, action="outbound.resume")
-    actions = [item["detail"] for item in rows
+    actions = [(item["action"], item["detail"]) for item in rows
                if item["target"] == MEMBER_ADDRESS and item["actor"] == actor]
-    if sorted(actions) != ["sent=0 discarded=1", "sent=1 discarded=0"]:
+    expected = [("outbound.resume", "sent=0 discarded=1"), ("outbound.resume", "sent=1 discarded=0")]
+    if major == 3:
+        expected.extend([("outbound.resume.requested", "send"), ("outbound.resume.requested", "discard")])
+    if sorted(actions) != sorted(expected):
         raise RuntimeError(f"unexpected outbound release audit: {actions}")
     print("Verified administrator release, delivery, discard and audit of held outbound mail.", flush=True)
 
