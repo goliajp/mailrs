@@ -172,11 +172,11 @@ class Stack:
     def compose(self, *args, **options):
         return run(["docker", "compose", "-p", self.project, *args], cwd=self.install, env=self.env, **options)
 
-    def start(self):
+    def start(self, *services):
         # With --pull never a missing image can leave a partially created stack.
         images = self.compose("config", "--images", capture_output=True, text=True).stdout.splitlines()
         run(["docker", "image", "inspect", *images], env=self.env, stdout=subprocess.DEVNULL)
-        self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120")
+        self.compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "120", *services)
 
     def remove(self):
         # Compose can exit successfully while reporting that a volume is still in use.
@@ -1783,7 +1783,18 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     stack.compose("stop", "sender")
     sender_stop_seconds = time.monotonic() - sender_stop_started
     print(f"Source sender stopped in {sender_stop_seconds:.2f}s.", flush=True)
-    queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
+    rollback_send = None
+    if rollback_session is not None:
+        recipient = "sender@sender.example.test"
+        queue_body = "Accepted before the snapshot and delivered during the upgrade."
+        result = self_host_service_consent.request(stack, "/api/mail/send",
+                self_host_service_consent.bearer(token), "POST",
+                {"from": ADDRESS, "to": [recipient], "subject": "Rollback queue check", "body": queue_body})
+        rollback_send = result["message_id"]
+        if not result["success"] or not rollback_send:
+            raise RuntimeError("No send receipt was issued for the rollback queue check")
+    else:
+        queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
     services_stop_started = time.monotonic()
     stack.compose("stop")
     copy_started = time.monotonic()
@@ -1840,6 +1851,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
                               "--entrypoint", "find", "core", "/data", "-xdev", "-uid", "0",
                               "-exec", "chown", "-h", "10001:10001", "{}", "+")
         stack.start()
+        if rollback_send:
+            receipt = peer_message(stack, "MessageID", rollback_send.strip("<>"))
+            verify_dkim(receipt, stack.install)
+            received = BytesParser(policy=policy.default).parsebytes(receipt)
+            if ([addr.addr_spec for addr in received["To"].addresses] != [recipient]
+                    or received.get_body(preferencelist=("plain",)).get_content().strip() != queue_body):
+                raise RuntimeError("The upgrade peer received a different queued message")
         verify_client_settings(stack, ADDRESS, password, tls)
         if expected_commit:
             verify_backend_health(stack)
@@ -1984,6 +2002,16 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     recovery_started = time.monotonic()
     volume_backup(restored, "restore", backup, expected_domain="example.test", expected_project=stack.project)
     volumes_restored = time.monotonic()
+    if rollback_send:
+        # Restore access to the queue while its sender is still offline.
+        restored.start("web")
+        roles = restored.compose("ps", "--services", "--status", "running", capture_output=True, text=True)
+        if "sender" in roles.stdout.split():
+            raise RuntimeError("Restored sender started before queue reconciliation")
+        cancelled = self_host_service_consent.request(restored, "/api/mail/sends/" + quote(rollback_send, safe="")
+                + "/cancel", self_host_service_consent.bearer(token), "POST")
+        if cancelled != {"jobs_removed": 1, "recipients_cancelled": 1, "already_delivered": 0}:
+            raise RuntimeError("Expected to remove exactly the already delivered recipient's queued job")
     restored.start()
     if rollback_session is not None:
         for _ in range(2):
@@ -2027,8 +2055,9 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         change_subscription(restored, ADDRESS, password, tls, "Trash", subscribe=True)
         print("Restored the saved Trash subscription and made the folder visible again.", flush=True)
     mailbox_verified = time.monotonic()
-    verify_reply(restored, queued_reply)
-    print("Delivered the outbound reply that was pending at backup time.", flush=True)
+    if not rollback_send:
+        verify_reply(restored, queued_reply)
+        print("Delivered the outbound reply that was pending at backup time.", flush=True)
     if saved_dav is not None:
         check_dav(restored, ADDRESS, password, saved=saved_dav)
     if stack.env.get("MAILRS_PG_CORE_IMAGE"):
@@ -2057,6 +2086,13 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     restored_id = f"<{secrets.token_hex(12)}@sender.example.test>"
     deliver_from_peer(restored, password, tls, restored_id)
     send_reply(restored, password, tls, restored_id)
+    if rollback_send:
+        url = f"http://127.0.0.1:{restored.port('peer', 8025)}/api/v1/messages?limit=100"
+        with urlopen(url, timeout=5) as response:
+            messages = json.load(response)["messages"]
+        if any(item["MessageID"].strip("<>") == rollback_send.strip("<>") for item in messages):
+            raise RuntimeError("Rollback sent an already delivered message again")
+        print("The restored sender delivered fresh mail without duplicating the reconciled send.", flush=True)
     print("Verified new inbound mail and its signed outbound reply after cold restore.", flush=True)
     mail_exchange_verified = time.monotonic()
     if service_consent is not None:
