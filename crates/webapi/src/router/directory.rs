@@ -10,7 +10,6 @@ pub(super) fn directory_routes() -> axum::Router<Arc<WebState>> {
     use axum::routing::{delete, get, post};
 
     axum::Router::new()
-        .route("/api/admin/accounts", post(admin::add_account))
         .route(
             "/api/admin/accounts/{address}",
             delete(admin::remove_account).put(admin::update_account),

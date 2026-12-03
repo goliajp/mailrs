@@ -2790,19 +2790,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Account"
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "description": "A named administrator session is required"
           }
         }
       },
       "post": {
         "operationId": "addAccount",
         "summary": "Create a new account",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "description": "Create an ordinary mailbox in a hosted domain within the administrator's scope. A new address and a password that meets the server policy are required.",
         "tags": [
           "Admin Accounts"
         ],
@@ -2819,8 +2836,33 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "A named administrator session is required"
+          },
+          "400": {
+            "description": "Invalid mailbox address or password policy violation"
+          },
+          "403": {
+            "description": "Outside the delegated scope, invalid request proof, or recent authentication required"
+          },
+          "409": {
+            "description": "Address already in use or reserved"
+          },
+          "422": {
+            "description": "The domain is not hosted"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/admin/accounts/{address}": {
@@ -2962,6 +3004,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3056,6 +3106,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3087,9 +3145,13 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["message"],
+                  "required": [
+                    "message"
+                  ],
                   "properties": {
-                    "message": { "type": "string" }
+                    "message": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -3112,6 +3174,14 @@
           {
             "name": "address",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"

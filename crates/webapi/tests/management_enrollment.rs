@@ -427,6 +427,39 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         me["scope"],
         json!({"kind":"domains","domains":["east.test","west.test"]})
     );
+    let create_mailbox = |address: &str| {
+        json!({
+            "address": address, "display_name":"Created by regional", "password":"a long enough passphrase 17",
+        })
+    };
+    for (address, session, proof, status) in [
+        ("staff@private.test", &cookie[..], csrf, 403),
+        ("staff@unhosted.test", owner_cookie, owner_csrf, 422),
+        ("staff@east.test", &cookie[..], "", 403),
+        ("Staff@East.Test", &cookie[..], csrf, 204),
+        ("staff@east.test", &cookie[..], csrf, 409),
+    ] {
+        assert_eq!(
+            post(
+                "/api/admin/accounts",
+                session,
+                proof,
+                create_mailbox(address)
+            )
+            .await
+            .unwrap()
+            .status(),
+            status
+        );
+    }
+    assert!(live.core.login_active("staff@east.test").await.unwrap());
+    let entries = live.audit_facts("account.create");
+    let matching: Vec<_> = entries
+        .iter()
+        .filter(|row| row["target"] == "staff@east.test")
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0]["actor"], id);
     live.add_account("quota@east.test", "pw").await;
     live.add_account("unlisted@private.test", "pw").await;
     live.core

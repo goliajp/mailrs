@@ -56,9 +56,8 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 
 # Two time limits, because nothing else ends a hung run: on 2026-10-18 a
 # test binary spun for two and a half days, and its run outlived the ssh
-# session that started it. Each test binary gets 10 minutes (the slowest
-# took 26 s on a busy runner, 2026-10-21); the whole gate gets 90, enough
-# for a cold build of the workspace. timeout kills its process group, so
+# session that started it. gate-test-runner bounds each test binary; the
+# outer limit also covers compilation. timeout kills its process group, so
 # cargo and the tests it started go with it.
 remote_args=(/usr/local/bin/bench-lock heavy --key mailrs:gate:release --max-wait 1800 --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
@@ -94,7 +93,7 @@ if [ -n "$jobs" ]; then
     export CARGO_BUILD_JOBS="$jobs" RUST_TEST_THREADS="$jobs"
 fi
 triple=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
-export "CARGO_TARGET_${triple}_RUNNER=timeout --kill-after=30 10m"
+export "CARGO_TARGET_${triple}_RUNNER=$PWD/scripts/gate-test-runner.sh"
 
 # The runner has root and loop devices. Bound the writable Cargo target
 # even if a linker or a failing test grows unexpectedly.

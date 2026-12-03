@@ -51,27 +51,37 @@ pub struct AddAccountRequest {
 /// owns the embedded kevy accounts live in. 409 when the address exists:
 /// creating never rewrites an account.
 pub async fn add_account(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<super::ManagementAdministrator>,
     Json(req): Json<AddAccountRequest>,
 ) -> Result<axum::response::Response, StatusCode> {
-    require_permission(&state, &actor, "admin.accounts").await?;
+    let address = req.address.to_ascii_lowercase();
+    super::directory_address_scope(&operator, &address)?;
+    let (_, domain) =
+        mailrs_core_sidestate::families::account_purge::maildir::address_parts(&address)
+            .map_err(|_| StatusCode::BAD_REQUEST)?;
+    super::require_hosted_domain(&state, domain).await?;
     use axum::response::IntoResponse;
     if let Err(weak) = mailrs_auth_guard::password::check_new(&req.password) {
         return Ok(crate::handlers::auth::password::refused(weak));
     }
-    crate::handlers::masked_email::refuse_if_masked(&req.address)?;
+    crate::handlers::masked_email::refuse_if_masked(&address)?;
     let req = wire::AddAccountRequest {
-        address: req.address,
+        address,
         display_name: req.display_name,
         password: req.password,
         password_hash: None,
     };
-    // the core writes the audit row
+    super::super::audit::record_required(
+        &operator.id,
+        "account.create.requested",
+        &req.address,
+        "",
+    )?;
+    // The core records the outcome using the same administrator ID.
     state
         .core
-        .add_account_by(&req, &actor)
+        .add_account_by(&req, &operator.id)
         .await
         .map_err(map_err)?;
     Ok(StatusCode::NO_CONTENT.into_response())

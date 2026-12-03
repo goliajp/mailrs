@@ -40,13 +40,6 @@ async fn only_admin_accounts_changes_an_account() {
             Some(json!({ "recovery_email": "r@elsewhere.example" })),
         ),
         (Method::PUT, format!("{alice}/overrides"), Some(json!({}))),
-        (
-            Method::POST,
-            "/api/admin/accounts".to_string(),
-            Some(
-                json!({ "address": "new@example.test", "display_name": "", "password": "a long new passphrase" }),
-            ),
-        ),
         (Method::DELETE, alice.to_string(), None),
     ];
     for (method, path, body) in &writes {

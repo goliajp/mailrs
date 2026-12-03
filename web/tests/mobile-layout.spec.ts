@@ -133,6 +133,8 @@ async function stubApi(page: Page, admin = false) {
         is_super: true,
         send_as: [],
       }
+    else if (admin && path === '/api/management/session')
+      json = { id: 'operator-id', csrf_token: 'fixture-proof', username: 'operator', scope: { kind: 'instance' } }
     else if (admin && path === '/api/admin/accounts')
       json = {
         items: [

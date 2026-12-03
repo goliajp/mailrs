@@ -4,11 +4,12 @@
 //! password to a value they know without going through the password rules.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
-
-const KEVY: &str = "mem://webapi-account-create-takes-no-hash";
-const ADMIN: &str = "admin@example.test";
 
 async fn login_status(live: &live::Live, address: &str, password: &str) -> u16 {
     live.http
@@ -23,14 +24,15 @@ async fn login_status(live: &live::Live, address: &str, password: &str) -> u16 {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_hash_sent_with_a_new_account_is_ignored() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
-    live.add_account(ADMIN, "pw").await;
-    live.grant(ADMIN, "admin.accounts").await;
-    let admin = live.login(ADMIN, "pw").await;
-    live.confirm(&admin, "pw").await;
-
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    };
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.core.add_domain("example.test").await.unwrap();
     let known = {
         use argon2::password_hash::PasswordHasher;
         let salt = b"somesaltsomesalt";
@@ -39,26 +41,17 @@ async fn a_hash_sent_with_a_new_account_is_ignored() {
             .expect("hash")
             .to_string()
     };
+    let supplied = uuid::Uuid::new_v4().to_string();
     for (address, hash) in [
         ("hashed@example.test", known.as_str()),
         ("emptied@example.test", ""),
     ] {
-        let (status, body) = live
-            .call(
-                Method::POST,
-                "/api/admin/accounts",
-                &admin,
-                Some(serde_json::json!({
-                    "address": address,
-                    "display_name": "",
-                    "password": "the-password-sent-1",
-                    "password_hash": hash,
-                })),
-            )
-            .await;
-        assert_eq!(status, 204, "create {address}: {body}");
+        let created = operator.request(&live, Method::POST, "/api/admin/accounts").json(&serde_json::json!({
+            "address": address, "display_name": "", "password": supplied, "password_hash": hash
+        })).send().await.unwrap();
+        assert_eq!(created.status(), 204, "create {address}");
         assert_eq!(
-            login_status(&live, address, "the-password-sent-1").await,
+            login_status(&live, address, &supplied).await,
             200,
             "{address} does not take the password that was sent"
         );

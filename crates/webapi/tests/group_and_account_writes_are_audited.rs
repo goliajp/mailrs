@@ -5,15 +5,19 @@
 //! row is not written twice.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 
-const KEVY: &str = "mem://webapi-group-and-account-writes-are-audited";
 const ADMIN: &str = "admin@example.test";
 
 fn rows() -> Vec<Value> {
-    let mut c = kevy_client::Connection::connect(KEVY).unwrap();
+    let mut c =
+        kevy_client::Connection::connect(&std::env::var("MAILRS_KEVY_URL").unwrap()).unwrap();
     c.lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, -1)
         .unwrap()
         .iter()
@@ -53,9 +57,15 @@ fn count(action: &str) -> usize {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn group_and_account_writes_leave_one_row_each() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    };
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.core.add_domain("example.test").await.unwrap();
     live.add_account(ADMIN, "pw").await;
     live.make_super(ADMIN);
     let token = live.login(ADMIN, "pw").await;
@@ -175,16 +185,10 @@ async fn group_and_account_writes_leave_one_row_each() {
     one("group.delete", &pid, "");
 
     // accounts over REST, then over MCP
-    let (status, _) = call(
-        Method::POST,
-        "/api/admin/accounts".into(),
-        Some(
-            json!({ "address": "dan@example.test", "display_name": "Dan",
-                     "password": "a long enough passphrase 1" }),
-        ),
-    )
-    .await;
-    assert_eq!(status, 204);
+    let created = operator.request(&live, Method::POST, "/api/admin/accounts").json(&json!({
+        "address":"dan@example.test","display_name":"Dan","password":"a long enough passphrase 1"
+    })).send().await.unwrap();
+    assert_eq!(created.status(), 204);
     let (status, _) = call(
         Method::DELETE,
         "/api/admin/accounts/dan%40example.test".into(),
@@ -192,7 +196,21 @@ async fn group_and_account_writes_leave_one_row_each() {
     )
     .await;
     assert_eq!(status, 204);
-    one("account.create", "dan@example.test", "");
+    let me: Value = operator
+        .request(&live, Method::GET, "/api/management/session")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let events = rows();
+    let created = events
+        .iter()
+        .filter(|e| e["target"] == "dan@example.test" && e["action"] == "account.create")
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["actor"], me["id"]);
     one("account.delete", "dan@example.test", "");
     mcp.tool(
         "create_account",

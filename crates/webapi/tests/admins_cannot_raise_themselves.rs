@@ -7,11 +7,14 @@
 //! passes, so a route refusing everything would not pass this test.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 
-const KEVY: &str = "mem://webapi-admins-cannot-raise-themselves";
 const SUPER: &str = "super@example.test";
 const ACC: &str = "accounts@example.test";
 const GRP: &str = "groups@example.test";
@@ -25,9 +28,15 @@ fn enc(a: &str) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn admins_cannot_reach_past_what_they_hold() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    };
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.core.add_domain("example.test").await.unwrap();
     for who in [SUPER, ACC, GRP, CACHE, PLAIN] {
         live.add_account(who, "pw").await;
     }
@@ -176,17 +185,13 @@ async fn admins_cannot_reach_past_what_they_hold() {
         "address": "made@example.test", "display_name": "M", "password": NEW,
         "is_super": true, "permissions": ["admin.accounts"],
     });
-    let status = call(
-        ACC,
-        Method::POST,
-        "/api/admin/accounts".into(),
-        Some(created),
-    )
-    .await;
-    assert!(
-        status == 200 || status == 201 || status == 204,
-        "create: {status}"
-    );
+    let created = operator
+        .request(&live, Method::POST, "/api/admin/accounts")
+        .json(&created)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), 204);
     let made = live
         .core
         .effective_permissions("made@example.test")

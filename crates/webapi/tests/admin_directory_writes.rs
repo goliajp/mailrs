@@ -3,11 +3,14 @@
 //! what the list reports, and a delete leaves nothing behind.
 
 mod live;
+#[path = "live/management.rs"]
+mod management;
+#[path = "live/operator.rs"]
+mod operator;
 
 use mailrs_core_sidestate::families::permission_groups::{GROUPS_KEY, members_key};
 use reqwest::Method;
 
-const KEVY: &str = "mem://webapi-admin-directory";
 const ADMIN: &str = "admin@example.test";
 const PASSWORD: &str = "an admin passphrase";
 
@@ -31,9 +34,15 @@ async fn confirmed_admin(live: &live::Live) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
+    let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
     // SAFETY: the only test in this binary, before anything reads kevy
-    unsafe { std::env::set_var("MAILRS_KEVY_URL", KEVY) };
-    let live = live::start(KEVY).await;
+    unsafe {
+        std::env::set_var("MAILRS_KEVY_URL", &url);
+        std::env::set_var("MAILRS_ADMIN_ORIGIN", operator::ORIGIN);
+    };
+    let live = live::start(&url).await;
+    let operator = operator::operator(&live, &url).await;
+    live.core.add_domain("example.test").await.unwrap();
     let admin = confirmed_admin(&live).await;
     let call = |method: Method, path: String, body: Option<serde_json::Value>| {
         let (live, admin) = (&live, admin.clone());
@@ -113,7 +122,7 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
 
     // a builtin group refuses deletion and keeps its members; an ordinary
     // one goes
-    let mut c = kevy_client::Connection::connect(KEVY).unwrap();
+    let mut c = kevy_client::Connection::connect(&url).unwrap();
     let builtin = serde_json::json!({ "id": 900, "name": "super", "is_builtin": true });
     c.hset(
         GROUPS_KEY.as_bytes(),
@@ -163,15 +172,15 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     .await;
     assert_eq!(status, 400);
     assert_eq!(got["code"], "password_too_short");
-    let (status, got) = call(
-        Method::POST,
-        "/api/admin/accounts".into(),
-        Some(serde_json::json!({
-            "address": "qa@example.test", "display_name": "QA",
-            "password": "unbelievable",
-        })),
-    )
-    .await;
-    assert_eq!(status, 400, "one of the most common passwords");
+    let response = operator
+        .request(&live, Method::POST, "/api/admin/accounts")
+        .json(&serde_json::json!({
+            "address":"qa@example.test","display_name":"QA","password":"unbelievable"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 400);
+    let got: serde_json::Value = response.json().await.unwrap();
     assert_eq!(got["code"], "password_common");
 }

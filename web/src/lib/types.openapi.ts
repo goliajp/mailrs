@@ -1297,7 +1297,10 @@ export interface paths {
          */
         get: operations["listAccounts"];
         put?: never;
-        /** Create a new account */
+        /**
+         * Create a new account
+         * @description Create an ordinary mailbox in a hosted domain within the administrator's scope. A new address and a password that meets the server policy are required.
+         */
         post: operations["addAccount"];
         delete?: never;
         options?: never;
@@ -12133,15 +12136,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Account"][];
+                    "application/json": {
+                        items: components["schemas"]["Account"][];
+                    };
                 };
+            };
+            /** @description A named administrator session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     addAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12153,6 +12167,41 @@ export interface operations {
         responses: {
             /** @description Done; empty body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid mailbox address or password policy violation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A named administrator session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside the delegated scope, invalid request proof, or recent authentication required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Address already in use or reserved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The domain is not hosted */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12288,7 +12337,9 @@ export interface operations {
     setQuota: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -12383,7 +12434,9 @@ export interface operations {
     setSieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };
@@ -12439,7 +12492,9 @@ export interface operations {
     deleteSieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 address: string;
             };

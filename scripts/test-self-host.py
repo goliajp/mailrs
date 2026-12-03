@@ -1299,12 +1299,15 @@ def create_member(stack, admin_token, admin_password, tls, check_browser):
     password = secrets.token_urlsafe(32) + "aA1!"
     base = f"http://127.0.0.1:{stack.port('web', 3100)}/api"
     headers = {"Authorization": f"Bearer {admin_token}", "Content-Type": "application/json"}
-    for path, payload in [
-        ("/auth/confirm", {"password": admin_password}),
-        ("/admin/accounts", {"address": MEMBER_ADDRESS, "display_name": "Member", "password": password}),
-    ]:
-        with urlopen(Request(base + path, json.dumps(payload).encode(), headers), timeout=10):
-            pass
+    if running_major(stack) == 3:
+        create_headers, _ = installation_headers(stack, admin_token, base.removesuffix("/api"))
+    else:
+        create_headers = headers
+    with urlopen(Request(base + "/auth/confirm", json.dumps({"password": admin_password}).encode(), headers), timeout=10):
+        pass
+    payload = {"address": MEMBER_ADDRESS, "display_name": "Member", "password": password}
+    with urlopen(Request(base + "/admin/accounts", json.dumps(payload).encode(), create_headers), timeout=10):
+        pass
     original = deliver_from_peer(stack, password, tls, MEMBER_MESSAGE_ID, MEMBER_ADDRESS)
     password, revoked_token = check_code_recovery(stack, base, headers, password)
     return check_email_recovery(stack, base, password, check_browser), original, revoked_token

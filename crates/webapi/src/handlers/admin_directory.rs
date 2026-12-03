@@ -81,6 +81,18 @@ pub(crate) async fn store_alias(
     if domain.is_empty() || local.contains('@') {
         return Err(StatusCode::BAD_REQUEST);
     }
+    require_hosted_domain(state, domain).await?;
+    state
+        .core
+        .upsert_local_alias(source, target)
+        .await
+        .map_err(|e| {
+            StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+        })?;
+    Ok(())
+}
+
+async fn require_hosted_domain(state: &WebState, domain: &str) -> Result<(), StatusCode> {
     let configured = std::env::var("MAILRS_LOCAL_DOMAINS").unwrap_or_default();
     if !configured
         .split(',')
@@ -95,13 +107,6 @@ pub(crate) async fn store_alias(
             return Err(StatusCode::UNPROCESSABLE_ENTITY);
         }
     }
-    state
-        .core
-        .upsert_local_alias(source, target)
-        .await
-        .map_err(|e| {
-            StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
-        })?;
     Ok(())
 }
 

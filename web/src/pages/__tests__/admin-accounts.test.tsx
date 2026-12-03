@@ -136,7 +136,11 @@ describe('<AdminAccounts />', () => {
   })
 
   it('creates an account from username and domain', async () => {
-    const calls = stub({ 'GET /api/admin/accounts': { items: [] }, 'POST /api/admin/accounts': {} })
+    const calls = stub({
+      'GET /api/admin/accounts': { items: [] },
+      'GET /api/management/session': { csrf_token: 'operator-proof' },
+      'POST /api/admin/accounts': {},
+    })
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ann' } })

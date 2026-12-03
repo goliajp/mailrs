@@ -40,6 +40,7 @@
   "GET /api/management/services",
   "GET /api/management/session",
   "GET /api/queue",
+  "POST /api/admin/accounts",
   "POST /api/admin/accounts/{address}/quota",
   "POST /api/admin/accounts/{address}/sieve",
   "POST /api/admin/aliases",
