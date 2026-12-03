@@ -136,11 +136,7 @@ pub async fn sync(src: &Client, dst: &Client, opts: &SyncOpts) -> Result<SyncRep
     // because a real run is being told to make the destination match and this
     // would be noise.
     if opts.dry_run {
-        let on_src: HashSet<&str> = accounts
-            .accounts
-            .iter()
-            .map(|a| a.address.as_str())
-            .collect();
+        let on_src: HashSet<&str> = accounts.iter().map(|a| a.address.as_str()).collect();
         report.accounts_only_on_dst = dst_accounts
             .iter()
             .filter(|a| !on_src.contains(a.address.as_str()))
