@@ -4,6 +4,7 @@
 # Usage: ./scripts/remote-gate.sh <commit>
 #   GATE_HOST (default: runner pick)          override the selected Docker runner
 #   GATE_JOBS (default unset: all cores)      compile jobs and test threads
+#   GATE_LOCK_WAIT (default 1800)            seconds to wait for the runner lock
 #   GATE_NICE (default 0)                     nice level on the runner
 #   GATE_DIR  (default ~/work/mailrs-gate)     checkout on that host; its
 #                                             target/ is temporary for each run
@@ -30,6 +31,11 @@ SHA="${1:?usage: remote-gate.sh <commit>}"
 cd "$(dirname "$0")/.."
 HOST=${GATE_HOST:-$(devops runner pick --kind test --platform linux-x86_64 --repo mailrs)}
 DIR=${GATE_DIR:-}
+lock_wait=${GATE_LOCK_WAIT:-1800}
+if [[ ! $lock_wait =~ ^[1-9][0-9]*$ ]]; then
+    echo "GATE_LOCK_WAIT must be a positive number of seconds" >&2
+    exit 2
+fi
 
 source scripts/release-repo.sh
 echo "    remote gate on ${HOST}:${DIR:-'~/work/mailrs-gate'} at $SHA"
@@ -59,7 +65,7 @@ if [[ -n ${GATE_WRAP:-} ]]; then read -ra wrapper <<< "$GATE_WRAP"; fi
 # session that started it. gate-test-runner bounds each test binary; the
 # outer limit also covers compilation. timeout kills its process group, so
 # cargo and the tests it started go with it.
-remote_args=(/usr/local/bin/bench-lock heavy --key mailrs:gate:release --max-wait 1800 --until "+90m mailrs release gate")
+remote_args=(/usr/local/bin/bench-lock heavy --key mailrs:gate:release --max-wait "$lock_wait" --until "+90m mailrs release gate")
 remote_args+=(${wrapper[@]+"${wrapper[@]}"} timeout --kill-after=30 90m nice -n "${GATE_NICE:-0}")
 remote_args+=(unshare --mount --propagation private bash -s -- "$stage" "${GATE_JOBS:-}" "${GATE_TARGET_CEILING_GB:-28}" "${GATE_TEST_SPG:-0}")
 printf -v lock_command ' %q' "${remote_args[@]}"
