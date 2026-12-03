@@ -132,18 +132,18 @@ pub async fn revoke_key(owner: &str, id: i64) -> Result<(), String> {
 pub async fn create_send_key(owner: &str, name: &str) -> Result<String, String> {
     let owner = owner.to_ascii_lowercase();
     let state = crate::WebState::from_env();
-    match state.core.login_active(&owner).await {
-        Ok(true) => {}
-        Ok(false)
+    let identity = match state.core.login_principal(&owner).await {
+        Ok(p) if p.active => p.identity,
+        Ok(_)
         | Err(
             mailrs_core_api::error::CoreApiError::Forbidden
             | mailrs_core_api::error::CoreApiError::NotFound(_),
         ) => return Err(format!("{owner} is not an active account")),
         Err(e) => return Err(format!("could not check account: {e}")),
-    }
+    };
     let (o, n) = (owner.clone(), name.to_string());
     let (id, secret) = crate::handlers::kevy_util::with_kevy(move |c| {
-        crate::handlers::apps_keys::mint_agent_key(c, &o, &n, &[SCOPE.to_string()], None)
+        crate::handlers::apps_keys::mint_agent_key(c, &o, identity, &n, &[SCOPE.to_string()], None)
     })
     .map_err(|_| "could not write the key".to_string())?;
     let detail = format!("id={id} prefix={} name={name} scope={SCOPE}", &secret[..8]);

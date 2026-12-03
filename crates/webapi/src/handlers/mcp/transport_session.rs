@@ -97,6 +97,7 @@ mod tests {
     #[test]
     fn the_resolved_credential_and_current_grants_bind_the_session_handle() {
         let mut auth = AgentAuth {
+            identity: None,
             user: "operator@example.test".into(),
             key_id: Some(7),
             scopes: vec!["mail:read".into(), "mail:write".into()],

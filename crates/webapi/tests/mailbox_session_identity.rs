@@ -19,6 +19,23 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
         serde_json::from_str(&live.mailbox.get_account_blob(address).unwrap().unwrap()).unwrap();
     let original: AccountIdentity = serde_json::from_value(account["identity"].clone()).unwrap();
     let token = live.login(address, "pw").await;
+    live.confirm(&token, "pw").await;
+    let (status, minted) = live
+        .call(
+            Method::POST,
+            "/api/agent/keys",
+            &token,
+            Some(json!({"name":"observer","scopes":["mail:read"]})),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let key = minted["secret"].as_str().unwrap();
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", key, None).await.0,
+        200
+    );
+    let mut agent_stream = live.mcp(key).await.open_stream().await;
+    assert_eq!(agent_stream.status(), 200);
     let mut stream = live
         .http
         .get(format!("{}/jmap/eventsource/?ping=5", live.base))
@@ -49,8 +66,23 @@ async fn an_old_login_cannot_follow_an_address_to_a_new_owner() {
             .status(),
         401
     );
+    assert_eq!(
+        live.call(Method::GET, "/api/auth/me", key, None).await.0,
+        401
+    );
+    assert_eq!(
+        live.http
+            .get(format!("{}/mcp", live.base))
+            .bearer_auth(key)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
     tokio::time::timeout(Duration::from_secs(15), async {
         while stream.chunk().await.unwrap().is_some() {}
+        while agent_stream.chunk().await.unwrap().is_some() {}
     })
     .await
     .expect("the old mailbox subscription closes");

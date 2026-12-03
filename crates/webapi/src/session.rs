@@ -37,13 +37,20 @@ pub use scopes::{
     AgentScopes, is_known_scope, masked_only, mock_ns_restriction, send_only, validate_agent_scopes,
 };
 
+use mailrs_core_api::method::admin::AccountIdentity;
+
+/// The mailbox generation that authenticated the request (also carried by
+/// credentials minted from that request). None belongs to an unmapped account.
+#[derive(Clone, Copy)]
+pub struct MailboxBinding(pub(crate) Option<AccountIdentity>);
+
 /// `session:<token>` blob — fields webapi reads. `permissions` is
 /// already serialized by the monolith but we only need the address +
 /// display_name here; permissions are re-fetched via core_client.
 #[derive(Debug, Deserialize)]
 struct SessionBlob {
     #[serde(default)]
-    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
+    identity: Option<AccountIdentity>,
     address: String,
     #[serde(default)]
     display_name: String,
@@ -65,6 +72,7 @@ pub(crate) const AGENT_KEY_PREFIX: &str = "mk_";
 
 #[derive(Debug, Deserialize)]
 struct AgentKeyIndex {
+    identity: Option<AccountIdentity>,
     credential_id: Option<uuid::Uuid>,
     user: String,
     id: i64,
@@ -74,6 +82,7 @@ struct AgentKeyIndex {
 /// requests must also satisfy `scopes::agent_scopes_allow` for the route.
 #[derive(Debug, Deserialize)]
 struct AgentKeyRecord {
+    identity: Option<AccountIdentity>,
     expires_at: Option<chrono::DateTime<chrono::Utc>>,
     credential_id: Option<uuid::Uuid>,
     #[serde(default)]
@@ -83,6 +92,7 @@ struct AgentKeyRecord {
 /// An authenticated caller: owner + its (possibly empty) scope set. A
 /// browser session always carries empty scopes.
 pub struct AgentAuth {
+    pub(crate) identity: Option<AccountIdentity>,
     pub user: String,
     pub scopes: Vec<String>,
     /// The key's id in its owner's `agent:keys:` hash; `None` for a
@@ -144,7 +154,7 @@ async fn resolve_agent_index(index_key: String, record_use: bool) -> Option<Agen
                 tracing::warn!(reason = "agent_key_invalid_record", id = index.id, "agent key rejected");
                 return Ok(None);
             };
-            if record.credential_id != index.credential_id {
+            if index.identity != record.identity || record.credential_id != index.credential_id {
                 tracing::warn!(reason = "agent_key_binding_mismatch", id = index.id, "agent key rejected");
                 return Ok(None);
             }
@@ -165,6 +175,7 @@ async fn resolve_agent_index(index_key: String, record_use: bool) -> Option<Agen
                 tracing::warn!(error = %e, user = %index.user, "agent key use not recorded");
             }
             Ok(Some(AgentAuth {
+                identity: index.identity,
                 user: index.user,
                 scopes,
                 key_id: Some(index.id),
@@ -241,12 +252,13 @@ pub async fn resolve_auth_from_headers(
     if token.starts_with(AGENT_KEY_PREFIX) {
         let auth = resolve_agent_key(token).await;
         if let Some(auth) = &auth {
-            active_principal(state, &auth.user).await?;
+            check_mailbox_binding(state, &auth.user, auth.identity).await?;
         }
         return Ok(auth);
     }
     let session = authorized_session(state, token.clone()).await?;
     Ok(Some(AgentAuth {
+        identity: session.identity,
         user: session.address,
         scopes: Vec::new(),
         key_id: None,
@@ -378,14 +390,22 @@ async fn authorized_session(state: &WebState, token: String) -> Result<SessionBl
 
 impl SessionBlob {
     async fn check_principal(&self, state: &WebState) -> Result<(), StatusCode> {
-        use mailrs_core_api::error::CoreApiError;
-        match state.core.login_principal(&self.address).await {
-            Ok(principal) if principal.active && principal.identity == self.identity => Ok(()),
-            Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
-                Err(StatusCode::UNAUTHORIZED)
-            }
-            Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+        check_mailbox_binding(state, &self.address, self.identity).await
+    }
+}
+
+async fn check_mailbox_binding(
+    state: &WebState,
+    address: &str,
+    identity: Option<AccountIdentity>,
+) -> Result<(), StatusCode> {
+    use mailrs_core_api::error::CoreApiError;
+    match state.core.login_principal(address).await {
+        Ok(principal) if principal.active && principal.identity == identity => Ok(()),
+        Ok(_) | Err(CoreApiError::NotFound(_) | CoreApiError::Forbidden) => {
+            Err(StatusCode::UNAUTHORIZED)
         }
+        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
 
@@ -445,7 +465,7 @@ pub async fn session_auth_middleware(
                 return Err(StatusCode::UNAUTHORIZED);
             }
         };
-        active_principal(&state, &auth.user).await?;
+        check_mailbox_binding(&state, &auth.user, auth.identity).await?;
         let event = LoginEvent::new(
             Channel::ApiKey,
             Credential::ApiKey,
@@ -474,6 +494,7 @@ pub async fn session_auth_middleware(
                 source,
             });
         }
+        req.extensions_mut().insert(MailboxBinding(auth.identity));
         req.extensions_mut().insert(AuthedUser(auth.user));
         req.extensions_mut().insert(AgentScopes(auth.scopes));
         return Ok(next.run(req).await);
@@ -514,6 +535,8 @@ pub async fn session_auth_middleware(
         .insert(crate::handlers::conversations::AuthedDisplayName(
             session.display_name.clone(),
         ));
+    req.extensions_mut()
+        .insert(MailboxBinding(session.identity));
     req.extensions_mut().insert(AuthedUser(session.address));
     req.extensions_mut().insert(AgentScopes::default());
     req.extensions_mut().insert(confirm::SessionRef(

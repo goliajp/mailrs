@@ -112,7 +112,7 @@ impl Held {
 
     /// Whether this connection may stay open.
     pub async fn still_valid(&self, state: &WebState) -> bool {
-        if !matches!(self.grant, Grant::Session(_))
+        if matches!(self.grant, Grant::Password(_) | Grant::AppPassword(_))
             && super::active_principal(state, &self.user).await.is_err()
         {
             return false;
@@ -136,13 +136,15 @@ impl Held {
                     && session.check_principal(state).await.is_ok()
             }
             Grant::AgentKey { index, id, scopes } => {
-                super::resolve_agent_index(index.clone(), false)
-                    .await
-                    .is_some_and(|a| {
-                        a.key_id == Some(*id)
-                            && a.user.eq_ignore_ascii_case(&self.user)
-                            && a.scopes == *scopes
-                    })
+                let Some(auth) = super::resolve_agent_index(index.clone(), false).await else {
+                    return false;
+                };
+                auth.key_id == Some(*id)
+                    && auth.user.eq_ignore_ascii_case(&self.user)
+                    && auth.scopes == *scopes
+                    && super::check_mailbox_binding(state, &self.user, auth.identity)
+                        .await
+                        .is_ok()
             }
             Grant::AppPassword(id) => {
                 let (user, id) = (self.user.clone(), id.clone());

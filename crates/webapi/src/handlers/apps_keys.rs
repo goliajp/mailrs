@@ -37,6 +37,7 @@ pub async fn create_agent_key(
     crate::login_guard::ClientIp(source): crate::login_guard::ClientIp,
     headers: axum::http::HeaderMap,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
+    Extension(binding): Extension<crate::session::MailboxBinding>,
     Json(req): Json<CreateAgentKeyRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     crate::session::validate_agent_scopes(&req.scopes)?;
@@ -44,7 +45,8 @@ pub async fn create_agent_key(
         return Err(StatusCode::BAD_REQUEST);
     }
     let (u, name, scopes) = (user.clone(), req.name.clone(), req.scopes.clone());
-    let (id, secret) = with_kevy(move |c| mint_agent_key(c, &u, &name, &scopes, req.expires_at))?;
+    let (id, secret) =
+        with_kevy(move |c| mint_agent_key(c, &u, binding.0, &name, &scopes, req.expires_at))?;
     let detail = format!(
         "id={id} prefix={} name={} scopes={}",
         &secret[..8],
@@ -70,6 +72,7 @@ pub async fn create_agent_key(
 pub(crate) fn mint_agent_key(
     c: &mut kevy_client::Connection,
     user: &str,
+    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
     name: &str,
     scopes: &[String],
     expires_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -91,12 +94,13 @@ pub(crate) fn mint_agent_key(
         "id": id,
         "name": name,
         "credential_id": credential_id,
+        "identity": identity,
         "scopes": scopes,
         "created_at": now_secs(),
         "expires_at": expires_at,
         "prefix": &secret[..8],
     });
-    let index = serde_json::json!({ "user": user, "id": id, "credential_id": credential_id });
+    let index = serde_json::json!({ "user": user, "id": id, "identity": identity, "credential_id": credential_id });
     // A partial index cannot authenticate until its matching record is committed.
     c.set(
         crate::agent_key_index::index_key(&secret).as_bytes(),

@@ -21,6 +21,7 @@ struct Inventory {
 
 #[derive(Deserialize)]
 struct Record {
+    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
     credential_id: Option<String>,
     id: i64,
     #[serde(default)]
@@ -29,6 +30,7 @@ struct Record {
 
 #[derive(Deserialize, PartialEq, Eq, Hash)]
 struct Target {
+    identity: Option<mailrs_core_api::method::admin::AccountIdentity>,
     credential_id: Option<String>,
     user: String,
     id: i64,
@@ -83,6 +85,7 @@ fn inspect(db: &mut Connection, owners: &HashSet<String>) -> io::Result<Inventor
                 report.records_without_mailbox += 1;
             }
             records.insert(Target {
+                identity: row.identity,
                 credential_id: row.credential_id,
                 user: user.to_owned(),
                 id: row.id,
