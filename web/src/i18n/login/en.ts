@@ -1,7 +1,4 @@
 export const loginEn = {
-  'adminDirectory.kitActive': 'Owner recovery kit {generation} · {remaining} unused codes',
-  'adminDirectory.kitInactive':
-    'No active owner recovery kit. Activate one from the installation host.',
   'adminDirectory.changed':
     'This delegation has changed. Close the form and reopen it to review the current domains.',
   'adminDirectory.delegate': 'Delegate domains',
@@ -11,6 +8,9 @@ export const loginEn = {
     'Give this code to {username} through a private channel. It expires in ten minutes and is used at /admin/enroll.',
   'adminDirectory.id': 'Administrator ID',
   'adminDirectory.instance': 'Entire installation',
+  'adminDirectory.kitActive': 'Owner recovery kit {generation} · {remaining} unused codes',
+  'adminDirectory.kitInactive':
+    'No active owner recovery kit. Activate one from the installation host.',
   'adminDirectory.nameTaken': 'That administrator username is already in use.',
   'adminDirectory.noDomains': 'No domains',
   'adminDirectory.scope': 'Access scope',

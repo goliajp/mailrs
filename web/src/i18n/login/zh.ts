@@ -1,6 +1,4 @@
 export const loginZh = {
-  'adminDirectory.kitActive': '机主恢复包 {generation} · 剩余 {remaining} 个恢复码',
-  'adminDirectory.kitInactive': '尚无有效的机主恢复包。请通过安装主机激活。',
   'adminDirectory.changed': '授权已变更。请关闭并重新打开表单，查看当前授权域名。',
   'adminDirectory.delegate': '委派域名',
   'adminDirectory.description': '管理员及其可管理的域名。',
@@ -9,6 +7,8 @@ export const loginZh = {
     '请通过私密渠道将登记码交给 {username}。登记码十分钟后失效，在 /admin/enroll 使用。',
   'adminDirectory.id': '管理员 ID',
   'adminDirectory.instance': '整个实例',
+  'adminDirectory.kitActive': '机主恢复包 {generation} · 剩余 {remaining} 个恢复码',
+  'adminDirectory.kitInactive': '尚无有效的机主恢复包。请通过安装主机激活。',
   'adminDirectory.nameTaken': '该管理员用户名已被使用。',
   'adminDirectory.noDomains': '未授权任何域名',
   'adminDirectory.scope': '授权范围',

@@ -1,7 +1,4 @@
 export const loginJa = {
-  'adminDirectory.kitActive': '所有者の復旧キット {generation} · 未使用コード {remaining} 個',
-  'adminDirectory.kitInactive':
-    '有効な所有者用復旧キットがありません。設置ホストから有効にしてください。',
   'adminDirectory.changed':
     '委任が変更されました。フォームを閉じて開き直し、現在のドメインを確認してください。',
   'adminDirectory.delegate': 'ドメインを委任',
@@ -11,6 +8,9 @@ export const loginJa = {
     '安全な経路で {username} に登録コードを渡してください。コードの有効期間は10分で、/admin/enroll で使用します。',
   'adminDirectory.id': '管理者 ID',
   'adminDirectory.instance': 'インスタンス全体',
+  'adminDirectory.kitActive': '所有者の復旧キット {generation} · 未使用コード {remaining} 個',
+  'adminDirectory.kitInactive':
+    '有効な所有者用復旧キットがありません。設置ホストから有効にしてください。',
   'adminDirectory.nameTaken': 'この管理者ユーザー名は使用中です。',
   'adminDirectory.noDomains': '委任ドメインなし',
   'adminDirectory.scope': '権限の範囲',
