@@ -36,7 +36,6 @@ get_inbox_metrics	Read	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 get_my_permissions	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
 get_notify_settings	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 get_public_key_of	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
-get_queue	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 get_server_info	Read	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
 get_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
 get_thread_summary	Read	crates/webapi/src/handlers/mcp/tools_v2_batch8.rs	/mcp
@@ -45,7 +44,6 @@ greylist_local_remove	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/
 label_thread	Write	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
 list_account_agent_keys	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch11.rs	/mcp
 list_accounts	Admin	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
-list_admin_queue	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
 list_aliases_admin	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
 list_auth_events	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch10.rs	/mcp
 list_callback_numbers	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
@@ -53,18 +51,15 @@ list_conversations	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_domains	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 list_drafts	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
 list_email_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
-list_failed_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
 list_greylist_local	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
 list_groups	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch1.rs	/mcp
 list_important_contacts	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 list_labels	Read	crates/webapi/src/handlers/mcp/tools_v2_batch16.rs	/mcp
 list_mailboxes	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
-list_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
 list_own_encryption_keys	Read	crates/webapi/src/handlers/mcp/tools_v2_batch5.rs	/mcp
 list_own_scheduled	Read	crates/webapi/src/handlers/mcp/tools_v2_batch4.rs	/mcp
 list_quarantined	Read	crates/webapi/src/handlers/mcp/tools_v2_batch15.rs	/mcp
 list_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch17.rs	/mcp
-list_scheduled_outbound	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch2.rs	/mcp
 list_sender_rules	Read	crates/webapi/src/handlers/mcp/tools_v2_batch18.rs	/mcp
 list_signatures	Read	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
 list_templates	Read	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
@@ -98,8 +93,6 @@ reschedule_scheduled	Write	crates/webapi/src/handlers/mcp/tools_v2_batch3.rs	/mc
 reset_system_config	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch13.rs	/mcp
 restore_account	Admin	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 restore_thread	Write	crates/webapi/src/handlers/mcp/tools_v1_read.rs	/mcp
-resume_outbound_paused	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch6.rs	/mcp
-retry_queue_message	Admin	crates/webapi/src/handlers/mcp/tools_v2_batch7.rs	/mcp
 save_draft	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
 save_signature	Write	crates/webapi/src/handlers/mcp/tools_v1_write.rs	/mcp
 save_template	Write	crates/webapi/src/handlers/mcp/tools_v1_compose.rs	/mcp
@@ -134,3 +127,10 @@ get_ops_history	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/
 set_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 end_ops_silence	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
 set_ops_maintenance	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp.rs	/api/management/mcp
+get_queue	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+retry_queue_message	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+list_admin_queue	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+list_failed_outbound	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+list_scheduled_outbound	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+list_outbound_paused	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp
+resume_outbound_paused	RecentInstanceAdmin	crates/webapi/src/handlers/management_login/mcp/queue.rs	/api/management/mcp

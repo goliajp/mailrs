@@ -10,7 +10,6 @@ use rmcp::{tool, tool_router};
 use super::MailrsMcpService;
 use super::params_email_groups::EmailGroupIdParams;
 use crate::handlers::kevy_util::with_kevy;
-use mailrs_core_sidestate::families::outbound::SCHEDULED_IDX;
 
 #[tool_router(router = tool_router_v2_batch2, vis = "pub")]
 impl MailrsMcpService {
@@ -32,33 +31,6 @@ impl MailrsMcpService {
                 "maildir_root": root,
             })
             .to_string(),
-        )]))
-    }
-
-    #[tool(
-        description = "List every outbound message currently in the scheduled zset (future-dated sends). Returns id + scheduled_at epoch. Super-administrator only."
-    )]
-    async fn list_scheduled_outbound(&self) -> Result<CallToolResult, McpError> {
-        let user = self.require_user()?.to_string();
-        self.require_super(&user).await?;
-        let raw = with_kevy(|c| c.zrange(SCHEDULED_IDX, 0, -1).map_err(std::io::Error::from))
-            .map_err(|_| McpError::internal_error("scheduled zset read", None))?;
-        // zrange returns members without scores in kevy-client 1.13; fetch
-        // score per member via zscore in the same connection.
-        let items: Vec<serde_json::Value> = with_kevy(move |c| {
-            let mut out = Vec::with_capacity(raw.len());
-            for m in raw {
-                let Ok(id) = String::from_utf8(m.clone()) else {
-                    continue;
-                };
-                let score = c.zscore(SCHEDULED_IDX, &m)?.unwrap_or(0.0);
-                out.push(serde_json::json!({ "id": id, "scheduled_at": score as i64 }));
-            }
-            Ok(out)
-        })
-        .map_err(|_| McpError::internal_error("scheduled zscore read", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "items": items }).to_string(),
         )]))
     }
 

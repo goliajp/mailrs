@@ -28,7 +28,7 @@ Config for Claude Code or any MCP client:
 }
 ```
 
-Use POST /api/management/mcp for mail audit and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant. Use tools/list on each transport to discover its current tools.
+Use POST /api/management/mcp for mail audit, delivery queue and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant. Use tools/list on each transport to discover its current tools.
 
 ### Email Operations
 
@@ -76,8 +76,8 @@ Use POST /api/management/mcp for mail audit and ops daemon tools. Each request r
 | restore_account | super administrator | Undo `remove_account` before the purge: the account comes back with its mail, settings and memberships. `parked` names which deletion to restore when the address was deleted more than once |
 | set_account_password | admin.accounts | Reset an account's password (argon2 hashed) and sign its sessions out; with `compromised_revoke_key_ids` (all of the account's key ids) every agent key is revoked too |
 | list_account_agent_keys | admin.accounts | An account's agent keys with created and last-used times (to the hour; null when not recorded) |
-| list_outbound_paused | super administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
-| resume_outbound_paused | super administrator | Lift a pause: `held` is `send` or `discard` |
+| list_outbound_paused | recent instance administrator | Accounts whose outbound mail is paused (past the hourly limit or too many failures), with the held count |
+| resume_outbound_paused | recent instance administrator | Lift a pause: `held` is `send` or `discard` |
 | get_account_send_as | admin.accounts | The addresses an account was granted to send as. Its own address and its email groups need no grant and are not listed |
 | get_account_forwards | admin.accounts | The other accounts that get a copy of everything delivered to an account |
 | set_account_forwards | admin.accounts | Replace an account's local forwards. Each copy goes straight into the target's mailbox (no SMTP, the original fraud verdict, never forwarded again); targets must be other accounts here; an empty list stops forwarding |
@@ -184,8 +184,11 @@ The ops daemon (`mailrs-ops`) watches the other processes and keeps the alert st
 
 | Tool | Permission | Description |
 |------|-----------|-------------|
-| get_queue | admin.queue | List outbound delivery queue entries (sender, recipient, status, attempts) |
-| retry_queue_message | admin.queue | Retry a failed outbound message by queue ID |
+| get_queue | recent instance administrator | Number of pending outbound deliveries |
+| list_admin_queue | recent instance administrator | Active deliveries with envelope addresses and delivery metadata |
+| list_scheduled_outbound | recent instance administrator | Scheduled IDs and send times |
+| list_failed_outbound | recent instance administrator | Terminally failed delivery IDs |
+| retry_queue_message | recent instance administrator | Release a delivery waiting for its next attempt. A terminal failure retains its audit record and returns ok=false. |
 | reconcile_maildir | admin | Count mailboxes and message files in the maildir tree; read-only, no parameters |
 
 ### Greylist Local Lists (Phase 2)
@@ -358,7 +361,7 @@ Returns `{"id": "team@example.org"}`: an alias is identified by its source addre
 #### retry_queue_message
 ```json
 {
-  "id": 42
+  "id": "42"
 }
 ```
 

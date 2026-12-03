@@ -15,7 +15,6 @@ use rmcp::{tool, tool_router};
 use super::MailrsMcpService;
 use super::ok_result;
 use super::params::*;
-use mailrs_core_sidestate::families::outbound::PENDING_IDX;
 
 #[tool_router(router = tool_router_v1_read, vis = "pub")]
 impl MailrsMcpService {
@@ -445,18 +444,6 @@ impl MailrsMcpService {
             .collect();
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({ "signatures": items }).to_string(),
-        )]))
-    }
-
-    #[tool(description = "Outbound queue stats (pending count).")]
-    async fn get_queue(&self) -> Result<CallToolResult, McpError> {
-        let _user = self.require_user()?;
-        let pending = crate::handlers::kevy_util::with_kevy(|c| {
-            c.llen(PENDING_IDX).map_err(std::io::Error::from)
-        })
-        .map_err(|_| McpError::internal_error("queue read failed", None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::json!({ "pending": pending }).to_string(),
         )]))
     }
 

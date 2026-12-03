@@ -39,9 +39,21 @@ if not re.search(r'\.route\(\s*"/api/management/mcp",\s*post\(management::mcp::h
 print("method\tcredential_category\thandler_source\ttransport")
 for name, fields in sorted(methods.items()):
     print(name, *fields, "/mcp", sep="\t")
-for declaration in management.read_text().split("#[tool(")[1:]:
-    attr, _, body = declaration.partition(")]")
-    handler = re.match(r"\s*async fn (\w+)\(", body)
-    if not handler or re.search(r"\bname\s*=", attr):
-        raise SystemExit("unrecognized management tool declaration")
-    print(handler[1], "RecentInstanceAdmin", management.relative_to(root), "/api/management/mcp", sep="\t")
+service = management.read_text()
+registered = set(re.findall(r"Self::(\w+_router)\(\)", service))
+names = set()
+for source in [management, *sorted(management.with_suffix("").glob("*.rs"))]:
+    code = source.read_text()
+    router = re.search(r"#\[tool_router\(router = (\w+)", code)
+    if not router or router[1] not in registered:
+        raise SystemExit(f"unexpected management router in {source}")
+    registered.remove(router[1])
+    for declaration in code.split("#[tool(")[1:]:
+        attr, _, body = declaration.partition(")]")
+        handler = re.match(r"\s*async fn (\w+)\(", body)
+        if not handler or handler[1] in names or re.search(r"\bname\s*=", attr):
+            raise SystemExit(f"invalid management tool declaration in {source}")
+        names.add(handler[1])
+        print(handler[1], "RecentInstanceAdmin", source.relative_to(root), "/api/management/mcp", sep="\t")
+if registered:
+    raise SystemExit(f"unmatched management routers: {sorted(registered)}")

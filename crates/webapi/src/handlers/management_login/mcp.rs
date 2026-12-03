@@ -1,5 +1,7 @@
 //! Stateless MCP for a recently verified instance operator. Each JSON-RPC
 //! request passes the same cookie, origin and CSRF checks as a management write.
+mod queue;
+
 use super::mcp_ops_params::{
     OpsEndSilenceParams, OpsHistoryParams, OpsMaintenanceParams, OpsSilenceParams,
 };
@@ -45,7 +47,7 @@ fn ops_error(refusal: link::Refusal) -> ErrorData {
     }
 }
 
-#[tool_router]
+#[tool_router(router = audit_ops_router)]
 impl ManagementTools {
     #[tool(
         description = "List the target mailbox's conversation metadata. Body previews are omitted."
@@ -180,7 +182,13 @@ impl ManagementTools {
     }
 }
 
-#[tool_handler(router=Self::tool_router())]
+impl ManagementTools {
+    fn tools() -> rmcp::handler::server::router::tool::ToolRouter<Self> {
+        Self::audit_ops_router() + Self::queue_router()
+    }
+}
+
+#[tool_handler(router=Self::tools())]
 impl ServerHandler for ManagementTools {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(

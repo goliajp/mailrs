@@ -30,13 +30,14 @@ Use tools/list to discover the tools on each transport.
 **Aliases:** list_aliases_admin, add_alias, remove_alias
 **Email Groups:** list_email_groups, create_email_group, delete_email_group, get_email_group_members, add_email_group_member, remove_email_group_member
 **Webhooks:** list_webhooks, create_webhook, delete_webhook
-**Queue & Scheduling:** get_queue, list_admin_queue, retry_queue_message, list_failed_outbound, list_outbound_paused, resume_outbound_paused, list_own_scheduled, list_scheduled_outbound, cancel_scheduled, reschedule_scheduled
+**Mailbox scheduling:** list_own_scheduled, cancel_scheduled, reschedule_scheduled
 **Encryption:** list_own_encryption_keys, get_public_key_of, set_encryption_key, delete_encryption_key
 **Greylist:** list_greylist_local, greylist_local_add, greylist_local_remove
 **Mock mail (disposable test mailboxes):** mock_create_namespace, mock_list_namespaces, mock_delete_namespace, mock_new_address, mock_list_messages, mock_wait_for_message, mock_read_message, mock_delete_messages, mock_send
 **Audit & System:** get_audit_log, list_auth_events, get_system_config, set_system_config, reset_system_config, get_server_info, reconcile_maildir
-Use POST /api/management/mcp for mail audit and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
+Use POST /api/management/mcp for mail audit, delivery queue and ops daemon tools. Each request requires the signed-in instance administrator’s management cookie, matching Origin and X-Mailrs-Admin-CSRF header, and recent passkey authentication. Reading a thread also requires its X-Mailrs-Audit-Grant.
 
+**Management delivery queue:** get_queue, list_admin_queue, list_failed_outbound, list_scheduled_outbound, list_outbound_paused, resume_outbound_paused, retry_queue_message
 **Management mail audit:** audit_list_conversations, audit_read_thread
 **Management ops daemon:** get_ops_state, get_ops_history, set_ops_silence, end_ops_silence, set_ops_maintenance
 

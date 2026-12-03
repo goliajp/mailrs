@@ -17,8 +17,8 @@
 //!   3. per-user outbound control (cancel + reschedule scheduled)
 //!   4. self-introspection (my permissions + own scheduled)
 //!   5. encryption keys (own list + recipient public key)
-//!   6. admin queue (list_admin_queue + list_failed_outbound)
-//!   7. server info + retry_queue_message
+//!   6. queue tools moved to the instance management endpoint
+//!   7. server info
 //!   8. thread summary (get_thread_summary)
 //!   9. thread mutations (snooze/unsnooze/pin/unpin/dismiss)
 //!   10. dashboard metrics (get_inbox_metrics)
@@ -67,7 +67,6 @@ mod tools_v2_batch2;
 mod tools_v2_batch3;
 mod tools_v2_batch4;
 mod tools_v2_batch5;
-mod tools_v2_batch6;
 mod tools_v2_batch7;
 mod tools_v2_batch8;
 mod tools_v2_batch9;
@@ -107,7 +106,6 @@ impl MailrsMcpService {
             + Self::tool_router_v2_batch3()
             + Self::tool_router_v2_batch4()
             + Self::tool_router_v2_batch5()
-            + Self::tool_router_v2_batch6()
             + Self::tool_router_v2_batch7()
             + Self::tool_router_v2_batch8()
             + Self::tool_router_v2_batch9()
