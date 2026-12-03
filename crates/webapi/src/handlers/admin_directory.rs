@@ -301,13 +301,11 @@ pub async fn add_email_group_member(
     Path(id): Path<String>,
     Json(req): Json<AddMemberRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    let key = mailrs_core_sidestate::families::email_groups::members_key(&id);
+    let gid = id.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
     let addr = req.address;
-    let addr_c = addr.clone();
-    with_kevy(move |c| {
-        c.sadd(key.as_bytes(), &[addr_c.as_bytes()])?;
-        Ok(())
-    })?;
+    if !with_kevy(|c| mailrs_core_sidestate::families::email_groups::add_member(c, gid, &addr))? {
+        return Err(StatusCode::NOT_FOUND);
+    }
     super::audit::record(&actor, "email_group.member_add", &id, &addr);
     Ok(StatusCode::NO_CONTENT)
 }

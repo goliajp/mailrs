@@ -100,6 +100,15 @@ async fn groups_store_what_they_are_given_and_deletes_leave_nothing() {
     assert!((200..300).contains(&status), "delete: {status}");
     assert_eq!(members(id).await.1["items"], serde_json::json!([]));
 
+    let (status, _) = call(
+        Method::POST,
+        format!("/api/admin/email-groups/{id}/members"),
+        Some(serde_json::json!({"address":"late@example.test"})),
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert_eq!(members(id).await.1["items"], serde_json::json!([]));
+
     // a permission group reports itself not builtin and claims no domain:
     // nothing limits its permissions to one
     let (status, created) = call(

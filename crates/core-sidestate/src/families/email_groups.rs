@@ -106,6 +106,40 @@ pub fn set_shared(conn: &mut Connection, id: i64, shared: bool) -> std::io::Resu
     Ok(true)
 }
 
+/// Add a delivery address while the parent group still exists, including
+/// when deletion and membership changes arrive on different connections.
+pub fn add_member(conn: &mut Connection, id: i64, address: &str) -> std::io::Result<bool> {
+    let groups = GROUPS_KEY.as_bytes();
+    let field = id.to_string();
+    let key = members_key(id);
+    let members = [address.as_bytes()];
+    let valid = |bytes: Option<Vec<u8>>| bytes.and_then(|b| parse_row(id, &b)).is_some();
+    if let Connection::Embedded(store) = conn {
+        return store
+            .atomic_all_shards(|ctx| {
+                if !valid(ctx.hget(groups, field.as_bytes())?) {
+                    return Ok(false);
+                }
+                ctx.sadd(key.as_bytes(), &members)?;
+                Ok(true)
+            })
+            .map_err(std::io::Error::from);
+    }
+    conn.watch(&[groups])?;
+    let exists = conn.hget(groups, field.as_bytes()).map(valid);
+    if !matches!(exists, Ok(true)) {
+        conn.unwatch()?;
+        return Ok(exists?);
+    }
+    let mut tx = conn.multi()?;
+    tx.queue(&[b"SADD", key.as_bytes(), address.as_bytes()])?;
+    let mut replies = tx.exec_watched_typed()?.ok_or_else(|| {
+        std::io::Error::other("email groups changed while adding a member; retry")
+    })?;
+    replies.next_int()?;
+    Ok(true)
+}
+
 /// Whether `user` is, right now, a member of team inbox `id`: the group is
 /// shared and its member set names the address (ASCII case-insensitively).
 /// Read on every use, so a member taken out loses the team at once.
@@ -265,6 +299,14 @@ mod tests {
         assert_eq!(list(&mut conn).unwrap().len(), 1);
         assert!(!is_shared(&mut conn, 1).unwrap());
         assert!(!set_shared(&mut conn, 1, false).unwrap());
+        assert!(!add_member(&mut conn, 1, "unassigned@x.test").unwrap());
+        assert!(!add_member(&mut conn, 3, "unassigned@x.test").unwrap());
+        assert_eq!(
+            conn.exists(&[members_key(1).as_bytes(), members_key(3).as_bytes()])
+                .unwrap(),
+            0
+        );
+        assert!(add_member(&mut conn, 2, "second@x.test").unwrap());
         assert_eq!(
             conn.hget(GROUPS_KEY.as_bytes(), b"1").unwrap().unwrap(),
             bad

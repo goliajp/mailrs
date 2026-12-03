@@ -5096,6 +5096,12 @@
         "responses": {
           "204": {
             "description": "Member added; empty body"
+          },
+          "400": {
+            "description": "Invalid group ID"
+          },
+          "404": {
+            "description": "Group does not exist"
           }
         }
       }
