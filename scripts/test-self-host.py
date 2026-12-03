@@ -1576,16 +1576,18 @@ def check_owner_kit(stack, identity):
             raise RuntimeError("Owner kit failed to recover the founding identity")
 
 
-def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False):
+def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, check_android=False, check_browser=False, upgrade_pg_core=None, check_reports=False, check_ranges=False, expected_commit=None, check_tls_renewal=False, check_calendar=False, verify_forwards=False, release_version=None, recovery_messages=0, check_dav_upgrade=False, check_fraud=False, check_subscriptions=False, check_pop3=False, check_custom_folder=False, check_web_mail=False, check_hierarchy=False, check_rename=False, check_delete=False, check_drafts=False, check_invites=False, check_cold_index=False, source_layout=None, pull_target_layout=False, check_management=False, source_commit=None):
     password = secrets.token_urlsafe(32)
     tls = ssl.create_default_context(cafile=str(stack.install / "ca.pem"))
-    if expected_commit:
+    if expected_commit or source_commit:
         ops_token = secrets.token_hex(32)
         # Only the disposable test core receives the verifier.
         override = stack.install / "build-check.yml"
         digest = hashlib.sha256(ops_token.encode()).hexdigest()
         override.write_text(f'services:\n  core:\n    environment:\n      MAILRS_OPS_TOKEN_SHA256: "{digest}"\n')
         stack.env["COMPOSE_FILE"] += ":build-check.yml"
+        if source_commit:
+            restored.env["COMPOSE_FILE"] += ":build-check.yml"
     if verify_forwards and not upgrade_to:
         # Exercise the alternative mounted-key setting through signing and recovery.
         override = stack.install / "signing.yml"
@@ -1605,6 +1607,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     if expected_commit and not upgrade_to:
         verify_release_build(stack, expected_commit, ops_token, release_version)
         check_app_password(stack, tls)
+    if source_commit:
+        verify_release_build(stack, source_commit, ops_token)
     initial_schema = pg_schema_version(stack) if upgrade_pg_core else None
     pg_core_was_root = upgrade_pg_core and stack.compose(
         "exec", "-T", "core", "id", "-u", capture_output=True, text=True,
@@ -1915,6 +1919,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
     volume_backup(restored, "restore", backup, expected_domain="example.test", expected_project=stack.project)
     volumes_restored = time.monotonic()
     restored.start()
+    if source_commit:
+        verify_release_build(restored, source_commit, ops_token)
     verify_recovered_project(restored)
     backup_draft_fields = WEB_FIELDS if upgrade_to else NATIVE_FIELDS
     if saved_draft:
@@ -2026,6 +2032,7 @@ def main():
     parser.add_argument("--pg-core-image", help="exercise the PostgreSQL 18 self-host configuration")
     parser.add_argument("--kit-backend", choices=("kevy", "postgres"), help="install an unpacked release with its bundled image digests")
     parser.add_argument("--upgrade-pg-core-image", help="SQL core image to use for the upgraded installation")
+    parser.add_argument("--expect-source-commit", help="verify both running services before upgrade and again after rollback")
     parser.add_argument("--source-layout", type=Path, metavar="DIR",
                         help="use the original kit’s deploy/self-host directory for the source and rollback")
     parser.add_argument("--upgrade-to", metavar="VERSION", help="upgrade in place before restoring the original release")
@@ -2057,6 +2064,8 @@ def main():
     parser.add_argument("--check-ios", action="store_true", help="sign in and send from the local iPhone simulator")
     parser.add_argument("--pull", action="store_true", help="pull the images for the exercise")
     args = parser.parse_args()
+    if args.expect_source_commit is not None and (not args.upgrade_to or not re.fullmatch(r"[0-9a-f]{40}", args.expect_source_commit)):
+        parser.error("--expect-source-commit requires an upgrade and a full source commit")
     if args.source_layout and (not args.upgrade_to or args.kit_backend):
         parser.error("--source-layout requires an explicit source version and --upgrade-to")
     if args.check_dav_upgrade and not args.upgrade_to:
@@ -2146,7 +2155,7 @@ def main():
                 if args.upgrade_pg_core_image and not args.source_layout:
                     run(["docker", "pull", args.upgrade_pg_core_image])
             exercise(stack, restored, backup, args.upgrade_to, check_admin, args.check_ios, args.check_android,
-                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull), check_management=args.check_management)
+                     args.check_browser, args.upgrade_pg_core_image, args.check_reports, args.check_imap_ranges, args.expect_release_commit, args.check_tls_renewal, args.check_dav, args.check_forwarding, args.expect_release_version, args.recovery_messages, args.check_dav_upgrade, args.check_fraud_rescan, args.check_imap_subscriptions, args.check_pop3, args.check_imap_folder, check_web_mail=args.check_web_mail, check_hierarchy=args.check_imap_hierarchy or args.check_imap_rename or args.check_imap_delete, check_rename=args.check_imap_rename or args.check_imap_delete, check_delete=args.check_imap_delete, check_drafts=args.check_drafts, check_invites=args.check_invite_reply, check_cold_index=args.kit_backend == "kevy" and not args.upgrade_to, source_layout=args.source_layout, pull_target_layout=bool(args.source_layout and args.pull), check_management=args.check_management, source_commit=args.expect_source_commit)
         except Exception:
             stack.report_failure()
             restored.report_failure()

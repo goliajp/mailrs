@@ -596,8 +596,10 @@ jobs:
             cd "$old_dir"
             sha256sum "$old_kit.tar.gz" | cmp - "$old_kit.tar.gz.sha256"
             tar -xzf "$old_kit.tar.gz" "$old_kit/deploy/kevy.toml" \
-              "$old_kit/deploy/self-host/"{compose.yml,compose.pg.yml}
+              "$old_kit/deploy/self-host/"{compose.yml,compose.pg.yml,VERSION,COMMIT,release-images.txt}
           )
+          previous_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$PREVIOUS" --jq .sha)
+          export PREVIOUS_COMMIT="$previous_commit"
           export OLD_LAYOUT="$old_dir/$old_kit/deploy/self-host"
           cd "$kit"
           "$RUNNER_TEMP/mailrs-check/bin/python" - <<'PYTHON'
@@ -608,14 +610,21 @@ jobs:
           previous = os.environ["PREVIOUS"]
           old_layout = Path(os.environ["OLD_LAYOUT"])
           old_list = Path(os.environ["RUNNER_TEMP"]) / "previous-release" / f"mailrs-images-{previous}.txt"
+          if (old_layout / "VERSION").read_text().strip() != previous:
+              sys.exit("Previous installation kit version differs from its release tag")
           old_app, old_pg = read_images(old_list.read_text(), previous)
+          if read_images((old_layout / "release-images.txt").read_text(), previous) != (old_app, old_pg):
+              sys.exit("Previous installation kit and published image list disagree")
+          old_commit = (old_layout / "COMMIT").read_text().strip()
+          if old_commit != os.environ["PREVIOUS_COMMIT"]:
+              sys.exit("Previous installation kit commit differs from its release tag")
           version = (install / "VERSION").read_text().strip()
           new_app, new_pg = read_images((install / "release-images.txt").read_text(), version)
           commit = (install / "COMMIT").read_text().strip()
           if commit != os.environ["GITHUB_SHA"]:
               sys.exit("The upgrade target differs from the release commit")
           command = [sys.executable, "scripts/test-self-host.py", old_app, "--source-layout", str(old_layout), "--upgrade-to", new_app,
-                     "--pull", "--check-admin", "--check-drafts", "--check-imap-ranges", "--recovery-messages", "4",
+                     "--pull", "--expect-source-commit", old_commit, "--check-admin", "--check-drafts", "--check-imap-ranges", "--recovery-messages", "4",
                      "--expect-release-version", version, "--expect-release-commit", commit]
           if os.environ["BACKEND"] == "postgres":
               command.extend(["--pg-core-image", old_pg, "--upgrade-pg-core-image", new_pg])
