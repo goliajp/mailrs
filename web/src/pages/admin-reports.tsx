@@ -1,7 +1,7 @@
 import type { WirePendingReport } from '@/wire/schemas/report'
 
 import { toast } from '@goliapkg/gds'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 import {
   AdminEmptyState,
@@ -41,16 +41,14 @@ export function AdminReports() {
   })
   const items = data ?? EMPTY
   const reload = () => void refetch()
-  const decide = async (id: string, confirm: boolean) => {
-    try {
-      const o = await waitFor(confirm, id)
-      toast.success(decidedText(confirm, o.taken_back, t))
-    } catch {
-      toast.error(t('admin.reports.failed'))
-    } finally {
-      reload()
-    }
-  }
+  const decision = useMutation({
+    mutationFn: ({ confirm, id }: { confirm: boolean; id: string }) => waitFor(confirm, id),
+    onError: () => toast.error(t('admin.reports.failed')),
+    onSettled: () => refetch(),
+    onSuccess: (outcome) => {
+      toast.success(decidedText(outcome.state === 'taken_back', outcome.taken_back, t))
+    },
+  })
   return (
     <AdminPageShell subtitle={t('admin.reports.description')} title={t('admin.reports.title')}>
       {isPending && <AdminTableSkeleton cols={3} />}
@@ -91,14 +89,16 @@ export function AdminReports() {
             </ul>
             <div className="mt-2 flex gap-2">
               <ActionButton
-                onClick={() => void decide(r.outcome.report_id, true)}
+                disabled={decision.isPending}
+                onClick={() => decision.mutate({ confirm: true, id: r.outcome.report_id })}
                 type="button"
                 variant="danger"
               >
                 {t('admin.reports.confirm')}
               </ActionButton>
               <ActionButton
-                onClick={() => void decide(r.outcome.report_id, false)}
+                disabled={decision.isPending}
+                onClick={() => decision.mutate({ confirm: false, id: r.outcome.report_id })}
                 type="button"
                 variant="outline"
               >

@@ -1357,17 +1357,16 @@ then looks for the other copies of the same template from the last thirty
 days: bodies whose SimHash
 (names, numbers and link paths removed) is at most three bits apart **and**
 that share a link domain, an attachment or the sender domain. It takes them
-back into Review only with a ground — a super administrator reported it,
-two different people reported it within a day (an account and the account
-it forwards to are one person), or the message hits a hold-level fraud
+back into Review only with a ground — two different people reported it
+within a day (an account and the account it forwards to are one person), or the message hits a hold-level fraud
 rule in force — judged again when it is reported, with the rules running
 now, so a rule since removed, put in shadow or made to only score does not
 count; the answer names the rule in `hold_rule` and the rule set's version
 in `rules_version` (both null otherwise) — and only when nothing says to
 wait: more than 20 inboxes,
 a sender domain first seen more than 90 days ago, or a sender on the
-operator's allow list. Otherwise the copies wait for a super administrator,
-who confirms (after a recent password confirmation) or dismisses. Nothing
+operator's allow list. Otherwise an instance administrator reviews the pending
+copies. Both decisions require recent passkey verification. Nothing
 is deleted; a take-back is one batch in `/api/admin/rejudge/batches` that
 can be put back whole, and each reader whose copy was taken sees a line
 where it was, gets the `mail.held` webhook with `reason: "reported"`, and a
@@ -1379,8 +1378,8 @@ the same way, one batch per piece of information. One batch holds at most
 50 conversations on its own (the operator sets `MAILRS_REJUDGE_HOLD_CAP`).
 A batch that would hold more holds nothing and is listed in
 `/api/admin/rejudge/batches` with `pending: true`, `would_hold` and
-`rules`, until a super administrator, after a recent password
-confirmation, confirms it (`POST
+`rules`, until an instance administrator with recent passkey
+verification confirms it (`POST
 /api/admin/rejudge/batches/{observation}/confirm`, which holds the
 conversations it recorded that may still be held) or discards it (`POST
 …/discard`, which holds nothing). A discarded batch cannot be put back
@@ -1408,13 +1407,12 @@ curl -X POST https://mail.example.org/api/messages/{message_id}/report \
 curl https://mail.example.org/api/reports/{report_id} \
   -H "Authorization: Bearer <token>"
 
-# super administrator: what waits, then confirm or dismiss
-curl https://mail.example.org/api/admin/reports/pending \
-  -H "Authorization: Bearer <session>"
+# Review using an instance management session
+curl https://mail.example.org/api/admin/reports/pending -b "$ADMIN_COOKIE_JAR"
+# Use confirm or dismiss. The CSRF token comes from GET /api/management/session.
 curl -X POST https://mail.example.org/api/admin/reports/{report_id}/confirm \
-  -H "Authorization: Bearer <session>"
-curl -X POST https://mail.example.org/api/admin/reports/{report_id}/dismiss \
-  -H "Authorization: Bearer <session>"
+  -b "$ADMIN_COOKIE_JAR" -H "Origin: https://mail.example.org" \
+  -H "X-Mailrs-Admin-CSRF: $ADMIN_CSRF"
 ```
 
 ### Server Status

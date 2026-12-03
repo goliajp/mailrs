@@ -18213,7 +18213,7 @@
     "/api/messages/{message_id}/report": {
       "post": {
         "operationId": "reportScam",
-        "summary": "Report a message as a scam. The reader's copy is held at once; the other copies of the same template from the last thirty days are taken back into Review when the report has a ground (a super administrator's report, two different people within a day, or a hold-level rule in force), else they wait for an administrator",
+        "summary": "Report a message as a scam. The reader's copy is held at once; the other copies of the same template from the last thirty days are taken back into Review when the report has a ground (two different people within a day or a hold-level rule in force), else they wait for an administrator",
         "tags": [
           "Mail"
         ],
@@ -18284,7 +18284,7 @@
     "/api/admin/reports/pending": {
       "get": {
         "operationId": "listPendingReports",
-        "summary": "Reports whose other copies wait for an administrator, oldest first, with the reported message's subject, sender, sender domain and up to ten copies. Super administrators only",
+        "summary": "Reports whose other copies wait for an administrator, oldest first, with the reported message's subject, sender, sender domain and up to ten copies",
         "tags": [
           "Admin"
         ],
@@ -18308,15 +18308,24 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "description": "Requires an instance management session.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/reports/{report_id}/confirm": {
       "post": {
         "operationId": "confirmReport",
-        "summary": "Take a waiting report's copies back into Review, as one batch an administrator can put back whole. Super administrators only, after a recent password confirmation",
+        "summary": "Take a waiting report's copies back into Review, as one batch an administrator can put back whole",
         "tags": [
           "Admin"
         ],
@@ -18324,6 +18333,14 @@
           {
             "name": "report_id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -18342,18 +18359,27 @@
             }
           },
           "403": {
-            "description": "Not a super administrator, or `confirm_required`"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "404": {
             "description": "No such report"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "description": "Requires recent management passkey verification, the configured management Origin and the session CSRF token.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/reports/{report_id}/dismiss": {
       "post": {
         "operationId": "dismissReport",
-        "summary": "Leave a waiting report's copies where they are. Super administrators only",
+        "summary": "Leave a waiting report's copies where they are",
         "tags": [
           "Admin"
         ],
@@ -18361,6 +18387,14 @@
           {
             "name": "report_id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Mailrs-Admin-CSRF",
+            "in": "header",
             "required": true,
             "schema": {
               "type": "string"
@@ -18379,12 +18413,21 @@
             }
           },
           "403": {
-            "description": "Not a super administrator"
+            "description": "Scope, recent authentication, origin or CSRF proof refused"
           },
           "404": {
             "description": "No such report"
+          },
+          "401": {
+            "description": "Independent management session required"
           }
-        }
+        },
+        "description": "Requires recent management passkey verification, the configured management Origin and the session CSRF token.",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/mail/draft-attachments": {

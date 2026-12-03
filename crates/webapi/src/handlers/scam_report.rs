@@ -2,12 +2,11 @@
 //!
 //! - `POST /api/messages/{message_id}/report` — hold the reader's copy now;
 //!   the other copies of the same template are taken back into Review, or
-//!   wait for an administrator. A super administrator's report is a ground
-//!   on its own.
+//!   wait for an instance administrator.
 //! - `GET /api/reports/{report_id}` — what came of the reader's own report
 //! - `GET /api/admin/reports/pending` — reports whose copies wait
 //! - `POST /api/admin/reports/{report_id}/confirm` — take them back (recent
-//!   password confirmation)
+//!   management passkey verification)
 //! - `POST /api/admin/reports/{report_id}/dismiss` — leave them
 
 use std::sync::Arc;
@@ -20,6 +19,7 @@ use mailrs_core_api::method::report::{PendingReportsResponse, ReportOutcomeWire}
 use crate::WebState;
 use crate::handlers::admin::map_err;
 use crate::handlers::conversations::AuthedUser;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 /// POST /api/messages/{message_id}/report
 pub async fn report(
@@ -27,12 +27,9 @@ pub async fn report(
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     Path(message_id): Path<String>,
 ) -> Result<Json<ReportOutcomeWire>, StatusCode> {
-    let administrator = crate::handlers::kevy_util::require_super(&state, &user)
-        .await
-        .is_ok();
     let outcome = state
         .core
-        .report_message(&user, &message_id, administrator)
+        .report_message(&user, &message_id, false)
         .await
         .map_err(map_err)?;
     Ok(Json(outcome))
@@ -62,14 +59,14 @@ pub async fn pending(
 
 /// POST /api/admin/reports/{report_id}/confirm
 pub async fn confirm(
-    _: crate::session::confirm::Confirmed,
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(report_id): Path<String>,
 ) -> Result<Json<ReportOutcomeWire>, StatusCode> {
+    audit::record_required(&operator.id, "report.confirm.requested", &report_id, "")?;
     let outcome = state
         .core
-        .confirm_report(&report_id, &actor)
+        .confirm_report(&report_id, &operator.id)
         .await
         .map_err(map_err)?;
     Ok(Json(outcome))
@@ -78,12 +75,13 @@ pub async fn confirm(
 /// POST /api/admin/reports/{report_id}/dismiss
 pub async fn dismiss(
     State(state): State<Arc<WebState>>,
-    Extension(AuthedUser(actor)): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     Path(report_id): Path<String>,
 ) -> Result<Json<ReportOutcomeWire>, StatusCode> {
+    audit::record_required(&operator.id, "report.dismiss.requested", &report_id, "")?;
     let outcome = state
         .core
-        .dismiss_report(&report_id, &actor)
+        .dismiss_report(&report_id, &operator.id)
         .await
         .map_err(map_err)?;
     Ok(Json(outcome))

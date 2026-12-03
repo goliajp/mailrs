@@ -879,6 +879,7 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
         "/api/admin/rbl-status",
         "/api/admin/reputation",
         "/api/admin/spam-feedback-stats",
+        "/api/admin/reports/pending",
         "/api/admin/dmarc/reports",
         "/api/admin/dmarc/sources?domain=east.test",
         "/api/admin/fraud/rules/burner-domain-outreach/triggers?days=1",
@@ -889,7 +890,12 @@ async fn delegated_access(live: &live::Live, origin: &str, owner_cookie: &str) {
     }
     let observations = "/api/admin/screening/observations";
     assert_eq!(get(observations, &cookie).await.unwrap().status(), 403);
-    for path in [observations, "/api/admin/screening/hashes"] {
+    for path in [
+        observations,
+        "/api/admin/screening/hashes",
+        "/api/admin/reports/sample/confirm",
+        "/api/admin/reports/sample/dismiss",
+    ] {
         assert_eq!(
             post(path, &cookie, csrf, json!({})).await.unwrap().status(),
             403

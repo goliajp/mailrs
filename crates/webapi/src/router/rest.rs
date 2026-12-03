@@ -92,7 +92,7 @@ pub(super) fn dav_routes() -> axum::Router<Arc<WebState>> {
 /// The admin surface, behind `admin_middleware`.
 pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
     use crate::handlers;
-    use axum::routing::{get, post};
+    use axum::routing::get;
 
     axum::Router::new()
         .merge(directory::directory_routes())
@@ -103,18 +103,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/ownerless-threads/{thread_id}",
             axum::routing::delete(handlers::admin_ownerless::delete),
-        )
-        .route(
-            "/api/admin/reports/pending",
-            get(handlers::scam_report::pending),
-        )
-        .route(
-            "/api/admin/reports/{report_id}/confirm",
-            post(handlers::scam_report::confirm),
-        )
-        .route(
-            "/api/admin/reports/{report_id}/dismiss",
-            post(handlers::scam_report::dismiss),
         )
         .route(
             "/api/reset-codes/{address}",
@@ -468,6 +456,18 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/password-clear",
             post(handlers::admin_password_clear::clear),
+        )
+        .route(
+            "/api/admin/reports/pending",
+            get(handlers::scam_report::pending),
+        )
+        .route(
+            "/api/admin/reports/{report_id}/confirm",
+            post(handlers::scam_report::confirm),
+        )
+        .route(
+            "/api/admin/reports/{report_id}/dismiss",
+            post(handlers::scam_report::dismiss),
         )
         .route_layer(from_fn(management::instance_only));
     axum::Router::new()

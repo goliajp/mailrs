@@ -47,6 +47,7 @@ export const managementPages = [
   '/admin/system-config',
   '/admin/screening',
   '/admin/recall-batches',
+  '/admin/reports',
   '/admin/dmarc',
   '/admin/passkeys',
   '/admin/password-clear',

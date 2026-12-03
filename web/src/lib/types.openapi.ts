@@ -8167,7 +8167,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Report a message as a scam. The reader's copy is held at once; the other copies of the same template from the last thirty days are taken back into Review when the report has a ground (a super administrator's report, two different people within a day, or a hold-level rule in force), else they wait for an administrator */
+        /** Report a message as a scam. The reader's copy is held at once; the other copies of the same template from the last thirty days are taken back into Review when the report has a ground (two different people within a day or a hold-level rule in force), else they wait for an administrator */
         post: operations["reportScam"];
         delete?: never;
         options?: never;
@@ -8199,7 +8199,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reports whose other copies wait for an administrator, oldest first, with the reported message's subject, sender, sender domain and up to ten copies. Super administrators only */
+        /**
+         * Reports whose other copies wait for an administrator, oldest first, with the reported message's subject, sender, sender domain and up to ten copies
+         * @description Requires an instance management session.
+         */
         get: operations["listPendingReports"];
         put?: never;
         post?: never;
@@ -8218,7 +8221,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a waiting report's copies back into Review, as one batch an administrator can put back whole. Super administrators only, after a recent password confirmation */
+        /**
+         * Take a waiting report's copies back into Review, as one batch an administrator can put back whole
+         * @description Requires recent management passkey verification, the configured management Origin and the session CSRF token.
+         */
         post: operations["confirmReport"];
         delete?: never;
         options?: never;
@@ -8235,7 +8241,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Leave a waiting report's copies where they are. Super administrators only */
+        /**
+         * Leave a waiting report's copies where they are
+         * @description Requires recent management passkey verification, the configured management Origin and the session CSRF token.
+         */
         post: operations["dismissReport"];
         delete?: never;
         options?: never;
@@ -21659,7 +21668,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21671,7 +21687,9 @@ export interface operations {
     confirmReport: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 report_id: string;
             };
@@ -21688,7 +21706,14 @@ export interface operations {
                     "application/json": components["schemas"]["ReportOutcome"];
                 };
             };
-            /** @description Not a super administrator, or `confirm_required` */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21707,7 +21732,9 @@ export interface operations {
     dismissReport: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Mailrs-Admin-CSRF": string;
+            };
             path: {
                 report_id: string;
             };
@@ -21724,7 +21751,14 @@ export interface operations {
                     "application/json": components["schemas"]["ReportOutcome"];
                 };
             };
-            /** @description Not a super administrator */
+            /** @description Independent management session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Scope, recent authentication, origin or CSRF proof refused */
             403: {
                 headers: {
                     [name: string]: unknown;

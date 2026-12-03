@@ -15,7 +15,6 @@ export const PAGE_NEED: Record<string, Need> = {
   '/admin/groups': 'admin.groups',
   '/admin/mail-audit': 'super',
   '/admin/mock': 'admin.system_config',
-  '/admin/reports': 'super',
 }
 
 type Who = Pick<AuthInfo, 'is_admin' | 'is_super' | 'permissions'>
