@@ -10,10 +10,12 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
-def request(stack, path, headers, method="GET", data=None):
+def request(stack, path, headers, method="GET", data=None, *, response_headers=None):
     origin = f"http://127.0.0.1:{stack.port('web', 3100)}"
     body = None if data is None else json.dumps(data).encode()
     with urlopen(Request(origin + path, body, headers, method=method), timeout=15) as response:
+        if response_headers is not None:
+            response_headers.update((k.lower(), v) for k, v in response.headers.items())
         raw = response.read()
         return json.loads(raw) if raw else None
 
@@ -74,13 +76,25 @@ def signed_alias(stack, headers, token, password, mailbox, service):
     request(stack, management_path, headers, "PUT", {"send_as": [*original["send_as"], sender]})
     request(stack, "/api/auth/confirm", owner, "POST", {"password": password})
     path = "/api/auth/service-grants/" + str(uuid.uuid4())
-    request(stack, path, owner, "PUT", {"service_id": service, "actions": ["send_mail"],
+    consent = request(stack, path, owner, "PUT", {"service_id": service, "actions": ["send_mail"],
             "send_as": [sender], "expires_at": int(time.time()) + 600})
-    secret = request(stack, path + "/credential", owner, "POST", {})["secret"]
+    credential = request(stack, path + "/credential", owner, "POST", {})
+    secret = credential["secret"]
     parent = "<" + str(uuid.uuid4()) + "@sender.example.test>"
     mail = {"from": "Ada <" + sender + ">", "to": [recipient], "subject": "Service sender rehearsal",
             "in_reply_to": parent, "body": "Sent by Ada."}
-    result = request(stack, "/api/mail/send", bearer(secret), "POST", mail)
+    receipt_headers = {}
+    result = request(stack, "/api/mail/send", bearer(secret), "POST", mail, response_headers=receipt_headers)
+    request_id = uuid.UUID(receipt_headers["x-request-id"])
+    rows = request(stack, "/api/admin/audit-log?action=mail.send.service&actor=" + service, headers)["items"]
+    matching = [row for row in rows if row["target"] == result["message_id"]]
+    if len(matching) != 1 or request_id.version != 4:
+        raise RuntimeError("Could not correlate the service receipt with a unique audit record")
+    detail = json.loads(matching[0]["detail"])
+    expected = {"request_id": str(request_id), "credential_id": credential["credential_id"],
+                "grant_id": consent["id"], "mailbox_id": consent["owner"]["mailbox_id"], "from": mail["from"]}
+    if any(detail.get(field) != value for field, value in expected.items()):
+        raise RuntimeError("Service receipt and sender authorization differ from the installation audit")
     raw = peer_message(stack, "MessageID", result["message_id"].strip("<>"))
     received = BytesParser(policy=policy.default).parsebytes(raw)
     authors = received["From"].addresses
