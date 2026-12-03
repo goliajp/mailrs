@@ -339,6 +339,8 @@
     <string name="widget_nothing_unread">Nothing unread.</string>
     <string name="widget_sign_in">Sign in to Mailrs</string>
     <string name="error_login_shape">The server\'s answer to login was not what this app expects.</string>
+    <string name="signin_verification">Sign-in verification code</string>
+    <string name="signin_administrator_hint">Enter your authenticator or recovery code, or ask your administrator for a sign-in code.</string>
     <string name="management_console">Management console</string>
     <string name="error_management_signin">Sign in to the management console to continue.</string>
     <string name="error_signed_out">Signed out — the server rejected this session.</string>

@@ -36,6 +36,7 @@ data class UiState(
     val error: String? = null,
     /** The server asked for a TOTP code; sign-in shows the field for it. */
     val needsTotp: Boolean = false,
+    val administratorChallenge: Boolean = false,
     val conversations: List<Wire.Conversation> = emptyList(),
     /** The thread being read, or null for the list. */
     val open: Wire.Conversation? = null,

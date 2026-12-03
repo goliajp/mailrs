@@ -36,11 +36,12 @@ object Wire {
         val password: String,
         /** Absent rather than empty: the server reads an empty code as a wrong one. */
         @SerialName("totp_code") val totpCode: String? = null,
+        @SerialName("admin_code") val adminCode: String? = null,
     )
 
     /** The 200 the handler sends instead of a token while a TOTP code is missing. */
     @Serializable
-    data class TotpChallenge(@SerialName("requires_totp") val requiresTotp: Boolean)
+    data class TotpChallenge(@SerialName("requires_totp") val requiresTotp: Boolean, val factor: String? = null)
 
     @Serializable
     data class LoginResponse(val token: String)

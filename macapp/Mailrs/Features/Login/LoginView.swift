@@ -19,7 +19,7 @@ struct LoginView: View {
                     switch model.stage {
                     case .credentials:
                         credentialsForm
-                    case .totp:
+                    case .totp, .administrator:
                         totpForm
                     }
 
@@ -32,7 +32,7 @@ struct LoginView: View {
 
                     submitButton
 
-                    if model.stage == .totp {
+                    if model.stage != .credentials {
                         Button("返回重新输入密码") {
                             model.backToCredentials()
                         }
@@ -93,14 +93,14 @@ struct LoginView: View {
     private var totpForm: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("两步验证").font(.headline)
-            Text("请输入验证器应用中的 6 位数字")
+            Text(model.stage == .administrator ? "请输入验证器或恢复码；如果没有验证器，请向管理员索取本次登录验证码。" : "请输入验证器或恢复码")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextField("123456", text: $model.totpCode)
                 .textFieldStyle(.roundedBorder)
                 .focused($focusedField, equals: .totp)
                 #if os(iOS)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapable)
                 .textContentType(.oneTimeCode)
                 #endif
                 .submitLabel(.go)
@@ -117,7 +117,7 @@ struct LoginView: View {
                 if model.isSubmitting {
                     ProgressView().controlSize(.small)
                 }
-                Text(model.stage == .totp ? "验证" : "登录")
+                Text(model.stage != .credentials ? "验证" : "登录")
                     .fontWeight(.semibold)
             }
             .frame(maxWidth: .infinity)

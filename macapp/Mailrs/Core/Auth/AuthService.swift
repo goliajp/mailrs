@@ -3,12 +3,12 @@ import Foundation
 struct AuthService {
     let api: ApiClient
 
-    func login(address: String, password: String, totpCode: String?) async throws -> LoginOutcome {
-        let req = LoginRequest(address: address, password: password, totp_code: totpCode)
+    func login(address: String, password: String, totpCode: String?, adminCode: String? = nil) async throws -> LoginOutcome {
+        let req = LoginRequest(address: address, password: password, totp_code: totpCode, admin_code: adminCode)
         let res: LoginResponseDTO = try await api.post("/api/auth/login", body: req)
 
         if res.requires_totp == true {
-            return .totpRequired
+            return res.factor == "administrator" ? .administratorCodeRequired : .totpRequired
         }
 
         guard let token = res.token,

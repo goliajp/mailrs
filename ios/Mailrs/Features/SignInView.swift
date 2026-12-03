@@ -43,6 +43,7 @@ struct SignInView: View {
     private var submittedTotp: String? {
         guard session.needsTotp else { return nil }
         let code = totpCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if session.administratorChallenge { return code.isEmpty || code.count > 32 ? nil : code }
         switch code.count {
         case 6 where code.allSatisfy({ $0.isASCII && $0.isNumber }):
             return code
@@ -107,11 +108,13 @@ struct SignInView: View {
                             .textContentType(.password)
                     }
                     if session.needsTotp {
-                        TextField("Authenticator or recovery code", text: $totpCode)
+                        TextField(session.administratorChallenge ? "Sign-in verification code" : "Authenticator or recovery code", text: $totpCode)
                             .textContentType(.oneTimeCode)
                             .neverCapitalised()
                             .autocorrectionDisabled()
-                        if !totpCode.isEmpty && submittedTotp == nil {
+                        if session.administratorChallenge {
+                            Text("Enter your authenticator or recovery code, or ask your administrator for a sign-in code.").font(.footnote)
+                        } else if !totpCode.isEmpty && submittedTotp == nil {
                             Text("Enter a six-digit authenticator code or an eight-character recovery code")
                                 .font(.footnote)
                                 .accessibilityIdentifier("sign-in-code-hint")

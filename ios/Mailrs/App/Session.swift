@@ -120,7 +120,8 @@ final class Session {
         return searchResults
     }
 
-    var needsTotp = false
+    var administratorChallenge = false
+    var needsTotp = false { didSet { if !needsTotp { administratorChallenge = false } } }
     /// Whom to ask for a reset code, after a sign-in to an account whose
     /// password was cleared; nil when nothing said so.
     var resetContact: MailrsError.Contact?
@@ -263,7 +264,8 @@ final class Session {
         let client = MailrsClient(baseURL: server)
         do {
             let login = try await client.logIn(
-                address: address, password: password, totpCode: totpCode
+                address: address, password: password, totpCode: administratorChallenge ? nil : totpCode,
+                adminCode: administratorChallenge ? totpCode : nil
             )
             cache.clear()
             await adopt(client)
@@ -286,7 +288,12 @@ final class Session {
             // sign-in, so a phone that stays logged in would never
             // register for push at all.
             PushRegistrar.requestAuthorization()
+        } catch MailrsError.needsAdministratorCode {
+            administratorChallenge = true
+            needsTotp = true
+            state = totpCode == nil ? .signedOut : .failed(MailrsError.needsAdministratorCode.localizedDescription)
         } catch MailrsError.needsTotp {
+            administratorChallenge = false
             needsTotp = true
             state = .signedOut
         } catch MailrsError.invalidSignInCode {

@@ -35,6 +35,15 @@ def answer(handler):
         handler.send_header("Connection", "close")
         handler.end_headers()
         return
+    if body["address"] == "approval@example.test":
+        if "admin_code" not in body:
+            handler._send({"requires_totp": True, "factor": "administrator"})
+        elif body["admin_code"] == "AB23CD45EF" and "totp_code" not in body:
+            handler._send({"address": body["address"], "display_name": "Reader",
+                           "permissions": [], "token": "stub-token"})
+        else:
+            handler._send({}, status=401)
+        return
     if body["address"] != TOTP_ADDRESS:
         handler._send({"address": "me@golia.jp", "display_name": "Me",
                        "permissions": [], "token": "stub-token"})

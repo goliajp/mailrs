@@ -102,11 +102,11 @@ class MailrsClient(private val store: TokenStore) {
     }
 
     /** Where a login stopped: signed in, or waiting for a TOTP code. */
-    enum class LoginStep { SignedIn, NeedsCode }
+    enum class LoginStep { SignedIn, NeedsCode, NeedsAdministratorCode }
 
-    suspend fun login(server: String, username: String, password: String, totpCode: String? = null): Outcome<LoginStep> {
+    suspend fun login(server: String, username: String, password: String, totpCode: String? = null, adminCode: String? = null): Outcome<LoginStep> {
         val base = baseUrlOverride ?: normalise(server)
-        val request = Wire.LoginRequest(username, password, totpCode)
+        val request = Wire.LoginRequest(username, password, totpCode, adminCode)
         val body = json.encodeToString(Wire.LoginRequest.serializer(), request)
         val r = postPublic("$base/api/auth/login", body)
         if (r is Outcome.Err) return r
@@ -114,7 +114,10 @@ class MailrsClient(private val store: TokenStore) {
         // The challenge is a 200 with another body, so it is ruled out
         // before the token decode, or "enter your code" reads as a bad shape.
         val challenge = runCatching { json.decodeFromString(Wire.TotpChallenge.serializer(), text) }
-        if (challenge.getOrNull()?.requiresTotp == true) return Outcome.Ok(LoginStep.NeedsCode)
+        val factor = challenge.getOrNull()
+        if (factor?.requiresTotp == true) {
+            return Outcome.Ok(if (factor.factor == "administrator") LoginStep.NeedsAdministratorCode else LoginStep.NeedsCode)
+        }
         return runCatching { json.decodeFromString(Wire.LoginResponse.serializer(), text) }.fold(
             onSuccess = {
                 val s = TokenStore.Session(base, it.token, username)

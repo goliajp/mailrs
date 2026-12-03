@@ -65,6 +65,22 @@ struct ApiClientTests {
         #expect(account.token == "fixture")
     }
 
+    @Test("recognizes the administrator sign-in challenge and encodes its proof separately")
+    func administratorChallenge() async throws {
+        let body = Data(#"{"requires_totp":true,"factor":"administrator"}"#.utf8)
+        let (session, provider) = Self.makeSession(recorder: RequestRecorder(), response: (body, 200))
+        let api = ApiClient(baseURL: URL(string: "https://example.test")!, session: session, tokenProvider: provider)
+        let result = try await AuthService(api: api).login(address: "a@example.test", password: "fixture", totpCode: nil)
+        guard case .administratorCodeRequired = result else {
+            Issue.record("expected an administrator challenge")
+            return
+        }
+        let proof = LoginRequest(address: "a@example.test", password: "fixture", totp_code: nil, admin_code: "AB23CD45EF")
+        let fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(proof)) as? [String: String])
+        #expect(fields["admin_code"] == "AB23CD45EF")
+        #expect(fields["totp_code"] == nil)
+    }
+
     @Test("429 surfaces rate limit with Retry-After")
     func rateLimit() async throws {
         let recorder = RequestRecorder()

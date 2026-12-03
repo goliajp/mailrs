@@ -12,11 +12,13 @@ enum Wire {
         let address: String
         let password: String
         let totpCode: String?
+        var adminCode: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case address
             case password
             case totpCode = "totp_code"
+            case adminCode = "admin_code"
         }
     }
 
@@ -43,9 +45,11 @@ enum Wire {
 
     struct TotpChallenge: Decodable {
         let requiresTotp: Bool
+        let factor: String?
 
         enum CodingKeys: String, CodingKey {
             case requiresTotp = "requires_totp"
+            case factor
         }
     }
 }

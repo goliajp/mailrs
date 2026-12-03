@@ -167,21 +167,27 @@ class MailViewModel(
     }
 
     fun cancelSignInCode() {
-        _state.update { it.copy(needsTotp = false, error = null) }
+        _state.update { it.copy(needsTotp = false, administratorChallenge = false, error = null) }
     }
 
     fun signIn(server: String, username: String, password: String, totpCode: String? = null) {
         _state.update { it.copy(busy = true, error = null) }
+        val administrator = _state.value.administratorChallenge
         viewModelScope.launch {
-            when (val r = client.login(server, username, password, totpCode)) {
+            val result = if (administrator) client.login(server, username, password, adminCode = totpCode)
+                else client.login(server, username, password, totpCode = totpCode)
+            when (val r = result) {
+                is MailrsClient.Outcome.Ok if r.value == MailrsClient.LoginStep.NeedsAdministratorCode ->
+                    _state.update { it.copy(busy = false, needsTotp = true, administratorChallenge = true) }
                 is MailrsClient.Outcome.Ok if r.value == MailrsClient.LoginStep.NeedsCode ->
-                    _state.update { it.copy(busy = false, needsTotp = true) }
+                    _state.update { it.copy(busy = false, needsTotp = true, administratorChallenge = false) }
                 is MailrsClient.Outcome.Ok -> {
                     servers.change { it.recordSuccess(server) }
                     _state.update { it.copy(
                         signedIn = true,
                         busy = false,
                         needsTotp = false,
+                        administratorChallenge = false,
                         server = client.session?.server.orEmpty(),
                         myAddress = client.session?.address.orEmpty(),
                     ) }

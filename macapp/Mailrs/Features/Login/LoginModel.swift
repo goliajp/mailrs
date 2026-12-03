@@ -7,6 +7,7 @@ final class LoginModel {
     enum Stage: Equatable {
         case credentials
         case totp
+        case administrator
     }
 
     var email: String = ""
@@ -29,6 +30,7 @@ final class LoginModel {
         guard !isSubmitting else { return false }
         switch stage {
         case .credentials: return !email.isEmpty && !password.isEmpty
+        case .administrator: return !totpCode.isEmpty && totpCode.count <= 32
         case .totp: return totpCode.count >= 6
         }
     }
@@ -43,9 +45,13 @@ final class LoginModel {
             let outcome = try await authService.login(
                 address: email.trimmingCharacters(in: .whitespaces),
                 password: password,
-                totpCode: stage == .totp ? totpCode : nil
+                totpCode: stage == .totp ? totpCode : nil,
+                adminCode: stage == .administrator ? totpCode : nil
             )
             switch outcome {
+            case .administratorCodeRequired:
+                stage = .administrator
+                totpCode = ""
             case .totpRequired:
                 stage = .totp
                 totpCode = ""

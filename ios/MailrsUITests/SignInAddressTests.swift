@@ -17,6 +17,18 @@ final class SignInAddressTests: MailrsUITestCase {
         add(screenshot)
     }
 
+    func testSignsInWithAnAdministratorCode() {
+        let app = launch()
+        signIn(app, as: "approval@example.test")
+        let field = app.textFields["Sign-in verification code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("AB23CD45EF")
+        app.buttons["Sign in"].tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Quarterly report")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+    }
+
     func testSignsInWithARecoveryCode() {
         let app = launch()
         signIn(app, as: "totp@golia.jp")

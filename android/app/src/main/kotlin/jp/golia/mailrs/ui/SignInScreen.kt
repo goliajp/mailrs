@@ -68,6 +68,7 @@ fun SignInScreen(state: UiState, vm: MailViewModel) {
         state.error,
         state.needsTotp,
         servers = servers,
+        administratorChallenge = state.administratorChallenge,
         onServers = { vm.servers.change(it) },
         onCancelCode = vm::cancelSignInCode,
         onSignIn = { s, u, p, c -> vm.signIn(s, u, p, c) },
@@ -88,6 +89,7 @@ fun SignInScreen(
     /** Said once a reset code set a new password. */
     notice: String? = null,
     onHaveCode: (server: String, address: String) -> Unit = { _, _ -> },
+    administratorChallenge: Boolean = false,
 ) {
     val theme = LocalTheme.current
     // **Saveable, so a rotation does not empty the form** — typing an
@@ -106,7 +108,7 @@ fun SignInScreen(
     // device. Retyping it is the cheaper cost.
     var password by remember(server) { mutableStateOf("") }
     // Short-lived and a second factor, so kept like the password.
-    var code by remember(server, needsCode) { mutableStateOf("") }
+    var code by remember(server, needsCode, administratorChallenge) { mutableStateOf("") }
 
     fun leaveCodePrompt() {
         password = ""
@@ -119,13 +121,13 @@ fun SignInScreen(
     BackHandler(enabled = needsCode && !busy) { leaveCodePrompt() }
 
     val addressOk = looksLikeAddress(username.trim())
-    val codeOk = (code.length == 6 && code.all { it in '0'..'9' }) ||
+    val codeOk = (administratorChallenge && code.isNotBlank() && code.length <= 32) || (code.length == 6 && code.all { it in '0'..'9' }) ||
         (code.length == 8 && code.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
     val ready = !busy && addressOk && password.isNotBlank() && (codeOk || !needsCode)
     fun submit() {
         // Absent rather than empty until the server asks for it: "I have
         // no code" and "this code" are different claims.
-        if (ready) onSignIn(server, username.trim(), password, code.lowercase().takeIf { needsCode })
+        if (ready) onSignIn(server, username.trim(), password, (if (administratorChallenge) code else code.lowercase()).takeIf { needsCode })
     }
 
     Column(
@@ -207,10 +209,12 @@ fun SignInScreen(
                 enabled = !busy,
                 value = code,
                 onValueChange = { code = it.trim() },
-                label = { Text(Texts.get(R.string.signin_code)) },
+                label = { Text(Texts.get(if (administratorChallenge) R.string.signin_verification else R.string.signin_code)) },
                 singleLine = true,
                 isError = code.isNotEmpty() && !codeOk,
-                supportingText = if (code.isNotEmpty() && !codeOk) {
+                supportingText = if (administratorChallenge) {
+                    { Text(Texts.get(R.string.signin_administrator_hint)) }
+                } else if (code.isNotEmpty() && !codeOk) {
                     { Text(Texts.get(R.string.signin_code_hint)) }
                 } else {
                     null

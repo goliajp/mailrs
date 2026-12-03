@@ -17,10 +17,12 @@ struct LoginRequest: Encodable, Sendable {
     let address: String
     let password: String
     let totp_code: String?
+    var admin_code: String? = nil
 }
 
 struct LoginResponseDTO: Decodable, Sendable {
     let requires_totp: Bool?
+    let factor: String?
     let token: String?
     let address: String?
     let display_name: String?
@@ -32,4 +34,5 @@ struct LoginResponseDTO: Decodable, Sendable {
 enum LoginOutcome: Sendable {
     case success(AuthInfo)
     case totpRequired
+    case administratorCodeRequired
 }

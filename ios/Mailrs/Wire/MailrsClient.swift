@@ -3,6 +3,7 @@ import Foundation
 enum MailrsError: Error, LocalizedError, Equatable {
     case badCredentials
     case needsTotp
+    case needsAdministratorCode
     case invalidSignInCode
     case signInUnavailable
     case server(status: Int)
@@ -46,6 +47,7 @@ enum MailrsError: Error, LocalizedError, Equatable {
         case .badCredentials: AppText.string("That address and password did not match")
         case .signInUnavailable: AppText.string("Sign-in is temporarily unavailable. Try again in a moment.")
         case .invalidSignInCode: AppText.string("Check your authenticator or recovery code and try again")
+        case .needsAdministratorCode: AppText.string("Enter your authenticator or recovery code, or ask your administrator for a sign-in code.")
         case .needsTotp: AppText.string("Enter a six-digit authenticator code or an eight-character recovery code")
         case let .server(status): AppText.string("The server answered \(status)")
         case let .decoding(what): AppText.string("The server sent something unexpected: \(what)")
@@ -107,8 +109,8 @@ actor MailrsClient {
     /// The handler answers 401 for both "no such account" and "wrong
     /// password" — deliberately, so the response cannot be used to
     /// enumerate addresses — so this cannot say which it was either.
-    func logIn(address: String, password: String, totpCode: String? = nil) async throws -> Wire.LoginResponse {
-        let body = Wire.LoginRequest(address: address, password: password, totpCode: totpCode)
+    func logIn(address: String, password: String, totpCode: String? = nil, adminCode: String? = nil) async throws -> Wire.LoginResponse {
+        let body = Wire.LoginRequest(address: address, password: password, totpCode: totpCode, adminCode: adminCode)
         let (data, response) = try await send(
             "POST", "/api/auth/login", body: try JSONEncoder().encode(body), authorized: false
         )
@@ -121,6 +123,7 @@ actor MailrsClient {
                cleared.error == "password_cleared" {
                 throw MailrsError.passwordCleared(name: cleared.contact.name, address: cleared.contact.address)
             }
+            if adminCode != nil { throw MailrsError.needsAdministratorCode }
             throw MailrsError.badCredentials
         }
         guard (200..<300).contains(http.statusCode) else {
@@ -131,7 +134,7 @@ actor MailrsClient {
         // "enter your code" surfaces as a decoding failure.
         if let challenge = try? JSONDecoder().decode(Wire.TotpChallenge.self, from: data),
            challenge.requiresTotp {
-            throw MailrsError.needsTotp
+            throw challenge.factor == "administrator" ? MailrsError.needsAdministratorCode : .needsTotp
         }
         do {
             let login = try JSONDecoder().decode(Wire.LoginResponse.self, from: data)

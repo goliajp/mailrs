@@ -33,13 +33,13 @@ class SignInTotpTest : MailrsUiTest() {
         compose.waitForIdle()
     }
 
-    private fun openCodePrompt() {
+    private fun openCodePrompt(address: String = "totp@golia.jp") {
         compose.activityRule.scenario.onActivity { it.useStubServer(stubBase()) }
         assertTrue(
             "the code field showed before the server asked for it",
             compose.onAllNodes(hasTestTag("field.totp")).fetchSemanticsNodes().isEmpty(),
         )
-        compose.onNodeWithTag("field.address").performTextInput("totp@golia.jp")
+        compose.onNodeWithTag("field.address").performTextInput(address)
         compose.onNodeWithTag("field.password").performTextInput("anything")
         compose.onNodeWithTag("button.signIn").performClick()
 
@@ -49,6 +49,14 @@ class SignInTotpTest : MailrsUiTest() {
             compose.onAllNodes(hasTestTag("text.signInError")).fetchSemanticsNodes().isEmpty(),
         )
         compose.onNodeWithTag("button.signIn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun an_administrator_code_opens_the_mailbox() {
+        openCodePrompt("approval@example.test")
+        enterCode("AB23CD45EF")
+        compose.onNodeWithTag("button.signIn").performScrollTo().assertIsEnabled().performClick()
+        waitForTag("list.conversations", "the administrator code did not sign in")
     }
 
     @Test

@@ -4002,6 +4002,38 @@
         }
       }
     },
+    "Sign-in verification code": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン確認コード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录验证码"
+          }
+        }
+      }
+    },
+    "Enter your authenticator or recovery code, or ask your administrator for a sign-in code.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証アプリのコードまたは復旧コードを入力してください。認証アプリがない場合は管理者に確認コードを依頼してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入验证器或恢复码。如果没有验证器，请向管理员索取本次登录验证码。"
+          }
+        }
+      }
+    },
     "Management console": {
       "localizations": {
         "ja": {

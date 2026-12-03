@@ -264,6 +264,7 @@ wire/MailList.kt	NonJunk
 wire/MailList.kt	Junk
 wire/MailSignature.kt	$SEPARATOR\n$sig
 wire/MailSignature.kt	$text\n\n$SEPARATOR\n$sig
+wire/MailrsClient.kt	$base/api/admin/
 wire/MailrsClient.kt	$base/api/auth/login
 wire/MailrsClient.kt	&limit=$SEARCH_LIMIT&
 wire/MailrsClient.kt	Authorization

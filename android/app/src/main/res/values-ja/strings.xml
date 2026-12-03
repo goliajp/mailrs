@@ -334,8 +334,10 @@
     <string name="widget_nothing_unread">未読はありません</string>
     <string name="widget_sign_in">Mailrs にサインイン</string>
     <string name="error_login_shape">サインインに対するサーバーの応答をこのアプリで読み取れませんでした</string>
+    <string name="signin_verification">ログイン確認コード</string>
+    <string name="signin_administrator_hint">認証アプリのコードまたは復旧コードを入力してください。認証アプリがない場合は管理者に確認コードを依頼してください</string>
     <string name="management_console">管理コンソール</string>
-    <string name="error_management_signin">続けるには管理コンソールにログインしてください。</string>
+    <string name="error_management_signin">続けるには管理コンソールにログインしてください</string>
     <string name="error_signed_out">サインアウトしました。サーバーがこのセッションを拒否しました</string>
     <string name="error_confirm_required">続けるにはパスワードを入力してください</string>
     <string name="error_status">サーバーの応答：%1$s</string>
