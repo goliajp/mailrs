@@ -51,25 +51,24 @@ function CodeBlock({ children, node }: ExtraProps & React.HTMLAttributes<HTMLPre
     )
   }
   return (
-    <div className="group relative">
+    <div className="my-2 min-w-0">
+      <div className="flex items-center justify-end gap-2">
+        {lang && (
+          <span className="text-fg-muted text-xs">{String(lang).slice('language-'.length)}</span>
+        )}
+        <ActionButton
+          aria-label={t(either(copied, 'copy.toClipboard', 'copy.code'))}
+          density="compact"
+          onClick={copy}
+          type="button"
+          variant="secondary"
+        >
+          {t(either(copied, 'copy.copiedBang', 'copy.short'))}
+        </ActionButton>
+      </div>
       <pre className="overflow-x-auto" ref={ref}>
         {children}
       </pre>
-      {lang && (
-        <span className="bg-bg-secondary text-fg-muted absolute top-1 right-12 px-1 text-xs">
-          {String(lang).slice('language-'.length)}
-        </span>
-      )}
-      <ActionButton
-        aria-label={t(either(copied, 'copy.toClipboard', 'copy.code'))}
-        className="absolute top-1 right-1"
-        density="compact"
-        onClick={copy}
-        type="button"
-        variant="secondary"
-      >
-        {t(either(copied, 'copy.copiedBang', 'copy.short'))}
-      </ActionButton>
     </div>
   )
 }

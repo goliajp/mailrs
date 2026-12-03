@@ -100,6 +100,8 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   const source = [
     '李总：',
     '',
+    '## 本周进度',
+    '',
     '普通正文里的 **需要您定的一件事**。',
     '',
     '| 项目 | 状态 |',
@@ -142,6 +144,13 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
     'https://example.test/guide'
   )
   await expect(reader.locator('code .hljs-keyword').first()).toBeVisible()
+  const heading = reader.getByRole('heading', { name: '本周进度' })
+  const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize)
+  expect(await heading.evaluate(fontSize)).toBeGreaterThan(await reader.locator('p').first().evaluate(fontSize))
+  const copy = await reader.getByRole('button', { name: '复制代码' }).boundingBox()
+  const code = await reader.locator('pre').filter({ hasText: 'fn main' }).boundingBox()
+  expect(copy!.y + copy!.height).toBeLessThanOrEqual(code!.y)
+
   for (const i of [0, 1])
     await expect(reader.frameLocator('iframe').nth(i).locator('#diagram svg')).toBeVisible()
   const themeButton = page.getByRole('button', { name: /^切换主题/ })
