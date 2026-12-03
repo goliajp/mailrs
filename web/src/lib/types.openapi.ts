@@ -2208,6 +2208,27 @@ export interface paths {
                         "application/json": Record<string, never>;
                     };
                 };
+                /** @description An active installation administrator session is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Requires instance scope and, for mutations, origin, session CSRF proof and recent passkey authentication. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The OAuth client store could not complete this operation. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -2236,6 +2257,13 @@ export interface paths {
                     content: {
                         "application/json": Record<string, never>;
                     };
+                };
+                /** @description An active installation administrator session is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Registration is closed until a consent step exists */
                 403: {
@@ -2277,6 +2305,27 @@ export interface paths {
             responses: {
                 /** @description Done; empty body */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An active installation administrator session is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Requires instance scope and, for mutations, origin, session CSRF proof and recent passkey authentication. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The OAuth client store could not complete this operation. */
+                500: {
                     headers: {
                         [name: string]: unknown;
                     };

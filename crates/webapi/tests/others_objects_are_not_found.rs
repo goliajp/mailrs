@@ -280,8 +280,10 @@ async fn oauth_client_registration_is_closed(live: &live::Live) {
             Some(serde_json::json!({ "name": "x", "redirect_uri": "https://x.example/cb" })),
         )
         .await;
-    assert_eq!(status, 403, "{body}");
-    assert_eq!(body["error"], "oauth_client_registration_closed");
+    assert_eq!(
+        status, 401,
+        "mailbox credentials cannot register OAuth clients: {body}"
+    );
 }
 
 /// Mailbox ids are the same small numbers in every account, so a JMAP

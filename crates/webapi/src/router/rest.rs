@@ -156,14 +156,6 @@ pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::reset_code::status).post(handlers::reset_code::issue),
         )
         .route("/api/admin/export", get(handlers::admin::admin_export))
-        .route(
-            "/api/admin/oauth-clients",
-            get(handlers::oidc::list_oauth_clients).post(handlers::oidc::create_oauth_client),
-        )
-        .route(
-            "/api/admin/oauth-clients/{client_id}",
-            delete(handlers::oidc::delete_oauth_client),
-        )
 }
 
 /// Reachable without a session: health, login, the OIDC endpoints and
@@ -321,6 +313,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
     use axum::middleware::from_fn;
     use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .route(
+            "/api/admin/oauth-clients",
+            get(handlers::oidc::list_oauth_clients).post(handlers::oidc::create_oauth_client),
+        )
+        .route(
+            "/api/admin/oauth-clients/{client_id}",
+            delete(handlers::oidc::delete_oauth_client),
+        )
         .route(
             "/api/admin/suppressions",
             get(handlers::admin::list_suppressions).delete(handlers::admin::clear_suppressions),

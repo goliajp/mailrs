@@ -5,8 +5,8 @@ use axum::extract::Extension;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::handlers::conversations::AuthedUser;
 use crate::handlers::kevy_util::with_kevy;
+use crate::handlers::{audit, management_login::ManagementAdministrator};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct OauthClient {
@@ -19,48 +19,44 @@ pub struct OauthClient {
 
 /// GET /api/admin/oauth-clients
 pub async fn list_oauth_clients(
-    Extension(_user): Extension<AuthedUser>,
-) -> Json<serde_json::Value> {
-    let members = with_kevy(|c| {
-        c.smembers(b"oidc:clients:index")
-            .map_err(std::io::Error::from)
-    })
-    .unwrap_or_default();
-    let mut items = Vec::new();
-    for m in members {
-        if let Ok(cid) = String::from_utf8(m) {
-            let key = format!("oidc:client:{cid}");
-            let flat = with_kevy(move |c| c.hgetall(key.as_bytes()).map_err(std::io::Error::from))
-                .unwrap_or_default();
-            let mut fields = std::collections::HashMap::new();
-            let mut i = 0;
-            while i + 1 < flat.len() {
-                fields.insert(
-                    String::from_utf8_lossy(&flat[i]).to_string(),
-                    String::from_utf8_lossy(&flat[i + 1]).to_string(),
-                );
-                i += 2;
+    Extension(_operator): Extension<ManagementAdministrator>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let mut items = with_kevy(|db| {
+        let mut items = Vec::new();
+        for id in db.smembers(b"oidc:clients:index")? {
+            let client_id = String::from_utf8(id).map_err(std::io::Error::other)?;
+            let fields = db.hgetall(format!("oidc:client:{client_id}").as_bytes())?;
+            if fields.is_empty() {
+                // A retired client can still be in the index during deletion.
+                continue;
             }
+            let field = |name: &[u8]| -> std::io::Result<&str> {
+                let raw = fields
+                    .chunks_exact(2)
+                    .find(|pair| pair[0] == name)
+                    .map(|pair| pair[1].as_slice())
+                    .unwrap_or_default();
+                std::str::from_utf8(raw).map_err(std::io::Error::other)
+            };
             items.push(OauthClient {
-                client_id: cid,
-                name: fields.get("name").cloned().unwrap_or_default(),
-                redirect_uri: fields.get("redirect_uri").cloned().unwrap_or_default(),
-                scopes: fields
-                    .get("scopes")
-                    .cloned()
-                    .unwrap_or_default()
+                client_id,
+                name: field(b"name")?.to_owned(),
+                redirect_uri: field(b"redirect_uri")?.to_owned(),
+                scopes: field(b"scopes")?
                     .split(',')
                     .filter(|s| !s.is_empty())
-                    .map(String::from)
+                    .map(str::to_owned)
                     .collect(),
-                created_at: fields
-                    .get("created_at")
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(0),
+                created_at: match field(b"created_at")? {
+                    "" => 0,
+                    raw => raw.parse().map_err(std::io::Error::other)?,
+                },
             });
         }
-    }
-    Json(serde_json::json!({ "items": items }))
+        Ok(items)
+    })?;
+    items.sort_by(|a, b| a.client_id.cmp(&b.client_id));
+    Ok(Json(serde_json::json!({ "items": items })))
 }
 
 /// POST /api/admin/oauth-clients — refused.
@@ -71,7 +67,7 @@ pub async fn list_oauth_clients(
 /// Registration stays closed until that approval step exists, so a client
 /// cannot be connected to the gap first.
 pub async fn create_oauth_client(
-    Extension(_user): Extension<AuthedUser>,
+    Extension(_operator): Extension<ManagementAdministrator>,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     (
@@ -86,17 +82,21 @@ pub async fn create_oauth_client(
 
 /// DELETE /api/admin/oauth-clients/{client_id}
 pub async fn delete_oauth_client(
-    Extension(_user): Extension<AuthedUser>,
+    Extension(operator): Extension<ManagementAdministrator>,
     axum::extract::Path(client_id): axum::extract::Path<String>,
-) -> StatusCode {
-    let key = format!("oidc:client:{client_id}");
-    let cid_c = client_id.clone();
-    let _ = with_kevy(move |c| {
-        c.del(&[key.as_bytes()])?;
-        c.srem(b"oidc:clients:index", &[cid_c.as_bytes()])?;
+) -> Result<StatusCode, StatusCode> {
+    audit::record_required(
+        &operator.id,
+        "oauth_client.delete.requested",
+        &client_id,
+        "",
+    )?;
+    let id = client_id.clone();
+    with_kevy(move |db| {
+        db.del(&[format!("oidc:client:{id}").as_bytes()])?;
+        db.srem(b"oidc:clients:index", &[id.as_bytes()])?;
         Ok(())
-    });
-    StatusCode::NO_CONTENT
+    })?;
+    audit::record(&operator.id, "oauth_client.delete", &client_id, "");
+    Ok(StatusCode::NO_CONTENT)
 }
-
-// ── helpers ──────────────────────────────────────────────────────

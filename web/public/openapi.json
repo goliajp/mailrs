@@ -5475,8 +5475,22 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "An active installation administrator session is required."
+          },
+          "403": {
+            "description": "Requires instance scope and, for mutations, origin, session CSRF proof and recent passkey authentication."
+          },
+          "500": {
+            "description": "The OAuth client store could not complete this operation."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       },
       "post": {
         "summary": "Create admin oauth clients",
@@ -5494,6 +5508,9 @@
           },
           "403": {
             "description": "Registration is closed until a consent step exists"
+          },
+          "401": {
+            "description": "An active installation administrator session is required."
           }
         },
         "requestBody": {
@@ -5505,7 +5522,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/oauth-clients/{client_id}": {
@@ -5515,8 +5537,22 @@
         "responses": {
           "204": {
             "description": "Done; empty body"
+          },
+          "401": {
+            "description": "An active installation administrator session is required."
+          },
+          "403": {
+            "description": "Requires instance scope and, for mutations, origin, session CSRF proof and recent passkey authentication."
+          },
+          "500": {
+            "description": "The OAuth client store could not complete this operation."
           }
-        }
+        },
+        "security": [
+          {
+            "adminSession": []
+          }
+        ]
       }
     },
     "/api/admin/rbl-status": {
