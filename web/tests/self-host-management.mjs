@@ -14,6 +14,12 @@ const browser = await chromium.launch({
 })
 let stage = 'open management enrollment'
 let lastManagementResponse = 'none'
+// A WebAuthn or page evaluation can outlive an action timeout. Report the stage
+// while the process is still alive so the outer deadline retains the evidence.
+const stalled = setInterval(() => {
+  console.error(`Management installation check waiting during ${stage} (${lastManagementResponse})`)
+}, 15_000)
+stalled.unref()
 try {
   const page = await browser.newPage()
   // Report a sanitized stage before the parent process reaches its deadline.
@@ -202,5 +208,6 @@ try {
   // Browser action diagnostics can include the enrollment grant.
   throw new Error(`Management installation check failed during: ${stage} (last authentication response: ${lastManagementResponse})`)
 } finally {
+  clearInterval(stalled)
   await browser.close()
 }
