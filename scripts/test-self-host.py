@@ -493,12 +493,24 @@ def read_installation_audit(stack, mailbox_token, **query):
     username = "rehearsal.auditor"
     data = dict(username=username, auditQuery=query, credential=stack.audit_credential,
                 preRestoreSession=stack.pre_restore_session)
-    if stack.audit_credential is None:
+    reenroll = False
+    if stack.pre_restore_session is not None:
+        core = stack.compose("ps", "-q", "core", capture_output=True, text=True).stdout.strip()
+        policy = run(["docker", "inspect", "--format",
+                      '{{index .Config.Labels "io.mailrs.management.restore-passkeys"}}', core],
+                     capture_output=True, text=True).stdout.strip()
+        reenroll = policy == "reenroll"
+        if reenroll:
+            browser_check(stack, "self-host-management.mjs", dict(data, verifyRestoredKeyDenied=True),
+                          stdout=subprocess.PIPE)
+            data["credential"] = None
+    if stack.audit_credential is None or reenroll:
         setup = [sys.executable, stack.install / "setup-admin.py"]
         run([*setup, "--username", "installation.operator"], env=stack.env)
         with tempfile.TemporaryDirectory(dir=stack.install) as private:
             grant = Path(private) / "enroll"
-            run([*setup, "--add-instance-admin", username, "--enrollment-file", grant], env=stack.env)
+            action = "--recover" if reenroll else "--add-instance-admin"
+            run([*setup, action, username, "--enrollment-file", grant], env=stack.env)
             data["grant"] = grant.read_text().strip()
     result = browser_check(stack, "self-host-management.mjs", data, stdout=subprocess.PIPE)
     exported = json.loads(result.stdout)

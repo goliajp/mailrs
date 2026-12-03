@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const { host, port, pin, username, grant, directory, auditQuery, credential, preRestoreSession } = JSON.parse(readFileSync(0, 'utf8'))
+const { host, port, pin, username, grant, directory, auditQuery, credential, preRestoreSession, verifyRestoredKeyDenied } = JSON.parse(readFileSync(0, 'utf8'))
 const origin = `https://${host}`
 const browser = await chromium.launch({
   args: [
@@ -26,6 +26,27 @@ try {
     await page.goto(origin + '/api/management/session')
     assert.equal(await page.evaluate(async () => (await fetch('/api/management/session')).status), 401)
     await page.context().clearCookies()
+  }
+  if (verifyRestoredKeyDenied) {
+    stage = 'reject a registered authenticator copied from the backup'
+    assert.ok(credential && preRestoreSession)
+    await session.send('WebAuthn.addCredential', { authenticatorId, credential })
+    await page.goto(origin + '/admin/login')
+    const status = await page.evaluate(async username => {
+      const start = await fetch('/api/management/login/start', { method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username}) })
+      if (start.status === 401) return 401
+      if (!start.ok) throw new Error('Login service unavailable')
+      const options = await start.json()
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey)
+      const assertion = await navigator.credentials.get({publicKey})
+      const end = await fetch('/api/management/login/finish', {method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(assertion.toJSON())})
+      return end.status
+    }, username)
+    assert.equal(status, 401)
+    await browser.close()
+    process.exit(0)
   }
   if (credential) {
     await session.send('WebAuthn.addCredential', { authenticatorId, credential })

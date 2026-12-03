@@ -226,7 +226,8 @@ USER mailrs
 # role the image HEALTHCHECK above matches.
 ARG VERSION=0.0.0
 ARG GIT_COMMIT=
-LABEL io.mailrs.management.after-restore="1" \
+LABEL io.mailrs.management.restore-passkeys="reenroll" \
+      io.mailrs.management.after-restore="1" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 ENTRYPOINT ["mailrs-webapi"]
