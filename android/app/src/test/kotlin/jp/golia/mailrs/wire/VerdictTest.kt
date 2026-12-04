@@ -68,10 +68,10 @@ class ReasonTextTest {
         val listed = WireVerdict.Reason("link-host-listed", mapOf("host" to "target.example"))
         val other = listed.copy(params = mapOf("host" to "other.example"))
         for (lang in ReasonText.Lang.entries) {
-            val same = table.linkWarning(listOf(first, listed), lang)
+            val same = table.linkWarning(listOf(first, listed), lang, "Listed destination")
             assertEquals(1, same.split("target.example").size - 1)
             assertTrue(same.contains("shown.example"))
-            assertEquals(table.words(first, lang) + " " + table.words(other, lang), table.linkWarning(listOf(first, other), lang))
+            assertEquals(table.words(first, lang) + " " + table.words(other, lang), table.linkWarning(listOf(first, other), lang, "Listed destination"))
         }
     }
 
