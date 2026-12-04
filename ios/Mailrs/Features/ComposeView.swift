@@ -165,10 +165,11 @@ struct ComposeView: View {
                     .disabled(!AddressList.isSendable(to) || sending)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    // No `accessibilityIdentifier`: it *replaces* the
-                    // label as the element's identity, and adding one
-                    // here made `buttons["Send"]` match nothing.
+                    // On iOS the localized title identifies the button to UI automation.
                     Button("Send") { Task { await send(schedule: .now) } }
+                        #if os(macOS)
+                        .accessibilityIdentifier("composer-send")
+                        #endif
                         // A subject or a body may be empty — plenty of
                         // real mail is one line with no subject — but a
                         // message with nowhere to go is not a message.

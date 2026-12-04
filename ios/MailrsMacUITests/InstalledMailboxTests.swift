@@ -49,7 +49,7 @@ final class InstalledMailboxTests: XCTestCase {
         let body = app.textViews.firstMatch
         body.click()
         body.typeText("Mailbox setup confirmed.")
-        app.buttons["Send"].click()
+        app.buttons["composer-send"].click()
         XCTAssertTrue(subject.waitForNonExistence(timeout: 20))
     }
 }
