@@ -68,6 +68,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: exercise web bundle installation and public verification
+        run: python3 scripts/test-public-web-bundle.py
+
       - name: compare management inventories with this release
         run: bash scripts/check-management-inventories.sh
 
@@ -638,6 +641,9 @@ jobs:
           PYTHON
 
   deploy:
+    concurrency:
+      group: mailrs-hosted-rollout
+      cancel-in-progress: false
     name: deploy to prod
     needs: [verify-kit, install-kit]
     if: ${{ !contains(github.ref_name, '-') }}
@@ -645,6 +651,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+
+      - name: extract the management web app from the verified production image
+        if: github.ref_name == 'v3.0.0'
+        env:
+          RELEASE_IMAGE: ${{ needs.verify-kit.outputs.app-image }}
+        run: |
+          docker pull --platform linux/arm64 "$RELEASE_IMAGE"
+          container=$(docker create --platform linux/arm64 "$RELEASE_IMAGE")
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          mkdir web-dist
+          docker cp "$container:/opt/mailrs/web/." web-dist/
+          bash scripts/check-web-bundle.sh web-dist
 
       # Sync the compose file to host BEFORE the SSH script runs. If
       # this tag changed compose (e.g. new bind mount, new env, new
@@ -693,16 +711,9 @@ jobs:
             docker pull "$MAILRS_RELEASE_IMAGE"
             expected_id=$(docker image inspect --format '{{.Id}}' "$MAILRS_RELEASE_IMAGE")
 
-            # 2. bootstrap web/ from the image ONLY when host has no web yet.
-            #    webapi-fc mounts /apps/mailrs/web → /opt/mailrs/web:ro,
-            #    so the host directory is authoritative once populated. The
-            #    web-v* lane (release-web.yml) is the sole channel that
-            #    updates web on subsequent releases — full v* releases ship
-            #    Rust only and must NOT overwrite the bind-mount source,
-            #    otherwise any web-v* shipped between two v*'s gets wiped.
-            #
-            #    Convention: if a v* release intentionally ships web
-            #    changes too, cut a `web-v…` tag alongside it.
+            # webapi-fc serves the host bind mount. Bootstrap an empty host;
+            # an existing web release keeps serving while the server restarts.
+            # The v3.0.0 management cutover installs its matching web app below.
             mkdir -p web
             if [ ! -f web/index.html ]; then
               echo "==> host web/ empty — bootstrapping from image baked-in copy"
@@ -781,6 +792,15 @@ jobs:
             docker compose logs --tail 30 webapi-fc >&2 || true
             docker compose logs --tail 30 receiver >&2 || true
             exit 1
+
+      - name: install the v3 management web app and verify its public assets
+        if: github.ref_name == 'v3.0.0'
+        env:
+          WEB_DEST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/web
+          RSYNC_RSH: ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=yes
+        run: |
+          bash scripts/install-web-bundle.sh web-dist "$WEB_DEST"
+          bash scripts/check-web-bundle.sh web-dist --public-url https://mail.golia.ai
 
       - name: verify the released web service and mailbox through public HTTPS
         run: bash scripts/check-hosted-health.sh "${GITHUB_REF_NAME#v}" "$GITHUB_SHA"

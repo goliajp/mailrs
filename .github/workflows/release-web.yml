@@ -92,6 +92,9 @@ jobs:
           retention-days: 7
 
   deploy:
+    concurrency:
+      group: mailrs-hosted-rollout
+      cancel-in-progress: false
     name: deploy web to prod
     needs: build
     runs-on: ubuntu-latest
@@ -131,11 +134,7 @@ jobs:
           WEB_DEST: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/web
           RSYNC_RSH: ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no
         run: |
-          bash scripts/check-web-bundle.sh web-dist
-          # Open tabs can still request lazy chunks from the preceding build.
-          rsync -az web-dist/assets/ "$WEB_DEST/assets/"
-          rsync -az --checksum --delete-after --exclude=/assets/ --exclude=/index.html web-dist/ "$WEB_DEST/"
-          rsync -az --checksum web-dist/index.html "$WEB_DEST/index.html"
+          bash scripts/install-web-bundle.sh web-dist "$WEB_DEST"
 
       - name: post-deploy bundle check
         env:

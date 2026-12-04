@@ -17,7 +17,8 @@ def verify(dist, origin):
     connection = connection_type(url.hostname, url.port, timeout=10)
     types = {".js": {"text/javascript", "application/javascript"}, ".css": {"text/css"},
              ".html": {"text/html"}}
-    files = [dist / "index.html", *sorted(p for p in (dist / "assets").rglob("*") if p.is_file())]
+    assets = sorted(p for p in (dist / "assets").rglob("*") if p.is_file())
+    files = [dist / "index.html", dist / "sw.js", dist / "push-sw.js", *assets]
     try:
         for source in files:
             path = "/" if source == files[0] else "/" + quote(source.relative_to(dist).as_posix())
@@ -36,7 +37,7 @@ def verify(dist, origin):
                 raise ValueError(f"{path}: served file differs from the release build")
     finally:
         connection.close()
-    print(f"Verified the public entry page and all {len(files) - 1} built assets at {origin}")
+    print(f"Verified the public entry page, both service workers and all {len(assets)} built assets at {origin}")
 
 
 if __name__ == "__main__":
