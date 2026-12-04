@@ -36,7 +36,7 @@ final class MacFlowTests: XCTestCase {
         app.launchArguments = [
             "-mailrsBaseURL", baseURL,
             "-mailrsToken", "stub-token",
-            "-mailrs.language", "en",
+            "-mailrs.language", "en", "-AppleLanguages", "(en)",
             "-mailrsFreshCache",
         ]
         app.launch()
@@ -54,7 +54,8 @@ final class MacFlowTests: XCTestCase {
         submitLogin("reader@example.test")
         XCTAssertTrue(conversationRows().firstMatch.waitForExistence(timeout: 20))
         if app.windows.firstMatch.frame.width >= 1_000 {
-            XCTAssertGreaterThan(conversationRows().firstMatch.frame.width, 240)
+            let list = app.descendants(matching: .any)["mac.conversations"].firstMatch
+            XCTAssertGreaterThan(list.frame.width, 240)
         }
         attachWindow("Mac inbox")
     }
@@ -179,17 +180,7 @@ final class MacFlowTests: XCTestCase {
     /// sign of an iOS app in a window, and these two are the ones a
     /// mail client is expected to have.
     func testTheMenuBarOffersTheMailCommands() {
-        // **By position, not by the word "File".** The system builds
-        // the menu bar in the *system's* language, not the app's — this
-        // machine's is Chinese, so the app launched in English had a
-        // menu bar reading `Apple, MailrsMac, 文件, 编辑, …`. A test
-        // that names the English word reports "no File menu" about a
-        // menu bar that has one, and would keep reporting it on any
-        // machine set to any other language.
-        //
-        // Index 2 is the File menu on every macOS: Apple, the app, then
-        // File.
-        let fileMenu = app.menuBars.menuBarItems.element(boundBy: 2)
+        let fileMenu = app.menuBars.menuBarItems["File"]
         XCTAssertTrue(fileMenu.waitForExistence(timeout: 30), "the menu bar has no File menu")
         fileMenu.click()
         // The items themselves are the app's own strings, so these are
@@ -340,11 +331,11 @@ final class MacFlowTests: XCTestCase {
     /// ask, and the password prompt was not in this window at all, so a
     /// refused delete waited forever with nothing on screen.
     func testDeletingForGoodAsksForThePassword() {
-        let trash = app.descendants(matching: .any)["mailbox.trash"].firstMatch
+        let trash = app.descendants(matching: .any)["mac.list.trash"].firstMatch
         XCTAssertTrue(trash.waitForExistence(timeout: 30), "no Trash in the sidebar")
         trash.click()
-        let doomed = conversationRows().element(boundBy: 0)
-        XCTAssertTrue(doomed.waitForExistence(timeout: 15), "the Trash listed nothing")
+        let doomed = app.staticTexts["In the Trash: trash1"].firstMatch
+        XCTAssertTrue(doomed.waitForExistence(timeout: 15), app.debugDescription)
         doomed.rightClick()
         let item = app.menuItems["Delete forever"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "the row menu offers no Delete forever")
@@ -402,10 +393,7 @@ final class MacFlowTests: XCTestCase {
     /// menu items exist in the hierarchy whether or not their menu is
     /// open, so finding one proves nothing on its own.
     func testTheMenuBarSignsOut() {
-        // Index 2 is File on every macOS: Apple, the app, then File.
-        // By position, because the menu bar is built in the system's
-        // language and this machine's is Chinese.
-        let file = app.menuBars.menuBarItems.element(boundBy: 2)
+        let file = app.menuBars.menuBarItems["File"]
         XCTAssertTrue(file.waitForExistence(timeout: 30), "the menu bar has no File menu")
         file.click()
         // Scoped to the menu that is open. `app.menuItems[…]` matches
