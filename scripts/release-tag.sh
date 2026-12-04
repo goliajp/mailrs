@@ -128,8 +128,7 @@ fi
 echo "==> [1/2] $RELEASE_VCS flow release $TAG"
 if [[ $RELEASE_VCS == alt ]]; then
     alt flow release start "$TAG"
-    alt flow release finish "$TAG"
-    alt tag -a -m "Release $TAG" "$TAG" master
+    alt flow release finish --tagname "$TAG" -m "Release $TAG" "$TAG"
 else
     git flow release start "$TAG" >/dev/null
     GIT_MERGE_AUTOEDIT=no git flow release finish -m "Release $TAG" "$TAG" >/dev/null

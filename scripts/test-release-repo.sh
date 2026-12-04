@@ -74,3 +74,65 @@ workspace_commit=$(release_head)
 [[ $(release_read_tree show HEAD:document) == parallel ]]
 [[ $(release_read_tree rev-list --count HEAD) == 2 ]]
 echo 'Git and alt both archived the committed tree and refused a dirty release.'
+
+# Run the stable entry point in the disposable native repository. Only the
+# hosting checks and remote push are replaced; flow and tagging use real alt.
+mkdir "$lab/bin"
+export RELEASE_TEST_ALT
+RELEASE_TEST_ALT=$(command -v alt)
+cat > "$lab/bin/alt" <<'SH'
+#!/bin/sh
+if [ "$1" = push ]; then
+    [ "$*" = "push origin refs/heads/master refs/heads/develop refs/tags/v1.0.0" ] || exit 1
+    touch "$RELEASE_TEST_PUSH"
+    exit 0
+fi
+exec "$RELEASE_TEST_ALT" "$@"
+SH
+cat > "$lab/bin/gh" <<'SH'
+#!/bin/sh
+[ "$1 $2" = 'run list' ]
+SH
+chmod +x "$lab/bin/alt" "$lab/bin/gh"
+# A fresh copy leaves the dirty-state and parallel-workspace tests independent.
+cd "$lab/git"
+git clone -q --no-local . "$lab/stable-git"
+cd "$lab/stable-git"
+git branch master origin/master
+alt import "$lab/stable"
+cd "$lab/stable"
+alt config user.name 'Release Test'
+alt config user.email release@example.test
+export RELEASE_TEST_PUSH="$lab/pushed"
+PATH="$lab/bin:$PATH" GH_REPO=example.invalid/release/test python3 - <<'PYTHON'
+import os
+import pty
+
+pid, fd = pty.fork()
+if pid == 0:
+    os.execlp("bash", "bash", "scripts/release-tag.sh", "v1.0.0")
+output = bytearray()
+answered = False
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError as error:
+        import errno
+        if error.errno != errno.EIO:
+            raise
+        break
+    if not chunk:
+        break
+    output.extend(chunk)
+    if not answered and b"Continue? [y/N]" in output:
+        os.write(fd, b"y\n")
+        answered = True
+_, status = os.waitpid(pid, 0)
+if not answered or os.waitstatus_to_exitcode(status) != 0:
+    raise SystemExit(output.decode(errors="replace"))
+PYTHON
+[[ -f "$RELEASE_TEST_PUSH" ]]
+[[ $(alt cat-file -t refs/tags/v1.0.0) == tag ]]
+[[ $(alt rev-parse 'v1.0.0^{commit}') == "$(alt rev-parse master)" ]]
+[[ $(alt cat-file -p refs/tags/v1.0.0 | tail -1) == 'Release v1.0.0' ]]
+echo 'Native stable release created the annotated master tag and reached push.'
