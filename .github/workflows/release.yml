@@ -653,6 +653,7 @@ jobs:
       group: mailrs-hosted-rollout
       cancel-in-progress: false
     name: deploy to prod
+    environment: production
     needs: [verify-kit, install-kit]
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
