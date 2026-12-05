@@ -303,6 +303,19 @@ test('returning from recovery can start a new sign-in while the previous request
 test('first administrator enrollment handles a refused host code', async ({ page }) => {
   await page.route('**/api/management/enrollment/start', route => route.fulfill({ status: 403 }))
   await page.goto('/admin/enroll')
+  await page.evaluate(() => {
+    // The server refuses the grant before the browser needs to parse any options.
+    if (!window.PublicKeyCredential) {
+      Object.defineProperty(window, 'PublicKeyCredential', { value: class {} })
+    }
+    if (!PublicKeyCredential.parseCreationOptionsFromJSON) {
+      Object.defineProperty(PublicKeyCredential, 'parseCreationOptionsFromJSON', {
+        value() {
+          throw new Error('A refused grant must not start passkey creation')
+        },
+      })
+    }
+  })
   await page.locator('#admin-username').fill('operator')
   await page.locator('#enrollment-grant').fill('expired')
   await page.getByRole('button', { name: 'Register passkey' }).click()
