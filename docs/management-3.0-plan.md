@@ -113,7 +113,9 @@ Linux runner 的空实例并发测试中，两组用户名共 8 个连接同时�
 
 独立管理登录和退出已接入 WebAuthn。邮箱与管理凭据的 cookie、挑战和退出操作各自独立。管理会话的固定有效期为 30 分钟。具名实例管理员和域委派管理员均有独立身份。当前开发版的第二因素已通过 HTTP 验证，发行验收见下表。
 
-### 发布核对表（2026-12-04，开发分支）
+### 发布核对表（2026-12-05，开发分支）
+
+On December 5, the installation tools and rehearsal at `3973f4448` passed the administrator enrollment check on separate empty Kevy and PostgreSQL installations using the `3.0.0-dev.deb67355` application image and its corresponding SQL core. In both runs, the original grant for a second instance administrator returned HTTP 403 immediately after reissue. The new grant completed passkey registration and sign-in in Chromium with a virtual authenticator. The founding administrator retained the same ID after offline recovery. Production enrollment with the custodian’s own authenticator remains open.
 
 生产的 Web 目录通过 bind mount 提供。3.0.0 正式标签从已验证的生产 ARM64 镜像提取配套 Web 文件，服务端健康后先安装静态资源，再切换入口。公网须返回同一入口页、两个 service worker 和全部构建资源，才可宣布发布。此前流程仅在 Web 目录为空时从镜像复制，已有 2.x 页面会继续提供服务。隔离演练用生产 2.264.0 的镜像内容复现旧入口校验失败，换上 `3.0.0-dev.2d6cb5f3` 的前端后，经 HTTP 比对入口、两个 worker、127 个资源全部通过，已打开页使用的旧资源也保留。生产域名上的实际核验在 GA 部署后进行。
 
