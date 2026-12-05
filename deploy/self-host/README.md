@@ -454,13 +454,19 @@ docker compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core re
 
 The next management request requires a new passkey sign-in. An assertion started before revocation also expires. Mailbox sessions stay usable. This command requires the shared store and works while Web and SMTP are stopped.
 
-If the founding administrator loses the passkey, prepare a replacement on the installation host while the shared store is available. The web, SMTP and mailbox core processes may be stopped. Run this from the installation directory, using a new private filename:
+If an administrator loses their passkey, prepare a replacement on the installation host while the shared store is available. The web, SMTP and mailbox core processes may be stopped. Run this from the installation directory, using a new private filename:
 
 ```sh
 python3 setup-admin.py --recover operator --enrollment-file ~/mailrs-recovery-enrollment
 ```
 
-This retires the administrator's old passkey and sessions immediately. When web service resumes, use the new grant at `/admin/enroll` on the original management origin and register the replacement passkey. The grant expires after ten minutes. If it expires, use `--username operator --enrollment-file` with a new filename to issue another grant. If host execution was interrupted, try the saved grant first. Recovery preserves the administrator ID, ordinary mailboxes and their sign-ins.
+This retires the administrator's old passkey and sessions immediately. When web service resumes, use the new grant at `/admin/enroll` on the original management origin and register the replacement passkey. The grant expires after ten minutes. If the grant expires or registration is interrupted, run the following with the same administrator username and a new filename. This renews unfinished enrollment for an existing administrator of any scope. An already registered passkey is preserved.
+
+```sh
+python3 setup-admin.py --reissue operator --enrollment-file ~/mailrs-recovery-retry
+```
+
+If host execution was interrupted, try the saved grant first. Recovery preserves the administrator ID, ordinary mailboxes and their sign-ins.
 
 Create aliases only for a source domain in the hosted directory or in `MAILRS_LOCAL_DOMAINS`. This also applies to catch-all aliases. Removing a domain from the directory keeps its accounts, mail, aliases and groups. A domain named in `MAILRS_LOCAL_DOMAINS` continues to receive mail. Add the domain again to resume directory-based hosting with its existing data.
 

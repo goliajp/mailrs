@@ -177,6 +177,25 @@ esac
         self.assertEqual(stat.S_IMODE(grant.stat().st_mode), 0o600)
         self.assertNotIn(grant.read_bytes().strip(), result.stdout + result.stderr)
 
+    def test_reissue_uses_only_enrollment_for_an_existing_administrator(self):
+        script = ROOT / "deploy/self-host/setup-admin.py"
+        grant = self.install / "renewed-grant"
+        docker = self.install / "docker"
+        docker.write_text("""#!/bin/sh
+set -eu
+test "$*" = 'compose run --rm --no-deps -T --entrypoint mailrs-bootstrap-admin core enroll delegated.operator'
+cmp - "$GRANT"
+echo issued >> calls
+""")
+        docker.chmod(0o700)
+        env = dict(os.environ, PATH=str(self.install) + os.pathsep + os.environ["PATH"], GRANT=str(grant))
+        args = [sys.executable, script, "--installation", self.install, "--reissue", "delegated.operator"]
+        self.assertNotEqual(subprocess.run(args, env=env, capture_output=True).returncode, 0)
+        result = subprocess.run([*args, "--enrollment-file", grant], env=env, capture_output=True, check=True)
+        self.assertEqual((self.install / "calls").read_text(), "issued\n")
+        self.assertEqual(stat.S_IMODE(grant.stat().st_mode), 0o600)
+        self.assertNotIn(grant.read_bytes().strip(), result.stdout + result.stderr)
+
     def test_status_reads_the_installation_without_a_grant_or_mailbox(self):
         script = self.install / "setup-admin.py"
         shutil.copyfile(ROOT / "deploy/self-host/setup-admin.py", script)
@@ -201,7 +220,7 @@ echo '{"installation":null}'
         docker = self.install / "docker"
         docker.write_text("""#!/bin/sh
 set -eu
-test "$PWD" = "$PROJECT"
+test "$PWD" -ef "$PROJECT"
 test "$MAILRS_FASTCORE_PULL_POLICY" = never
 if read -r unexpected_input; then exit 3; fi
 shift 7

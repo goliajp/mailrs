@@ -26,11 +26,12 @@ def main():
     identity.add_argument("--username", help="initialize the independent V3 administrator")
     identity.add_argument("--add-instance-admin", metavar="USERNAME", help="provision another administrator with instance-wide authority")
     identity.add_argument("--recover", metavar="USERNAME", help="replace this administrator's enrolled factor from the installation host")
+    identity.add_argument("--reissue", metavar="USERNAME", help="renew an existing administrator's unfinished enrollment")
     parser.add_argument("--enrollment-file", type=Path, metavar="PATH",
                         help="save a ten-minute first-factor grant in a new private file")
     args = parser.parse_args()
-    if args.recover is not None and args.enrollment_file is None:
-        parser.error("--recover requires --enrollment-file for the replacement grant")
+    if args.enrollment_file is None and (args.recover is not None or args.reissue is not None):
+        parser.error("Recovery and reissue require --enrollment-file for the new grant")
     if args.enrollment_file is not None:
         if args.status or args.address is not None:
             parser.error("--enrollment-file requires an independent administrator username")
@@ -63,7 +64,11 @@ def main():
                 os.fsync(directory)
             finally:
                 os.close(directory)
-            action = ["recover", args.recover] if args.recover is not None else ["enroll", args.username if args.username is not None else args.add_instance_admin]
+            if args.recover is not None:
+                action = ["recover", args.recover]
+            else:
+                name = next(value for value in (args.reissue, args.username, args.add_instance_admin) if value is not None)
+                action = ["enroll", name]
             subprocess.run([*command, *action], input=token, check=True)
             print(f"Enrollment grant saved to {args.enrollment_file}. It expires in ten minutes.")
         return
