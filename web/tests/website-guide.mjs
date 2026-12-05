@@ -23,9 +23,13 @@ for (const { file, menu, link, hash } of guides) {
         assert.equal(await page.locator(destination + ' h2').count(), 1)
         assert.ok((await topic.boundingBox()).height >= 44)
       }
-      await topics.getByRole('link', { name: link }).focus()
-      await page.keyboard.press('Enter')
-      assert.equal(page.url(), guide + hash)
+      const destination = topics.getByRole('link', { name: link, exact: true })
+      await destination.focus()
+      assert.ok(await destination.evaluate(element => element === document.activeElement))
+      await Promise.all([
+        page.waitForURL(guide + hash),
+        page.keyboard.press('Enter'),
+      ])
       const heading = await page.locator(hash + ' h2').boundingBox()
       assert.ok(heading.y >= 0 && heading.y + heading.height <= 640)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
