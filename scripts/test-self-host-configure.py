@@ -48,11 +48,14 @@ class ConfigureTests(unittest.TestCase):
 
     def test_management_rehearsal_preserves_the_founder_and_retires_the_named_operator(self):
         exercise = runpy.run_path(str(ROOT / "scripts/test-self-host.py"))["check_empty_installation_management"]
-        stack = Mock(install=self.install, env={})
+        stack = Mock(install=self.install, env={"MAILRS_HOSTNAME": "mail.example.test"})
         events = []
 
         def compose(*args, **options):
             events.append(args[-3:] if args[0] == "run" else args[:1])
+            if args[-1].endswith("/api/management/enrollment/start"):
+                self.assertEqual(json.loads(options["input"]), {"username": "second.operator", "grant": "--add-instance-admin-grant"})
+                return subprocess.CompletedProcess(args, 0, stdout="403")
             return subprocess.CompletedProcess(args, 0, stdout='{"items":[]}')
 
         def setup(args, **options):
@@ -85,7 +88,7 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(events, [("exec",), ("--status",), ("--username",), ("browser", "--username-grant"),
                                   ("stop",), ("--status",), ("--recover",), ("start",),
                                   ("browser", "--recover-grant"), ("--add-instance-admin",),
-                                  ("browser", "--add-instance-admin-grant"),
+                                  ("--reissue",), ("exec",), ("browser", "--reissue-grant"),
                                   ("retire-instance-admin", "second.operator", "second.operator-id"), ("exec",)])
 
     def test_release_kit_can_inventory_a_legacy_account_listing(self):

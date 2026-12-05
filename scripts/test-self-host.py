@@ -1605,7 +1605,17 @@ def check_empty_installation_management(stack):
         if verify(username, replacement, [username]) != founder_id:
             raise RuntimeError("Host recovery changed the founding administrator identity")
         second = "second.operator"
-        second_id = verify(second, enroll("--add-instance-admin", second), [username, second])
+        original = enroll("--add-instance-admin", second)
+        renewed = enroll("--reissue", second)
+        rejected = stack.compose("exec", "-T", "web", "curl", "--silent", "--show-error", "--max-time", "10",
+                                 "--output", "/dev/null", "--write-out", "%{http_code}",
+                                 "--header", "Content-Type: application/json",
+                                 "--header", "Origin: https://" + stack.env["MAILRS_HOSTNAME"],
+                                 "--data-binary", "@-", "http://localhost:3100/api/management/enrollment/start",
+                                 input=json.dumps({"username": second, "grant": original}), capture_output=True, text=True)
+        if rejected.stdout != "403":
+            raise RuntimeError("Superseded administrator enrollment grant returned HTTP " + rejected.stdout)
+        second_id = verify(second, renewed, [username, second])
         if second_id == founder_id:
             raise RuntimeError("Independent administrators share an identity")
         stack.compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "mailrs-bootstrap-admin",
