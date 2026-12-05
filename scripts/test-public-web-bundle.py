@@ -41,7 +41,7 @@ class PublishedBundle(unittest.TestCase):
                     self.assertEqual(file.read_bytes(), (public / file.relative_to(dist)).read_bytes())
             self.assertEqual((public / "assets/old.js").read_text(), "open tab")
 
-    def test_lazy_chunk_and_stylesheet_must_match_the_build(self):
+    def test_every_published_file_must_match_the_build(self):
         with tempfile.TemporaryDirectory() as temporary:
             dist = Path(temporary) / "dist"
             assets = dist / "assets"
@@ -52,6 +52,9 @@ class PublishedBundle(unittest.TestCase):
             (assets / "app.css").write_text("body { color: black }")
             for worker in ("sw.js", "push-sw.js"):
                 (dist / worker).write_text("self.skipWaiting()")
+            (dist / "docs.html").write_text("<title>API Reference</title>")
+            (dist / "openapi.json").write_text('{"openapi":"3.1.0"}')
+            (dist / "manifest.json").write_text('{"name":"Mailrs"}')
             public = Path(temporary) / "public"
             shutil.copytree(dist, public)
             handler = partial(QuietHandler, directory=str(public))
@@ -63,7 +66,9 @@ class PublishedBundle(unittest.TestCase):
                     cleanup.callback(server.shutdown)
                     for filename, replacement in [(None, None), ("assets/settings.js", "old"),
                                                   ("assets/settings.js", None), ("assets/app.css", "old"),
-                                                  ("sw.js", "stale worker"), ("push-sw.js", None)]:
+                                                  ("sw.js", "stale worker"), ("push-sw.js", None),
+                                                  ("docs.html", "old docs"), ("openapi.json", "old schema"),
+                                                  ("manifest.json", None)]:
                         with self.subTest(filename=filename, replacement=replacement):
                             if filename:
                                 served = public / filename

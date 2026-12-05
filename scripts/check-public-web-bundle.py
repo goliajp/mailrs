@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the published entry page and every Vite asset with the release build."""
+"""Compare every published web file with the release build."""
 
 import hashlib
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
@@ -17,11 +17,12 @@ def verify(dist, origin):
     connection = connection_type(url.hostname, url.port, timeout=10)
     types = {".js": {"text/javascript", "application/javascript"}, ".css": {"text/css"},
              ".html": {"text/html"}}
-    assets = sorted(p for p in (dist / "assets").rglob("*") if p.is_file())
-    files = [dist / "index.html", dist / "sw.js", dist / "push-sw.js", *assets]
+    entry = dist / "index.html"
+    required = [entry, dist / "sw.js", dist / "push-sw.js"]
+    files = required + sorted(p for p in dist.rglob("*") if p.is_file() and p not in required)
     try:
         for source in files:
-            path = "/" if source == files[0] else "/" + quote(source.relative_to(dist).as_posix())
+            path = "/" if source == entry else "/" + quote(source.relative_to(dist).as_posix())
             connection.request("GET", path, headers={"Accept-Encoding": "identity"})
             response = connection.getresponse()
             if response.status != 200:
@@ -37,7 +38,7 @@ def verify(dist, origin):
                 raise ValueError(f"{path}: served file differs from the release build")
     finally:
         connection.close()
-    print(f"Verified the public entry page, both service workers and all {len(assets)} built assets at {origin}")
+    print(f"Verified all {len(files)} web release files at {origin}")
 
 
 if __name__ == "__main__":
