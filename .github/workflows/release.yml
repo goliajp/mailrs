@@ -26,9 +26,18 @@ jobs:
       playwright-version: ${{ steps.browser-version.outputs.version }}
     name: Rust and web release checks
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
+
+      - name: reclaim unused toolchains on the hosted Rust and web runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h "$GITHUB_WORKSPACE"
 
       - name: install rust toolchain
         # rust-toolchain.toml pins `channel = "1.97"`, which rustup
@@ -49,10 +58,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          key: cargo-sources-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            cargo-${{ runner.os }}-
+            cargo-sources-${{ runner.os }}-
 
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
