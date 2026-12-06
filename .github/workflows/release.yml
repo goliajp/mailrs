@@ -713,6 +713,22 @@ jobs:
             set -e
             cd /apps/mailrs
 
+            check_shared_store_dns() {
+              kevy_container=$(docker compose ps -q kevy-server)
+              kevy_ips=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$kevy_container")
+              if ! docker compose exec -T fastcore getent ahostsv4 kevy-server |
+                awk -v expected="$kevy_ips" 'BEGIN { split(expected, ips) } { for (i in ips) if ($1 == ips[i]) found = 1 } END { exit !found }'; then
+                echo "fastcore cannot resolve kevy-server to the running shared store" >&2
+                return 1
+              fi
+            }
+
+            # Keep a missing network alias from taking Web and sender offline.
+            # A new installation has no running fastcore to probe before startup.
+            if [ -n "$(docker compose ps -q fastcore)" ]; then
+              check_shared_store_dns
+            fi
+
             : "${MAILRS_RELEASE_IMAGE:?missing verified application image}"
             MAILRS_VERSION=${MAILRS_RELEASE_IMAGE#ghcr.io/goliajp/mailrs:}
             export MAILRS_VERSION
@@ -767,6 +783,8 @@ jobs:
               docker compose ps --all >&2
               exit 1
             fi
+
+            check_shared_store_dns
 
             for role in receiver fastcore webapi-fc fastcore-sender backup fetch ops; do
               container=$(docker compose ps --all -q "$role")
