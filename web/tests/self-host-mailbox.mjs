@@ -133,12 +133,20 @@ try {
   }
   if (expectedVersion) {
     await page.goto(`https://${host}/protocol`)
-    await page.waitForURL((url) => url.pathname === '/mail')
+    if (operator?.session) {
+      await page.waitForURL(`https://${host}/admin/login?reauth&protocol`)
+    } else {
+      await page.waitForURL((url) => url.pathname === '/mail')
+    }
   }
   if (expectedVersion && operator) {
     const admin = await browser.newPage({ locale: 'en-US' })
     failurePage = admin
-    await signIn(admin, operator.address, operator.password)
+    if (operator.session) {
+      await admin.context().addCookies([operator.session])
+    } else {
+      await signIn(admin, operator.address, operator.password)
+    }
     await admin.goto(`https://${host}/protocol`)
     for (const label of ['web-version', 'api-version']) {
       const version = await admin.getByTestId(label).innerText()
