@@ -84,6 +84,10 @@ async function signIn(target, mailbox, secret, entry = '/login') {
   }
   if (!login.ok()) throw new Error(`Sign-in for ${mailbox} returned HTTP ${login.status()}`)
   await target.waitForURL((url) => url.pathname !== '/login')
+  await checkMailboxSession(target, mailbox)
+}
+
+async function checkMailboxSession(target, mailbox) {
   const signedInAddress = await target.evaluate(async () => {
     const profile = await fetch('/api/auth/me')
     if (!profile.ok) throw new Error(`Session profile returned HTTP ${profile.status}`)
@@ -135,12 +139,15 @@ try {
     await page.goto(`https://${host}/protocol`)
     if (operator?.session) {
       await page.waitForURL(`https://${host}/admin/login?reauth&protocol`)
+      console.error('SMTP monitor requires administrator sign-in with only a mailbox session.')
     } else {
       await page.waitForURL((url) => url.pathname === '/mail')
     }
   }
   if (expectedVersion && operator) {
-    const admin = await browser.newPage({ locale: 'en-US' })
+    // The diagnostics bar belongs to the mailbox shell. Keep the mailbox
+    // session and add the separate administrator session for this check.
+    const admin = operator.session ? page : await browser.newPage({ locale: 'en-US' })
     failurePage = admin
     if (operator.session) {
       await admin.context().addCookies([operator.session])
@@ -148,16 +155,23 @@ try {
       await signIn(admin, operator.address, operator.password)
     }
     await admin.goto(`https://${host}/protocol`)
+    await admin.getByRole('heading', { name: 'SMTP Live Monitor' }).waitFor()
+    await admin.locator('main').getByText('connected', { exact: true }).waitFor()
+    if (operator.session) {
+      console.error('Administrator passkey session opened the live SMTP monitor.')
+      await checkMailboxSession(admin, address)
+    }
     for (const label of ['web-version', 'api-version']) {
       const version = await admin.getByTestId(label).innerText()
       if (version !== expectedVersion) {
         throw new Error(`${label}: expected ${expectedVersion}, found ${version}`)
       }
     }
-    await admin.getByRole('heading', { name: 'SMTP Live Monitor' }).waitFor()
-    await admin.locator('main').getByText('connected', { exact: true }).waitFor()
+    if (operator.session) {
+      console.error('Original mailbox session remains active and shows both release versions.')
+    }
     await capture('web-release-versions', admin)
-    await admin.close()
+    if (admin !== page) await admin.close()
   }
   process.stdout.write(JSON.stringify({ replyId }))
 } catch (error) {
