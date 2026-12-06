@@ -225,12 +225,12 @@ test('the reply caret stays on its text line', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openConversation(page, 'en')
   const editor = page.locator('textarea:visible').last()
-  await editor.fill('f\nff')
+  await editor.fill('Hgj\nHgj')
   // Keep the real editor font metrics and padding. Distinct colours let us
   // measure the native caret separately from the glyphs and their antialiasing.
   await editor.evaluate((node) => {
     node.style.caretColor = 'magenta'
-    node.style.color = 'black'
+    node.style.color = 'green'
     node.style.background = 'white'
   })
   await editor.press('End')
@@ -255,7 +255,7 @@ test('the reply caret stays on its text line', async ({ page }, testInfo) => {
         let cursor = false
         for (let x = 0; x < canvas.width; x++) {
           const i = (y * canvas.width + x) * 4
-          glyph ||= Math.max(data[i], data[i + 1], data[i + 2]) < 100
+          glyph ||= data[i + 1] > 80 && data[i] < 100 && data[i + 2] < 100
           cursor ||= data[i] > 180 && data[i + 1] < 100 && data[i + 2] > 180
         }
         if (glyph) ink.push(y)
