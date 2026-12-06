@@ -140,7 +140,9 @@ try {
     }
   }
   if (expectedVersion && operator) {
-    const admin = await browser.newPage({ locale: 'en-US' })
+    // The diagnostics bar belongs to the mailbox shell. Keep the mailbox
+    // session and add the separate administrator session for this check.
+    const admin = operator.session ? page : await browser.newPage({ locale: 'en-US' })
     failurePage = admin
     if (operator.session) {
       await admin.context().addCookies([operator.session])
@@ -148,16 +150,16 @@ try {
       await signIn(admin, operator.address, operator.password)
     }
     await admin.goto(`https://${host}/protocol`)
+    await admin.getByRole('heading', { name: 'SMTP Live Monitor' }).waitFor()
     for (const label of ['web-version', 'api-version']) {
       const version = await admin.getByTestId(label).innerText()
       if (version !== expectedVersion) {
         throw new Error(`${label}: expected ${expectedVersion}, found ${version}`)
       }
     }
-    await admin.getByRole('heading', { name: 'SMTP Live Monitor' }).waitFor()
     await admin.locator('main').getByText('connected', { exact: true }).waitFor()
     await capture('web-release-versions', admin)
-    await admin.close()
+    if (admin !== page) await admin.close()
   }
   process.stdout.write(JSON.stringify({ replyId }))
 } catch (error) {
