@@ -1559,6 +1559,40 @@ def check_restored_signing_key(restored, backup, password, tls):
         stack.remove()
 
 
+def issue_older_mailbox_credentials(stack, token, password):
+    request = self_host_service_consent.request
+    mailbox = self_host_service_consent.bearer(token)
+    request(stack, "/api/auth/confirm", mailbox, "POST", {"password": password})
+    agent = request(stack, "/api/agent/keys", mailbox, "POST",
+                    {"name": "Upgrade rehearsal reader", "scopes": ["mail:read"]})["secret"]
+    device = request(stack, "/api/auth/app-passwords", mailbox, "POST",
+                     {"name": "Upgrade rehearsal device"})["password"]
+    return agent, device
+
+
+def verify_older_mailbox_credentials(stack, tls, credentials):
+    agent, device = credentials
+    request = self_host_service_consent.request
+    headers = self_host_service_consent.bearer(agent)
+    if not isinstance(request(stack, "/api/conversations", headers), list):
+        raise RuntimeError("Existing scoped agent key could not read its conversation directory")
+    try:
+        request(stack, "/api/admin/domains", headers)
+    except HTTPError as error:
+        if error.code not in (401, 403):
+            raise
+    else:
+        raise RuntimeError("A mailbox read key was accepted for an installation operation")
+    with imaplib.IMAP4_SSL("localhost", stack.port("core", 993), ssl_context=tls, timeout=10) as imap:
+        imap.login(ADDRESS, device)
+        if imap.select("INBOX", readonly=True)[0] != "OK":
+            raise RuntimeError("Existing application password could not open the IMAP inbox")
+    with smtplib.SMTP_SSL("localhost", stack.port("receiver", 465), context=tls, timeout=10) as smtp:
+        smtp.ehlo()
+        smtp.auth("PLAIN", lambda challenge=None: f"\0{ADDRESS}\0{device}")
+    print("Existing mailbox read key and IMAP/SMTP application password accepted; admin access denied.", flush=True)
+
+
 def installation_identity(stack):
     status = run([sys.executable, stack.install / "setup-admin.py", "--status"],
                  env=stack.env, capture_output=True, text=True)
@@ -1878,6 +1912,10 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             raise RuntimeError("No send receipt was issued for the rollback queue check")
     else:
         queued_reply = submit_reply(stack, password, tls, DELIVERY_ID)
+    older_credentials = None
+    if source_layout and upgrade_to and upgrade_to.startswith("3.") and running_major(stack) == 2:
+        older_credentials = issue_older_mailbox_credentials(stack, token, password)
+        verify_older_mailbox_credentials(stack, tls, older_credentials)
     services_stop_started = time.monotonic()
     stack.compose("stop")
     copy_started = time.monotonic()
@@ -1941,6 +1979,8 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
             if ([addr.addr_spec for addr in received["To"].addresses] != [recipient]
                     or received.get_body(preferencelist=("plain",)).get_content().strip() != queue_body):
                 raise RuntimeError("The upgrade peer received a different queued message")
+        if older_credentials:
+            verify_older_mailbox_credentials(stack, tls, older_credentials)
         verify_client_settings(stack, ADDRESS, password, tls)
         if expected_commit:
             verify_backend_health(stack)
