@@ -2128,7 +2128,12 @@ def exercise(stack, restored, backup, upgrade_to, check_admin, check_ios=False, 
         expected_web = None
         if expected_commit and not upgrade_to:
             expected_web = release_version or restored.env["MAILRS_VERSION"].split("@", 1)[0]
-        operator = {"address": ADMIN_ADDRESS, "password": admin_password} if check_admin and expected_web else None
+        operator = None
+        if expected_web and expected_web.startswith("3."):
+            read_installation_audit(restored, token, limit=1)
+            operator = {"session": restored.audit_session}
+        elif check_admin and expected_web:
+            operator = {"address": ADMIN_ADDRESS, "password": admin_password}
         check_web_mailbox(restored, ADDRESS, password, DELIVERY_ID, expected_web, operator, draft_fields=backup_draft_fields if saved_draft else None)
     if check_pop3:
         if pop3_delivery_id(restored, password, tls, delivered) != pop_id:
