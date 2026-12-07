@@ -113,7 +113,15 @@ Linux runner 的空实例并发测试中，两组用户名共 8 个连接同时�
 
 独立管理登录和退出已接入 WebAuthn。邮箱与管理凭据的 cookie、挑战和退出操作各自独立。管理会话的固定有效期为 30 分钟。具名实例管理员和域委派管理员均有独立身份。当前开发版的第二因素已通过 HTTP 验证，发行验收见下表。
 
-### 发布核对表（2026-12-05，开发分支）
+### 发布核对表
+
+#### 2026-12-07 生产上线核对
+
+- **Release and deployment.** [v3.0.0](https://github.com/goliajp/mailrs/releases/tag/v3.0.0) was published at 10:24 JST. [Run 47646952377, attempt 2](https://github.com/goliajp/mailrs/actions/runs/47646952377/attempts/2) deployed commit `aa49f56fed4b92b1241775beb0e7df3aecd0fba1`. All eight t02 services were healthy and retained their named volumes and bind mounts. Public checks confirmed the matching Web bundle, Kevy health, mailbox readiness and client discovery.
+- **Production snapshot.** The independently restored pre-cutover snapshot used the production network-backed alias store. Its 22 mailbox addresses and all 54 active source-to-target alias routes matched v3 production exactly. The earlier 40-row count came from the embedded store and was superseded by the network-backed comparison. The inventory found zero legacy aliases requiring review or with malformed records, nine keys with nonempty non-admin scopes, zero anomalous key records or indexes, and zero historical Web permission override documents. No identity backfill was run. Evidence: `devops/.dev/evidence/20261207-mailrs-v3-cutover/production-snapshot-counts.log` and `result.md`.
+- **Existing credentials.** The same production `mail:send` key returned HTTP 200 for a controlled submission in the isolated 2.265.0 and 3.0.0 restores. The management request returned 403 and 401, respectively. See `devops/.dev/evidence/20261207-mailrs-v3-cutover/restricted-key.log`. A real legacy production IMAP/SMTP device password remains unverified because no controlled sample was available. [Release rehearsal 146323076123](https://github.com/goliajp/mailrs/actions/runs/47646952377/job/146323076123) verified an application password issued by 2.265.0 against both versions on the ARM64 Kevy path, along with alias delivery, mailbox-only protocol sign-in, and session revocation across rollback.
+
+#### 2026-12-05 至 2026-12-06 发布准备记录
 
 The next public upgrade baseline is 2.265.0. Candidate tag `v2.265.0-rc.2` points to `182402f0`; [release run 47516987099](https://github.com/goliajp/mailrs/actions/runs/47516987099) tracks the candidate images and installation kit. The RC skips the hosted deployment. For the stable tag, verify the candidate results and coordinate the production backup, rollback reference and change window before starting the workflow that upgrades t02.
 
