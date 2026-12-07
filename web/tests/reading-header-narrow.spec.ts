@@ -93,6 +93,30 @@ for (const lang of ['zh', 'ja', 'en']) {
   })
 }
 
+test('a plain newsletter with separators keeps its plain text body', async ({ page }) => {
+  await openConversation(page, 'en', [
+    {
+      ...MESSAGES[0],
+      text_body: [
+        '        カードニュース',
+        '────────────────────────',
+        'ご案内はこちら',
+        'https://example.test/news',
+        '========================',
+        '',
+        '1. お申込み',
+        '2. お問い合わせ',
+        '------------------------',
+      ].join('\n'),
+    },
+  ])
+  const message = page.locator('article[id="msg-1"]')
+  await expect(message.getByText('ご案内はこちら', { exact: true })).toBeVisible()
+  await expect(message.getByRole('link', { name: 'https://example.test/news' })).toBeVisible()
+  await expect(message.getByText('========================', { exact: true })).toBeVisible()
+  await expect(message.getByRole('region', { name: 'Markdown view' })).toHaveCount(0)
+})
+
 test('an HTML sign-in email keeps its formatting when its plain alternative looks like Markdown', async ({
   page,
 }) => {
