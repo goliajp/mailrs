@@ -29,18 +29,27 @@ describe('Markdown in message bodies', () => {
         null
       )
     ).toBeNull()
-    expect(htmlMailMarkdown('<pre>开头\n\n**标题**\n- 一</pre>', null)).toBe(
-      '开头\n\n**标题**\n- 一'
-    )
-    expect(htmlMailMarkdown('<pre>    SELECT count\n    FROM mail  \n</pre>', null)).toBe(
-      '    SELECT count\n    FROM mail  \n'
-    )
-    expect(htmlMailMarkdown('<div>    SELECT count<br>    FROM mail</div>', null)).toBe(
-      '    SELECT count\n    FROM mail'
-    )
-    expect(htmlMailMarkdown('<div>开头<br>**标题**</div>', null)).toBe('开头\n**标题**')
+    expect(htmlMailMarkdown('<pre>开头\n\n**标题**\n- 一</pre>', null)).toEqual({
+      body: '开头\n\n**标题**\n- 一',
+      preferMarkdown: true,
+    })
+    expect(htmlMailMarkdown('<pre>    SELECT count\n    FROM mail  \n</pre>', null)).toEqual({
+      body: '    SELECT count\n    FROM mail  \n',
+      preferMarkdown: true,
+    })
+    expect(htmlMailMarkdown('<div>    SELECT count<br>    FROM mail</div>', null)).toEqual({
+      body: '    SELECT count\n    FROM mail',
+      preferMarkdown: true,
+    })
+    expect(htmlMailMarkdown('<div>开头<br>**标题**</div>', null)).toEqual({
+      body: '开头\n**标题**',
+      preferMarkdown: true,
+    })
     expect(
       htmlMailMarkdown('<div>**标题**</div><p><a href="https://example.org">网址</a></p>', null)
-    ).toContain('[网址](https://example.org)')
+    ).toEqual({
+      body: expect.stringContaining('[网址](https://example.org)'),
+      preferMarkdown: false,
+    })
   })
 })

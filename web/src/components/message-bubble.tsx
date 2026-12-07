@@ -63,19 +63,14 @@ export const MessageBubble = memo(function MessageBubble({
 
   return (
     <div>
-      {markdown ? (
-        <div className="px-4 py-3 select-text">
-          <MarkdownBody
-            attachments={attachments}
-            body={markdown}
-            linkWarnings={linkWarnings}
-            uid={uid}
-          >
-            {markdown}
-          </MarkdownBody>
-        </div>
-      ) : isHtml ? (
-        <div>
+      {isHtml ? (
+        <MarkdownBody
+          attachments={attachments}
+          body={markdown?.body ?? ''}
+          html={markdown?.preferMarkdown ? 'available' : 'default'}
+          linkWarnings={linkWarnings}
+          uid={uid}
+        >
           {/* html mail is light-mode by design — container stays white in
               both themes to match the :host background inside HtmlFrame */}
           {/* `overflow-hidden` here is what made a wide email unreadable:
@@ -92,7 +87,7 @@ export const MessageBubble = memo(function MessageBubble({
               uid={uid}
             />
           </div>
-        </div>
+        </MarkdownBody>
       ) : (
         <div
           className={`px-4 py-2.5 select-text ${

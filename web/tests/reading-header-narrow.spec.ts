@@ -93,6 +93,34 @@ for (const lang of ['zh', 'ja', 'en']) {
   })
 }
 
+test('an HTML sign-in email keeps its formatting when its plain alternative looks like Markdown', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  const href = 'https://example.test/sign-in'
+  await openConversation(page, 'en', [
+    {
+      ...MESSAGES[0],
+      html_body: `<table><tr><td><h1>Sign in to your account</h1><a href="${href}" style="display:inline-block;background-color:#234567;padding:12px">Continue</a></td></tr></table>`,
+      text_body: '---\n\n' + `[Read the plain alternative](${href})`,
+    },
+  ])
+  const reader = page.getByRole('region', { name: 'Markdown view' })
+  const html = reader.getByRole('button', { name: 'HTML email' })
+  await expect(html).toHaveAttribute('aria-pressed', 'true')
+  const button = reader.getByRole('link', { name: 'Continue' })
+  await expect(button).toHaveAttribute('href', `/api/proxy/link?url=${encodeURIComponent(href)}`)
+  await expect(button).toHaveCSS('background-color', 'rgb(35, 69, 103)')
+  await reader.getByRole('button', { name: 'Rendered Markdown' }).click()
+  await expect(reader.getByRole('link', { name: 'Read the plain alternative' })).toHaveAttribute(
+    'href',
+    href
+  )
+  await expect(button).toHaveCount(0)
+  await html.click()
+  await expect(button).toBeVisible()
+})
+
 test('mixed Markdown in an HTML-only message switches views and draws diagrams', async ({
   page,
 }, testInfo) => {
@@ -171,6 +199,8 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   await reader.getByRole('button', { name: '原文', exact: true }).click()
   await expect(reader.getByRole('table')).toHaveCount(0)
   await expect(raw).toBeVisible()
+  await reader.getByRole('button', { name: 'HTML 邮件' }).click()
+  await expect(reader.getByText('## 本周进度', { exact: false })).toBeVisible()
 })
 
 for (const format of ['HTML', 'Markdown']) {
