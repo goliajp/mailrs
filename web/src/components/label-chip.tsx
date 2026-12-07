@@ -1,5 +1,6 @@
 import type { WireLabel } from '@/wire/schemas/labels'
 
+import { MailRowPill } from '@/components/category-badge'
 import { useLabels } from '@/hooks/use-labels'
 import { labelColor } from '@/lib/label-colors'
 
@@ -23,14 +24,14 @@ export function RowLabels({ ids }: { ids: readonly string[] }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
       {shown.slice(0, 3).map((l) => (
-        <span
-          className="text-mini max-w-24 truncate rounded px-1.5 leading-4"
+        <MailRowPill
+          className="text-mini max-w-24 rounded font-normal"
           key={l.id}
           style={{ backgroundColor: `${labelColor(l.color)}22`, color: labelColor(l.color) }}
           title={l.name}
         >
-          {l.name}
-        </span>
+          <span className="truncate">{l.name}</span>
+        </MailRowPill>
       ))}
       {more > 0 && <span className="text-fg-muted text-mini">+{more}</span>}
     </span>
