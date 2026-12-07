@@ -145,6 +145,41 @@ test('an HTML sign-in email keeps its formatting when its plain alternative look
   await expect(button).toBeVisible()
 })
 
+test('the body view buttons keep their positions and dimensions as selection changes', async ({
+  page,
+}) => {
+  await openConversation(page, 'zh', [
+    {
+      ...MESSAGES[0],
+      html_body: '<div>**本周进度**</div>',
+    },
+  ])
+  const group = page.getByRole('group', { name: 'Markdown 视图' })
+  const buttons = group.getByRole('button')
+  await expect(buttons).toHaveCount(4)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
+  const measure = () =>
+    buttons.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect()
+        const group = element.parentElement!.getBoundingClientRect()
+        return [left - group.left, top - group.top, width, height]
+      })
+    )
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ height: 1024, width })
+    const initial = await measure()
+    for (const name of ['左原文右渲染', '原文', 'HTML 邮件', 'Markdown 渲染']) {
+      const button = group.getByRole('button', { exact: true, name })
+      await button.click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(await measure()).toEqual(initial)
+    }
+  }
+})
+
 test('mixed Markdown in an HTML-only message switches views and draws diagrams', async ({
   page,
 }, testInfo) => {

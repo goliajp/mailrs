@@ -45,6 +45,8 @@ const buttons = {
   tab: 'text-fg-secondary hover:bg-bg-secondary aria-pressed:bg-accent/10 aria-selected:bg-accent/10 aria-selected:text-fg aria-pressed:text-fg rounded-md px-2.5 py-1 text-sm',
   thumbnail:
     'border-border max-w-full overflow-hidden rounded-md border hover:shadow-md focus-visible:ring-inset',
+  viewToggle:
+    'text-fg-secondary hover:bg-bg-secondary aria-pressed:bg-fg aria-pressed:text-bg aria-pressed:hover:bg-fg shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-none',
 }
 
 export function ActionButton({

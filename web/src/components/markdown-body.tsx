@@ -82,11 +82,12 @@ function MarkdownViews({
         {(html ? htmlModes : modes).map((m) => (
           <ActionButton
             aria-pressed={mode === m}
+            className="min-h-7"
             density="compact"
             key={m}
             onClick={() => setMode(m)}
             type="button"
-            variant={mode === m ? 'primary' : 'secondary'}
+            variant="viewToggle"
           >
             {t(`read.markdown.${m}`)}
           </ActionButton>
