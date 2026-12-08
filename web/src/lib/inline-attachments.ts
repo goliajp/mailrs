@@ -39,6 +39,26 @@ export function normalizeCid(raw: string): string {
   return raw.replace(/^<|>$/g, '').trim().toLowerCase()
 }
 
+// DOMPurify's default URI allow-list accepts `cid:`, so an address no
+// attachment resolved survives sanitizing; the browser then fetches it and
+// the page's img-src policy refuses the scheme, one CSP report per image.
+const CID_URL = /^\s*cid:/i
+const CID_IN_SRCSET = /(^|,)\s*cid:/i
+const CID_CSS_URL = /url\(\s*["']?\s*cid:[^)]*\)/gi
+
+/** `url(cid:…)` in inline styles and style blocks becomes `none`. */
+export function blankCidCssUrls(html: string): string {
+  return html.replace(CID_CSS_URL, 'none')
+}
+
+/** Drop the `cid:` addresses still on `node` after resolving. */
+export function dropUnresolvedCids(node: Element): void {
+  for (const name of ['src', 'background', 'poster']) {
+    if (CID_URL.test(node.getAttribute(name) ?? '')) node.removeAttribute(name)
+  }
+  if (CID_IN_SRCSET.test(node.getAttribute('srcset') ?? '')) node.removeAttribute('srcset')
+}
+
 /** Every `cid:` target in `html`, lowercased and unbracketed. */
 export function referencedCids(html: string): Set<string> {
   const found = new Set<string>()

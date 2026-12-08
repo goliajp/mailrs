@@ -13,7 +13,12 @@ import {
 import { useRemoteImages } from '@/components/use-remote-images'
 import { cjkFonts, cjkLang, injectCjkFonts } from '@/lib/cjk-fonts'
 import { fitHeight, fitScale, shouldReflowTable } from '@/lib/fit-to-width'
-import { inlineImageUrls, normalizeCid } from '@/lib/inline-attachments'
+import {
+  blankCidCssUrls,
+  dropUnresolvedCids,
+  inlineImageUrls,
+  normalizeCid,
+} from '@/lib/inline-attachments'
 import { type LinkWarning, useLinkWarningMarks } from '@/lib/link-warnings'
 import { markRemoteImage } from '@/lib/remote-images'
 import {
@@ -63,13 +68,9 @@ function proxyLinks(html: string): string {
   )
 }
 
-// v2.5.0 Phase 5 (RFC-B §5) — MIME `multipart/related` inline images
-// are referenced from HTML via `<img src="cid:abc@d.com">` and the
-// browser has no idea how to fetch a `cid:` URI. Walk every img tag
-// and, when the src matches a known Content-ID, rewrite it to
-// `/api/mail/messages/<uid>/attachments/<index>`. Any cid:
-// with no matching attachment falls through and DOMPurify's default
-// `ALLOW_UNKNOWN_PROTOCOLS: false` strips it — the previous behavior.
+// `multipart/related` inline images are referenced as `<img src="cid:…">`,
+// which the browser cannot fetch: point each one with a matching Content-ID
+// at its attachment URL. The sanitize hook drops whatever is left.
 function rewriteCidImages(html: string, uid: number, attachments: AttachmentInfo[]): string {
   if (!/cid:/i.test(html)) return html
   const urls = inlineImageUrls(uid, attachments)
@@ -93,6 +94,7 @@ emailPurifier.addHook('afterSanitizeAttributes', (node) => {
   }
   // before the image is marked as remote: a tracker is never asked for
   if (node.tagName === 'IMG' && isTrackingImage(node)) disarmTracker(node)
+  dropUnresolvedCids(node)
   markRemoteImage(node)
 })
 
@@ -234,11 +236,8 @@ export function HtmlFrame({
   uid,
 }: {
   /**
-   * v2.5.0 Phase 5 (RFC-B §5) — attachment list used to rewrite
-   * `<img src="cid:...">` references to the runtime attachment
-   * URL. Empty array (default) preserves the pre-Phase-5 behavior
-   * — the DOMPurify pass strips any surviving cid: URIs since
-   * `ALLOW_UNKNOWN_PROTOCOLS` is false.
+   * Used to point `<img src="cid:...">` at the attachment URL. Without
+   * it every `cid:` reference is dropped.
    */
   attachments?: AttachmentInfo[]
   html: string
@@ -443,5 +442,5 @@ function sanitizeEmail(html: string): string {
     ALLOW_UNKNOWN_PROTOCOLS: false,
     FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input'],
   })
-  return proxyLinks(injectCjkFonts(clean, cjkLang(clean)))
+  return proxyLinks(injectCjkFonts(blankCidCssUrls(clean), cjkLang(clean)))
 }
