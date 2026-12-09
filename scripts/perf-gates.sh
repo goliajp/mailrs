@@ -39,8 +39,9 @@
 #   ./scripts/perf-gates.sh mailrs-dkim  # just one
 #
 # Environment:
-#   PERF_GATE_MAX_LOAD   load1 above which a run is void (default 16,
-#                        studio's core count; its ordinary load1 is ~12)
+#   PERF_GATE_MAX_LOAD   load1 above which a run is void (default 16;
+#                        remote-perf-gates.sh passes half the benchmark
+#                        machine's cores)
 #   PERF_GATE_MAX_WAIT   seconds of waiting for a quiet machine, in
 #                        total, before giving up (default 1200)
 #   PERF_GATE_POLL_SECS  seconds between load checks while waiting (15)

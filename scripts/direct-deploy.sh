@@ -163,8 +163,8 @@ if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
 
     # clippy, the dormant-lane checks and the test suite run on a Linux
     # runner, started now and collected before anything is published;
-    # remote-gate.sh says why. The perf budgets below and the image build
-    # after them share this machine in turn, while the runner works.
+    # remote-gate.sh says why. The perf budgets below run on the benchmark
+    # machine meanwhile, and the image is built here after them.
     REMOTE_LOG=$(mktemp -t mailrs-remote-gate)
     echo "    remote gate started; log: $REMOTE_LOG.{out,err}"
     # test results apart from cargo's status lines, which split them mid-line
@@ -173,16 +173,14 @@ if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
     # the runner's lane must not outlive a failure here or in the build
     trap 'kill "$REMOTE_PID" 2>/dev/null || true' EXIT
 
-    # Release-profile budgets, ~23s once target/release is warm; the
-    # first run after a clean target/ pays for a full fat-LTO build. They
-    # were measured on this machine and fail on the runner's slower cores,
-    # so they stay here — and nothing else builds here while they run.
-    # Exit 75 means the machine stayed too busy to measure: not a pass,
-    # so nothing ships, and not a regression either.
+    # Release-profile budgets, on the benchmark machine under its bench
+    # lock (remote-perf-gates.sh). Exit 75 means they could not be judged
+    # (the lock or a quiet machine did not come in time): not a pass, so
+    # nothing ships, and not a regression either.
     PERF_RC=0
-    ./scripts/perf-gates.sh || PERF_RC=$?
+    ./scripts/remote-perf-gates.sh || PERF_RC=$?
     if [ "$PERF_RC" = 75 ]; then
-        echo "!! stopped: machine too busy to judge perf (see the load1 lines above); nothing was published"
+        echo "!! stopped: perf could not be judged on the benchmark machine (see above); nothing was published"
         exit 75
     elif [ "$PERF_RC" != 0 ]; then
         exit "$PERF_RC"

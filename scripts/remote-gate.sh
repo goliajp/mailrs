@@ -19,8 +19,8 @@
 # Linux because two of its costs exist only on a Mac: every freshly linked
 # test binary is checked by Gatekeeper on its first exec (117 s across 231
 # binaries in one measured run), and container tests go through a VM
-# (221 s there, 87 s on the Linux runner). The release perf budgets stay
-# on the Mac they were measured on; see perf-gates.sh.
+# (221 s there, 87 s on the Linux runner). The release perf budgets run on
+# the benchmark machine they were measured on; see remote-perf-gates.sh.
 #
 # Materialize the selected commit into a temporary checkout for remote-sync.
 # The runner copies that snapshot into its stable build path so tests compiled

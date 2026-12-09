@@ -20,6 +20,8 @@
 #   RUNNER_PLATFORM  platform for the pick: linux (default), linux-x86_64,
 #                    macos-arm64, any
 #   RUNNER_NEEDS     toolchains the runner must have, as `android+jdk21`
+#   RUNNER_HOST      this runner, without a pick: for what only one has,
+#                    such as the Android emulator image on mini
 #   RUNNER_NAME      checkout name on the runner, ~/work/<name> (default:
 #                    this tree's directory name)
 #   RUNNER_KEY       bench-lock key (default mailrs:test:<package>, from
@@ -54,10 +56,15 @@ if [ -z "$key" ]; then
     key=${key:-"mailrs:test:$(basename "$1")"}
 fi
 
-pick="kind=$KIND,platform=$PLATFORM"
-if [ -n "${RUNNER_NEEDS:-}" ]; then pick="$pick,needs=$RUNNER_NEEDS"; fi
-if [ -s "$state" ]; then pick="$pick,stay=$(cat "$state")"; fi
-out=$("$SYNC" auto --pick "$pick" --name "$NAME")
+if [ -n "${RUNNER_HOST:-}" ]; then
+    out=$("$SYNC" "$RUNNER_HOST" --name "$NAME")
+    out+=$'\n'"device=$RUNNER_HOST"
+else
+    pick="kind=$KIND,platform=$PLATFORM"
+    if [ -n "${RUNNER_NEEDS:-}" ]; then pick="$pick,needs=$RUNNER_NEEDS"; fi
+    if [ -s "$state" ]; then pick="$pick,stay=$(cat "$state")"; fi
+    out=$("$SYNC" auto --pick "$pick" --name "$NAME")
+fi
 device=$(printf '%s\n' "$out" | sed -n 's/^device=//p' | tail -n 1)
 if [ -z "$device" ]; then
     echo "runner-run: remote-sync named no device" >&2
