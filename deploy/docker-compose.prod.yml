@@ -567,9 +567,8 @@ services:
       MAILRS_OPS_FASTCORE_URL: http://fastcore:3301
       MAILRS_OPS_WEBAPI_URL: http://webapi-fc:3100
       MAILRS_OPS_PUSH_SOURCES: receiver,sender,fetch,backup
-      # alerts through mailrs's own path first, external channels after;
-      # off until the one-day comparison with devops's watches is done
-      MAILRS_OPS_OWN_PATH: "off"
+      # alerts through mailrs's own path first, external channels after
+      MAILRS_OPS_OWN_PATH: "on"
       MAILRS_HOSTNAME: mail.golia.ai
       RUST_LOG: info
     tmpfs:
