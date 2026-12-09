@@ -102,3 +102,10 @@
 # ---- read by an operator while a rule is under review ----
 
 /api/admin/fraud/rules/{rule}/triggers   # every delivery a newly enabled rule fired on, listed by a super administrator with curl for the rule's review (the rules in rule_triggers::REVIEWED, 30 days after each was enabled). A review is a few times a year; no admin page has been asked for.
+
+# ---- called, in a form the scan cannot read ----
+
+/api/management/enrollment/start   # web admin-enrollment.tsx: `/api/management/enrollment/${step}` with step typed 'start' | 'finish'
+/api/management/enrollment/finish  # the same call as enrollment/start
+/api/management/ownership/{}/accept   # web admin-ownership.tsx appends '/accept' in a ternary on the offer action
+/api/management/mcp   # the management MCP endpoint; its callers are an administrator's MCP clients, not the apps in this tree
