@@ -703,6 +703,11 @@ jobs:
           scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
             deploy/docker-compose.prod.yml \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/docker-compose.yml"
+          # direct-deploy.sh compares the host file with .deployed to spot
+          # hand edits; without this copy a CI release reads as one
+          scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no \
+            deploy/docker-compose.prod.yml \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/apps/mailrs/docker-compose.yml.deployed"
 
       - name: SSH + docker pull + restart
         uses: appleboy/ssh-action@v1.2.2
