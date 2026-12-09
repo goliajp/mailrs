@@ -35,7 +35,7 @@ fn parse_simple_under_budget() {
     });
     // Budget: 5 µs (release ~80 ns).
     let budget = Duration::from_micros(5);
-    assert!(median < budget, "parse_simple {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
 #[test]
@@ -48,5 +48,5 @@ fn parse_complex_under_budget() {
     });
     // Budget: 10 µs (release ~500 ns).
     let budget = Duration::from_micros(10);
-    assert!(median < budget, "parse_complex {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_complex", median, budget);
 }

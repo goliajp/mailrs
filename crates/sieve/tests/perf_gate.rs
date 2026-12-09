@@ -35,10 +35,7 @@ fn compile_sieve_under_budget() {
         let _ = compile_sieve(SCRIPT);
     });
     // Budget: 200 µs — sieve-rs allocates a parse tree.
-    assert!(
-        median < Duration::from_micros(200),
-        "compile_sieve median {median:?} exceeds 200µs"
-    );
+    mailrs_perf_gate::under!("compile_sieve", median, Duration::from_micros(200));
 }
 
 #[test]
@@ -47,8 +44,5 @@ fn evaluate_sieve_under_budget() {
     let median = time_median(|| {
         let _ = evaluate_sieve(&compiled, MSG);
     });
-    assert!(
-        median < Duration::from_micros(100),
-        "evaluate_sieve median {median:?} exceeds 100µs"
-    );
+    mailrs_perf_gate::under!("evaluate_sieve", median, Duration::from_micros(100));
 }

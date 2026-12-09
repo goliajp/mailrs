@@ -36,7 +36,7 @@ fn base_delay_under_budget() {
     });
     // Budget: 1 µs (release ~1.2 ns). Pure float math.
     let budget = Duration::from_micros(1);
-    assert!(median < budget, "base_delay median {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("base_delay", median, budget);
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn delay_none_under_budget() {
         let _ = b.delay(3, 42);
     });
     let budget = Duration::from_micros(1);
-    assert!(median < budget, "delay/none median {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("delay/none", median, budget);
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn delay_full_jitter_under_budget() {
     });
     // Budget: 1 µs (release ~3 ns). SplitMix64 + modulo.
     let budget = Duration::from_micros(1);
-    assert!(median < budget, "delay/full median {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("delay/full", median, budget);
 }
 
 #[test]
@@ -74,8 +74,5 @@ fn delay_high_attempt_capped_under_budget() {
     });
     // Budget: 1 µs. multiplier^100 + min + jitter.
     let budget = Duration::from_micros(1);
-    assert!(
-        median < budget,
-        "delay/high_attempt median {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("delay/high_attempt", median, budget);
 }

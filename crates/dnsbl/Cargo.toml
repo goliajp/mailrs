@@ -19,6 +19,7 @@ workspace = true
 hickory-resolver = "0.26"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { workspace = true }
 

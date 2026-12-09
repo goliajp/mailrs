@@ -44,11 +44,7 @@ fn parse_hotmail_under_budget() {
         let _ = parse(HOTMAIL_FBL_SAMPLE);
     });
     // Budget: 30 µs (release ~2 µs; dev mode ~10 µs).
-    assert!(
-        median < Duration::from_micros(30),
-        "parse Hotmail sample median {}µs exceeds 30µs",
-        median.as_micros()
-    );
+    mailrs_perf_gate::under!("parse Hotmail sample", median, Duration::from_micros(30));
 }
 
 #[test]
@@ -57,9 +53,5 @@ fn parse_early_exit_under_budget() {
         let _ = parse(NOT_ARF);
     });
     // Budget: 5 µs (release < 200 ns; dev mode ~1 µs).
-    assert!(
-        median < Duration::from_micros(5),
-        "parse non-ARF early-exit median {}µs exceeds 5µs",
-        median.as_micros()
-    );
+    mailrs_perf_gate::under!("parse non-ARF early-exit", median, Duration::from_micros(5));
 }

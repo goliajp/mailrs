@@ -52,10 +52,7 @@ fn ascii_passthrough_under_budget() {
     // and returns borrowed if absent — bounded by input length, no
     // allocation.
     let budget = budget(1, 20);
-    assert!(
-        median < budget,
-        "ascii_passthrough median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("ascii_passthrough", median, budget);
 }
 
 #[test]
@@ -68,10 +65,7 @@ fn utf8_base64_under_budget() {
     // workspace test load — this is the budget that kept false-failing
     // before the profile split.
     let budget = budget(2, 20);
-    assert!(
-        median < budget,
-        "utf8_base64 median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("utf8_base64", median, budget);
 }
 
 #[test]
@@ -84,10 +78,7 @@ fn iso_2022_jp_under_budget() {
     // heaviest decode path for typical Japanese subjects; dev profile
     // under workspace test load borders 5-8 µs.
     let budget = budget(20, 40);
-    assert!(
-        median < budget,
-        "iso_2022_jp median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("iso_2022_jp", median, budget);
 }
 
 #[test]
@@ -100,8 +91,5 @@ fn mixed_ascii_and_encoded_under_budget() {
     // the previous 5 µs was already borderline in dev, which is what
     // the profile split fixes.
     let budget = budget(5, 20);
-    assert!(
-        median < budget,
-        "mixed_ascii_and_encoded median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("mixed_ascii_and_encoded", median, budget);
 }

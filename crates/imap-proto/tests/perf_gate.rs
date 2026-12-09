@@ -39,10 +39,7 @@ fn parse_command_complex_uid_search_under_budget() {
     });
     // Budget: 200 µs. Observed P95: ~5 µs.
     let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "parse_command(complex UID SEARCH) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("parse_command(complex UID SEARCH)", median, budget);
 }
 
 #[test]
@@ -53,10 +50,7 @@ fn sequence_set_expand_to_uids_under_budget() {
     });
     // Budget: 1 ms. Observed P95: ~50 µs (expanding ~4000 UIDs).
     let budget = Duration::from_millis(1);
-    assert!(
-        median < budget,
-        "sequence_set_to_uids median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("sequence_set_to_uids", median, budget);
 }
 
 #[test]
@@ -75,8 +69,5 @@ fn format_fetch_4_items_under_budget() {
     });
     // Budget: 50 µs. Observed P95: ~2 µs.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "format_fetch median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("format_fetch", median, budget);
 }

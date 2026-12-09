@@ -23,6 +23,7 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 compact_str = "0.10"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { workspace = true }
 

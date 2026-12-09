@@ -33,10 +33,7 @@ fn format_flags_under_budget() {
         let _ = format_imap_flags(0b1111);
     });
     // Budget: 10 µs (release < 100 ns).
-    assert!(
-        median < Duration::from_micros(10),
-        "format_imap_flags median {median:?} exceeds 10µs"
-    );
+    mailrs_perf_gate::under!("format_imap_flags", median, Duration::from_micros(10));
 }
 
 #[test]
@@ -44,8 +41,5 @@ fn parse_flags_under_budget() {
     let median = time_median(|| {
         let _ = parse_imap_flags("\\Seen \\Answered \\Flagged");
     });
-    assert!(
-        median < Duration::from_micros(10),
-        "parse_imap_flags median {median:?} exceeds 10µs"
-    );
+    mailrs_perf_gate::under!("parse_imap_flags", median, Duration::from_micros(10));
 }

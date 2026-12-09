@@ -30,10 +30,7 @@ fn aar_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcAuthResults::parse(std::hint::black_box(v)).unwrap());
     });
-    assert!(
-        per < Duration::from_micros(5),
-        "ArcAuthResults::parse {per:?} (budget 5 µs)"
-    );
+    mailrs_perf_gate::under!("ArcAuthResults::parse", per, Duration::from_micros(5));
 }
 
 #[test]
@@ -44,10 +41,7 @@ fn ams_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcMessageSignature::parse(std::hint::black_box(v)).unwrap());
     });
-    assert!(
-        per < Duration::from_micros(10),
-        "ArcMessageSignature::parse {per:?} (budget 10 µs)"
-    );
+    mailrs_perf_gate::under!("ArcMessageSignature::parse", per, Duration::from_micros(10));
 }
 
 #[test]
@@ -57,10 +51,7 @@ fn as_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcSeal::parse(std::hint::black_box(v)).unwrap());
     });
-    assert!(
-        per < Duration::from_micros(10),
-        "ArcSeal::parse {per:?} (budget 10 µs)"
-    );
+    mailrs_perf_gate::under!("ArcSeal::parse", per, Duration::from_micros(10));
 }
 
 #[test]
@@ -81,8 +72,5 @@ From: alice@example.com\r\n\r\nbody";
     // L4 trigger). Release profile measures ~3.65 µs; dev profile on
     // a loaded laptop hits ~55 µs. 200 µs still catches an
     // order-of-magnitude regression.
-    assert!(
-        per < Duration::from_micros(200),
-        "ArcChain::extract two-hop {per:?} (budget 200 µs)"
-    );
+    mailrs_perf_gate::under!("ArcChain::extract two-hop", per, Duration::from_micros(200));
 }

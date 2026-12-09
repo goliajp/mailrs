@@ -39,10 +39,7 @@ fn retry_delay_full_sequence_under_budget() {
     });
     // Budget: 10 µs. Observed P95: ~100 ns (pure arithmetic).
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "retry_delay_secs(0..10) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("retry_delay_secs(0..10)", median, budget);
 }
 
 #[test]
@@ -54,10 +51,7 @@ fn should_bounce_full_sequence_under_budget() {
     });
     // Budget: 10 µs. Observed P95: ~50 ns.
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "should_bounce(0..10, 5) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("should_bounce(0..10, 5)", median, budget);
 }
 
 // ===== MTA-STS MX-pattern matcher =====
@@ -86,10 +80,7 @@ fn mx_matches_policy_exact_x100_under_budget() {
     // `to_lowercase()` allocating two small `String`s. An O(n²) variant
     // or a per-call regex compile would trip this gate immediately.
     let budget = Duration::from_micros(300);
-    assert!(
-        median < budget,
-        "mx_matches_policy (exact x100) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("mx_matches_policy (exact x100)", median, budget);
 }
 
 #[test]
@@ -112,10 +103,7 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
     // 5 patterns, each requiring a `to_lowercase()` + `ends_with` /
     // equality check. The wildcard match also slices the host string.
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "mx_matches_policy (wildcard x5) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("mx_matches_policy (wildcard x5)", median, budget);
 }
 
 // ===== is_hard_bounce — per-failed-delivery classifier =====
@@ -139,10 +127,7 @@ fn is_hard_bounce_x100_under_budget() {
     // ever exceeds the budget it means someone added a regex/parse step
     // on what should be a 3-character look.
     let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "is_hard_bounce x100 median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("is_hard_bounce x100", median, budget);
 }
 
 // ===== format_dsn — per-bounce DSN body builder =====
@@ -169,8 +154,5 @@ fn format_dsn_under_budget() {
     // regression that adds a sync I/O call or a heavy template engine
     // will trip this gate.
     let budget = Duration::from_micros(400);
-    assert!(
-        median < budget,
-        "format_dsn median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("format_dsn", median, budget);
 }

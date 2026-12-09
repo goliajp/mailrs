@@ -39,6 +39,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 kevy-embedded = { workspace = true, optional = true }
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tokio = { version = "1", features = ["macros", "rt"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 

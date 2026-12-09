@@ -121,6 +121,7 @@ impl Panel {
     }
 
     fn gate(&mut self, label: &str, median: Duration, budget: Duration) {
+        mailrs_perf_gate::record!(label, median, budget);
         self.rows.push((label.to_string(), median, budget));
         if median >= budget {
             self.over

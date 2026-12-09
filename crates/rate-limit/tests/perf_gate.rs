@@ -43,10 +43,7 @@ fn evaluate_bucket_pure_math_under_budget() {
     });
     // Budget: 5 µs (~30× headroom over observed ~10 ns).
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "evaluate_bucket median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("evaluate_bucket", median, budget);
 }
 
 #[test]
@@ -64,9 +61,10 @@ fn in_memory_check_hot_key_under_budget() {
     // Budget: 30 µs (~30× headroom over observed ~1 µs on a hot key).
     // The DashMap entry-lock + the SystemTime::now() syscall dominate.
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "InMemoryRateLimitStore::check_sync (hot key) median {median:?} exceeded {budget:?}"
+    mailrs_perf_gate::under!(
+        "InMemoryRateLimitStore::check_sync (hot key)",
+        median,
+        budget
     );
 }
 
@@ -93,9 +91,10 @@ async fn in_memory_check_async_hot_key_under_budget() {
     // ensures any future regression (e.g. allocating a fresh closure
     // per call, switching to an unbounded channel) is caught.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "InMemoryRateLimitStore::check (async hot key) median {median:?} exceeded {budget:?}"
+    mailrs_perf_gate::under!(
+        "InMemoryRateLimitStore::check (async hot key)",
+        median,
+        budget
     );
 }
 
@@ -123,8 +122,9 @@ fn in_memory_check_cold_key_under_budget() {
     // the underlying shards). Real production traffic is mostly
     // hot-key after warm-up.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "InMemoryRateLimitStore::check_sync (cold key) median {median:?} exceeded {budget:?}"
+    mailrs_perf_gate::under!(
+        "InMemoryRateLimitStore::check_sync (cold key)",
+        median,
+        budget
     );
 }

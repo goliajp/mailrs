@@ -56,10 +56,7 @@ fn extract_message_id_long_headers_under_budget() {
     });
     // Budget: 100 µs. Observed P95: ~3 µs.
     let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "extract_message_id median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("extract_message_id", median, budget);
 }
 
 #[test]
@@ -69,10 +66,7 @@ fn extract_in_reply_to_long_headers_under_budget() {
     });
     // Budget: 100 µs. Observed P95: ~3 µs.
     let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "extract_in_reply_to median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("extract_in_reply_to", median, budget);
 }
 
 #[test]
@@ -82,10 +76,7 @@ fn normalize_message_id_under_budget() {
     });
     // Budget: 20 µs. Observed P95: ~200 ns.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "normalize_message_id median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("normalize_message_id", median, budget);
 }
 
 #[test]
@@ -97,10 +88,7 @@ fn resolve_thread_id_known_parent_under_budget() {
     });
     // Budget: 50 µs. Observed P95: ~500 ns.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "resolve_thread_id median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("resolve_thread_id", median, budget);
 }
 
 // ===== Flag bitmask conversion gates =====
@@ -128,10 +116,7 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
     // order-of-magnitude regression — e.g. accidental allocation per call,
     // an O(n^2) variant, or any introduced syscall — will exceed this.
     let budget = Duration::from_micros(120);
-    assert!(
-        median < budget,
-        "maildir_flags_to_bitmask x100 median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("maildir_flags_to_bitmask x100", median, budget);
 }
 
 #[test]
@@ -151,10 +136,7 @@ fn bitmask_to_maildir_flags_batch_under_budget() {
     // Any future change that switches the return type to something heavier
     // or adds I/O will trip this gate.
     let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "bitmask_to_maildir_flags x100 median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("bitmask_to_maildir_flags x100", median, budget);
 }
 
 // ===== InsertMessage clone overhead =====
@@ -194,10 +176,7 @@ fn insert_message_clone_batch_under_budget() {
     // the hot path (e.g. switched a `&str` to `String`). `black_box` on
     // the input prevents the compiler from eliding the clone entirely.
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "InsertMessage::clone x100 median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("InsertMessage::clone x100", median, budget);
 }
 
 // ===== QueryFilter predicate against 200 messages =====
@@ -267,8 +246,5 @@ async fn query_filter_200_messages_under_budget() {
     // linear scan with O(n^2) or adds a sync I/O call per match) will trip
     // this gate well before they hit production.
     let budget = Duration::from_micros(1_500);
-    assert!(
-        median < budget,
-        "query_messages(200 msgs) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("query_messages(200 msgs)", median, budget);
 }

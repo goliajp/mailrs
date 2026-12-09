@@ -21,6 +21,7 @@ mailrs-mime = { path = "../mime", version = "2" }
 memchr = "2"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]

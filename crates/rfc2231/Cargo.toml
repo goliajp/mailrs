@@ -19,6 +19,7 @@ workspace = true
 encoding_rs = "0.8"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 proptest = "1"
 

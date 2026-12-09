@@ -42,7 +42,7 @@ fn parse_minimal_under_budget() {
     // Budget: 10 µs (release ~700 ns; dev mode ~5× slower for tag-list
     // hash map building).
     let budget = Duration::from_micros(30);
-    assert!(median < budget, "parse_minimal {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_minimal", median, budget);
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn parse_realistic_under_budget() {
     });
     // Budget: 20 µs (release ~1.5 µs).
     let budget = Duration::from_micros(20);
-    assert!(median < budget, "parse_realistic {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_realistic", median, budget);
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn canonicalize_body_simple_under_budget() {
     });
     // Budget: 5 µs (release ~70 ns).
     let budget = Duration::from_micros(5);
-    assert!(median < budget, "canon_body/simple {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("canon_body/simple", median, budget);
 }
 
 #[test]
@@ -78,10 +78,7 @@ fn canonicalize_body_relaxed_under_budget() {
     });
     // Budget: 5 µs (release ~140 ns).
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "canon_body/relaxed {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("canon_body/relaxed", median, budget);
 }
 
 #[test]
@@ -91,8 +88,5 @@ fn canonicalize_header_relaxed_under_budget() {
     });
     // Budget: 5 µs (release ~85 ns).
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "canon_header/relaxed {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("canon_header/relaxed", median, budget);
 }

@@ -36,10 +36,7 @@ fn check_empty_map_under_budget() {
     // Budget: 5 µs (release ~43 ns; dev runs DashMap ~10× slower plus
     // OS scheduler noise at sub-µs scale). Two DashMap reads, no alloc.
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "check_empty median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("check_empty", median, budget);
 }
 
 #[test]
@@ -59,10 +56,7 @@ fn check_locked_out_under_budget() {
     // crates in flight). 5 µs is still ~150× the release single-run
     // number, so order-of-magnitude regressions still trip.
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "check_locked_out median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("check_locked_out", median, budget);
 }
 
 #[test]
@@ -77,10 +71,7 @@ fn record_failure_repeat_under_budget() {
     // Budget: 10 µs (release ~250 ns). DashMap get_mut + Vec::retain +
     // push + tracing::warn (which is no-op at info level).
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "record_failure_repeat median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("record_failure_repeat", median, budget);
 }
 
 #[test]
@@ -99,8 +90,5 @@ fn cleanup_stale_under_budget_1k_entries() {
     });
     // Budget: 5 ms for 1024 entries (release ~100 µs). Scales linearly.
     let budget = Duration::from_millis(5);
-    assert!(
-        median < budget,
-        "cleanup_stale_1k median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("cleanup_stale_1k", median, budget);
 }

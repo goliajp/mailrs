@@ -38,7 +38,7 @@ fn parse_sts_record_under_budget() {
         let _ = std::hint::black_box(StsRecord::parse(std::hint::black_box(txt)).unwrap());
     });
     let b = budget(1, 5);
-    assert!(per < b, "StsRecord::parse {per:?} (budget {b:?})");
+    mailrs_perf_gate::under!("StsRecord::parse", per, b);
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn parse_policy_under_budget() {
         let _ = std::hint::black_box(Policy::parse(std::hint::black_box(p)).unwrap());
     });
     let b = budget(5, 25);
-    assert!(per < b, "Policy::parse {per:?} (budget {b:?})");
+    mailrs_perf_gate::under!("Policy::parse", per, b);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn mx_matches_under_budget() {
         ));
     });
     let b = budget(1, 5);
-    assert!(per < b, "mx_matches wildcard {per:?} (budget {b:?})");
+    mailrs_perf_gate::under!("mx_matches wildcard", per, b);
 }
 
 #[test]
@@ -81,5 +81,5 @@ fn enforce_under_budget() {
         ));
     });
     let b = budget(3, 15);
-    assert!(per < b, "enforce 3-mx last-match {per:?} (budget {b:?})");
+    mailrs_perf_gate::under!("enforce 3-mx last-match", per, b);
 }

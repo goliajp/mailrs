@@ -78,10 +78,7 @@ fn make_delivery_decision_accept_under_budget() {
     });
     // Budget: 30 µs (~30× headroom). Observed P95 (dev): ~1.1 µs.
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "make_delivery_decision (Accept) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("make_delivery_decision (Accept)", median, budget);
 }
 
 #[test]
@@ -95,10 +92,7 @@ fn make_delivery_decision_junk_under_budget() {
     // Budget: 50 µs (~30× headroom). Observed P95 (dev): ~1.8 µs. Junk path
     // has extra format! for the reason string with score breakdown + rules.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "make_delivery_decision (Junk) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("make_delivery_decision (Junk)", median, budget);
 }
 
 #[test]
@@ -112,10 +106,7 @@ fn make_delivery_decision_dmarc_reject_under_budget() {
     // Budget: 30 µs (~25× headroom). Observed P95 (dev): ~1.3 µs. Reject
     // path still builds the auth_header even though it's not returned.
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "make_delivery_decision (Reject) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("make_delivery_decision (Reject)", median, budget);
 }
 
 #[test]
@@ -125,10 +116,7 @@ fn build_auth_header_under_budget() {
     });
     // Budget: 20 µs (~20× headroom). Observed P95 (dev): ~1.1 µs.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "build_auth_header median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("build_auth_header", median, budget);
 }
 
 #[test]
@@ -145,10 +133,7 @@ fn build_auth_header_with_reason_under_budget() {
     });
     // Budget: 20 µs (~15× headroom). Observed P95 (dev): ~1.3 µs.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "build_auth_header (with reason) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("build_auth_header (with reason)", median, budget);
 }
 
 #[test]
@@ -180,10 +165,7 @@ fn format_auth_results_header_quadruple_under_budget() {
     });
     // Budget: 20 µs (~30× headroom). Observed P95 (dev): ~0.7 µs.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "format_auth_results_header median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("format_auth_results_header", median, budget);
 }
 
 #[test]
@@ -197,10 +179,7 @@ fn receive_context_to_pipeline_input_under_budget() {
     // edges over a 5 µs budget intermittently. 20 µs still catches
     // order-of-magnitude regressions.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "ReceiveContext::to_pipeline_input median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("ReceiveContext::to_pipeline_input", median, budget);
 }
 
 // ===== Pipeline::run dispatch overhead =====
@@ -250,10 +229,7 @@ async fn pipeline_run_dispatch_overhead_under_budget() {
     // framework-level regression (e.g. allocating per-stage on hot path,
     // adding a Mutex around shared state) is caught.
     let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "Pipeline::run dispatch median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("Pipeline::run dispatch", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -303,10 +279,7 @@ fn offers_the_reader_a_sum_letter_under_budget() {
     // (10–50 µs). The text is re-decoded and lowercased; parsing is the
     // caller's and is not in this number.
     let budget = Duration::from_micros(150);
-    assert!(
-        median < budget,
-        "offers_the_reader_a_sum (letter) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("offers_the_reader_a_sum (letter)", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -320,10 +293,7 @@ fn offers_the_reader_a_sum_large_html_under_budget() {
     // Budget: 3.5 ms, 3× the observed P95 (~1.1 ms). The read stops
     // at `READ_LIMIT`, so this is the ceiling for any message size.
     let budget = Duration::from_micros(3_500);
-    assert!(
-        median < budget,
-        "offers_the_reader_a_sum (300 KiB html) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("offers_the_reader_a_sum (300 KiB html)", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -371,10 +341,7 @@ fn asks_for_the_readers_line_letter_under_budget() {
     });
     // Budget: 50 µs, 3× the worst P95 seen on a dev machine (9–16 µs).
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "asks_for_the_readers_line (letter) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("asks_for_the_readers_line (letter)", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -389,10 +356,7 @@ fn asks_for_the_readers_line_flood_under_budget() {
     // candidate and the read stops at `READ_LIMIT`, so this is the
     // ceiling for any message.
     let budget = Duration::from_millis(21);
-    assert!(
-        median < budget,
-        "asks_for_the_readers_line (300 KiB flood) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("asks_for_the_readers_line (300 KiB flood)", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -439,10 +403,7 @@ fn link_readers_letter_under_budget() {
     });
     // Budget: 30 µs, 3× the worst P95 seen on a dev machine (5.6–8.7 µs).
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "link readers (letter) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("link readers (letter)", median, budget);
 }
 
 #[cfg(not(debug_assertions))]
@@ -457,8 +418,5 @@ fn link_readers_flood_under_budget() {
     // Budget: 18 ms, 3× the observed P95 (~5.8 ms). Both readers stop at
     // `READ_LIMIT`, so this is the ceiling for any message.
     let budget = Duration::from_millis(18);
-    assert!(
-        median < budget,
-        "link readers (600 KiB flood) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("link readers (600 KiB flood)", median, budget);
 }

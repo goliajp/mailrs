@@ -4217,6 +4217,7 @@ dependencies = [
  "criterion",
  "ed25519-dalek",
  "mailrs-dkim",
+ "mailrs-perf-gate",
  "memchr",
  "rand 0.10.4",
  "rsa 0.10.0",
@@ -4229,6 +4230,7 @@ name = "mailrs-arf"
 version = "1.1.0"
 dependencies = [
  "criterion",
+ "mailrs-perf-gate",
  "memchr",
 ]
 
@@ -4240,6 +4242,7 @@ dependencies = [
  "encoding_rs",
  "image",
  "lopdf",
+ "mailrs-perf-gate",
  "quick-xml",
  "serde",
  "serde_json",
@@ -4268,6 +4271,7 @@ dependencies = [
  "ipnet",
  "kevy-client",
  "mailrs-backoff",
+ "mailrs-perf-gate",
  "password-hash",
  "rand_core 0.10.1",
  "serde",
@@ -4284,6 +4288,7 @@ version = "1.0.2"
 dependencies = [
  "criterion",
  "exponential-backoff",
+ "mailrs-perf-gate",
 ]
 
 [[package]]
@@ -4326,6 +4331,7 @@ dependencies = [
  "criterion",
  "html2text",
  "mailrs-mime",
+ "mailrs-perf-gate",
  "memchr",
 ]
 
@@ -4455,6 +4461,7 @@ dependencies = [
  "chrono",
  "criterion",
  "hex",
+ "mailrs-perf-gate",
  "sha2 0.11.1",
  "tokio",
 ]
@@ -4465,6 +4472,7 @@ version = "1.2.0"
 dependencies = [
  "criterion",
  "mailrs-maildir",
+ "mailrs-perf-gate",
  "tempfile",
  "tokio",
 ]
@@ -4481,6 +4489,7 @@ dependencies = [
  "ed25519-dalek",
  "hickory-resolver",
  "mail-auth",
+ "mailrs-perf-gate",
  "memchr",
  "rand 0.10.4",
  "rsa 0.10.0",
@@ -4502,6 +4511,7 @@ dependencies = [
  "flate2",
  "mailrs-mail-builder",
  "mailrs-mime",
+ "mailrs-perf-gate",
  "psl",
  "quick-xml",
  "serde",
@@ -4516,6 +4526,7 @@ version = "1.0.1"
 dependencies = [
  "criterion",
  "hickory-resolver",
+ "mailrs-perf-gate",
  "tokio",
 ]
 
@@ -4673,6 +4684,7 @@ dependencies = [
  "criterion",
  "icalendar",
  "mailrs-mime",
+ "mailrs-perf-gate",
  "rrule",
  "serde",
  "serde_json",
@@ -4684,6 +4696,7 @@ version = "1.1.0"
 dependencies = [
  "bytes",
  "criterion",
+ "mailrs-perf-gate",
  "memchr",
  "tokio-util",
 ]
@@ -4694,6 +4707,7 @@ version = "1.1.0"
 dependencies = [
  "chrono",
  "criterion",
+ "mailrs-perf-gate",
  "mailrs-rfc5322",
  "memchr",
 ]
@@ -4704,6 +4718,7 @@ version = "3.0.0"
 dependencies = [
  "criterion",
  "imap-codec",
+ "mailrs-perf-gate",
 ]
 
 [[package]]
@@ -4715,6 +4730,7 @@ dependencies = [
  "criterion",
  "mailrs-fraud",
  "mailrs-mime",
+ "mailrs-perf-gate",
  "mailrs-rfc2047",
  "mailrs-rfc5322",
  "mailrs-textguard",
@@ -4790,6 +4806,7 @@ dependencies = [
  "async-trait",
  "criterion",
  "kevy-embedded",
+ "mailrs-perf-gate",
  "reqwest",
  "serde",
  "serde_json",
@@ -4805,6 +4822,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "criterion",
+ "mailrs-perf-gate",
  "serde",
  "serde_json",
  "tokio",
@@ -4874,6 +4892,7 @@ dependencies = [
  "criterion",
  "kevy-text",
  "mailrs-maildir",
+ "mailrs-perf-gate",
  "mailrs-rfc5322",
  "mailrs-test-docker",
  "memchr",
@@ -4899,6 +4918,7 @@ dependencies = [
  "mailrs-alias-store",
  "mailrs-clean",
  "mailrs-mailbox",
+ "mailrs-perf-gate",
  "mailrs-report",
  "mailrs-rfc2047",
  "mailrs-rfc5322",
@@ -4916,6 +4936,7 @@ dependencies = [
  "dashmap",
  "filetime",
  "hostname",
+ "mailrs-perf-gate",
  "tempfile",
 ]
 
@@ -4939,6 +4960,7 @@ dependencies = [
  "dhat",
  "encoding_rs",
  "mail-parser",
+ "mailrs-perf-gate",
  "mailrs-rfc2047",
  "mailrs-rfc2231",
  "mailrs-rfc5322",
@@ -4967,6 +4989,7 @@ dependencies = [
  "async-trait",
  "compact_str",
  "criterion",
+ "mailrs-perf-gate",
  "tokio",
 ]
 
@@ -5056,6 +5079,7 @@ dependencies = [
  "mailrs-backoff",
  "mailrs-dkim",
  "mailrs-mail-builder",
+ "mailrs-perf-gate",
  "mailrs-rfc5322",
  "mailrs-smtp-client",
  "metrics",
@@ -5078,6 +5102,7 @@ dependencies = [
  "mailrs-dmarc",
  "mailrs-fraud",
  "mailrs-mime",
+ "mailrs-perf-gate",
  "metrics",
  "rustix",
  "serde",
@@ -5087,11 +5112,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mailrs-perf-gate"
+version = "0.0.0"
+
+[[package]]
 name = "mailrs-perf-recipes"
 version = "0.0.0"
 dependencies = [
  "mailrs-dmarc",
  "mailrs-maildir",
+ "mailrs-perf-gate",
  "mailrs-rfc5322",
  "mailrs-smtp-proto",
  "tempfile",
@@ -5117,6 +5147,7 @@ dependencies = [
  "criterion",
  "dashmap",
  "governor",
+ "mailrs-perf-gate",
  "quanta 0.13.0",
  "tokio",
 ]
@@ -5210,6 +5241,7 @@ dependencies = [
  "criterion",
  "encoding_rs",
  "mail-parser",
+ "mailrs-perf-gate",
  "memchr",
  "proptest",
 ]
@@ -5220,6 +5252,7 @@ version = "1.0.1"
 dependencies = [
  "criterion",
  "encoding_rs",
+ "mailrs-perf-gate",
  "proptest",
 ]
 
@@ -5229,6 +5262,7 @@ version = "1.2.0"
 dependencies = [
  "criterion",
  "mail-parser",
+ "mailrs-perf-gate",
  "memchr",
  "proptest",
 ]
@@ -5324,6 +5358,7 @@ dependencies = [
  "hickory-resolver",
  "kevy-embedded",
  "mailrs-dnsbl",
+ "mailrs-perf-gate",
  "tempfile",
  "tokio",
 ]
@@ -5333,6 +5368,7 @@ name = "mailrs-sieve"
 version = "2.0.1"
 dependencies = [
  "criterion",
+ "mailrs-perf-gate",
  "mailrs-sieve-core",
 ]
 
@@ -5354,6 +5390,7 @@ dependencies = [
  "compact_str",
  "criterion",
  "hickory-resolver",
+ "mailrs-perf-gate",
  "rcgen",
  "rustls",
  "rustls-native-certs",
@@ -5369,6 +5406,7 @@ version = "1.0.2"
 dependencies = [
  "bytes",
  "criterion",
+ "mailrs-perf-gate",
  "memchr",
  "tokio-util",
 ]
@@ -5379,6 +5417,7 @@ version = "1.2.0"
 dependencies = [
  "base64 0.23.1",
  "criterion",
+ "mailrs-perf-gate",
  "memchr",
  "smtp-codec",
 ]
@@ -5393,6 +5432,7 @@ dependencies = [
  "dhat",
  "hickory-resolver",
  "mail-auth",
+ "mailrs-perf-gate",
  "memchr",
  "tokio",
 ]
@@ -5405,6 +5445,7 @@ dependencies = [
  "criterion",
  "hex",
  "hmac 0.13.0",
+ "mailrs-perf-gate",
  "proptest",
  "sha2 0.11.1",
 ]
@@ -5454,6 +5495,7 @@ dependencies = [
  "base64 0.23.1",
  "criterion",
  "flate2",
+ "mailrs-perf-gate",
  "serde",
  "serde_json",
  "tokio",
@@ -5577,6 +5619,7 @@ dependencies = [
  "criterion",
  "hex",
  "hmac 0.13.0",
+ "mailrs-perf-gate",
  "sha2 0.11.1",
 ]
 

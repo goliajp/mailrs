@@ -48,10 +48,7 @@ fn header_lookup_under_budget() {
     // tolerate noisy CI; the real-perf claim lives in PERFORMANCE.md
     // backed by `cargo bench`.
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "header_lookup median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("header_lookup", median, budget);
 }
 
 #[test]
@@ -64,10 +61,7 @@ fn body_locate_under_budget() {
     // Budget: 10 µs (release P95 ~250 ns; constant regardless of body
     // size because scanner stops at empty line).
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "body_locate median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("body_locate", median, budget);
 }
 
 #[test]
@@ -86,10 +80,7 @@ fn received_chain_walk_under_budget() {
     });
     // Budget: 20 µs (release P95 ~340 ns; walks 3 entries).
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "received_chain_walk median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("received_chain_walk", median, budget);
 }
 
 #[test]
@@ -104,8 +95,5 @@ fn body_cached_call_under_budget() {
     });
     // Budget: 1 µs (release P95 ~5 ns; just a Cell::get).
     let budget = Duration::from_micros(1);
-    assert!(
-        median < budget,
-        "body_cached median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("body_cached", median, budget);
 }

@@ -64,10 +64,7 @@ async fn dispatch_mailbox_get_under_budget() {
 
     // Budget: 1 ms. Observed P95 on dev: ~30 µs (criterion). 30× headroom.
     let budget = Duration::from_millis(1);
-    assert!(
-        median < budget,
-        "dispatch_mailbox_get median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("dispatch_mailbox_get", median, budget);
 }
 
 #[tokio::test]
@@ -85,10 +82,7 @@ async fn dispatch_email_query_under_budget() {
 
     // Budget: 2 ms. Observed P95 on dev: ~120 µs (criterion). ~16× headroom.
     let budget = Duration::from_millis(2);
-    assert!(
-        median < budget,
-        "dispatch_email_query median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("dispatch_email_query", median, budget);
 }
 
 #[tokio::test]
@@ -117,10 +111,7 @@ async fn dispatch_request_multi_call_back_ref_under_budget() {
 
     // Budget: 5 ms. Observed P95 on dev: ~300 µs (criterion). ~16× headroom.
     let budget = Duration::from_millis(5);
-    assert!(
-        median < budget,
-        "dispatch_request_multi_call median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("dispatch_request_multi_call", median, budget);
 }
 
 #[test]
@@ -153,8 +144,5 @@ fn build_email_meta_include_all_under_budget() {
 
     // Budget: 100 µs. Observed P95: ~3 µs (criterion). ~30× headroom.
     let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "build_email_meta_include_all median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("build_email_meta_include_all", median, budget);
 }

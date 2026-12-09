@@ -51,10 +51,7 @@ fn generate_dmarc_report_xml_n500_under_budget() {
     });
     // Budget: 30 ms. Observed P95: ~1.5 ms.
     let budget = Duration::from_millis(30);
-    assert!(
-        median < budget,
-        "generate_dmarc_report_xml(500) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("generate_dmarc_report_xml(500)", median, budget);
 }
 
 #[test]
@@ -65,8 +62,5 @@ fn extract_rua_under_budget() {
     });
     // Budget: 50 µs. Observed P95: ~1 µs.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "extract_rua median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("extract_rua", median, budget);
 }

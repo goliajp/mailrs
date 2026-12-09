@@ -37,10 +37,7 @@ fn parse_command_mail_from_under_budget() {
     });
     // Budget: 20 µs. Observed P95: ~200 ns.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "parse_command(MAIL FROM) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("parse_command(MAIL FROM)", median, budget);
 }
 
 #[test]
@@ -50,10 +47,7 @@ fn parse_command_auth_plain_under_budget() {
     });
     // Budget: 20 µs. Observed P95: ~200 ns.
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "parse_command(AUTH PLAIN) median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("parse_command(AUTH PLAIN)", median, budget);
 }
 
 #[test]
@@ -63,10 +57,7 @@ fn address_is_valid_under_budget() {
     });
     // Budget: 10 µs. Observed P95: ~100 ns.
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "is_valid median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("is_valid", median, budget);
 }
 
 #[test]
@@ -76,10 +67,7 @@ fn address_split_under_budget() {
     });
     // Budget: 10 µs. Observed P95: ~100 ns.
     let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "split_address median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("split_address", median, budget);
 }
 
 #[test]
@@ -97,8 +85,5 @@ fn format_ehlo_response_under_budget() {
     });
     // Budget: 50 µs. Observed P95: ~500 ns.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "format_ehlo_response median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("format_ehlo_response", median, budget);
 }

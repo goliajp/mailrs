@@ -25,6 +25,7 @@ hostname = "0.4"
 dashmap = "6"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 filetime = "0.2"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 

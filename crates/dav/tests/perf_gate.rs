@@ -57,10 +57,7 @@ fn principal_propfind_under_budget() {
 
     // Budget: 100 µs. Observed P95: ~5 µs (criterion). ~20× headroom.
     let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "principal_propfind median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("principal_propfind", median, budget);
 }
 
 #[tokio::test]
@@ -84,10 +81,7 @@ async fn calendar_propfind_depth_1_50_events_under_budget() {
 
     // Budget: 5 ms. Observed P95: ~250 µs (criterion). ~20× headroom.
     let budget = Duration::from_millis(5);
-    assert!(
-        median < budget,
-        "calendar_propfind_depth_1 (50 events) median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("calendar_propfind_depth_1 (50 events)", median, budget);
 }
 
 #[tokio::test]
@@ -120,8 +114,5 @@ async fn calendar_report_multiget_50_under_budget() {
     // multiget builds the full multistatus body, the largest typical payload
     // in CalDAV traffic.
     let budget = Duration::from_millis(10);
-    assert!(
-        median < budget,
-        "calendar_report_multiget (50 events) median {median:?} exceeded budget {budget:?}"
-    );
+    mailrs_perf_gate::under!("calendar_report_multiget (50 events)", median, budget);
 }

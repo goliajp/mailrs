@@ -82,9 +82,10 @@ fn smtp_envelope_dispatch_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_envelope = elapsed / iterations;
-    assert!(
-        per_envelope < Duration::from_micros(50),
-        "SMTP envelope dispatch took {per_envelope:?} per message (budget: 50 µs)"
+    mailrs_perf_gate::under!(
+        "SMTP envelope dispatch",
+        per_envelope,
+        Duration::from_micros(50)
     );
 }
 
@@ -122,10 +123,7 @@ fn smtp_session_data_then_maildir_deliver_under_budget() {
     } else {
         Duration::from_millis(20)
     };
-    assert!(
-        per_msg < budget,
-        "full SMTP→maildir per-msg {per_msg:?} (budget: {budget:?})"
-    );
+    mailrs_perf_gate::under!("full SMTP→maildir per-msg", per_msg, budget);
 }
 
 #[test]
@@ -168,9 +166,10 @@ fn rfc5322_lookup_chain_under_budget() {
     // and forced manual retries. Doubling the budget keeps the
     // regression-floor meaningful (anything over 10 µs would be a
     // real 2× regression) while eliminating the noise-driven flake.
-    assert!(
-        per_lookup < Duration::from_micros(10),
-        "rfc5322 lookup chain per-msg {per_lookup:?} (budget: 10 µs)"
+    mailrs_perf_gate::under!(
+        "rfc5322 lookup chain per-msg",
+        per_lookup,
+        Duration::from_micros(10)
     );
 }
 
@@ -205,9 +204,10 @@ fn dmarc_evaluate_chain_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_eval = elapsed / iterations;
-    assert!(
-        per_eval < Duration::from_micros(20),
-        "DMARC eval chain per-msg {per_eval:?} (budget: 20 µs)"
+    mailrs_perf_gate::under!(
+        "DMARC eval chain per-msg",
+        per_eval,
+        Duration::from_micros(20)
     );
 }
 
@@ -239,8 +239,9 @@ fn smtp_command_parse_recipe_under_budget() {
     // well under 5 µs; under workspace-wide test load on a busy
     // laptop dev profile borders 5-7 µs. 20 µs still catches a real
     // order-of-magnitude regression in SMTP command parsing.
-    assert!(
-        per_envelope < Duration::from_micros(20),
-        "SMTP command-parse recipe per-envelope {per_envelope:?} (budget: 20 µs)"
+    mailrs_perf_gate::under!(
+        "SMTP command-parse recipe per-envelope",
+        per_envelope,
+        Duration::from_micros(20)
     );
 }

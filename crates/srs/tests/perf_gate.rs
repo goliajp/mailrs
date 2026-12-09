@@ -28,10 +28,7 @@ fn rewrite_under_budget() {
     });
     // Budget: 50 µs (dev mode ~8 µs, release ~270 ns; HMAC ~25× slower in dev).
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "rewrite median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("rewrite", median, budget);
 }
 
 #[test]
@@ -45,10 +42,7 @@ fn reverse_success_under_budget() {
     // Budget: 5 µs (release P95 ~290 ns). Same HMAC work as rewrite +
     // constant-time compare.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "reverse_success median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("reverse_success", median, budget);
 }
 
 #[test]
@@ -62,10 +56,7 @@ fn reverse_wrong_secret_constant_time_under_budget() {
     // byte mismatch (that's the constant-time property); same cost
     // as success path.
     let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "reverse_wrong_secret median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("reverse_wrong_secret", median, budget);
 }
 
 #[test]
@@ -81,8 +72,5 @@ fn reverse_malformed_under_budget() {
     // Budget: 1 µs (release P95 < 100 ns). Malformed inputs short-circuit
     // before the HMAC computation.
     let budget = Duration::from_micros(1);
-    assert!(
-        median < budget,
-        "reverse_malformed median {median:?} exceeded {budget:?}"
-    );
+    mailrs_perf_gate::under!("reverse_malformed", median, budget);
 }

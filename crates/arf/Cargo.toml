@@ -20,6 +20,7 @@ workspace = true
 memchr = "2"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 
 [[bench]]

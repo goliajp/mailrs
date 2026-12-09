@@ -1,0 +1,10 @@
+[package]
+name = "mailrs-perf-gate"
+version = "0.0.0"
+edition = "2024"
+description = "Test-only: budget assertions for the perf gates that also record every reading."
+license = "Apache-2.0 OR MIT"
+publish = false
+
+[lints]
+workspace = true

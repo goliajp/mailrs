@@ -27,10 +27,7 @@ fn has_smuggle_sequence_under_budget() {
         let _ = has_smuggle_sequence(payload);
     });
     // Budget: 10 µs (release < 100 ns for short payloads).
-    assert!(
-        median < Duration::from_micros(10),
-        "has_smuggle_sequence median {median:?} exceeds 10µs"
-    );
+    mailrs_perf_gate::under!("has_smuggle_sequence", median, Duration::from_micros(10));
 }
 
 #[test]
@@ -49,8 +46,5 @@ fn normalize_line_endings_under_budget() {
     let median = time_median(|| {
         let _ = normalize_line_endings(&payload);
     });
-    assert!(
-        median < Duration::from_micros(100),
-        "normalize_line_endings median {median:?} exceeds 100µs"
-    );
+    mailrs_perf_gate::under!("normalize_line_endings", median, Duration::from_micros(100));
 }

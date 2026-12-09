@@ -37,7 +37,7 @@ fn sign_short_under_budget() {
     });
     // Budget: 30 µs (dev ~8 µs, release ~250 ns; HMAC ~25× slower in dev).
     let budget = Duration::from_micros(30);
-    assert!(median < budget, "sign_short median {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("sign_short", median, budget);
 }
 
 #[test]
@@ -50,10 +50,7 @@ fn verify_correct_under_budget() {
     });
     // Budget: 30 µs (release ~280 ns).
     let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "verify_correct median {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("verify_correct", median, budget);
 }
 
 #[test]
@@ -64,10 +61,7 @@ fn format_header_under_budget() {
     });
     // Budget: 5 µs (release ~10 ns).
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "format_header median {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("format_header", median, budget);
 }
 
 #[test]
@@ -78,8 +72,5 @@ fn parse_header_under_budget() {
     });
     // Budget: 5 µs (release ~3 ns).
     let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "parse_header median {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("parse_header", median, budget);
 }

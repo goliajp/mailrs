@@ -36,6 +36,7 @@ default = []
 mime = ["dep:mailrs-mime"]
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 icalendar = "0.17"
 serde_json = "1"

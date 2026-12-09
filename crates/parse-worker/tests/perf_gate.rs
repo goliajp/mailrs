@@ -124,14 +124,8 @@ overhead per call (median) {extra:?}",
 usually about {usual:?})"
         );
     }
-    assert!(
-        worker < total,
-        "{name}: worker p95 {worker:?} (budget {total:?}; in process p95 {in_process:?})"
-    );
-    assert!(
-        extra < overhead,
-        "{name}: the worker adds {extra:?} per call over in process (budget {overhead:?})"
-    );
+    mailrs_perf_gate::under!(format!("{name}: worker p95"), worker, total);
+    mailrs_perf_gate::under!(format!("{name}: worker overhead"), extra, overhead);
 }
 
 #[test]

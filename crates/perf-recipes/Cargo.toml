@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 mailrs-dmarc = { path = "../dmarc", version = "3" }
 mailrs-maildir = { path = "../storage-maildir", version = "2" }
 mailrs-rfc5322 = { path = "../rfc5322", version = "1" }

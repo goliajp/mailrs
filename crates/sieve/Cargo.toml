@@ -23,4 +23,5 @@ name = "sieve"
 harness = false
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }

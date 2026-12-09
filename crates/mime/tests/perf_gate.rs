@@ -61,7 +61,7 @@ fn parse_simple_under_budget() {
     });
     // Budget: 5 µs (release ~170 ns).
     let budget = Duration::from_micros(5);
-    assert!(median < budget, "parse_simple {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn parse_multipart_under_budget() {
     });
     // Budget: 10 µs (release ~830 ns).
     let budget = Duration::from_micros(10);
-    assert!(median < budget, "parse_multipart {median:?} > {budget:?}");
+    mailrs_perf_gate::under!("parse_multipart", median, budget);
 }
 
 #[test]
@@ -82,8 +82,5 @@ fn find_text_calendar_under_budget() {
     });
     // Budget: 20 µs (release ~1.4 µs).
     let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "find_text_calendar {median:?} > {budget:?}"
-    );
+    mailrs_perf_gate::under!("find_text_calendar", median, budget);
 }

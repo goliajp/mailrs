@@ -28,6 +28,7 @@ tracing = "0.1"
 metrics = "0.24"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tokio = { version = "1", features = ["macros", "rt"] }
 serde_json = { workspace = true }
 mailrs-fraud = { path = "../fraud", version = "0.1", features = ["testing"] }

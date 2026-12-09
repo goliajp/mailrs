@@ -25,6 +25,7 @@ tempfile = "3"
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 

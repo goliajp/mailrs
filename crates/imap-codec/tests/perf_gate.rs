@@ -30,10 +30,7 @@ fn decode_login_under_budget() {
         let _ = codec.decode(&mut buf);
     });
     // Budget: 10 µs (release ~72 ns; ~140× headroom).
-    assert!(
-        median < Duration::from_micros(10),
-        "ImapCodec::decode median {median:?} exceeds 10µs"
-    );
+    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_micros(10));
 }
 
 #[test]
@@ -54,8 +51,9 @@ fn decode_literal_100k_under_budget() {
         let mut buf = BytesMut::from(payload.as_slice());
         let _ = codec.decode(&mut buf);
     });
-    assert!(
-        median < Duration::from_micros(100),
-        "ImapCodec::decode literal/100k median {median:?} exceeds 100µs"
+    mailrs_perf_gate::under!(
+        "ImapCodec::decode literal/100k",
+        median,
+        Duration::from_micros(100)
     );
 }

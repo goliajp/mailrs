@@ -22,6 +22,7 @@ base64 = "0.23"
 memchr = "2"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 mail-parser = "0.11"  # comparison bench only
 proptest = "1"
