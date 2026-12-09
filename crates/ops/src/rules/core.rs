@@ -64,10 +64,9 @@ pub static MISSING_FILES: Rule = Rule {
     source: Source::Fastcore,
     severity: Severity::Warning,
     for_secs: 0,
-    // while fastcore cannot be read its messages are not listed and so
-    // read as clear; back within a day, they go on firing without a
-    // second notice
-    clear_secs: 86_400,
+    // a message the check no longer records has been dealt with; while
+    // fastcore cannot be read its messages are left unknown, not cleared
+    clear_secs: 0,
     repeat_secs: None,
     depends: None,
     during_maintenance: false,

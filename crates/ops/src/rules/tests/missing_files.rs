@@ -8,7 +8,7 @@ use mailrs_core_api::method::ops::{MissingFileWire, MissingFilesWire};
 
 use super::*;
 use crate::engine::Engine;
-use crate::engine::machine::NoticeKind;
+use crate::engine::machine::{NoticeKind, Phase};
 use crate::store::Store;
 
 const RULE: &str = "message_files_unreadable";
@@ -108,7 +108,7 @@ fn notices(
 }
 
 #[test]
-fn a_new_message_is_notified_once_and_resolved_a_day_after_it_reads() {
+fn a_new_message_is_notified_once_and_resolved_when_its_record_goes() {
     let store = Arc::new(Store::in_memory().unwrap());
     let mut e = Engine::load(store, 600, NOW).unwrap();
     let mut at = NOW;
@@ -132,12 +132,18 @@ fn a_new_message_is_notified_once_and_resolved_a_day_after_it_reads() {
     };
     let gap = notices(&mut e, &mut at, 20, down);
     assert!(gap.iter().all(|(o, _)| o == "maildir"), "{gap:?}");
+    for m in ["u@x m1", "u@x m2"] {
+        assert_eq!(e.state(RULE, m).unwrap().phase, Phase::Unknown, "{m}");
+    }
     assert!(
         notices(&mut e, &mut at, 60, two)
             .iter()
             .all(|(o, _)| o == "maildir")
     );
-    // m1's file reads again: resolved once its clear window has passed
-    let after = notices(&mut e, &mut at, 25 * 60, |now| with(now, &["m2"], 1));
+    assert_eq!(e.state(RULE, "u@x m1").unwrap().phase, Phase::Firing);
+    // m1's record is dropped (its file reads again, or it was deleted):
+    // resolved on the first reading without it
+    let after = notices(&mut e, &mut at, 1, |now| with(now, &["m2"], 1));
     assert_eq!(after, [("u@x m1".to_string(), NoticeKind::Resolved)]);
+    assert!(notices(&mut e, &mut at, 60, |now| with(now, &["m2"], 1)).is_empty());
 }

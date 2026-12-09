@@ -104,11 +104,25 @@ impl Engine {
         let mut notices = Vec::new();
         for rule in self.rules.clone() {
             let mut evals = (rule.eval)(snap);
-            // an object no longer listed is gone, which is not a symptom
+            // an object no longer listed is gone, which is not a symptom; but
+            // while part of the rule could not be read, the list is not whole
+            // and an object missing from it is unread, its notice left to the
+            // object that could not be read
             let listed: BTreeSet<String> = evals.iter().map(|(o, _)| o.clone()).collect();
+            let unread = evals.iter().find_map(|(_, e)| match e {
+                Eval::Unreadable { why, .. } => Some(why.clone()),
+                _ => None,
+            });
+            let gone = match unread {
+                Some(why) => Eval::Unreadable {
+                    why,
+                    source_down: true,
+                },
+                None => Eval::clear("no longer present"),
+            };
             for ((r, o), st) in &self.states {
                 if r == rule.name && !listed.contains(o) && st.phase != Phase::Ok {
-                    evals.push((o.clone(), Eval::clear("no longer present")));
+                    evals.push((o.clone(), gone.clone()));
                 }
             }
             let timing = self.timing(rule, snap.maintenance.is_some());
