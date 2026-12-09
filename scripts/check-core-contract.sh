@@ -238,6 +238,7 @@ sent = set()
 for path, src in read("crates/core-api/src/client*.rs").items():
     for body in re.split(r"\n    (?:pub(?:\([a-z]+\))? )?async fn ", src)[1:]:
         urls = re.findall(r'"(/v1[^"]*)"', body)
+        urls += [declared[c] for c in re.findall(r"\b(PATH_[A-Z0-9_]+)\b", body) if c in declared]
         if not urls:
             continue
         verbs = {HELPER[h] for h in re.findall(r"\b(" + "|".join(HELPER) + r")\b", body)}
