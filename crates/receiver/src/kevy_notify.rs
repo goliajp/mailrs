@@ -216,6 +216,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn publish_crosses_to_a_separate_subscriber_bus() {
         let url = "mem://notify-bridge-test";
+        // open the bus before either side does: two first connections to
+        // a mem:// name at the same moment can each get a store of their own
+        let _bus = kevy_client::Connection::connect(url).unwrap();
         let channel = NOTIFY_CHANNEL.to_vec();
 
         // subscriber side: its own bus + origin, bridge running.
@@ -313,6 +316,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn stats_land_on_their_own_channel() {
         let url = "mem://trace-stats-test";
+        // open the bus before either side does: two first connections to
+        // a mem:// name at the same moment can each get a store of their own
+        let _bus = kevy_client::Connection::connect(url).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if let Ok(mut sub) = Subscriber::connect_channels(url, &[STATS_CHANNEL])
@@ -347,6 +353,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn subscriber_skips_its_own_origin() {
         let url = "mem://notify-skip-test";
+        // open the bus before either side does: two first connections to
+        // a mem:// name at the same moment can each get a store of their own
+        let _bus = kevy_client::Connection::connect(url).unwrap();
         let channel = NOTIFY_CHANNEL.to_vec();
         let origin = "same-origin".to_string();
 
