@@ -27,6 +27,7 @@
 
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
         let start = Instant::now();
         op();
         samples.push(start.elapsed());
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -261,8 +277,11 @@ fn store_ops_within_budget() {
     );
     p.gate(
         "get_thread_for_user",
-        time_median(|| {
-            let _ = st.get_thread_for_user(USER, "thread-12345").unwrap();
+        time_median_per_call(30, || {
+            let _ = black_box(
+                st.get_thread_for_user(black_box(USER), black_box("thread-12345"))
+                    .unwrap(),
+            );
         }),
         // mini3, 2026-12-10: max of 5 runs 958 ns; budget 3x that
         Duration::from_nanos(2900),
@@ -313,11 +332,15 @@ fn store_ops_within_budget() {
     let mut n = 0u64;
     p.gate(
         "allocate_uid/fresh",
-        time_median(|| {
+        time_median_per_call(10, || {
             n += 1;
-            let _ = st
-                .allocate_uid(USER, &format!("gate-fresh-{n}@example.com"))
-                .unwrap();
+            let _ = black_box(
+                st.allocate_uid(
+                    black_box(USER),
+                    black_box(&format!("gate-fresh-{n}@example.com")),
+                )
+                .unwrap(),
+            );
         }),
         // mini3, 2026-12-10: max of 5 runs 1958 ns; budget 3x that
         Duration::from_nanos(5900),
@@ -325,11 +348,14 @@ fn store_ops_within_budget() {
     let settled = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
     p.gate(
         "allocate_uid/repeat",
-        time_median(|| {
+        time_median_per_call(300, || {
             // The dedupe path has to give the same answer, not just a fast
             // one — a repeat that redid the work would pass a duration
             // budget on its own.
-            let again = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
+            let again = black_box(
+                st.allocate_uid(black_box(USER), black_box("gate-settled@example.com"))
+                    .unwrap(),
+            );
             assert_eq!(again, settled);
         }),
         // mini3, 2026-12-10: max of 5 runs 84 ns; budget 3x that

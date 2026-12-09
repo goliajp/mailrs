@@ -15,6 +15,7 @@
 //! `cargo test -p mailrs-dkim --release`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_dkim::canon::{canonicalize_body, canonicalize_header};
@@ -22,12 +23,16 @@ use mailrs_dkim::header::{Canon, DkimHeader};
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -36,8 +41,8 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 #[test]
 fn parse_minimal_under_budget() {
     let header = "v=1; a=rsa-sha256; d=e.com; s=s; h=From; bh=AAAA; b=BBBB";
-    let median = time_median(|| {
-        let _ = DkimHeader::parse(header);
+    let median = time_median_per_call(30, || {
+        let _ = black_box(DkimHeader::parse(black_box(header)));
     });
     // mini3, 2026-12-10: max of 5 runs 500 ns; budget 3x that
     let budget = Duration::from_nanos(1500);
@@ -50,8 +55,8 @@ fn parse_realistic_under_budget() {
                    \th=From:To:Subject:Date:Message-ID:MIME-Version:Content-Type;\r\n\
                    \tbh=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=;\r\n\
                    \tb=signature1234567890abcdefghijklmnopqrstuvwxyz";
-    let median = time_median(|| {
-        let _ = DkimHeader::parse(header);
+    let median = time_median_per_call(30, || {
+        let _ = black_box(DkimHeader::parse(black_box(header)));
     });
     // mini3, 2026-12-10: max of 5 runs 584 ns; budget 3x that
     let budget = Duration::from_nanos(1800);
@@ -61,8 +66,12 @@ fn parse_realistic_under_budget() {
 #[test]
 fn canonicalize_body_simple_under_budget() {
     let body = b"Hello world.\r\n\r\nThis is a test message.\r\n\r\n\r\n";
-    let median = time_median(|| {
-        let _ = canonicalize_body(body, Canon::Simple, None);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(canonicalize_body(
+            black_box(body),
+            black_box(Canon::Simple),
+            black_box(None),
+        ));
     });
     // mini3, 2026-12-10: max of 5 runs 208 ns; budget 3x that
     let budget = Duration::from_nanos(630);
@@ -72,8 +81,12 @@ fn canonicalize_body_simple_under_budget() {
 #[test]
 fn canonicalize_body_relaxed_under_budget() {
     let body = b"Hello   world.  \r\nLine\twith\ttabs   \r\n\r\n\r\n";
-    let median = time_median(|| {
-        let _ = canonicalize_body(body, Canon::Relaxed, None);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(canonicalize_body(
+            black_box(body),
+            black_box(Canon::Relaxed),
+            black_box(None),
+        ));
     });
     // mini3, 2026-12-10: max of 5 runs 292 ns; budget 3x that
     let budget = Duration::from_nanos(880);
@@ -82,8 +95,12 @@ fn canonicalize_body_relaxed_under_budget() {
 
 #[test]
 fn canonicalize_header_relaxed_under_budget() {
-    let median = time_median(|| {
-        let _ = canonicalize_header("From", " alice@example.com", Canon::Relaxed);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(canonicalize_header(
+            black_box("From"),
+            black_box(" alice@example.com"),
+            black_box(Canon::Relaxed),
+        ));
     });
     // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
     let budget = Duration::from_nanos(1200);

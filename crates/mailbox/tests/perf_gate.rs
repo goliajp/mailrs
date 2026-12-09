@@ -67,8 +67,8 @@ body\r\n";
 
 #[test]
 fn extract_message_id_long_headers_under_budget() {
-    let median = time_median(|| {
-        let _ = extract_message_id(LONG_HEADER_MESSAGE);
+    let median = time_median_per_call(300, || {
+        let _ = black_box(extract_message_id(black_box(LONG_HEADER_MESSAGE)));
     });
     // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
     let budget = Duration::from_nanos(380);
@@ -77,8 +77,8 @@ fn extract_message_id_long_headers_under_budget() {
 
 #[test]
 fn extract_in_reply_to_long_headers_under_budget() {
-    let median = time_median(|| {
-        let _ = extract_in_reply_to(LONG_HEADER_MESSAGE);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(extract_in_reply_to(black_box(LONG_HEADER_MESSAGE)));
     });
     // mini3, 2026-12-10: max of 5 runs 250 ns; budget 3x that
     let budget = Duration::from_nanos(750);
@@ -88,7 +88,7 @@ fn extract_in_reply_to_long_headers_under_budget() {
 #[test]
 fn normalize_message_id_under_budget() {
     let median = time_median_per_call(100, || {
-        black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
+        let _ = black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
     });
     // mini3, 2026-12-10: max of 5 runs 5 ns; budget is the 50 ns floor
     let budget = Duration::from_nanos(50);
@@ -98,7 +98,7 @@ fn normalize_message_id_under_budget() {
 #[test]
 fn resolve_thread_id_known_parent_under_budget() {
     let median = time_median_per_call(100, || {
-        black_box(resolve_thread_id(
+        let _ = black_box(resolve_thread_id(
             black_box("<msg2@x>"),
             black_box("<msg1@x>"),
             black_box(|_: &str| Some("thread-abc".to_string())),
@@ -126,7 +126,7 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
     let flags = vec![Flag::Seen, Flag::Replied, Flag::Flagged];
     let median = time_median_per_call(100, || {
         for _ in 0..100 {
-            black_box(maildir_flags_to_bitmask(black_box(&flags)));
+            let _ = black_box(maildir_flags_to_bitmask(black_box(&flags)));
         }
     });
     // mini3, 2026-12-10: max of 5 runs 70 ns; budget 3x that

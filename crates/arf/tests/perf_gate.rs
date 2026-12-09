@@ -28,17 +28,6 @@ Reported-Domain: example.com\r\n";
 
 const NOT_ARF: &[u8] = b"From: a@b.com\r\nSubject: hi\r\n\r\nbody";
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
-    let mut samples = Vec::with_capacity(ITERS);
-    for _ in 0..ITERS {
-        let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
-    }
-    samples.sort();
-    samples[ITERS / 2]
-}
-
 /// Median per-call time: each sample times `k` back-to-back calls, so a call
 /// shorter than the clock's resolution does not read as zero
 fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
@@ -56,8 +45,8 @@ fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
 
 #[test]
 fn parse_hotmail_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(HOTMAIL_FBL_SAMPLE);
+    let median = time_median_per_call(30, || {
+        let _ = black_box(parse(black_box(HOTMAIL_FBL_SAMPLE)));
     });
     // mini3, 2026-12-10: max of 5 runs 792 ns; budget 3x that
     mailrs_perf_gate::under!("parse Hotmail sample", median, Duration::from_nanos(2400));
@@ -66,7 +55,7 @@ fn parse_hotmail_under_budget() {
 #[test]
 fn parse_early_exit_under_budget() {
     let median = time_median_per_call(300, || {
-        black_box(parse(black_box(NOT_ARF)));
+        let _ = black_box(parse(black_box(NOT_ARF)));
     });
     // mini3, 2026-12-10: max of 5 runs 7 ns; budget is the 50 ns floor
     mailrs_perf_gate::under!("parse non-ARF early-exit", median, Duration::from_nanos(50));

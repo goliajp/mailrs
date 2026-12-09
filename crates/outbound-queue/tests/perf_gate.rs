@@ -50,7 +50,7 @@ fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
 fn retry_delay_full_sequence_under_budget() {
     let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            black_box(retry_delay_secs(black_box(attempt)));
+            let _ = black_box(retry_delay_secs(black_box(attempt)));
         }
     });
     // mini3, 2026-12-10: max of 5 runs 12 ns; budget is the 50 ns floor
@@ -62,7 +62,7 @@ fn retry_delay_full_sequence_under_budget() {
 fn should_bounce_full_sequence_under_budget() {
     let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            black_box(should_bounce(black_box(attempt), black_box(5)));
+            let _ = black_box(should_bounce(black_box(attempt), black_box(5)));
         }
     });
     // mini3, 2026-12-10: max of 5 runs 3 ns; budget is the 50 ns floor
@@ -107,10 +107,13 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
         "*.mx.example.com",
         "*.mail.protection.example.net",
     ];
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         // Match against the wildcard (the 4th pattern) — forces the matcher
         // to walk past the three exact patterns first.
-        let _ = mx_matches_policy("mx1.mx.example.com", &policy);
+        black_box(mx_matches_policy(
+            black_box("mx1.mx.example.com"),
+            black_box(&policy),
+        ));
     });
     // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
     let budget = Duration::from_nanos(1200);

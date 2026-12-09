@@ -19,17 +19,6 @@ use mailrs_intelligence::structured::extract_structured_data;
 
 const ITERS: usize = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
-    let mut samples = Vec::with_capacity(ITERS);
-    for _ in 0..ITERS {
-        let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
-    }
-    samples.sort();
-    samples[ITERS / 2]
-}
-
 /// Median per-call time: each sample times `k` back-to-back calls, so a call
 /// shorter than the clock's resolution does not read as zero
 fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
@@ -57,8 +46,8 @@ const LONG_HTML: &str = r#"<html><head>
 
 #[test]
 fn extract_structured_long_under_budget() {
-    let median = time_median(|| {
-        let _ = extract_structured_data(LONG_HTML);
+    let median = time_median_per_call(10, || {
+        let _ = black_box(extract_structured_data(black_box(LONG_HTML)));
     });
     // mini3, 2026-12-10: max of 5 runs 1500 ns; budget 3x that
     let budget = Duration::from_nanos(4500);
@@ -83,7 +72,7 @@ fn calculate_importance_under_budget() {
         contact_importance_bias: 0.0,
     };
     let median = time_median_per_call(1000, || {
-        black_box(calculate_importance(black_box(&signals)));
+        let _ = black_box(calculate_importance(black_box(&signals)));
     });
     // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
     let budget = Duration::from_nanos(50);

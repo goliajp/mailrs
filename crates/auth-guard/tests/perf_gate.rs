@@ -4,6 +4,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -14,12 +15,16 @@ const ITERS: usize = 200;
 /// Fixed unix-seconds "now" for the guard calls under test.
 const NOW: u64 = 1_700_000_000;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -29,8 +34,8 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 fn check_empty_map_under_budget() {
     let guard = AuthGuard::new(AuthGuardConfig::default());
     let ip: IpAddr = "192.0.2.1".parse().unwrap();
-    let median = time_median(|| {
-        let r = guard.check(ip, "alice", NOW);
+    let median = time_median_per_call(100, || {
+        let r = black_box(guard.check(black_box(ip), black_box("alice"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::Allowed));
     });
     // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
@@ -45,8 +50,8 @@ fn check_locked_out_under_budget() {
     for _ in 0..10 {
         guard.record_failure(ip, "bob", NOW);
     }
-    let median = time_median(|| {
-        let r = guard.check(ip, "bob", NOW);
+    let median = time_median_per_call(100, || {
+        let r = black_box(guard.check(black_box(ip), black_box("bob"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::LockedOut { .. }));
     });
     // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
@@ -60,8 +65,8 @@ fn record_failure_repeat_under_budget() {
     let ip: IpAddr = "192.0.2.3".parse().unwrap();
     // prime
     guard.record_failure(ip, "carol", NOW);
-    let median = time_median(|| {
-        guard.record_failure(ip, "carol", NOW);
+    let median = time_median_per_call(300, || {
+        guard.record_failure(black_box(ip), black_box("carol"), black_box(NOW));
     });
     // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
     let budget = Duration::from_nanos(380);
@@ -78,9 +83,9 @@ fn cleanup_stale_under_budget_1k_entries() {
             guard.record_failure(ip, "x", NOW);
         }
     }
-    let median = time_median(|| {
+    let median = time_median_per_call(10, || {
         // cleanup with current time (preserves all active records)
-        guard.cleanup_stale(NOW);
+        guard.cleanup_stale(black_box(NOW));
     });
     // mini3, 2026-12-10: max of 5 runs 1667 ns; budget 3x that
     let budget = Duration::from_nanos(5100);

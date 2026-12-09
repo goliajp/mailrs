@@ -14,6 +14,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_dav::caldav::{calendar_propfind, calendar_report};
@@ -22,12 +23,16 @@ use mailrs_dav::principal::principal_propfind;
 
 const ITERS: usize = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -50,8 +55,8 @@ where
 
 #[test]
 fn principal_propfind_under_budget() {
-    let median = time_median(|| {
-        let _ = principal_propfind(EXAMPLE_USER, "");
+    let median = time_median_per_call(10, || {
+        let _ = black_box(principal_propfind(black_box(EXAMPLE_USER), black_box("")));
     });
 
     // mini3, 2026-12-10: max of 5 runs 1125 ns; budget 3x that

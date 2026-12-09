@@ -20,17 +20,6 @@ use mailrs_smtp_client::response::parse_response;
 
 const ITERS: usize = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
-    let mut samples = Vec::with_capacity(ITERS);
-    for _ in 0..ITERS {
-        let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
-    }
-    samples.sort();
-    samples[ITERS / 2]
-}
-
 /// Median per-call time: each sample times `k` back-to-back calls, so a call
 /// shorter than the clock's resolution does not read as zero
 fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
@@ -60,8 +49,8 @@ const LONG_EHLO: &str = "\
 
 #[test]
 fn parse_response_long_ehlo_under_budget() {
-    let median = time_median(|| {
-        let _ = parse_response(LONG_EHLO);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(parse_response(black_box(LONG_EHLO)));
     });
     // mini3, 2026-12-10: max of 5 runs 167 ns; budget 3x that
     let budget = Duration::from_nanos(510);
@@ -74,8 +63,8 @@ fn dot_stuff_body_with_dots_under_budget() {
         "From: a@x\r\nTo: b@x\r\nSubject: dots\r\n\r\n{}",
         ".dot at start of every other line\r\nnormal line\r\n".repeat(50)
     );
-    let median = time_median(|| {
-        let _ = dot_stuff(body_with_dots.as_bytes());
+    let median = time_median_per_call(10, || {
+        let _ = black_box(dot_stuff(black_box(body_with_dots.as_bytes())));
     });
     // mini3, 2026-12-10: max of 5 runs 1292 ns; budget 3x that
     let budget = Duration::from_nanos(3900);
