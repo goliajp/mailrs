@@ -76,7 +76,17 @@ confidence-threshold = 0.8
 # sieve-rs (AGPL-3.0-only) was removed in v8 ckpt 6 — the inbound Sieve
 # path now routes through the mailrs-owned mailrs-sieve-core engine
 # (Apache-2.0 OR MIT). No AGPL anywhere in the tree.
-exceptions = []
+# Temporary, until 2026-12-31: webauthn-rs and its parts are MPL-2.0. The
+# management passkey sign-in uses them unmodified, so the file-level
+# copyleft does not reach this tree's code. Remove these entries when the
+# in-house WebAuthn library replaces webauthn-rs.
+exceptions = [
+    { crate = "webauthn-rs", allow = ["MPL-2.0"] },
+    { crate = "webauthn-rs-core", allow = ["MPL-2.0"] },
+    { crate = "webauthn-rs-proto", allow = ["MPL-2.0"] },
+    { crate = "webauthn-attestation-ca", allow = ["MPL-2.0"] },
+    { crate = "crypto-glue", allow = ["MPL-2.0"] },
+]
 
 # `ring` license needs a clarify entry because the auto-detector trips
 # on its multi-file LICENSE format.

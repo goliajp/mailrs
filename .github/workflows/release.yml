@@ -96,6 +96,13 @@ jobs:
         # rust-toolchain.toml here and adds the component to `1.97`.
         run: rustup component add clippy
 
+      - name: cargo deny (licenses, bans, advisories, sources)
+        # deny.toml is the license policy; a release without this step once
+        # shipped crates whose license it does not allow
+        run: |
+          cargo install --locked cargo-deny@0.22.3
+          cargo deny check
+
       - name: cache cargo
         uses: actions/cache@v4
         with:
