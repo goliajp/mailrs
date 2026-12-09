@@ -17,6 +17,7 @@ use mailrs_inbound::{
 
 const ITERS: usize = 100;
 
+#[cfg(not(debug_assertions))]
 fn time_median<F: FnMut()>(mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
