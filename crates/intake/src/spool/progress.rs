@@ -53,5 +53,7 @@ pub fn ops_status(spool_root: &Path) -> OpsStatusWire {
                 size: q.size,
             })
             .collect(),
+        // the core that runs the check fills it in
+        missing_files: None,
     }
 }

@@ -263,7 +263,9 @@ impl Handler for FastcoreState {
 
     async fn ops_status(&self) -> mailrs_core_api::method::ops::OpsStatusWire {
         let root = mailrs_core::spool::spool_root(&self.maildir_root);
-        mailrs_intake::spool::ops_status(std::path::Path::new(&root))
+        let mut status = mailrs_intake::spool::ops_status(std::path::Path::new(&root));
+        status.missing_files = crate::maintenance::missing_files::status(self);
+        status
     }
 
     async fn readyz(&self) -> HealthResponse {

@@ -15,11 +15,9 @@
 //! holder at the earliest message that gave it. The reader's own mail is
 //! not recorded. Bounded, paged, dry by default.
 
+use super::missing_files::{walk as walk_messages, why_missing};
 use super::prelude::*;
-use super::thread_cursor::{After, next, threads_after, users_from};
-
-/// Messages between pauses.
-const PAUSE_EVERY: u64 = 200;
+use super::thread_cursor::{After, next};
 
 #[derive(serde::Deserialize)]
 pub(crate) struct BackfillQuery {
@@ -93,42 +91,30 @@ fn walk(
 ) -> std::io::Result<serde_json::Value> {
     let users = state.mailbox.list_account_addresses()?;
     let mut c = Counts::default();
-    let mut stopped_early = false;
     let after = After::from_query(q.after_user.as_deref(), q.after_thread.as_deref());
-    let mut last: Option<After> = None;
-    'walk: for user in &users_from(users.clone(), after.as_ref()) {
-        for tid in threads_after(state, user, after.as_ref()) {
-            if c.walked >= q.limit || hangup.hung_up() {
-                stopped_early = true;
-                break 'walk;
-            }
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
+    let walked = walk_messages(
+        state,
+        users.clone(),
+        after.as_ref(),
+        std::time::Duration::from_millis(q.pause_ms),
+        |walked| walked < q.limit && !hangup.hung_up(),
+        |user, tid, mid| {
+            c.walked += 1;
+            if !one(
+                state,
+                &mut conn,
+                q.dry_run || q.list_missing,
+                user,
+                mid,
+                &mut c,
+            )? && q.list_missing
             {
-                c.walked += 1;
-                if c.walked.is_multiple_of(PAUSE_EVERY) {
-                    std::thread::sleep(std::time::Duration::from_millis(q.pause_ms));
-                }
-                if !one(
-                    state,
-                    &mut conn,
-                    q.dry_run || q.list_missing,
-                    user,
-                    &mid,
-                    &mut c,
-                )? && q.list_missing
-                {
-                    c.missing.push(why_missing(state, user, &tid, &mid));
-                }
+                c.missing.push(why_missing(state, user, tid, mid).to_json());
             }
-            last = Some(After {
-                user: user.clone(),
-                thread: tid.clone(),
-            });
-        }
-    }
+            Ok(())
+        },
+    )?;
+    let (stopped_early, last) = (walked.stopped_early, walked.last);
     tracing::info!(
         walked = c.walked,
         with_accounts = c.with_accounts,
@@ -205,41 +191,4 @@ fn one(
     c.changed += u64::from(n > 0);
     c.accounts_changed += n as u64;
     Ok(true)
-}
-
-/// Which step of reading a message's file failed. Names and times only:
-/// no subject, sender or body.
-fn why_missing(state: &Arc<FastcoreState>, user: &str, tid: &str, mid: &str) -> serde_json::Value {
-    let base = serde_json::json!({ "user": user, "thread": tid, "message": mid });
-    let view = match state.mailbox.user_message_view(user, mid) {
-        Ok(Some(view)) => view,
-        Ok(None) => return with(base, "no message view", None),
-        Err(_) => return with(base, "message view unreadable", None),
-    };
-    let Ok(wire) = serde_json::from_slice::<mailrs_core_api::method::message::MessageWire>(&view)
-    else {
-        return with(base, "message view does not decode", None);
-    };
-    let reason = if wire.blob_ref.is_empty() {
-        "no blob_ref"
-    } else {
-        "maildir file not read"
-    };
-    with(base, reason, Some(&wire))
-}
-
-fn with(
-    mut base: serde_json::Value,
-    reason: &str,
-    wire: Option<&mailrs_core_api::method::message::MessageWire>,
-) -> serde_json::Value {
-    base["reason"] = reason.into();
-    if let Some(w) = wire {
-        base["blob_ref"] = w.blob_ref.to_string().into();
-        base["internal_date"] = w.internal_date.into();
-        base["date"] = w.date.into();
-        base["size"] = w.size.into();
-        base["mailbox_id"] = w.mailbox_id.to_string().into();
-    }
-    base
 }

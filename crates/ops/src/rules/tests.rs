@@ -11,6 +11,8 @@ use crate::store::Maintenance;
 
 const NOW: i64 = 1_800_000_000;
 
+mod missing_files;
+
 fn by_name(name: &str) -> &'static Rule {
     all()
         .into_iter()
@@ -71,7 +73,7 @@ fn all_symptom_rules_are_registered_and_have_localized_text() {
                 && r.name != NO_REPORTS
         })
         .collect();
-    assert_eq!(symptoms.len(), 19, "{symptoms:?}");
+    assert_eq!(symptoms.len(), 20, "{symptoms:?}");
     for r in all() {
         assert!(
             [r.text.title_en, r.text.title_zh, r.text.title_ja]

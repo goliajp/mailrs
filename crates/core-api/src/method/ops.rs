@@ -51,6 +51,40 @@ pub struct OpsStatusWire {
     pub quarantined_total: u64,
     /// Newest first, at most [`MAX_QUARANTINE_RECORDS`].
     pub quarantined: Vec<QuarantinedWire>,
+    /// The weekly check for message rows whose maildir file cannot be
+    /// read; `None` until a check has finished. Only fastcore runs it:
+    /// pg-core always answers `None`.
+    pub missing_files: Option<MissingFilesWire>,
+}
+
+/// Message files listed at most; `total` counts them all.
+pub const MAX_MISSING_FILE_RECORDS: usize = 200;
+
+/// What the last finished check left recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingFilesWire {
+    /// Unix seconds the last check finished.
+    pub checked_at: i64,
+    /// Messages recorded, listed or not.
+    pub total: u64,
+    /// Oldest first, at most [`MAX_MISSING_FILE_RECORDS`], so a record
+    /// stays listed until its file reads again.
+    pub records: Vec<MissingFileWire>,
+}
+
+/// One message whose file could not be read: names and times only, never
+/// the subject, the sender or the body.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingFileWire {
+    pub user: String,
+    pub thread: String,
+    pub message: String,
+    /// `None` when the message's own row could not be read.
+    pub blob_ref: Option<String>,
+    /// Which step of reading it failed.
+    pub reason: String,
+    /// Unix seconds a check first found it.
+    pub first_seen: i64,
 }
 
 /// The spool drain's progress since this process started.

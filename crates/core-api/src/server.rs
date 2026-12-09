@@ -167,6 +167,7 @@ mod tests {
                 },
                 quarantined_total: 0,
                 quarantined: vec![],
+                missing_files: None,
             }
         }
         async fn ops_audit(&self, action: &'static str, _detail: String) {

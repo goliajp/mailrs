@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mailrs_core_api::method::ops::{DrainProgressWire, OpsStatusWire};
+use mailrs_core_api::method::ops::{DrainProgressWire, MissingFilesWire, OpsStatusWire};
 use mailrs_core_api::types::{
     BackendKind, HealthResponse, MemoryWire, ParsingHealthWire, SetAsideWire, SpoolHealthWire,
 };
@@ -158,6 +158,11 @@ pub fn healthy(now: i64) -> Snapshot {
         },
         quarantined_total: 0,
         quarantined: vec![],
+        missing_files: Some(MissingFilesWire {
+            checked_at: now - 3600,
+            total: 0,
+            records: vec![],
+        }),
     });
     s.webapi = Reading::Got(webapi(now));
     s.webapi_ready = Reading::Got(true);

@@ -5,10 +5,12 @@
 
 mod admin;
 mod attachments;
+mod missing_files;
 mod threads;
 
 pub use admin::*;
 pub use attachments::*;
+pub use missing_files::*;
 pub use threads::*;
 
 pub fn user_imap_file_uids(user: &str) -> String {

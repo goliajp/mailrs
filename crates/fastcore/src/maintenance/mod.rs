@@ -48,6 +48,7 @@ mod backfill_message_files;
 mod backfill_read_state;
 pub(crate) mod hangup;
 mod ledger_estimate;
+pub(crate) mod missing_files;
 pub(crate) mod offload;
 pub(crate) mod recompute_sender_trust;
 mod sender_history;

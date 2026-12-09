@@ -27,6 +27,17 @@ pub const QUARANTINED: Text = Text {
     step_ja: "隔離記録（エンベロープ情報のみ）を確認します。クラッシュの原因となったビルドが修正済みであることを確かめてから、人の手でファイルを incoming/new/ に戻します。修正前のビルドで再投入しないでください",
 };
 
+pub const MISSING_FILES: Text = Text {
+    title_en: "A message file cannot be read",
+    title_zh: "有邮件的原文文件读不到",
+    title_ja: "メール本文のファイルを読めません",
+    meaning_en: "The weekly check found a message row in fastcore whose maildir file cannot be read, so the message cannot be opened. The check only reads; nothing was moved or deleted.",
+    meaning_zh: "每周检查发现 fastcore 里有一条邮件记录，它在 maildir 里的原文文件读不到，这封信打不开。检查只读，没有挪动或删除任何东西。",
+    step_en: "Look for the file under the user's maildir by its blob_ref (new/, cur/, with or without flags) and in the backups. Restore it if found; the next check drops the record once it reads.",
+    step_zh: "按 blob_ref 在该用户的 maildir（new/、cur/，带不带标记后缀都要找）和备份里找这个文件，找到就放回去；下一次检查读到文件后会删掉这条记录。",
+    step_ja: "blob_ref を手がかりに、そのユーザーの maildir（new/ と cur/、フラグ付きの名前も含む）とバックアップでファイルを探します。見つかれば戻してください。次回の検査で読めればこの記録は消えます",
+};
+
 pub const UNRESOLVED: Text = Text {
     title_en: "Mail is awaiting delivery recovery",
     title_zh: "有邮件等待恢复投递",

@@ -97,6 +97,7 @@ pub use message_dates::{ListSlot, Owned, Redate, RowRedate};
 #[cfg(test)]
 mod message_dates_tests;
 mod messages;
+mod missing_files;
 mod move_category;
 mod mutations;
 mod own_unseen;
