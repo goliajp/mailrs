@@ -289,6 +289,7 @@ impl Dispatcher {
             let notices = std::mem::take(&mut self.outbox);
             self.outbox_since = None;
             let msg = self.message(MessageKind::Alerts, notices, now);
+            // a firing notice no channel took is retried by the engine
             self.route(msg, now).await;
         }
     }

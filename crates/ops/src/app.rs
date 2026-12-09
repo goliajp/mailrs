@@ -132,6 +132,7 @@ impl App {
             d.mark_accepted(&snap.ops_alerts_accepted, now);
             d.accept(&notices, &silences, maintenance.is_some(), now);
             d.tick(now).await;
+            d.retry_held(now).await;
         }
         let row = CycleRow {
             started_at: now,
