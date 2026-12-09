@@ -162,6 +162,8 @@ fn firing_repeats_at_the_interval_and_escalates_once() {
             _ => holds(),
         };
         notices.extend(step(&mut st, &e, at, &t, hourly).notices);
+        // a channel delivered the firing notice
+        st.undelivered = None;
         at += 60;
     }
     assert_eq!(
@@ -185,4 +187,20 @@ fn a_rule_without_repeat_is_sent_once() {
         at += 60;
     }
     assert_eq!(n, [NoticeKind::Firing]);
+}
+
+/// A firing notice no channel has delivered is not repeated: the retries
+/// stand in for it, so the two never go out together.
+#[test]
+fn an_undelivered_firing_is_not_repeated() {
+    let t = Timing { for_secs: 0, ..T };
+    let (mut st, mut at) = (AlertState::new(0), 0);
+    let hourly = |_: Severity| Some(3600);
+    let mut n = Vec::new();
+    for _ in 0..180 {
+        n.extend(step(&mut st, &holds(), at, &t, hourly).notices);
+        at += 60;
+    }
+    assert_eq!(n, [NoticeKind::Firing]);
+    assert!(st.undelivered.is_some());
 }

@@ -1,6 +1,7 @@
 //! Every rule's state for every object, advanced once per cycle, with each
 //! phase change recorded as a fact.
 
+mod delivery;
 pub mod machine;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,6 +68,12 @@ impl Engine {
         for (rule, object, json) in store.load_states()? {
             if let Ok(st) = serde_json::from_str::<AlertState>(&json) {
                 states.insert((rule, object), st);
+            }
+        }
+        // a try on its way when the last process stopped has no outcome
+        for st in states.values_mut() {
+            if let Some(u) = st.undelivered.as_mut().filter(|u| u.retry_at.is_none()) {
+                u.retry_at = Some(now);
             }
         }
         Ok(Engine {
@@ -183,6 +190,7 @@ impl Engine {
                 continue;
             };
             st.notified_at = Some(now);
+            machine::sending(st);
             let st = st.clone();
             self.persist(rule.name, &object, &st);
             let mut n = notice(rule, &object, NoticeKind::Firing, &st, now);

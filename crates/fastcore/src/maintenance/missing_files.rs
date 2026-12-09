@@ -8,7 +8,7 @@ mod weekly;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use weekly::{spawn, status};
+pub(crate) use weekly::{check_now_route, spawn, status};
 
 use std::time::Duration;
 

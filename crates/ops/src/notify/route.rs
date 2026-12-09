@@ -95,13 +95,16 @@ impl Dispatcher {
     }
 
     pub(super) async fn route(&mut self, msg: Message, now: i64) {
+        // with no channel at all, the engine sends it again once one exists
         if !self.slots.iter().any(|s| s.disabled.is_none()) {
             let why = "no channel enabled: not sent".to_string();
             self.log(&msg.id, "-", why, &msg.summary(), now);
+            self.settle(&msg.notices, true, now);
             return;
         }
         if !self.has(true) {
-            self.send_to(&msg, now, Which::External).await;
+            let tried = self.send_to(&msg, now, Which::External).await;
+            self.settle(&msg.notices, tried.delivered(), now);
             return;
         }
         if msg.notices.is_empty() {
@@ -112,13 +115,15 @@ impl Dispatcher {
             msg.notices.iter().cloned().partition(via_own_path);
         if !outside.is_empty() {
             let m = self.part(&msg, outside, now);
-            if self.has_external() {
-                self.send_to(&m, now, Which::External).await;
-            } else {
-                let why = "about the own path, and no external channel: own path tried";
-                self.log(&m.id, "-", why.into(), &m.summary(), now);
-                self.send_to(&m, now, Which::Own).await;
-            }
+            let tried = match self.has_external() {
+                true => self.send_to(&m, now, Which::External).await,
+                false => {
+                    let why = "about the own path, and no external channel: own path tried";
+                    self.log(&m.id, "-", why.into(), &m.summary(), now);
+                    self.send_to(&m, now, Which::Own).await
+                }
+            };
+            self.settle(&m.notices, tried.delivered(), now);
         }
         if !own.is_empty() {
             let m = self.part(&msg, own, now);
@@ -126,17 +131,21 @@ impl Dispatcher {
         }
     }
 
-    /// Own path; external at once if it does not take the message.
+    /// Own path; external at once if it does not take the message. The own
+    /// path's 200 (queued) counts as delivered, as the log's "sent" does; the
+    /// receiving server's 250 comes later and only decides the fallback.
     async fn own_first(&mut self, m: Message, now: i64) {
-        match self.send_to(&m, now, Which::Own).await {
-            true => self.pending.push(Pending {
+        let own = self.send_to(&m, now, Which::Own).await;
+        if own.own_took {
+            self.settle(&m.notices, true, now);
+            self.pending.push(Pending {
                 msg: m,
                 sent_at: now,
-            }),
-            false => {
-                self.send_to(&m, now, Which::External).await;
-            }
+            });
+            return;
         }
+        let external = self.send_to(&m, now, Which::External).await;
+        self.settle(&m.notices, own.and(external).delivered(), now);
     }
 
     /// The ids the sender's heartbeat says the receiving server accepted

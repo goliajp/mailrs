@@ -2,6 +2,7 @@
 //! budget per channel, and the record of every send.
 
 mod channels;
+mod delivery;
 mod held;
 mod render;
 mod route;
@@ -9,6 +10,7 @@ mod route;
 use std::sync::Arc;
 
 pub use channels::{Channel, mail_bytes, relay_refusal};
+pub use delivery::Outcome;
 pub use route::{ACCEPTED_250, NO_EXTERNAL_WARNING, via_own_path};
 
 use crate::config::Config;
@@ -58,9 +60,16 @@ impl From<&Notice> for Sent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageKind {
     Alerts,
-    Digest { skipped: usize },
+    /// What went over a channel's hourly budget: the count, and the first
+    /// [`delivery::MAX_LISTED`] by rule and object.
+    Digest {
+        skipped: usize,
+        held_back: Vec<(&'static str, String)>,
+    },
     Test,
-    MaintenanceEnded { held: usize },
+    MaintenanceEnded {
+        held: usize,
+    },
 }
 
 impl MessageKind {
@@ -100,6 +109,7 @@ struct Slot {
     hour: i64,
     sent: u32,
     skipped: usize,
+    held_back: Vec<(&'static str, String)>,
 }
 
 pub struct Dispatcher {
@@ -117,6 +127,8 @@ pub struct Dispatcher {
     /// Sent by the own path and not yet confirmed by the sender.
     pending: Vec<route::Pending>,
     fallback_secs: i64,
+    /// What became of the firing notices sent since the engine last asked.
+    outcomes: Vec<Outcome>,
 }
 
 /// Which slots a message goes to.
@@ -164,6 +176,7 @@ impl Dispatcher {
                     hour: 0,
                     sent: 0,
                     skipped: 0,
+                    held_back: Vec::new(),
                 }
             })
             .collect();
@@ -181,6 +194,7 @@ impl Dispatcher {
             seq: 0,
             pending: Vec::new(),
             fallback_secs: cfg.own_path_fallback_secs,
+            outcomes: Vec::new(),
         }
     }
 
@@ -212,18 +226,22 @@ impl Dispatcher {
             let silenced = silences.iter().find(|s| {
                 s.rule == sent.rule && s.object.as_ref().is_none_or(|o| *o == sent.object)
             });
+            // filed, silenced or held is not sent on purpose: nothing to retry
             match (n.under, silenced, maintenance && !n.rule.during_maintenance) {
                 (Some(parent), _, _) => {
-                    self.log("-", "-", format!("filed under {parent}"), &line, now)
+                    self.log("-", "-", format!("filed under {parent}"), &line, now);
+                    self.settle(std::slice::from_ref(&sent), true, now);
                 }
                 (None, Some(s), _) => {
-                    self.log("-", "-", format!("silenced by {}", s.id), &line, now)
+                    self.log("-", "-", format!("silenced by {}", s.id), &line, now);
+                    self.settle(std::slice::from_ref(&sent), true, now);
                 }
                 (None, None, true) => {
                     self.log("-", "-", "held for maintenance".into(), &line, now);
                     if let Err(e) = self.store.record_held(&sent.held_row(now)) {
                         tracing::error!(error = %e, "held notice not recorded");
                     }
+                    self.settle(std::slice::from_ref(&sent), true, now);
                 }
                 (None, None, false) => {
                     self.outbox_since.get_or_insert(now);
@@ -252,14 +270,17 @@ impl Dispatcher {
         let hour = now / 3600;
         for i in 0..self.slots.len() {
             let (old, skipped) = (self.slots[i].hour, self.slots[i].skipped);
-            if old != hour && skipped > 0 {
-                let digest = self.message(MessageKind::Digest { skipped }, Vec::new(), now);
+            if old == hour {
+                continue;
+            }
+            let held_back = std::mem::take(&mut self.slots[i].held_back);
+            if skipped > 0 {
+                let kind = MessageKind::Digest { skipped, held_back };
+                let digest = self.message(kind, Vec::new(), now);
                 self.send_one(i, &digest, now).await;
             }
-            if old != hour {
-                let s = &mut self.slots[i];
-                (s.hour, s.sent, s.skipped) = (hour, 0, 0);
-            }
+            let s = &mut self.slots[i];
+            (s.hour, s.sent, s.skipped) = (hour, 0, 0);
         }
         let due = self
             .outbox_since
@@ -308,9 +329,9 @@ impl Dispatcher {
         out
     }
 
-    /// Send `msg` to the slots `which` picks; whether the own path took it.
-    async fn send_to(&mut self, msg: &Message, now: i64, which: Which) -> bool {
-        let mut own_took = false;
+    /// Send `msg` to the slots `which` picks.
+    async fn send_to(&mut self, msg: &Message, now: i64, which: Which) -> delivery::Tried {
+        let mut tried = delivery::Tried::default();
         for i in 0..self.slots.len() {
             let own = self.slots[i].channel.is_own();
             let picked = match which {
@@ -330,14 +351,16 @@ impl Dispatcher {
                 continue;
             }
             if msg.kind.counted() && self.slots[i].sent >= self.max_per_hour {
-                self.slots[i].skipped += msg.notices.len().max(1);
+                self.slots[i].hold_back(msg);
                 self.log(&msg.id, name, "over budget".into(), &msg.summary(), now);
                 continue;
             }
             let sent = self.send_one(i, msg, now).await == "sent";
-            own_took |= own && sent;
+            tried.sent |= sent;
+            tried.failed |= !sent;
+            tried.own_took |= own && sent;
         }
-        own_took
+        tried
     }
 
     async fn send_one(&mut self, i: usize, msg: &Message, now: i64) -> String {

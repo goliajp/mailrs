@@ -85,6 +85,44 @@ pub(crate) fn spawn(state: Arc<FastcoreState>) {
     });
 }
 
+/// `POST /v1/admin/maintenance:check-missing-files` — one check now, for
+/// an operator who has dealt with a recorded message and does not want its
+/// alert to stand until the next weekly one. Same walk and pacing; the
+/// weekly schedule is not moved.
+pub(crate) async fn check_now_route(
+    axum::extract::State(state): axum::extract::State<Arc<FastcoreState>>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let started = now();
+    match crate::maintenance::hangup::run_blocking(move |_| pass(&state, started, PAUSE)).await {
+        Ok(Ok(c)) => {
+            tracing::info!(
+                walked = c.walked,
+                recorded = c.recorded,
+                new = c.new,
+                dropped = c.dropped,
+                secs = now() - started,
+                "missing-files: check run by hand finished"
+            );
+            axum::Json(serde_json::json!({
+                "walked": c.walked,
+                "recorded": c.recorded,
+                "new": c.new,
+                "dropped": c.dropped,
+            }))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            tracing::error!(%error, "missing-files: check run by hand stopped");
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+        Err(error) => {
+            tracing::error!(%error, "missing-files: check run by hand panicked");
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 /// A week after the last finished check, and not sooner than
 /// [`AFTER_START`].
 fn first_wait(state: &FastcoreState, now: i64) -> Duration {

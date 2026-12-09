@@ -285,6 +285,10 @@ pub(super) fn maintenance_routes(r: Router<Arc<FastcoreState>>) -> Router<Arc<Fa
             post(crate::maintenance::backfill_callback_numbers_route),
         )
         .route(
+            "/v1/admin/maintenance:check-missing-files",
+            post(crate::maintenance::missing_files::check_now_route),
+        )
+        .route(
             "/v1/admin/maintenance:backfill-payment-accounts",
             post(crate::maintenance::backfill_payment_accounts_route),
         )

@@ -110,6 +110,38 @@ pub struct AlertState {
     pub value: Option<String>,
     pub threshold: Option<String>,
     pub why: Option<String>,
+    /// The firing notice while no channel has delivered it.
+    #[serde(default)]
+    pub undelivered: Option<Undelivered>,
+}
+
+/// A firing notice every channel that tried refused, or one on its way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undelivered {
+    /// Tries that every channel refused.
+    pub refused: u32,
+    /// When to try again; `None` while a try is on its way.
+    pub retry_at: Option<i64>,
+}
+
+impl Undelivered {
+    fn on_its_way() -> Self {
+        Undelivered {
+            refused: 0,
+            retry_at: None,
+        }
+    }
+}
+
+/// Seconds to wait after the `refused`-th refusal: 1, 5, 15 minutes, then
+/// hourly.
+pub fn retry_after(refused: u32) -> i64 {
+    match refused {
+        0 | 1 => 60,
+        2 => 5 * 60,
+        3 => 15 * 60,
+        _ => 3600,
+    }
 }
 
 impl AlertState {
@@ -129,6 +161,7 @@ impl AlertState {
             value: None,
             threshold: None,
             why: None,
+            undelivered: None,
         }
     }
 
@@ -252,7 +285,9 @@ pub fn step(
                 st.severity = Some(severity);
                 st.notified_at = Some(now);
                 out.notices.push(NoticeKind::Escalated);
-            } else if repeat(severity).is_some_and(|r| now - notified >= r) {
+            } else if st.undelivered.is_none()
+                && repeat(severity).is_some_and(|r| now - notified >= r)
+            {
                 st.notified_at = Some(now);
                 out.notices.push(NoticeKind::Repeat);
             }
@@ -283,7 +318,13 @@ fn fire(st: &mut AlertState, out: &mut Step, now: i64, severity: Severity) {
     st.firing_since = Some(now);
     st.notified_at = Some(now);
     st.severity = Some(severity);
+    st.undelivered = Some(Undelivered::on_its_way());
     out.notices.push(NoticeKind::Firing);
+}
+
+/// The firing notice is on its way again (a retry, or one sent late).
+pub fn sending(st: &mut AlertState) {
+    st.undelivered = Some(Undelivered::on_its_way());
 }
 
 fn resolve(st: &mut AlertState, out: &mut Step, now: i64) {
@@ -291,6 +332,7 @@ fn resolve(st: &mut AlertState, out: &mut Step, now: i64) {
     st.firing_since = None;
     st.notified_at = None;
     st.severity = None;
+    st.undelivered = None;
     out.notices.push(NoticeKind::Resolved);
 }
 

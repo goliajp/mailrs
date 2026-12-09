@@ -114,12 +114,17 @@ impl App {
             tracing::error!(error = %e, "first channel test not read");
             None
         });
+        let outcomes = self.dispatcher.lock().await.take_outcomes();
         let (notices, critical) = {
             let mut engine = self.engine();
+            for o in outcomes {
+                engine.delivered(o.rule, &o.object, o.delivered, o.at);
+            }
             let mut notices = engine.evaluate(&snap);
             if let Some(since) = channels_since {
                 notices.extend(engine.unannounced(since, now));
             }
+            notices.extend(engine.retries(now));
             (notices, engine.critical_firing())
         };
         {

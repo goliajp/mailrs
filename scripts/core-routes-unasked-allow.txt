@@ -28,6 +28,7 @@ POST /v1/admin/maintenance:backfill-triage | seed the triage corpus and re-sort 
 POST /v1/admin/maintenance:backfill-user-messages | give every user their own message rows for the messages they have (per-user projection, stage 2)
 POST /v1/admin/maintenance:backfill-webhook-owners | record the owner of each existing webhook subscription, which delete needs
 POST /v1/admin/maintenance:bayes-rebuild-v2 | retrain the v2 spam/ham corpus: spam only from what readers filed as Junk and what the fraud rules hold; dry by default, paged
+POST /v1/admin/maintenance:check-missing-files | the weekly check of message rows whose file cannot be read, run once now after an operator dealt with one
 POST /v1/admin/maintenance:junk-bulk-correct | one-off: move authenticated newsletters the old score put in Junk to the bucket triage gives them; dry by default, paged, audited
 POST /v1/admin/maintenance:bayes-bootstrap | seed the Bayes spam corpus from existing Junk and Inbox; refuses when already seeded
 POST /v1/admin/maintenance:drop-empty-threads | remove thread rows a user has no readable message in
