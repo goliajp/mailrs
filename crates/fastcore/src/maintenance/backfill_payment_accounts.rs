@@ -33,6 +33,10 @@ pub(crate) struct BackfillQuery {
     limit: u64,
     #[serde(default = "default_pause_ms")]
     pause_ms: u64,
+    /// List each message counted as `no_file` and why, without recording
+    /// anything: the walk runs as a dry run whatever `dry_run` says.
+    #[serde(default)]
+    list_missing: bool,
 }
 
 fn yes() -> bool {
@@ -78,6 +82,7 @@ struct Counts {
     no_arrival: u64,
     changed: u64,
     accounts_changed: u64,
+    missing: Vec<serde_json::Value>,
 }
 
 fn walk(
@@ -106,7 +111,17 @@ fn walk(
                 if c.walked.is_multiple_of(PAUSE_EVERY) {
                     std::thread::sleep(std::time::Duration::from_millis(q.pause_ms));
                 }
-                one(state, &mut conn, q.dry_run, user, &mid, &mut c)?;
+                if !one(
+                    state,
+                    &mut conn,
+                    q.dry_run || q.list_missing,
+                    user,
+                    &mid,
+                    &mut c,
+                )? && q.list_missing
+                {
+                    c.missing.push(why_missing(state, user, &tid, &mid));
+                }
             }
             last = Some(After {
                 user: user.clone(),
@@ -124,7 +139,7 @@ fn walk(
     Ok(serde_json::json!({
         "done": !stopped_early,
         "next_after": next(&last),
-        "dry_run": q.dry_run,
+        "dry_run": q.dry_run || q.list_missing,
         "readers": users.len(),
         "messages_walked": c.walked,
         // far below `messages_walked` means the maildir is not where this
@@ -140,6 +155,7 @@ fn walk(
         // recorded
         "changed": c.changed,
         "accounts_changed": c.accounts_changed,
+        "missing": c.missing,
     }))
 }
 
@@ -150,17 +166,17 @@ fn one(
     user: &str,
     mid: &str,
     c: &mut Counts,
-) -> std::io::Result<()> {
+) -> std::io::Result<bool> {
     let Some(raw) = super::fraud_rescan::reading::raw_for_message(state, user, mid) else {
         c.no_file += 1;
-        return Ok(());
+        return Ok(false);
     };
     let from = mailrs_inbound::from_header(&raw);
     if mailrs_core_sidestate::families::correspondent::first_address(&from)
         == user.to_ascii_lowercase()
     {
         c.own += 1;
-        return Ok(());
+        return Ok(true);
     }
     let parsed = mailrs_mime::parse(&raw);
     let texts = state.mailbox.attachment_texts(mid).unwrap_or_default();
@@ -170,7 +186,7 @@ fn one(
     )
     .history_keys();
     if keys.is_empty() {
-        return Ok(());
+        return Ok(true);
     }
     c.with_accounts += 1;
     c.accounts += keys.len() as u64;
@@ -178,15 +194,52 @@ fn one(
         // no arrival to record it at; recording it now would put it after
         // mail that came later
         c.no_arrival += 1;
-        return Ok(());
+        return Ok(true);
     };
     if dry_run {
-        return Ok(());
+        return Ok(true);
     }
     let n = mailrs_core_sidestate::families::payment_accounts::record(
         conn, user, &from, &keys, at, mid,
     )?;
     c.changed += u64::from(n > 0);
     c.accounts_changed += n as u64;
-    Ok(())
+    Ok(true)
+}
+
+/// Which step of reading a message's file failed. Names and times only:
+/// no subject, sender or body.
+fn why_missing(state: &Arc<FastcoreState>, user: &str, tid: &str, mid: &str) -> serde_json::Value {
+    let base = serde_json::json!({ "user": user, "thread": tid, "message": mid });
+    let view = match state.mailbox.user_message_view(user, mid) {
+        Ok(Some(view)) => view,
+        Ok(None) => return with(base, "no message view", None),
+        Err(_) => return with(base, "message view unreadable", None),
+    };
+    let Ok(wire) = serde_json::from_slice::<mailrs_core_api::method::message::MessageWire>(&view)
+    else {
+        return with(base, "message view does not decode", None);
+    };
+    let reason = if wire.blob_ref.is_empty() {
+        "no blob_ref"
+    } else {
+        "maildir file not read"
+    };
+    with(base, reason, Some(&wire))
+}
+
+fn with(
+    mut base: serde_json::Value,
+    reason: &str,
+    wire: Option<&mailrs_core_api::method::message::MessageWire>,
+) -> serde_json::Value {
+    base["reason"] = reason.into();
+    if let Some(w) = wire {
+        base["blob_ref"] = w.blob_ref.to_string().into();
+        base["internal_date"] = w.internal_date.into();
+        base["date"] = w.date.into();
+        base["size"] = w.size.into();
+        base["mailbox_id"] = w.mailbox_id.to_string().into();
+    }
+    base
 }
