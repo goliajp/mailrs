@@ -164,3 +164,51 @@ async fn trash_includes_each_filed_copy_of_a_reply() {
         "{r}"
     );
 }
+
+/// The index lets go of a message before its file goes: when it cannot,
+/// the file stays, and no row is left naming a file that is not there.
+#[tokio::test]
+async fn an_expunge_the_index_cannot_follow_keeps_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("golia.example.test").join("alice");
+    let drafts = home.join(".Drafts");
+    for leaf in ["cur", "new", "tmp"] {
+        std::fs::create_dir_all(home.join(leaf)).unwrap();
+        std::fs::create_dir_all(drafts.join(leaf)).unwrap();
+    }
+    let dir = directory(state(), tmp.path());
+    let name = "1700000001.M1P1.h";
+    let blob = format!(".Drafts/{name}");
+    std::fs::write(drafts.join("new").join(name), FIRST).unwrap();
+    crate::ingest_delivered_file(&dir.state, USER, &blob, FIRST.as_bytes(), "Drafts", None);
+    // a second copy recorded in a folder that is no longer on disk: the
+    // index cannot tell whether that copy is still there
+    dir.state
+        .mailbox
+        .add_message_file(USER, "first@test", ".Gone/1700000002.M2P1.h")
+        .unwrap();
+
+    let mut c = Imap::connect(&dir).await;
+    c.cmd(&format!("LOGIN {USER} \"{PASSWORD}\"")).await;
+    c.cmd("SELECT Drafts").await;
+    c.cmd("STORE 1 +FLAGS.SILENT (\\Deleted)").await;
+    let r = c.cmd("EXPUNGE").await;
+
+    let row = dir
+        .state
+        .mailbox
+        .user_message_facts(USER, "first@test")
+        .unwrap();
+    let on_disk = mailrs_maildir::find(&home, &blob).unwrap().is_some();
+    match row {
+        Some(row) => {
+            assert!(
+                on_disk,
+                "row names {} but its file is gone: {r}",
+                row.blob_ref
+            );
+            assert!(tagged(&r).contains(" NO "), "{r}");
+        }
+        None => assert!(!on_disk, "{r}"),
+    }
+}

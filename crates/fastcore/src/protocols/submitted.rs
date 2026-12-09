@@ -51,7 +51,7 @@ impl RealAccount {
     }
 
     /// The client's copy is filed and indexed first, then the submission's
-    /// file goes. Uids follow the Message-ID here, so the client's copy
+    /// copy leaves the index and its file goes. Uids follow the Message-ID here, so the client's copy
     /// usually has the old one's uid, which then did not vanish.
     pub(crate) fn replace_submitted(
         &self,
@@ -68,7 +68,7 @@ impl RealAccount {
             .ok_or_else(|| Error::Store(format!("the copy of {message_id} to replace is gone")))?;
         let doomed = Doomed::read(mailbox, &gone.key)?;
         let filed = self.append(mailbox, bytes, flags, internal_date)?;
-        backend::remove_message(&self.state, &self.user, &to_imap(&gone))?;
+        self.forget_and_remove(&doomed, &to_imap(&gone))?;
         let modseq = backend::bump_modseq(&self.state, &self.user);
         if filed.uid != gone.uid {
             backend::record_vanished(
@@ -79,7 +79,6 @@ impl RealAccount {
                 modseq,
             );
         }
-        self.forget(&doomed);
         if let Some(mut c) = self.state.net_conn() {
             submitted::clear(&mut c, &self.user, &message_id)?;
         }
