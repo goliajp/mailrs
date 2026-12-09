@@ -11,6 +11,10 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 - Android preserves the complete message body during rapid keyboard input.
 - Android excludes local mailbox data and sign-in credentials from cloud
   backups and Android device transfers. Sign in again when setting up a new phone.
+- Mail from a sender that no SPF, DKIM or DMARC result vouches for, whose
+  every link goes to a cloud storage bucket with a generated name, is now
+  filed as junk (`unvouched-sender-links-only-to-a-bucket`, previously
+  recorded only).
 
 ### Preparing for 3.0.0
 

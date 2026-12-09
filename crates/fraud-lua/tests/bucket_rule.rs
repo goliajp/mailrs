@@ -1,5 +1,6 @@
 //! A sender nothing vouches for, whose every link is a cloud storage
-//! bucket with a generated name. Runs in shadow.
+//! bucket with a generated name. It scores 6, enough on its own to file
+//! the message as junk.
 use mailrs_fraud::{Facts, Policy};
 use mailrs_fraud_lua::{DEFAULT_SOURCE, Rules};
 
@@ -36,8 +37,8 @@ fn judge(facts: &Facts<'_>) -> (bool, bool) {
 }
 
 #[test]
-fn an_unvouched_sender_linking_only_to_a_bucket_is_recorded_in_shadow() {
-    assert_eq!(judge(&phish()), (true, false));
+fn an_unvouched_sender_linking_only_to_a_bucket_scores() {
+    assert_eq!(judge(&phish()), (false, true));
 }
 
 #[test]
