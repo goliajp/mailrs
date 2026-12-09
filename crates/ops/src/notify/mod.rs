@@ -61,7 +61,7 @@ impl From<&Notice> for Sent {
 pub enum MessageKind {
     Alerts,
     /// What went over a channel's hourly budget: the count, and the first
-    /// [`delivery::MAX_LISTED`] by rule and object.
+    /// `MAX_LISTED` by rule and object.
     Digest {
         skipped: usize,
         held_back: Vec<(&'static str, String)>,

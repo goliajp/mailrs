@@ -82,6 +82,7 @@ POST	/v1/admin/maintenance:backfill-user-messages	yes	no
 POST	/v1/admin/maintenance:backfill-webhook-owners	yes	no
 POST	/v1/admin/maintenance:bayes-bootstrap	yes	yes
 POST	/v1/admin/maintenance:bayes-rebuild-v2	yes	yes
+POST	/v1/admin/maintenance:check-missing-files	yes	no
 POST	/v1/admin/maintenance:drop-empty-threads	yes	no
 POST	/v1/admin/maintenance:drop-legacy-zsets	yes	no
 POST	/v1/admin/maintenance:drop-stray-usermsg-keys	yes	no
