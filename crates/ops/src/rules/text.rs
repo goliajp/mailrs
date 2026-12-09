@@ -33,9 +33,9 @@ pub const MISSING_FILES: Text = Text {
     title_ja: "メール本文のファイルを読めません",
     meaning_en: "The weekly check found a message row in fastcore whose maildir file cannot be read, so the message cannot be opened. The check only reads; nothing was moved or deleted.",
     meaning_zh: "每周检查发现 fastcore 里有一条邮件记录，它在 maildir 里的原文文件读不到，这封信打不开。检查只读，没有挪动或删除任何东西。",
-    step_en: "Look for the file under the user's maildir by its blob_ref (new/, cur/, with or without flags) and in the backups. Restore it if found; the next check drops the record once it reads.",
-    step_zh: "按 blob_ref 在该用户的 maildir（new/、cur/，带不带标记后缀都要找）和备份里找这个文件，找到就放回去；下一次检查读到文件后会删掉这条记录。",
-    step_ja: "blob_ref を手がかりに、そのユーザーの maildir（new/ と cur/、フラグ付きの名前も含む）とバックアップでファイルを探します。見つかれば戻してください。次回の検査で読めればこの記録は消えます",
+    step_en: "Look for the file under the user's maildir by its blob_ref (new/, cur/, with or without flags) and in the backups. Restore it if found; the next check drops the record once it reads. If it cannot be found, delete the conversation in the web app: deleting removes the row first and a missing file does not fail it, so the next check drops the record.",
+    step_zh: "按 blob_ref 在该用户的 maildir（new/、cur/，带不带标记后缀都要找）和备份里找这个文件，找到就放回去；下一次检查读到文件后会删掉这条记录。找不到就在网页上删掉这个会话：删除时先删记录，文件不存在不算失败，下一次检查就不会再报。",
+    step_ja: "blob_ref を手がかりに、そのユーザーの maildir（new/ と cur/、フラグ付きの名前も含む）とバックアップでファイルを探します。見つかれば戻してください。次回の検査で読めればこの記録は消えます。見つからない場合は Web でその会話を削除してください。削除は先に記録を消し、ファイルがなくても失敗しないため、次回の検査で報告されなくなります",
 };
 
 pub const UNRESOLVED: Text = Text {
