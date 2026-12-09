@@ -4,6 +4,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_arf::parse;
@@ -38,6 +39,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 #[test]
 fn parse_hotmail_under_budget() {
     let median = time_median(|| {
@@ -49,8 +65,8 @@ fn parse_hotmail_under_budget() {
 
 #[test]
 fn parse_early_exit_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(NOT_ARF);
+    let median = time_median_per_call(300, || {
+        black_box(parse(black_box(NOT_ARF)));
     });
     // Budget: 5 µs (release < 200 ns; dev mode ~1 µs).
     mailrs_perf_gate::under!("parse non-ARF early-exit", median, Duration::from_micros(5));

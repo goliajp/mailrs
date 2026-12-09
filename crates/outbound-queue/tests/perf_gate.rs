@@ -10,6 +10,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_outbound_queue::dsn::format_dsn;
@@ -30,11 +31,26 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 #[test]
 fn retry_delay_full_sequence_under_budget() {
-    let median = time_median(|| {
+    let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            let _ = retry_delay_secs(attempt);
+            black_box(retry_delay_secs(black_box(attempt)));
         }
     });
     // Budget: 10 µs. Observed P95: ~100 ns (pure arithmetic).
@@ -44,9 +60,9 @@ fn retry_delay_full_sequence_under_budget() {
 
 #[test]
 fn should_bounce_full_sequence_under_budget() {
-    let median = time_median(|| {
+    let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            let _ = should_bounce(attempt, 5);
+            black_box(should_bounce(black_box(attempt), black_box(5)));
         }
     });
     // Budget: 10 µs. Observed P95: ~50 ns.
@@ -116,10 +132,12 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
 fn is_hard_bounce_x100_under_budget() {
     // Batched (100×) to clear the timer floor; per-call cost is ~3 ns
     // (trim + prefix check on a short string).
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         for _ in 0..100 {
             // realistic shape — a 5xx response with extended status code
-            let _ = is_hard_bounce("550 5.1.1 <bob@example.com> user unknown");
+            black_box(is_hard_bounce(black_box(
+                "550 5.1.1 <bob@example.com> user unknown",
+            )));
         }
     });
     // Budget: 200 µs (~22× headroom). Observed P95 (dev): ~9 µs for 100

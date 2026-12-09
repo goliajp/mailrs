@@ -11,18 +11,23 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_webhook_signature::{format_header, parse_header, sign, verify};
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -32,8 +37,8 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 fn sign_short_under_budget() {
     let secret = b"32-byte-shared-webhook-secret-aa";
     let payload = b"{\"event\":\"new_message\"}";
-    let median = time_median(|| {
-        let _ = sign(secret, payload);
+    let median = time_median_per_call(100, || {
+        black_box(sign(black_box(secret), black_box(payload)));
     });
     // Budget: 30 µs (dev ~8 µs, release ~250 ns; HMAC ~25× slower in dev).
     let budget = Duration::from_micros(30);
@@ -45,8 +50,12 @@ fn verify_correct_under_budget() {
     let secret = b"32-byte-shared-webhook-secret-aa";
     let payload = b"{\"event\":\"new_message\"}";
     let sig = sign(secret, payload);
-    let median = time_median(|| {
-        let _ = verify(secret, payload, &sig);
+    let median = time_median_per_call(100, || {
+        black_box(verify(
+            black_box(secret),
+            black_box(payload),
+            black_box(&sig),
+        ));
     });
     // Budget: 30 µs (release ~280 ns).
     let budget = Duration::from_micros(30);
@@ -56,8 +65,8 @@ fn verify_correct_under_budget() {
 #[test]
 fn format_header_under_budget() {
     let sig = "a".repeat(64);
-    let median = time_median(|| {
-        let _ = format_header(&sig);
+    let median = time_median_per_call(1000, || {
+        black_box(format_header(black_box(&sig)));
     });
     // Budget: 5 µs (release ~10 ns).
     let budget = Duration::from_micros(5);
@@ -67,8 +76,8 @@ fn format_header_under_budget() {
 #[test]
 fn parse_header_under_budget() {
     let value = "sha256=abcdef0123456789";
-    let median = time_median(|| {
-        let _ = parse_header(value);
+    let median = time_median_per_call(1000, || {
+        black_box(parse_header(black_box(value)));
     });
     // Budget: 5 µs (release ~3 ns).
     let budget = Duration::from_micros(5);

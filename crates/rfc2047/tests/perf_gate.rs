@@ -4,18 +4,23 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_rfc2047::decode;
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -45,8 +50,8 @@ fn budget(release_us: u64, dev_us: u64) -> Duration {
 #[test]
 fn ascii_passthrough_under_budget() {
     let input = b"This is an ASCII subject, plain English with no encoding.";
-    let median = time_median(|| {
-        let _ = decode(input);
+    let median = time_median_per_call(1000, || {
+        black_box(decode(black_box(input)));
     });
     // Release 1 µs (P95 ~25 ns). The ASCII fast-path scans for "=?"
     // and returns borrowed if absent — bounded by input length, no
@@ -58,8 +63,8 @@ fn ascii_passthrough_under_budget() {
 #[test]
 fn utf8_base64_under_budget() {
     let input = b"=?UTF-8?B?VGVzdCBNZXNzYWdl?=";
-    let median = time_median(|| {
-        let _ = decode(input);
+    let median = time_median_per_call(300, || {
+        black_box(decode(black_box(input)));
     });
     // Release 2 µs (P95 ~66 ns). Measured 5.5-5.8 µs in dev under
     // workspace test load — this is the budget that kept false-failing
@@ -71,8 +76,8 @@ fn utf8_base64_under_budget() {
 #[test]
 fn iso_2022_jp_under_budget() {
     let input = b"=?ISO-2022-JP?B?GyRCJDMkcyRLJEEkTxsoQg==?=";
-    let median = time_median(|| {
-        let _ = decode(input);
+    let median = time_median_per_call(100, || {
+        black_box(decode(black_box(input)));
     });
     // Release 20 µs (P95 ~154 ns). ISO-2022-JP via encoding_rs is the
     // heaviest decode path for typical Japanese subjects; dev profile
@@ -84,8 +89,8 @@ fn iso_2022_jp_under_budget() {
 #[test]
 fn mixed_ascii_and_encoded_under_budget() {
     let input = b"Re: =?UTF-8?B?VGVzdA==?= regarding the proposal";
-    let median = time_median(|| {
-        let _ = decode(input);
+    let median = time_median_per_call(300, || {
+        black_box(decode(black_box(input)));
     });
     // Release 5 µs (P95 ~104 ns). Measured 5.6 µs in dev under load —
     // the previous 5 µs was already borderline in dev, which is what

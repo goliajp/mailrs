@@ -11,18 +11,23 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_backoff::{Backoff, Jitter};
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -31,8 +36,8 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 #[test]
 fn base_delay_under_budget() {
     let b = Backoff::smtp_outbound();
-    let median = time_median(|| {
-        let _ = b.base_delay(3);
+    let median = time_median_per_call(1000, || {
+        black_box(b.base_delay(black_box(3)));
     });
     // Budget: 1 µs (release ~1.2 ns). Pure float math.
     let budget = Duration::from_micros(1);
@@ -47,8 +52,8 @@ fn delay_none_under_budget() {
         max: Duration::from_secs(3600),
         jitter: Jitter::None,
     };
-    let median = time_median(|| {
-        let _ = b.delay(3, 42);
+    let median = time_median_per_call(1000, || {
+        black_box(b.delay(black_box(3), black_box(42)));
     });
     let budget = Duration::from_micros(1);
     mailrs_perf_gate::under!("delay/none", median, budget);
@@ -57,8 +62,8 @@ fn delay_none_under_budget() {
 #[test]
 fn delay_full_jitter_under_budget() {
     let b = Backoff::smtp_outbound();
-    let median = time_median(|| {
-        let _ = b.delay(3, 42);
+    let median = time_median_per_call(1000, || {
+        black_box(b.delay(black_box(3), black_box(42)));
     });
     // Budget: 1 µs (release ~3 ns). SplitMix64 + modulo.
     let budget = Duration::from_micros(1);
@@ -69,8 +74,8 @@ fn delay_full_jitter_under_budget() {
 fn delay_high_attempt_capped_under_budget() {
     let b = Backoff::smtp_outbound();
     // attempt=100 — multiplier^100 is huge but cap saves us
-    let median = time_median(|| {
-        let _ = b.delay(100, 42);
+    let median = time_median_per_call(1000, || {
+        black_box(b.delay(black_box(100), black_box(42)));
     });
     // Budget: 1 µs. multiplier^100 + min + jitter.
     let budget = Duration::from_micros(1);

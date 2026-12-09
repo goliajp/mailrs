@@ -7,6 +7,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_mailbox::fixtures::{EXAMPLE_USER, InMemoryMailboxStore};
@@ -27,6 +28,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
         let start = Instant::now();
         op();
         samples.push(start.elapsed());
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -71,8 +87,8 @@ fn extract_in_reply_to_long_headers_under_budget() {
 
 #[test]
 fn normalize_message_id_under_budget() {
-    let median = time_median(|| {
-        let _ = normalize_message_id("  <abc-123@example.com>  ");
+    let median = time_median_per_call(100, || {
+        black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
     });
     // Budget: 20 µs. Observed P95: ~200 ns.
     let budget = Duration::from_micros(20);
@@ -81,10 +97,12 @@ fn normalize_message_id_under_budget() {
 
 #[test]
 fn resolve_thread_id_known_parent_under_budget() {
-    let median = time_median(|| {
-        let _ = resolve_thread_id("<msg2@x>", "<msg1@x>", |_: &str| {
-            Some("thread-abc".to_string())
-        });
+    let median = time_median_per_call(100, || {
+        black_box(resolve_thread_id(
+            black_box("<msg2@x>"),
+            black_box("<msg1@x>"),
+            black_box(|_: &str| Some("thread-abc".to_string())),
+        ));
     });
     // Budget: 50 µs. Observed P95: ~500 ns.
     let budget = Duration::from_micros(50);
@@ -106,9 +124,9 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
     // FETCH returns 50-200 messages, each requiring one of these
     // conversions — this batch matches a real per-FETCH burst.
     let flags = vec![Flag::Seen, Flag::Replied, Flag::Flagged];
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         for _ in 0..100 {
-            let _ = maildir_flags_to_bitmask(&flags);
+            black_box(maildir_flags_to_bitmask(black_box(&flags)));
         }
     });
     // Budget: 120 µs (~20× headroom). Observed P95 (dev): ~6 µs for 100

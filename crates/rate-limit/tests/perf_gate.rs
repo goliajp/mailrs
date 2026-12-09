@@ -9,6 +9,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_rate_limit::{
@@ -16,13 +17,20 @@ use mailrs_rate_limit::{
 };
 
 const ITERS: usize = 100;
+/// calls per sample where one call is shorter than the clock's resolution
+const BATCH_ASYNC_HOT: u32 = 100;
+const BATCH_COLD: u32 = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -38,8 +46,12 @@ fn evaluate_bucket_pure_math_under_budget() {
         tokens: 5.0,
         last_refill_unix_secs: 1_000_000,
     };
-    let median = time_median(|| {
-        let _ = evaluate_bucket(bucket, 1_000_001, &config);
+    let median = time_median_per_call(1000, || {
+        black_box(evaluate_bucket(
+            black_box(bucket),
+            black_box(1_000_001),
+            black_box(&config),
+        ));
     });
     // Budget: 5 µs (~30× headroom over observed ~10 ns).
     let budget = Duration::from_micros(5);
@@ -55,8 +67,8 @@ fn in_memory_check_hot_key_under_budget() {
     // warm the entry once
     let _ = store.check_sync("hot-key");
 
-    let median = time_median(|| {
-        let _ = store.check_sync("hot-key");
+    let median = time_median_per_call(100, || {
+        black_box(store.check_sync(black_box("hot-key")));
     });
     // Budget: 30 µs (~30× headroom over observed ~1 µs on a hot key).
     // The DashMap entry-lock + the SystemTime::now() syscall dominate.
@@ -80,8 +92,10 @@ async fn in_memory_check_async_hot_key_under_budget() {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        let _ = store.check("hot-key").await;
-        samples.push(start.elapsed());
+        for _ in 0..BATCH_ASYNC_HOT {
+            black_box(store.check(black_box("hot-key")).await);
+        }
+        samples.push(start.elapsed() / BATCH_ASYNC_HOT);
     }
     samples.sort();
     let median = samples[ITERS / 2];
@@ -106,13 +120,17 @@ fn in_memory_check_cold_key_under_budget() {
         capacity: 10,
         refill_rate: 1.0,
     });
-    let keys: Vec<String> = (0..ITERS).map(|i| format!("cold-{i}")).collect();
+    let keys: Vec<String> = (0..ITERS * BATCH_COLD as usize)
+        .map(|i| format!("cold-{i}"))
+        .collect();
 
     let mut samples = Vec::with_capacity(ITERS);
-    for k in &keys {
+    for batch in keys.chunks(BATCH_COLD as usize) {
         let start = Instant::now();
-        let _ = store.check_sync(k);
-        samples.push(start.elapsed());
+        for k in batch {
+            black_box(store.check_sync(black_box(k)));
+        }
+        samples.push(start.elapsed() / BATCH_COLD);
     }
     samples.sort();
     let median = samples[ITERS / 2];

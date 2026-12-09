@@ -11,6 +11,7 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_smtp_client::connection::dot_stuff;
@@ -25,6 +26,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
         let start = Instant::now();
         op();
         samples.push(start.elapsed());
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -74,8 +90,8 @@ fn sort_mx_records_n20_under_budget() {
             priority: (i * 7 + 13) % 100,
         })
         .collect();
-    let median = time_median(|| {
-        sort_mx_records(&mut records);
+    let median = time_median_per_call(100, || {
+        sort_mx_records(black_box(&mut records));
     });
     // Budget: 20 µs. Observed P95: ~500 ns.
     let budget = Duration::from_micros(20);
