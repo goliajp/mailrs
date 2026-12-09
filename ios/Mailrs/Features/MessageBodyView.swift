@@ -78,9 +78,10 @@ struct MessageBodyView: BodyViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        // Enabled, unlike before — but with no room to move vertically
-        // at fit scale, so the thread behind it keeps the vertical pan
-        // and the body keeps pinch and the horizontal one. A message
+        // Enabled, unlike before, for pinch and the horizontal pan; a
+        // vertical drag at fit scale is handed to the thread behind it by
+        // `VerticalPanHandoff`, since this scroll view's pan would
+        // otherwise claim every touch on the body. A message
         // wider than the phone used to be simply cut off at the right
         // edge with no way to reach the rest.
         // The scroll view is UIKit's; on the Mac the web view scrolls
@@ -90,6 +91,7 @@ struct MessageBodyView: BodyViewRepresentable {
             webView.scrollView.alwaysBounceVertical = false
             webView.scrollView.alwaysBounceHorizontal = false
             webView.scrollView.bounces = false
+            context.coordinator.handoff.install(on: webView.scrollView)
         #endif
         // A long press on a link *fetches the target* to build the
         // peek. That undoes the remote-content block for anyone whose
@@ -210,6 +212,9 @@ struct MessageBodyView: BodyViewRepresentable {
         var loadedBlocked = true
         /// The width the current scale was computed for.
         var fittedWidth: CGFloat = 0
+        #if os(iOS)
+            let handoff = VerticalPanHandoff()
+        #endif
 
         init(_ parent: MessageBodyView) {
             self.parent = parent
@@ -303,6 +308,9 @@ struct MessageBodyView: BodyViewRepresentable {
         ///
         func height(of webView: WKWebView, scale: Double, measured: Double) {
             parent.height = max(1, CGFloat(measured * scale))
+            #if os(iOS)
+                handoff.fitted()
+            #endif
         }
 
         private func finishWithoutMeasurement() {

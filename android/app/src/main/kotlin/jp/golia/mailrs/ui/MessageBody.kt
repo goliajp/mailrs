@@ -135,11 +135,7 @@ fun MessageBody(
     AndroidView(
         modifier = modifier.fillMaxWidth().testTag("body.web"),
         factory = { context ->
-            WebView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
+            val web = WebView(context).apply {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 setBackgroundColor(AndroidColor.TRANSPARENT)
                 isVerticalScrollBarEnabled = false
@@ -176,8 +172,15 @@ fun MessageBody(
                     }
                 }
             }
+            VerticalDragHandoff(context, web).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
         },
-        update = { web ->
+        update = { holder ->
+            val web = holder.web
             // Set before the load, never after: a block installed once
             // the page is up arrives after the beacon has fired, which
             // is the whole thing it prevents.
