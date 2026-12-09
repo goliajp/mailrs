@@ -181,3 +181,24 @@ fn an_unrelated_expunge_repoints_a_stale_primary_to_the_surviving_file() {
         "still-here"
     );
 }
+
+#[test]
+fn a_forgotten_message_takes_its_unreadable_file_record_with_it() {
+    let s = store();
+    let u = "u@x.com";
+    deliver(&s, u, "t1", "m1", "1.A.host", 1);
+    deliver(&s, u, "t1", "m2", "2.A.host", 2);
+    s.record_missing_file(u, "m1", "{}").unwrap();
+    s.record_missing_file(u, "m2", "{}").unwrap();
+
+    s.forget_message_file(u, "m1", "1.A.host", nothing_on_disk)
+        .unwrap();
+
+    let left: Vec<String> = s
+        .missing_files()
+        .unwrap()
+        .into_iter()
+        .map(|(f, _)| f)
+        .collect();
+    assert_eq!(left, vec![format!("{u}\tm2")]);
+}

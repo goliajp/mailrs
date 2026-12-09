@@ -109,6 +109,12 @@ impl KevyMailboxStore {
                     ctx.hdel(msg_by_uid_key.as_bytes(), &[uid_s.as_bytes()])?;
                 }
                 ctx.hdel(uid_by_mid_key.as_bytes(), &[mid.as_bytes()])?;
+                // the weekly check's record of an unreadable file goes with
+                // the message, or the alert stays up until the next check
+                ctx.hdel(
+                    keys::MISSING_FILES,
+                    &[keys::missing_file(user, mid).as_bytes()],
+                )?;
                 if held_by_others.contains(mid) {
                     continue;
                 }
