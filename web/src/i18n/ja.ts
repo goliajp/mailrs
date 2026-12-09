@@ -14,6 +14,7 @@ import { loginJa } from './login/ja'
 import { mockJa } from './mock/ja'
 import { reasonsJa } from './reasons/ja'
 import { sectionsJa } from './sections/ja'
+import { settingsMailJa } from './settings-mail/ja'
 import { settingsJa } from './settings/ja'
 
 export const ja: Record<Key, string> = {
@@ -25,6 +26,7 @@ export const ja: Record<Key, string> = {
   ...sectionsJa,
   ...reasonsJa,
   ...settingsJa,
+  ...settingsMailJa,
   ...mockJa,
   ...adminJa,
   ...adminOpsJa,

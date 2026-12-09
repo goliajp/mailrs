@@ -14,6 +14,7 @@ import { loginZh } from './login/zh'
 import { mockZh } from './mock/zh'
 import { reasonsZh } from './reasons/zh'
 import { sectionsZh } from './sections/zh'
+import { settingsMailZh } from './settings-mail/zh'
 import { settingsZh } from './settings/zh'
 
 export const zh: Record<Key, string> = {
@@ -25,6 +26,7 @@ export const zh: Record<Key, string> = {
   ...sectionsZh,
   ...reasonsZh,
   ...settingsZh,
+  ...settingsMailZh,
   ...mockZh,
   ...adminZh,
   ...adminOpsZh,

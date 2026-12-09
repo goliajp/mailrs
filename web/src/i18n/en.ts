@@ -12,6 +12,7 @@ import { loginEn } from './login/en'
 import { mockEn } from './mock/en'
 import { reasonsEn } from './reasons/en'
 import { sectionsEn } from './sections/en'
+import { settingsMailEn } from './settings-mail/en'
 import { settingsEn } from './settings/en'
 
 /**
@@ -28,6 +29,7 @@ export const en = {
   ...sectionsEn,
   ...reasonsEn,
   ...settingsEn,
+  ...settingsMailEn,
   ...mockEn,
   ...adminEn,
   ...adminOpsEn,

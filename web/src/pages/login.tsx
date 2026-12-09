@@ -1,9 +1,7 @@
 import type { AuthInfo } from '@/store/auth'
-import type { WireOidcConfig } from '@/wire/schemas/auth'
 
 import { Alert, Button } from '@goliapkg/gds'
 import { useSetAtom } from 'jotai'
-import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 
@@ -12,45 +10,17 @@ import { AuthField } from '@/components/auth/auth-field'
 import { BrandHeader } from '@/components/auth/brand-header'
 import { ResetWithCode } from '@/components/auth/reset-with-code'
 import { ActionButton, ActionLink, ChoiceField } from '@/components/ui/form-controls'
-import { type Key, useT } from '@/i18n'
+import { useT } from '@/i18n'
 import { loginReturnUrl } from '@/lib/login-return-url'
 import { type ResetContact } from '@/lib/password-clear'
 import { authAtom } from '@/store/auth'
-import {
-  wireExternalProviders,
-  wireForgotPassword,
-  wireGetMe,
-  wireGetOidcConfig,
-  wireLogin,
-} from '@/wire/endpoints/auth'
+import { wireGetMe, wireLogin } from '@/wire/endpoints/auth'
 import { WireErrorException } from '@/wire/errors'
 
-/** Display names for the provider keys the backend reports. */
-const PROVIDER_LABELS: Record<string, string> = {
-  apple: 'Apple',
-  github: 'GitHub',
-  google: 'Google',
-  microsoft: 'Microsoft',
-  portal: 'GOLIA Portal',
-}
-
-/**
- * What to say when the browser comes back from a provider.
- *
- * `link` is not an error and must not read like one: the identity
- * authenticated fine, it just does not belong to a mailbox yet, and the
- * password below is what attaches it. Every other value is a genuine
- * failure and says which.
- */
-const EXTERNAL_MESSAGES: Record<string, { text: Key; tone: 'error' | 'info' }> = {
-  denied: { text: 'login.external.denied', tone: 'info' },
-  expired: { text: 'login.external.expired', tone: 'error' },
-  failed: { text: 'login.external.failed', tone: 'error' },
-  incomplete: { text: 'login.external.incomplete', tone: 'error' },
-  link: { text: 'login.external.link', tone: 'info' },
-  'no-account': { text: 'login.external.noAccount', tone: 'error' },
-  unavailable: { text: 'login.external.unavailable', tone: 'error' },
-}
+import { ExternalResultNotice, ExternalSignInLinks } from './login-external'
+import { ForgotPassword } from './login-forgot-password'
+import { loginErrorText, submitLabel } from './login-labels'
+import { useSignInOptions } from './login-sign-in-options'
 
 export function Login() {
   const t = useT()
@@ -61,8 +31,6 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [oidcConfig, setOidcConfig] = useState<null | WireOidcConfig>(null)
-  const [externalProviders, setExternalProviders] = useState<string[]>([])
   const [rememberMe, setRememberMe] = useState(Boolean(address))
   const [totpRequired, setTotpRequired] = useState(false)
   const [totpCode, setTotpCode] = useState('')
@@ -91,30 +59,7 @@ export function Login() {
   }
   const closeReset = () => setSearchParams(returnParams)
 
-  // fetch OIDC config
-  useEffect(() => {
-    wireGetOidcConfig()
-      .then(setOidcConfig)
-      .catch(() => {})
-  }, [])
-
-  const oidcProviders = oidcConfig?.enabled
-    ? (oidcConfig.providers ?? [
-        {
-          id: 'primary',
-          login_url: oidcConfig.login_url ?? '/api/auth/oidc/login',
-          name: oidcConfig.provider_name ?? 'SSO',
-        },
-      ])
-    : []
-
-  // Which third-party sign-ins this deployment actually has credentials for.
-  // An unconfigured provider is absent rather than a button leading nowhere.
-  useEffect(() => {
-    wireExternalProviders()
-      .then((keys) => setExternalProviders([...keys]))
-      .catch(() => {})
-  }, [])
+  const { externalProviders, oidcConfig, oidcProviders } = useSignInOptions()
 
   // What the callback sent us back with. `link` is the one that matters:
   // the identity authenticated but belongs to no mailbox yet, so the
@@ -346,45 +291,10 @@ export function Login() {
         </div>
       )}
 
-      {externalResult && EXTERNAL_MESSAGES[externalResult] && (
-        <Alert
-          role="status"
-          variant={EXTERNAL_MESSAGES[externalResult].tone === 'info' ? 'info' : 'danger'}
-        >
-          {t(EXTERNAL_MESSAGES[externalResult].text)}
-        </Alert>
-      )}
+      {externalResult && <ExternalResultNotice externalResult={externalResult} />}
 
       {!totpRequired && (oidcProviders.length > 0 || externalProviders.length > 0) && (
-        <>
-          <div className="flex items-center gap-3">
-            <div className="bg-border h-px flex-1" />
-            <span className="text-fg-muted text-xs">{t('login.or')}</span>
-            <div className="bg-border h-px flex-1" />
-          </div>
-          {oidcProviders.map((provider) => (
-            <ActionLink
-              className="w-full"
-              href={provider.login_url}
-              key={provider.id}
-              variant="outline"
-            >
-              <ExternalLink className="h-4 w-4" />
-              {t('login.signInWith', { provider: provider.name })}
-            </ActionLink>
-          ))}
-          {externalProviders.map((key) => (
-            <ActionLink
-              className="w-full"
-              href={`/api/auth/external/${encodeURIComponent(key)}`}
-              key={key}
-              variant="outline"
-            >
-              <ExternalLink className="h-4 w-4" />
-              {t('login.signInWith', { provider: PROVIDER_LABELS[key] ?? key })}
-            </ActionLink>
-          ))}
-        </>
+        <ExternalSignInLinks externalProviders={externalProviders} oidcProviders={oidcProviders} />
       )}
       {!totpRequired && (
         <details className="text-fg-secondary text-sm">
@@ -396,119 +306,4 @@ export function Login() {
       )}
     </AuthCard>
   )
-}
-
-function ForgotPassword({
-  initialAddress,
-  onBack,
-}: {
-  initialAddress: string
-  onBack: () => void
-}) {
-  const t = useT()
-  const [forgotAddress, setForgotAddress] = useState(initialAddress)
-  const [forgotRecoveryEmail, setForgotRecoveryEmail] = useState('')
-  const recoveryRequest = useRef(0)
-  const [recoveryStatus, setRecoveryStatus] = useState<'accepted' | 'failed' | 'idle' | 'sending'>(
-    'idle'
-  )
-  const forgotLoading = recoveryStatus === 'sending'
-  const clearRecoveryStatus = () => {
-    recoveryRequest.current += 1
-    setRecoveryStatus('idle')
-  }
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const request = ++recoveryRequest.current
-    setRecoveryStatus('sending')
-    try {
-      await wireForgotPassword(forgotAddress, forgotRecoveryEmail)
-      if (request === recoveryRequest.current) setRecoveryStatus('accepted')
-    } catch {
-      if (request === recoveryRequest.current) setRecoveryStatus('failed')
-    }
-  }
-
-  return (
-    <AuthCard onSubmit={handleForgotPassword}>
-      <BrandHeader subtitle={t('login.resetTitle')} />
-
-      {(recoveryStatus === 'accepted' || recoveryStatus === 'failed') && (
-        <Alert
-          role={recoveryStatus === 'failed' ? 'alert' : 'status'}
-          variant={recoveryStatus === 'failed' ? 'danger' : 'success'}
-        >
-          {t(recoveryStatus === 'failed' ? 'login.resetRequestFailed' : 'login.resetLinkSent')}
-        </Alert>
-      )}
-
-      <AuthField
-        autoComplete="section-account email"
-        autoFocus={!forgotAddress}
-        id="forgot-email"
-        label={t('login.accountEmail')}
-        onChange={(value) => {
-          clearRecoveryStatus()
-          setForgotAddress(value)
-        }}
-        placeholder="you@example.com"
-        required
-        type="email"
-        value={forgotAddress}
-      />
-
-      <AuthField
-        autoComplete="section-recovery email"
-        autoFocus={!!forgotAddress}
-        helperText={t('login.recoveryHelp')}
-        id="forgot-recovery"
-        label={t('login.recoveryEmail')}
-        onChange={(value) => {
-          clearRecoveryStatus()
-          setForgotRecoveryEmail(value)
-        }}
-        placeholder={t('login.recoveryPlaceholder')}
-        required
-        type="email"
-        value={forgotRecoveryEmail}
-      />
-
-      <Button
-        disabled={forgotLoading || !forgotAddress || !forgotRecoveryEmail}
-        fullWidth
-        loading={forgotLoading}
-        type="submit"
-        variant="primary"
-      >
-        {t(resetButtonLabel(forgotLoading))}
-      </Button>
-
-      <div className="text-center">
-        <ActionButton className="text-sm" onClick={onBack} type="button" variant="link">
-          {t('login.backToLogin')}
-        </ActionButton>
-      </div>
-    </AuthCard>
-  )
-}
-
-function loginErrorText(e: unknown, t: (key: Key) => string): string {
-  if (!(e instanceof WireErrorException)) return t('login.failed')
-  if (e.detail.kind === 'server') {
-    if (e.detail.status >= 500) return t('login.temporarilyUnavailable')
-    return e.detail.message || t('login.failed')
-  }
-  if (e.detail.kind === 'network') return t('login.connectionFailed')
-  return t('login.failed')
-}
-
-function resetButtonLabel(sending: boolean): Key {
-  if (sending) return 'compose.sending'
-  return 'login.sendResetLink'
-}
-
-function submitLabel(loading: boolean, totpRequired: boolean): Key {
-  if (loading) return 'login.signingIn'
-  if (totpRequired) return 'login.verify'
-  return 'login.signIn'
 }

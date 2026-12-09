@@ -2,15 +2,15 @@
 //! receiver call.
 
 use mailrs_core_api::method::admin::{
-    AddAccountRequest, SendAsList, SetPasswordRequest, SetQuotaRequest, UpdateAccountRequest,
+    AddAccountRequest, SetPasswordRequest, SetQuotaRequest, UpdateAccountRequest,
     UpdateRecoveryEmailRequest,
 };
 
 use super::harness::{Cores, Diffs, FASTCORE_KEVY, PG_CORE_KEVY};
-use super::{ALICE, BOB, DOMAIN};
+use super::{ALICE, BOB, DOMAIN, accounts_passwords, accounts_send_as};
 
 /// Ids and times each store mints for itself.
-const MINTED: &[&str] = &[
+pub(super) const MINTED: &[&str] = &[
     "id",
     "created_at",
     "updated_at",
@@ -231,7 +231,7 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
             &[],
         );
     }
-    send_as(c, d, &source, &group).await;
+    accounts_send_as::send_as(c, d, &source, &group).await;
     d.both(
         "delete_local_alias",
         fc.delete_local_alias(&source).await,
@@ -244,259 +244,8 @@ pub(super) async fn run(c: &Cores, d: &mut Diffs) {
         pg.list_local_aliases().await,
         MINTED,
     );
-    created_with_a_hash(c, d).await;
-    cleared(c, d).await;
-}
-
-/// Clearing empties the hash and records who did it; setting a password
-/// afterwards removes the record. An unknown account is 404 on both.
-async fn cleared(c: &Cores, d: &mut Diffs) {
-    use mailrs_core_api::method::admin::ClearPasswordRequest;
-    let (fc, pg) = (&c.fastcore, &c.pg_core);
-    let req = ClearPasswordRequest {
-        by: "root@example.test".into(),
-    };
-    d.both(
-        "clear_account_password",
-        fc.clear_account_password(BOB, &req).await,
-        pg.clear_account_password(BOB, &req).await,
-        &[],
-    );
-    if let Some((a, b)) = d.both(
-        "get_account_with_hash after clear",
-        fc.get_account_with_hash(BOB).await,
-        pg.get_account_with_hash(BOB).await,
-        &[
-            "password_cleared_at",
-            "created_at",
-            "principal_id",
-            "mailbox_id",
-        ],
-    ) {
-        for (core, got) in [("fastcore", a), ("pg-core", b)] {
-            let ok = got.password_hash.as_deref() == Some("")
-                && got.public.password_cleared_at.is_some()
-                && got.public.password_cleared_by.as_deref() == Some("root@example.test");
-            if !ok {
-                d.0.push(format!("{core} after clear: {:?}", got.public));
-            }
-        }
-    }
-    d.both(
-        "clear_account_password unknown",
-        fc.clear_account_password(&format!("nobody@{DOMAIN}"), &req)
-            .await,
-        pg.clear_account_password(&format!("nobody@{DOMAIN}"), &req)
-            .await,
-        &[],
-    );
-    let hash = mailrs_core::users::UserStore::hash_password("set-again").expect("hash");
-    let set = SetPasswordRequest {
-        password_hash: hash.clone(),
-    };
-    d.both(
-        "set_account_password after clear",
-        fc.set_account_password(BOB, &set).await,
-        pg.set_account_password(BOB, &set).await,
-        &[],
-    );
-    if let Some((a, b)) = d.both(
-        "get_account_with_hash after a new password",
-        fc.get_account_with_hash(BOB).await,
-        pg.get_account_with_hash(BOB).await,
-        MINTED,
-    ) {
-        for (core, got) in [("fastcore", a), ("pg-core", b)] {
-            let ok = got.password_hash.as_deref() == Some(hash.as_str())
-                && got.public.password_cleared_at.is_none()
-                && got.public.password_cleared_by.is_none();
-            if !ok {
-                d.0.push(format!("{core} after a new password: {:?}", got.public));
-            }
-        }
-    }
-}
-
-/// An account made with a ready hash keeps exactly that hash, argon2 or
-/// empty; a hash that is not argon2, or no password at all, is refused.
-async fn created_with_a_hash(c: &Cores, d: &mut Diffs) {
-    let (fc, pg) = (&c.fastcore, &c.pg_core);
-    for address in [
-        "missing-domain",
-        "@example.test",
-        "reader@",
-        "two@@example.test",
-    ] {
-        let req = AddAccountRequest {
-            address: address.into(),
-            display_name: String::new(),
-            password: "pw".into(),
-            password_hash: None,
-        };
-        for (name, client) in [("fastcore", fc), ("pg-core", pg)] {
-            assert_eq!(
-                client
-                    .add_account(&req)
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| e.status_code()),
-                Err(400),
-                "{name} creating {address:?}",
-            );
-        }
-    }
-    let argon2 = mailrs_core::users::UserStore::hash_password("kept-pw").expect("hash");
-    for (address, hash) in [
-        (format!("kept-hash@{DOMAIN}"), argon2.as_str()),
-        (format!("no-password@{DOMAIN}"), ""),
-    ] {
-        let req = AddAccountRequest {
-            address: address.clone(),
-            display_name: String::new(),
-            password: String::new(),
-            password_hash: Some(hash.into()),
-        };
-        d.both(
-            "add_account with a hash",
-            fc.add_account(&req).await,
-            pg.add_account(&req).await,
-            &[],
-        );
-        if let Some((a, b)) = d.both(
-            "get_account_with_hash after a create with one",
-            fc.get_account_with_hash(&address).await,
-            pg.get_account_with_hash(&address).await,
-            MINTED,
-        ) {
-            for (core, got) in [("fastcore", a), ("pg-core", b)] {
-                let stored = got.password_hash.unwrap_or_default();
-                if stored != hash {
-                    d.0.push(format!(
-                        "{core} stored {stored:?} for {address}, given {hash:?}"
-                    ));
-                }
-            }
-        }
-    }
-    for (address, password, hash) in [
-        (format!("clear-text@{DOMAIN}"), "", Some("clear-text-1")),
-        (format!("nothing@{DOMAIN}"), "", None),
-    ] {
-        let req = AddAccountRequest {
-            address: address.clone(),
-            display_name: String::new(),
-            password: password.into(),
-            password_hash: hash.map(str::to_string),
-        };
-        let (a, b) = (fc.add_account(&req).await, pg.add_account(&req).await);
-        if a.is_ok() || b.is_ok() {
-            d.0.push(format!(
-                "add_account {address} accepted: fastcore {:?}, pg-core {:?}",
-                a.is_ok(),
-                b.is_ok()
-            ));
-        }
-        d.both("add_account refused", a, b, &[]);
-    }
-}
-
-/// What ALICE may send as, with `alias` pointing at her and `group` holding
-/// her: both cores must count the group, keep inbound aliases and catch-alls
-/// out, and add what an administrator granted.
-async fn send_as(c: &Cores, d: &mut Diffs, alias: &str, group: &str) {
-    let (fc, pg) = (&c.fastcore, &c.pg_core);
-    let catch_all = format!("@{DOMAIN}");
-    d.both(
-        "upsert_local_alias catch-all",
-        fc.upsert_local_alias(&catch_all, ALICE).await,
-        pg.upsert_local_alias(&catch_all, ALICE).await,
-        &[],
-    );
-    let derived = fc
-        .effective_permissions(ALICE)
-        .await
-        .expect("fastcore perms");
-    assert_eq!(
-        derived.send_as,
-        vec![group.to_string()],
-        "only the group supplies a sender identity"
-    );
-    d.both(
-        "effective_permissions with alias and group",
-        fc.effective_permissions(ALICE).await,
-        pg.effective_permissions(ALICE).await,
-        &[],
-    );
-    let grant = SendAsList {
-        send_as: vec![format!(" {alias} "), alias.to_string()],
-    };
-    for (label, address) in [
-        ("set_send_as", ALICE),
-        ("set_send_as unknown", "ghost@nowhere.test"),
-    ] {
-        d.both(
-            label,
-            fc.set_send_as(address, &grant).await,
-            pg.set_send_as(address, &grant).await,
-            &[],
-        );
-    }
-    for core in [fc, pg] {
-        assert!(
-            core.effective_permissions(ALICE)
-                .await
-                .expect("granted")
-                .send_as
-                .contains(&alias.to_string())
-        );
-    }
-    let bad = SendAsList {
-        send_as: vec!["not-an-address".into()],
-    };
-    d.both(
-        "set_send_as not an address",
-        fc.set_send_as(ALICE, &bad).await,
-        pg.set_send_as(ALICE, &bad).await,
-        &[],
-    );
-    d.both(
-        "get_send_as",
-        fc.get_send_as(ALICE).await,
-        pg.get_send_as(ALICE).await,
-        &[],
-    );
-    assert_eq!(
-        fc.get_send_as(ALICE).await.expect("grants").send_as,
-        vec![alias.to_string()]
-    );
-    d.both(
-        "effective_permissions with a grant",
-        fc.effective_permissions(ALICE).await,
-        pg.effective_permissions(ALICE).await,
-        &[],
-    );
-    d.both(
-        "set_send_as cleared",
-        fc.set_send_as(ALICE, &SendAsList::default()).await,
-        pg.set_send_as(ALICE, &SendAsList::default()).await,
-        &[],
-    );
-    for core in [fc, pg] {
-        assert!(
-            !core
-                .effective_permissions(ALICE)
-                .await
-                .expect("revoked")
-                .send_as
-                .contains(&alias.to_string())
-        );
-    }
-    d.both(
-        "delete_local_alias catch-all",
-        fc.delete_local_alias(&catch_all).await,
-        pg.delete_local_alias(&catch_all).await,
-        &[],
-    );
+    accounts_passwords::created_with_a_hash(c, d).await;
+    accounts_passwords::cleared(c, d).await;
 }
 
 /// Last, so nothing after it needs the account.

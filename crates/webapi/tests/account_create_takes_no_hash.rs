@@ -46,9 +46,14 @@ async fn a_hash_sent_with_a_new_account_is_ignored() {
         ("hashed@example.test", known.as_str()),
         ("emptied@example.test", ""),
     ] {
-        let created = operator.request(&live, Method::POST, "/api/admin/accounts").json(&serde_json::json!({
-            "address": address, "display_name": "", "password": supplied, "password_hash": hash
-        })).send().await.unwrap();
+        let created = operator
+            .request(&live, Method::POST, "/api/admin/accounts")
+            .json(&serde_json::json!({
+                "address": address, "display_name": "", "password": supplied, "password_hash": hash
+            }))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(created.status(), 204, "create {address}");
         assert_eq!(
             login_status(&live, address, &supplied).await,
