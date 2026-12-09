@@ -58,9 +58,13 @@ pub static UNWATCHED: Rule = Rule {
     object_kind: "daemon",
     text: &text::UNWATCHED,
     eval: |s| {
-        let e = match s.heartbeat_configured {
-            false => Eval::holds("MAILRS_OPS_HEARTBEAT_URL unset", "a heartbeat URL"),
-            true => Eval::clear("heartbeat configured"),
+        let e = match (&s.external_watch, s.heartbeat_configured) {
+            (Some(id), _) => Eval::clear(format!("checked externally by watch {id}")),
+            (None, true) => Eval::clear("heartbeat configured"),
+            (None, false) => Eval::holds(
+                "MAILRS_OPS_HEARTBEAT_URL and MAILRS_OPS_EXTERNAL_WATCH unset",
+                "a heartbeat URL or an external watch",
+            ),
         };
         vec![("ops".into(), e)]
     },

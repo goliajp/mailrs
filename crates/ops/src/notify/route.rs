@@ -95,6 +95,11 @@ impl Dispatcher {
     }
 
     pub(super) async fn route(&mut self, msg: Message, now: i64) {
+        if !self.slots.iter().any(|s| s.disabled.is_none()) {
+            let why = "no channel enabled: not sent".to_string();
+            self.log(&msg.id, "-", why, &msg.summary(), now);
+            return;
+        }
         if !self.has(true) {
             self.send_to(&msg, now, Which::External).await;
             return;

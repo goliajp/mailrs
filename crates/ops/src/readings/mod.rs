@@ -98,6 +98,8 @@ pub struct Snapshot {
     pub kevy: Reading<bool>,
     pub channels: Vec<ChannelView>,
     pub heartbeat_configured: bool,
+    /// The external watch that checks the daemon, when one is configured.
+    pub external_watch: Option<String>,
     pub maintenance: Option<Maintenance>,
     pub limits: Limits,
     /// The own-path alerts the sender's latest heartbeat says the receiving
@@ -123,6 +125,7 @@ impl Snapshot {
             kevy: Reading::Unreadable("not read".into()),
             channels: Vec::new(),
             heartbeat_configured: true,
+            external_watch: None,
             maintenance: None,
             limits: Limits {
                 maintenance_alert_secs: 4 * 3600,

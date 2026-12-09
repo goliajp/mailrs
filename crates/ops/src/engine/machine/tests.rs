@@ -5,6 +5,7 @@ const T: Timing = Timing {
     clear_secs: 600,
     unknown_wait: 600,
     base: Severity::Warning,
+    paused: false,
 };
 
 fn daily(_: Severity) -> Option<i64> {

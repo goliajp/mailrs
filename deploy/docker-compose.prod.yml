@@ -541,8 +541,10 @@ services:
   #
   # Everything it needs from the deployment goes in ./ops/ops.env:
   # MAILRS_OPS_REPORT_MASTER_KEY (the processes' keys are derived from it),
-  # MAILRS_OPS_TOKEN (fastcore gets its sha256), MAILRS_OPS_HEARTBEAT_URL,
-  # and the channels (MAILRS_OPS_WEBHOOK_URL / _PUSH_URL / _RELAY_*). With
+  # MAILRS_OPS_TOKEN (fastcore gets its sha256), MAILRS_OPS_HEARTBEAT_URL
+  # or MAILRS_OPS_EXTERNAL_WATCH (the id of a watch outside this host on
+  # webapi's /api/health `ops_daemon.age_secs`; set, daemon_unwatched
+  # clears), and the channels (MAILRS_OPS_WEBHOOK_URL / _PUSH_URL / _RELAY_*). With
   # no channel configured it only records: `docker exec mailrs-ops
   # mailrs-ops status` shows the alerts.
   ops:

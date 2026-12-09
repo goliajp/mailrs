@@ -39,6 +39,7 @@ pub struct Collector {
     limits: Limits,
     polls: Polls,
     heartbeat_configured: bool,
+    external_watch: Option<String>,
 }
 
 /// Growth over the last hour of a count that is read once per cycle.
@@ -71,6 +72,7 @@ impl Collector {
                 fastcore_ready_secs: cfg.fastcore_ready_secs,
             },
             heartbeat_configured: cfg.heartbeat_url.is_some(),
+            external_watch: cfg.external_watch.clone(),
             polls: Polls::default(),
         }
     }
@@ -149,6 +151,7 @@ impl Collector {
             kevy,
             channels,
             heartbeat_configured: self.heartbeat_configured,
+            external_watch: self.external_watch.clone(),
             maintenance,
             limits: self.limits.clone(),
             ops_alerts_accepted,

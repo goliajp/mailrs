@@ -93,6 +93,8 @@ impl Handler for CoreRpcState {
             spool: Some(self.spool_health()),
             set_aside: Some(self.set_aside().await),
             parsing: Some(mailrs_core_sidestate::parsing::health()),
+            // filled in by the shared health routes
+            ops_daemon_last_seen_at: None,
         }
     }
 
@@ -149,6 +151,8 @@ impl Handler for CoreRpcState {
                 None
             },
             parsing: Some(mailrs_core_sidestate::parsing::health()),
+            // filled in by the shared health routes
+            ops_daemon_last_seen_at: None,
         }
     }
 }

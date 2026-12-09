@@ -37,6 +37,13 @@ pub struct HealthResponse {
     /// This core's parse workers. `None` from a core that predates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parsing: Option<ParsingHealthWire>,
+    /// Unix seconds of the ops daemon's last authenticated read of
+    /// `/v1/ops/status` on this core. Kept in memory: `None` until the
+    /// daemon's first read since this core started (one daemon interval at
+    /// most when the daemon is running), and from a core that predates it.
+    /// Filled in by the shared health routes, not by either core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ops_daemon_last_seen_at: Option<i64>,
 }
 
 /// What one process's parse workers went through since it started.

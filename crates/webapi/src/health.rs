@@ -30,6 +30,8 @@ use crate::{WebState, handlers};
 ///   - `pg` reporting database readiness when a PostgreSQL core answers,
 ///     or null when no PostgreSQL result is available.
 ///   - `ok` requiring both the shared store and the mailbox core to be ready.
+///   - `ops_daemon` saying when the ops daemon last read the core, null
+///     (never 0) when it is not known.
 pub(crate) async fn health_handler(
     axum::extract::State(state): axum::extract::State<Arc<WebState>>,
 ) -> axum::Json<serde_json::Value> {
@@ -92,7 +94,23 @@ pub(crate) async fn health_handler(
         "spool": spool,
         "set_aside": set_aside,
         "parsing": parsing,
+        "ops_daemon": ops_daemon(
+            core_health.as_ref().and_then(|h| h.ops_daemon_last_seen_at),
+            chrono::Utc::now().timestamp(),
+        ),
     }))
+}
+
+/// When the ops daemon last read the core (its authenticated
+/// `/v1/ops/status` poll, once per cycle), for a watch outside the host:
+/// `{last_seen_at, age_secs}`, both null when the core has not seen a read
+/// since it started or does not answer. The core keeps the time in memory,
+/// so after a core restart they read null until the daemon's next cycle.
+fn ops_daemon(last_seen_at: Option<i64>, now: i64) -> serde_json::Value {
+    serde_json::json!({
+        "last_seen_at": last_seen_at,
+        "age_secs": last_seen_at.map(|at| now - at),
+    })
 }
 
 /// The parse workers of the receiver (from its stats frames) and of the

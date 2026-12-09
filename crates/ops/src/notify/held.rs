@@ -42,7 +42,10 @@ impl Sent {
             value: h.value.clone(),
             threshold: h.threshold.clone(),
             since: h.since,
-            text: rule.text,
+            text: match kind {
+                "unreadable" | "readable" => crate::rules::source_text(),
+                _ => rule.text,
+            },
             under: None,
         })
     }
@@ -66,6 +69,12 @@ impl Dispatcher {
                 sent
             })
             .collect();
+        // a window with nothing held back, a routine deploy, has nothing to tell
+        if held.is_empty() {
+            let line = "maintenance ended; nothing was held back";
+            self.log("-", "-", "not sent: nothing held".into(), line, now);
+            return;
+        }
         let msg = self.message(
             MessageKind::MaintenanceEnded { held: held.len() },
             held,

@@ -72,6 +72,7 @@ pub fn base_router_with_ops<H: Handler>(handler: Arc<H>, cfg: OpsConfig) -> Rout
         handler: handler.clone(),
         cfg,
         http: reqwest::Client::new(),
+        last_seen: std::sync::atomic::AtomicI64::new(0),
     });
     let ops_route = Router::new()
         .route(crate::method::ops::PATH_OPS_STATUS, get(ops::status::<H>))
@@ -87,23 +88,27 @@ pub fn base_router_with_ops<H: Handler>(handler: Arc<H>, cfg: OpsConfig) -> Rout
                 mailrs_ops_report::wire::MAX_REPORT_BYTES,
             )),
         )
-        .with_state(ops_state);
-    Router::new()
+        .with_state(ops_state.clone());
+    let health_route = Router::new()
         .route(
             crate::method::health::PATH_HEALTHZ,
             get(healthz_handler::<H>),
         )
         .route(crate::method::health::PATH_READYZ, get(readyz_handler::<H>))
-        .with_state(handler)
-        .merge(ops_route)
+        .with_state(ops_state);
+    health_route.merge(ops_route)
 }
 
-async fn healthz_handler<H: Handler>(State(h): State<Arc<H>>) -> Json<HealthResponse> {
-    Json(h.healthz().await)
+async fn healthz_handler<H: Handler>(State(ops): State<Arc<ops::Ops<H>>>) -> Json<HealthResponse> {
+    let mut h = ops.handler.healthz().await;
+    h.ops_daemon_last_seen_at = ops.last_seen();
+    Json(h)
 }
 
-async fn readyz_handler<H: Handler>(State(h): State<Arc<H>>) -> Json<HealthResponse> {
-    Json(h.readyz().await)
+async fn readyz_handler<H: Handler>(State(ops): State<Arc<ops::Ops<H>>>) -> Json<HealthResponse> {
+    let mut h = ops.handler.readyz().await;
+    h.ops_daemon_last_seen_at = ops.last_seen();
+    Json(h)
 }
 
 /// Bearer-auth middleware to wrap authenticated route subtrees.
@@ -146,6 +151,7 @@ mod tests {
             spool: None,
             set_aside: None,
             parsing: None,
+            ops_daemon_last_seen_at: None,
         }
     }
 
@@ -241,6 +247,61 @@ mod tests {
                 "ops.status.refused"
             ]
         );
+    }
+
+    /// The health answer carries when the daemon last read the core: not
+    /// before any read, not after a refused one, and set by one let through.
+    #[tokio::test]
+    async fn health_tells_when_the_daemon_last_read_the_core() {
+        let hash = hex::encode(sha2::Sha256::digest(b"daemon-token"));
+        let router = base_router_with_ops(
+            Arc::new(Core::default()),
+            with_status(OpsAuth::TokenSha256(hash)),
+        );
+        let call = |path: &'static str, bearer: Option<&'static str>| {
+            let router = router.clone();
+            async move {
+                let mut req = axum::http::Request::get(path);
+                if let Some(b) = bearer {
+                    req = req.header("authorization", format!("Bearer {b}"));
+                }
+                let resp = router
+                    .oneshot(req.body(axum::body::Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                let status = resp.status().as_u16();
+                let body = axum::body::to_bytes(resp.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                (status, body)
+            }
+        };
+        let seen = || async {
+            let mut out = Vec::new();
+            for path in [
+                crate::method::health::PATH_HEALTHZ,
+                crate::method::health::PATH_READYZ,
+            ] {
+                let (_, body) = call(path, None).await;
+                let h: HealthResponse = serde_json::from_slice(&body).unwrap();
+                out.push(h.ops_daemon_last_seen_at);
+            }
+            out
+        };
+        assert_eq!(seen().await, [None, None]);
+        let (refused, _) = call(crate::method::ops::PATH_OPS_STATUS, Some("wrong")).await;
+        assert_eq!(refused, 401);
+        assert_eq!(seen().await, [None, None]);
+        let before = mailrs_ops_report::build::now();
+        let (read, _) = call(crate::method::ops::PATH_OPS_STATUS, Some("daemon-token")).await;
+        assert_eq!(read, 200);
+        for at in seen().await {
+            let at = at.expect("set by the read");
+            assert!(
+                at >= before && at <= mailrs_ops_report::build::now(),
+                "{at}"
+            );
+        }
     }
 
     async fn relay(body: serde_json::Value) -> u16 {

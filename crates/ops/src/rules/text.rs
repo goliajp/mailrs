@@ -218,10 +218,10 @@ pub const UNWATCHED: Text = Text {
     title_en: "Nothing outside watches the ops daemon",
     title_zh: "运维进程没有外部看护",
     title_ja: "運用デーモンを外部から見守るものがない",
-    meaning_en: "MAILRS_OPS_HEARTBEAT_URL is not set, so if this daemon or the whole host stops, nobody is told.",
-    meaning_zh: "没有配 MAILRS_OPS_HEARTBEAT_URL；这个守护进程或者整台机器停了，没有人会知道。",
-    step_en: "Configure an external \"alert when silent\" check URL.",
-    step_zh: "配一个外部的「到时间没收到就报警」的检查地址。",
+    meaning_en: "Neither MAILRS_OPS_HEARTBEAT_URL nor MAILRS_OPS_EXTERNAL_WATCH is set, so if this daemon or the whole host stops, nobody is told.",
+    meaning_zh: "MAILRS_OPS_HEARTBEAT_URL 和 MAILRS_OPS_EXTERNAL_WATCH 都没有配；这个守护进程或者整台机器停了，没有人会知道。",
+    step_en: "Configure an external \"alert when silent\" check URL, or set MAILRS_OPS_EXTERNAL_WATCH to the id of an outside watch on /api/health's ops_daemon.",
+    step_zh: "配一个外部的「到时间没收到就报警」的检查地址；或者外部已有检查 /api/health 里 ops_daemon 的 watch 时，把它的 id 配给 MAILRS_OPS_EXTERNAL_WATCH。",
     step_ja: "外部の「一定時間届かなければ通知する」チェックの URL を設定します",
 };
 

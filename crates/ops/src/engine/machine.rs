@@ -13,7 +13,8 @@
 //!
 //! A `for` or `clear` of zero moves at once. Time is counted only between
 //! two readable evaluations, so a stretch of unreadable cycles never fills
-//! a `for` window.
+//! a `for` window. Unreadable cycles during maintenance do not count toward
+//! the unknown wait of a rule that maintenance holds.
 
 use serde::{Deserialize, Serialize};
 
@@ -163,6 +164,9 @@ pub struct Timing {
     pub clear_secs: i64,
     pub unknown_wait: i64,
     pub base: Severity,
+    /// Maintenance is on and the rule is not sent during it: time spent
+    /// unreadable does not count toward the unknown wait.
+    pub paused: bool,
 }
 
 /// What one evaluation did.
@@ -299,6 +303,10 @@ fn unreadable(
     source_down: bool,
 ) {
     st.misses += 1;
+    // a process restarted during maintenance is expected to go unread
+    if t.paused {
+        st.first_miss_at = Some(now);
+    }
     let first = *st.first_miss_at.get_or_insert(now);
     st.why = Some(why.to_string());
     st.last_readable_at = None;

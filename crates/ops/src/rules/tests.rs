@@ -402,6 +402,11 @@ fn unwatched_daemon() {
     let mut s = healthy(NOW);
     s.heartbeat_configured = false;
     holds("daemon_unwatched", &s, "ops");
+    s.external_watch = Some("w-17".into());
+    assert_eq!(
+        eval_of("daemon_unwatched", &s, "ops"),
+        Eval::clear("checked externally by watch w-17")
+    );
 }
 
 #[test]

@@ -27,6 +27,10 @@ pub struct Config {
     pub master_key: Option<String>,
     pub admin_secret_sha256: Option<String>,
     pub heartbeat_url: Option<String>,
+    /// `MAILRS_OPS_EXTERNAL_WATCH`: the id of a watch outside this host that
+    /// checks the daemon is alive (by `/api/health`'s `ops_daemon`), for a
+    /// deployment that has one instead of a heartbeat URL.
+    pub external_watch: Option<String>,
     pub admin_url: Option<String>,
     pub max_per_hour: u32,
     pub push_minimal: bool,
@@ -130,6 +134,7 @@ impl Config {
             admin_secret_sha256: var("MAILRS_OPS_ADMIN_SECRET_SHA256")
                 .map(|h| h.trim().to_ascii_lowercase()),
             heartbeat_url: var("MAILRS_OPS_HEARTBEAT_URL"),
+            external_watch: var("MAILRS_OPS_EXTERNAL_WATCH").map(|v| v.trim().to_string()),
             admin_url: var("MAILRS_OPS_ADMIN_URL"),
             max_per_hour: number("MAILRS_OPS_CHANNEL_MAX_PER_HOUR", 10)?,
             push_minimal,
@@ -174,6 +179,7 @@ impl Config {
             master_key: Some("test-master".into()),
             admin_secret_sha256: None,
             heartbeat_url: None,
+            external_watch: None,
             admin_url: Some("https://admin.example.test/ops".into()),
             max_per_hour: 10,
             push_minimal: true,

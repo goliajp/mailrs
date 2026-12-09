@@ -322,6 +322,18 @@ scp -q deploy/docker-compose.prod.yml "$PROD:/apps/mailrs/docker-compose.yml"
 # someone else's edit.
 ssh "$PROD" "cd /apps/mailrs && cp docker-compose.yml docker-compose.yml.deployed"
 
+# A maintenance window on the ops daemon for the restarts below: every
+# process goes unread for a minute or two while it restarts, and on
+# 2026-12-09 that went out as two "Parse failures are rising" mails at a
+# value of 0. The window lives in the daemon's own store, so it outlasts
+# the daemon's restart in the roll. It is closed once prod is verified;
+# a deploy that stops before that leaves it to expire after 30 minutes.
+# An ops daemon that does not answer does not stop the deploy, but says so.
+OPS_WINDOW="deploy $VERSION ($HEAD_AT_START)"
+if ! ssh -n "$PROD" "docker exec mailrs-ops mailrs-ops maintenance start --for 30m --reason '$OPS_WINDOW' --by direct-deploy"; then
+    echo "    !! ops maintenance window not opened: restart gaps may be alerted"
+fi
+
 # The kevy-server container, which the roll below will not touch.
 #
 # That roll names four services and passes --no-deps, so `mailrs-kevy`
@@ -485,6 +497,9 @@ case "$REPLAY" in
     *"(clean)"*) echo "    replay clean ✓" ;;
     *) echo "!! replay line is NOT clean — investigate before walking away (AOF black-hole SOP)" ;;
 esac
+if ! ssh -n "$PROD" "docker exec mailrs-ops mailrs-ops maintenance end --reason '$OPS_WINDOW verified' --by direct-deploy"; then
+    echo "    !! ops maintenance window not closed: it expires 30 minutes after it opened"
+fi
 fi
 
 echo "==> [5/6] web: build + rsync"

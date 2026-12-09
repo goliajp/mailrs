@@ -143,9 +143,9 @@ async fn the_eleventh_message_in_an_hour_waits_for_the_digest() {
     assert_eq!(got.bodies.len(), 12);
     let digest: serde_json::Value = serde_json::from_str(&got.bodies[11].1).unwrap();
     assert_eq!(digest["kind"], "digest");
-    assert!(
-        digest["summary"].as_str().unwrap().starts_with("1 more"),
-        "{digest}"
+    assert_eq!(
+        digest["summary"],
+        "[mailrs] digest: 1 alert(s) not sent one by one this hour"
     );
 }
 
@@ -354,4 +354,77 @@ fn the_relay_mail_carries_both_languages_in_base64() {
         text.contains("Mail was quarantined") && text.contains("有信被隔离"),
         "{text}"
     );
+}
+
+fn message(kind: MessageKind, notices: &[Notice]) -> Message {
+    Message {
+        id: "1".into(),
+        at: T,
+        host: "mx.example.test".into(),
+        kind,
+        notices: notices.iter().map(Sent::from).collect(),
+        link: None,
+    }
+}
+
+/// A mail list cuts the subject short, so the rule and what happened come
+/// first; a value that could not be read never reads as the value being bad.
+#[test]
+fn the_subject_leads_with_the_rule_and_what_happened() {
+    let one = message(
+        MessageKind::Alerts,
+        &[notice("parse_failures", "receiver", "25", T)],
+    );
+    let full = "[mailrs] parse_failures: receiver - Parse failures are rising";
+    assert_eq!(one.subject(false), full);
+    assert_eq!(one.mail_text().0, full);
+    assert_eq!(one.push_text(false).0, full);
+    let minimal = "[mailrs] parse_failures: process - Parse failures are rising";
+    assert_eq!(one.push_text(true).0, minimal);
+    assert_eq!(one.summary(), minimal);
+
+    let several = message(
+        MessageKind::Alerts,
+        &[
+            notice("spool_stalled", "spool", "1", T),
+            notice("crash_loop", "receiver/a", "3", T),
+            notice("parse_failures", "core", "25", T),
+            notice("parse_failures", "receiver", "25", T),
+            notice("outbound_stuck", "sender", "9", T),
+        ],
+    );
+    assert_eq!(
+        several.subject(false),
+        "[mailrs] 5 alerts (3 critical): spool_stalled, crash_loop, parse_failures, ..."
+    );
+    assert_eq!(
+        message(MessageKind::Test, &[]).subject(false),
+        "[mailrs] test: channel check"
+    );
+
+    let mut unread = notice("parse_failures", "receiver", "no reading", T);
+    unread.kind = NoticeKind::Unreadable;
+    let mut back = unread.clone();
+    back.kind = NoticeKind::Readable;
+    let subject = |n: &Notice| message(MessageKind::Alerts, std::slice::from_ref(n)).subject(false);
+    assert_eq!(
+        subject(&unread),
+        "[mailrs] parse_failures: receiver - Cannot read a value"
+    );
+    assert_eq!(
+        subject(&back),
+        "[mailrs] parse_failures: receiver - value readable again"
+    );
+    let body = message(MessageKind::Alerts, &[unread]).mail_text().1;
+    assert!(!body.contains("rising"), "{body}");
+}
+
+#[tokio::test]
+async fn a_maintenance_window_with_nothing_held_sends_nothing() {
+    let (url, inbox) = receiver(0).await;
+    let mut c = cfg();
+    c.webhook_url = Some(url);
+    let mut d = dispatcher(&c);
+    d.maintenance_ended(T, T + 100).await;
+    assert!(inbox.lock().unwrap().bodies.is_empty());
 }

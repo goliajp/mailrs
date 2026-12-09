@@ -3,7 +3,8 @@
 //! `/v1/ops/status` takes only the daemon's token. A call that is refused
 //! is written to the audit log, and so is the daemon's first successful
 //! read after it starts; the reads in between are its own polling and are
-//! counted by the daemon, not logged here.
+//! counted by the daemon, not logged here. The time of the last read let
+//! through is kept in memory for the health answer.
 //!
 //! `/v1/ops/reports:relay` passes fetch's reports on to the daemon as they
 //! came. The core cannot write one: the daemon checks fetch's signature.
@@ -13,6 +14,7 @@
 //! audited, since it changes state.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use axum::Json;
 use axum::body::Bytes;
@@ -28,6 +30,16 @@ pub(super) struct Ops<H> {
     pub handler: Arc<H>,
     pub cfg: OpsConfig,
     pub http: reqwest::Client,
+    /// Unix seconds of the last status read the route let through; 0
+    /// before the first since this process started.
+    pub last_seen: AtomicI64,
+}
+
+impl<H> Ops<H> {
+    /// When the ops daemon last read this core, for the health answer.
+    pub fn last_seen(&self) -> Option<i64> {
+        Some(self.last_seen.load(Ordering::Relaxed)).filter(|at| *at > 0)
+    }
 }
 
 /// Why the bearer does not open the route, or `None` when it does.
@@ -60,6 +72,8 @@ pub(super) async fn status<H: Handler>(
             .await;
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    ops.last_seen
+        .store(mailrs_ops_report::build::now(), Ordering::Relaxed);
     if headers.contains_key(FIRST_READ_HEADER) {
         ops.handler
             .ops_audit(

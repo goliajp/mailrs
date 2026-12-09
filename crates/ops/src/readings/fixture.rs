@@ -50,6 +50,7 @@ pub fn health() -> HealthResponse {
             failures: vec![],
             paused_since: None,
         }),
+        ops_daemon_last_seen_at: None,
     }
 }
 

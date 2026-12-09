@@ -246,6 +246,8 @@ impl Handler for FastcoreState {
             spool: Some(self.spool_health()),
             set_aside: Some(self.set_aside()),
             parsing: Some(mailrs_core_sidestate::parsing::health()),
+            // filled in by the shared health routes
+            ops_daemon_last_seen_at: None,
         }
     }
 
@@ -281,6 +283,8 @@ impl Handler for FastcoreState {
             spool: Some(self.spool_health()),
             set_aside: Some(self.set_aside()),
             parsing: Some(mailrs_core_sidestate::parsing::health()),
+            // filled in by the shared health routes
+            ops_daemon_last_seen_at: None,
         }
     }
 }

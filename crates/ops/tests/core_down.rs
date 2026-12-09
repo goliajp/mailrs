@@ -202,6 +202,6 @@ async fn a_stopped_core_is_one_grouped_alert_by_webhook_and_relay_and_never_the_
 fn subjects_now(m: &common::Mailpit) -> Vec<String> {
     tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(m.subjects()))
         .into_iter()
-        .filter(|s| !s.contains("test message"))
+        .filter(|s| !s.starts_with("[mailrs] test:"))
         .collect()
 }

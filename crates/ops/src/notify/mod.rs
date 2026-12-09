@@ -13,6 +13,7 @@ pub use route::{ACCEPTED_250, NO_EXTERNAL_WARNING, via_own_path};
 
 use crate::config::Config;
 use crate::engine::Notice;
+use crate::engine::machine::NoticeKind;
 use crate::readings::ChannelView;
 use crate::rules::Text;
 use crate::store::{NotificationRow, Silence, Store};
@@ -34,6 +35,11 @@ pub struct Sent {
 
 impl From<&Notice> for Sent {
     fn from(n: &Notice) -> Self {
+        // a value that cannot be read says so, not what the value would mean
+        let text = match n.kind {
+            NoticeKind::Unreadable | NoticeKind::Readable => crate::rules::source_text(),
+            _ => n.rule.text,
+        };
         Sent {
             rule: n.rule.name,
             kind: n.kind.as_str(),
@@ -43,7 +49,7 @@ impl From<&Notice> for Sent {
             value: n.value.clone(),
             threshold: n.threshold.clone(),
             since: n.since,
-            text: n.rule.text,
+            text,
             under: n.under,
         }
     }

@@ -263,3 +263,74 @@ fn stale_fraud_counts_are_unknown_then_one_unreadable_notice_after_the_wait() {
         Phase::Ok
     );
 }
+
+fn receiver_unread(now: i64) -> Snapshot {
+    let mut s = healthy(now);
+    s.receiver_parse_increase = None;
+    s
+}
+
+fn in_maintenance(now: i64) -> Snapshot {
+    let mut s = receiver_unread(now);
+    s.maintenance = Some(crate::store::Maintenance {
+        started_at: START,
+        until: now + 3600,
+        reason: "deploy".into(),
+        by: "cli:direct-deploy".into(),
+    });
+    s
+}
+
+/// A deploy restarts the receiver and the daemon: the receiver's parse
+/// count goes unread for a few cycles and comes back at 0. Nothing is sent,
+/// also when an earlier gap was saved and the daemon restarted since.
+#[test]
+fn a_restart_shaped_gap_sends_nothing_and_a_real_rise_still_does() {
+    let (mut e, store) = engine();
+    let mut at = START;
+    assert!(run(&mut e, &mut at, 1, receiver_unread).is_empty());
+    assert!(run(&mut e, &mut at, 5, healthy).is_empty());
+
+    at += 86_400;
+    let mut e = Engine::load(store, 600, at).unwrap();
+    // unknown on the third miss, then two more cycles, then 0 again
+    let mut n = run(&mut e, &mut at, 5, receiver_unread);
+    n.extend(run(&mut e, &mut at, 3, healthy));
+    assert!(n.is_empty(), "{n:?}");
+    assert_eq!(
+        e.state("parse_failures", "receiver").unwrap().phase,
+        Phase::Ok
+    );
+
+    let rising = |now| {
+        let mut s = healthy(now);
+        s.receiver_parse_increase = Some(25);
+        s
+    };
+    assert_eq!(
+        run(&mut e, &mut at, 5, rising),
+        [(
+            "parse_failures".to_string(),
+            "receiver".to_string(),
+            NoticeKind::Firing
+        )]
+    );
+}
+
+/// During maintenance an unread value is expected; the unknown wait starts
+/// over when maintenance ends.
+#[test]
+fn unreadable_during_maintenance_does_not_count_toward_the_wait() {
+    let (mut e, _) = engine();
+    let mut at = START;
+    assert!(run(&mut e, &mut at, 15, in_maintenance).is_empty());
+    assert!(run(&mut e, &mut at, 9, receiver_unread).is_empty());
+    assert_eq!(
+        run(&mut e, &mut at, 3, receiver_unread),
+        [(
+            "parse_failures".to_string(),
+            "receiver".to_string(),
+            NoticeKind::Unreadable
+        )]
+    );
+}

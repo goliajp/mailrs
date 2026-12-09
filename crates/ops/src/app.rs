@@ -110,9 +110,16 @@ impl App {
                 seen.fetch_witnessed = Some((o.fetch_starts_witnessed, o.build.started_at));
             }
         }
+        let channels_since = self.store.first_channel_test_at().unwrap_or_else(|e| {
+            tracing::error!(error = %e, "first channel test not read");
+            None
+        });
         let (notices, critical) = {
             let mut engine = self.engine();
-            let notices = engine.evaluate(&snap);
+            let mut notices = engine.evaluate(&snap);
+            if let Some(since) = channels_since {
+                notices.extend(engine.unannounced(since, now));
+            }
             (notices, engine.critical_firing())
         };
         {
@@ -280,7 +287,8 @@ impl App {
             "now": now,
             "build": mailrs_ops_report::build::build(),
             "last_cycle": self.store.last_cycle().map_err(|e| e.0)?,
-            "unmonitored": self.cfg.heartbeat_url.is_none(),
+            "unmonitored": self.cfg.heartbeat_url.is_none() && self.cfg.external_watch.is_none(),
+            "external_watch": self.cfg.external_watch,
             "external_channel": self.dispatcher.lock().await.has_external(),
             "maintenance": maintenance,
             "silences": self.store.silences(now).map_err(|e| e.0)?,
