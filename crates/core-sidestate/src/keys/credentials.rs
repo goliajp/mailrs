@@ -2,9 +2,13 @@
 //! and its recovery links. webapi issues and checks them; clearing a
 //! password reads them from either core.
 
+/// What every agent-key family name starts with; the owner, or `counter:` /
+/// `last_used:` and the owner, follows.
+pub const AGENT_KEYS_PREFIX: &str = "agent:keys:";
+
 /// Hash of the agent keys `owner` holds, id → record.
 pub fn agent_keys_key(owner: &str) -> String {
-    format!("agent:keys:{owner}")
+    format!("{AGENT_KEYS_PREFIX}{owner}")
 }
 
 /// Hash of when each of `owner`'s agent keys was last used.

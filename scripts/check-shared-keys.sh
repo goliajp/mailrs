@@ -94,6 +94,7 @@ REGISTRY=crates/core-sidestate/src/families/account_purge/registry.rs
 EXCEPTIONS='
 crates/webapi/src/handlers/smtp_monitor.rs;notify:new-mail;a test feeding a channel the monitor must ignore; webapi does not depend on mailrs-core (it pulls ldap3)
 crates/shield/tests/kevy_server_spike.rs;notify:new-mail;exercises kevy pub/sub with the real channel name; the test does not link mailrs-core
+crates/core-sidestate/src/families/permission_groups/tests.rs;admin:groups;pins the names prod already stores, so renaming a constant fails a test instead of orphaning the groups
 '
 
 fail=0

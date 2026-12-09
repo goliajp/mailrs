@@ -43,11 +43,11 @@ fn extract_created_at(blob_json: &str) -> i64 {
 pub fn claim_identity(
     ctx: &mut kevy_embedded::AtomicCtx<'_>,
     address: &str,
-    user: &str,
+    principal: &str,
     mailbox: &str,
 ) -> io::Result<bool> {
     let keys = [
-        format!("mailrs:identity:user:{user}"),
+        format!("mailrs:identity:user:{principal}"),
         format!("mailrs:identity:mailbox:{mailbox}"),
     ];
     for key in &keys {

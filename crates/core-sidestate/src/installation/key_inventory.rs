@@ -2,6 +2,8 @@
 use std::{collections::HashSet, io, process::ExitCode};
 
 use kevy_client::Connection;
+
+use crate::keys::credentials::AGENT_KEYS_PREFIX;
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize)]
@@ -64,8 +66,10 @@ fn inspect(db: &mut Connection, owners: &HashSet<String>) -> io::Result<Inventor
     };
     let mut records = HashSet::new();
     let mut targets = HashSet::new();
-    for key in db.keys(b"agent:keys:*")? {
-        let owner = key.strip_prefix(b"agent:keys:").unwrap_or_default();
+    for key in db.keys(format!("{AGENT_KEYS_PREFIX}*").as_bytes())? {
+        let owner = key
+            .strip_prefix(AGENT_KEYS_PREFIX.as_bytes())
+            .unwrap_or_default();
         if owner.starts_with(b"counter:") || owner.starts_with(b"last_used:") {
             continue;
         }
@@ -153,13 +157,14 @@ pub fn host_inventory() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys::credentials::{agent_keys_counter_key, agent_keys_key};
 
     #[tokio::test]
     async fn inventory_counts_missing_and_duplicate_bindings_without_identifiers() {
         let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
         let mut db = Connection::connect(&url).unwrap();
         db.hset(
-            b"agent:keys:a@x",
+            agent_keys_key("a@x").as_bytes(),
             &[
                 (b"1", br#"{"id":1,"scopes":["admin"]}"#),
                 (b"2", br#"{"id":2,"scopes":[]}"#),
@@ -167,7 +172,8 @@ mod tests {
             ],
         )
         .unwrap();
-        db.set(b"agent:keys:counter:a@x", b"3").unwrap();
+        db.set(agent_keys_counter_key("a@x").as_bytes(), b"3")
+            .unwrap();
         let index = format!("agent:key:secret:h:{}", "a".repeat(64));
         db.set(index.as_bytes(), br#"{"id":1,"user":"a@x"}"#)
             .unwrap();
@@ -180,7 +186,7 @@ mod tests {
             .unwrap();
         db.set(b"agent:key:secret:h:broken", b"3").unwrap();
         db.hset(
-            b"agent:keys:b@x",
+            agent_keys_key("b@x").as_bytes(),
             &[(b"1", br#"{"id":1,"scopes":["mail:read"]}"#)],
         )
         .unwrap();
