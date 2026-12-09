@@ -21,10 +21,7 @@ pub(crate) async fn operator(live: &live::Live, store: &str) -> Operator {
 pub(crate) async fn operator_with_key(
     live: &live::Live,
     store: &str,
-) -> (
-    Operator,
-    webauthn_authenticator_rs::softpasskey::SoftPasskey,
-) {
+) -> (Operator, webauthn_l3::soft::SoftAuthenticator) {
     use mailrs_core_sidestate::installation::{enrollment::issue, initialize};
     let mut db = kevy_client::Connection::connect(store).unwrap();
     let installation = initialize(&mut db, "operator").unwrap();

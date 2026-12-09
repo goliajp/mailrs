@@ -2,12 +2,14 @@
 //! passkey and ends every session that the old one opened.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde_json::json;
-use webauthn_authenticator_rs::{prelude::*, softpasskey::SoftPasskey};
+use serde_json::{Value, json};
+use webauthn_l3::soft::SoftAuthenticator;
 
 use super::http;
 use crate::live::Live;
-use crate::management::{cookie, enroll_named, pending_assertion, sign_in};
+use crate::management::{
+    authenticate, cookie, enroll_named, pending_assertion, register, sign_in, user_id,
+};
 
 /// The owner's session cookie, signed in with the replacement passkey.
 pub(super) async fn check(
@@ -16,7 +18,7 @@ pub(super) async fn check(
     db: &mut kevy_client::Connection,
     founding_id: &str,
     grant: &str,
-    mut authenticator: SoftPasskey,
+    mut authenticator: SoftAuthenticator,
 ) -> String {
     let start = |origin: &str, grant: &str| http::start(live, origin, grant);
     let active = sign_in(live, &mut authenticator, origin, "test.owner").await;
@@ -97,15 +99,13 @@ pub(super) async fn check(
     assert_eq!(start(origin, grant).await.unwrap().status(), 403);
     let response = start(origin, &recovery_grant).await.unwrap();
     assert_eq!(response.status(), 200);
-    let challenge: CreationChallengeResponse = response.json().await.unwrap();
+    let options: Value = response.json().await.unwrap();
     assert_eq!(
-        challenge.public_key.user.id.as_slice(),
+        user_id(&options),
         URL_SAFE_NO_PAD.decode(founding_id).unwrap()
     );
-    let mut replacement = SoftPasskey::new(true);
-    let credential = replacement
-        .do_registration(Url::parse(origin).unwrap(), challenge)
-        .unwrap();
+    let mut replacement = SoftAuthenticator::new(origin);
+    let credential = register(&mut replacement, &options);
     let response = live
         .http
         .post(format!("{}/api/management/enrollment/finish", live.base))
@@ -135,11 +135,7 @@ pub(super) async fn check(
         .await
         .unwrap();
     assert_eq!(challenge.status(), 200);
-    assert!(
-        authenticator
-            .do_authentication(Url::parse(origin).unwrap(), challenge.json().await.unwrap())
-            .is_err()
-    );
+    assert!(authenticate(&mut authenticator, &challenge.json().await.unwrap()).is_err());
     let owner_login = sign_in(live, &mut replacement, origin, "test.owner").await;
     assert_eq!(owner_login.status(), 204);
     cookie(&owner_login, "__Host-mailrs_admin")

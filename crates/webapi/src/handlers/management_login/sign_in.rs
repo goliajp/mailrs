@@ -9,15 +9,16 @@ use axum::{
 };
 use mailrs_core_sidestate::installation::login;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use webauthn_rs::prelude::*;
+use webauthn_l3::PendingAuthentication;
 
 use super::passkeys::KeySet;
 use super::{
     FLOW, SESSION, SESSION_SECONDS, Session, authenticator, cookie, denied, generation,
     read_cookie, reference, store, take, token,
 };
-use crate::handlers::management_enrollment::relying_party;
+use crate::handlers::management_enrollment::{browser_options, relying_party};
 use crate::login_guard::ClientIp;
 
 #[derive(Serialize, Deserialize)]
@@ -28,7 +29,8 @@ struct Pending {
     #[serde(default)]
     installation_epoch: Option<String>,
     snapshot: Vec<u8>,
-    assertion: PasskeyAuthentication,
+    // the `webauthn_l3` JSON form of the pending login
+    assertion: String,
 }
 
 #[derive(Deserialize)]
@@ -84,9 +86,7 @@ pub(crate) async fn start(
             .into_iter()
             .map(|k| k.credential)
             .collect::<Vec<_>>();
-        let (options, assertion) = rp
-            .start_passkey_authentication(&keys)
-            .map_err(|_| denied())?;
+        let (options, assertion) = rp.start_authentication(&keys).map_err(|_| denied())?;
         let flow = token()?;
         let pending = Pending {
             username: req.username,
@@ -94,14 +94,14 @@ pub(crate) async fn start(
             installation_id: admin.installation_id,
             admin_id: admin.id,
             snapshot: Sha256::digest(raw).to_vec(),
-            assertion,
+            assertion: assertion.to_json(),
         };
         db.set_with_ttl(
             reference("login-flow", &flow).as_bytes(),
             &serde_json::to_vec(&pending)?,
             Duration::from_secs(120),
         )?;
-        Ok((options, flow))
+        Ok((browser_options(&options)?, flow))
     })
     .await?;
     Ok((
@@ -116,8 +116,9 @@ pub(crate) async fn start(
 
 #[derive(Deserialize)]
 pub(crate) struct Assertion {
+    // the browser's AuthenticationResponseJSON
     #[serde(flatten)]
-    credential: PublicKeyCredential,
+    credential: Map<String, Value>,
     verification_code: Option<String>,
 }
 
@@ -127,10 +128,15 @@ pub(crate) async fn finish(
 ) -> Result<Response, StatusCode> {
     let rp = relying_party(&headers)?;
     let flow = read_cookie(&headers, FLOW)?;
+    let credential =
+        serde_json::to_vec(&assertion.credential).map_err(|_| StatusCode::BAD_REQUEST)?;
     let session = store(move |db| {
         let flow_key = reference("login-flow", &flow);
+        // taken before verifying: a flow is used at most once
         let data = take(db, &flow_key)?.ok_or_else(denied)?;
         let pending: Pending = serde_json::from_slice(&data)?;
+        let state =
+            PendingAuthentication::from_json(pending.assertion.as_bytes()).map_err(|_| denied())?;
         let (admin, raw) = login::registered(db, &pending.username)?;
         if !admin.username.eq_ignore_ascii_case(&pending.username)
             || admin.id != pending.admin_id
@@ -140,17 +146,20 @@ pub(crate) async fn finish(
             return Err(denied());
         }
         let mut factors = KeySet::read(&raw)?;
-        let result = rp
-            .finish_passkey_authentication(&assertion.credential, &pending.assertion)
-            .map_err(|_| denied())?;
+        // verify against the key as stored now, not as offered at start
+        let id = webauthn_l3::credential_id(&credential).map_err(|_| denied())?;
         let selected = factors
             .keys
             .iter_mut()
-            .find(|key| key.credential.cred_id() == result.cred_id())
+            .find(|key| key.credential.id == id)
             .ok_or_else(denied)?;
-        if !result.user_verified() || selected.credential.update_credential(&result).is_none() {
+        let result = rp
+            .finish_authentication_with(&credential, &state, &selected.credential)
+            .map_err(|_| denied())?;
+        if !result.user_verified || result.counter_regressed() {
             return Err(denied());
         }
+        selected.credential.update(&result);
         let enrolled_at = selected.enrolled_at;
         let method = authenticator::verify(
             db,
@@ -164,7 +173,7 @@ pub(crate) async fn finish(
             admin_id: admin.id,
             installation_epoch: pending.installation_epoch,
             installation_id: admin.installation_id,
-            credential_id: result.cred_id().to_vec(),
+            credential_id: result.credential_id,
             generation: generation(&factors.document)?.map(str::to_owned),
             enrolled_at,
             authenticated_at: chrono::Utc::now().timestamp(),

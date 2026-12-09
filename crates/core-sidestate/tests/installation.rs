@@ -105,7 +105,7 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
     });
     assert!(redeem(&mut db, "owner", &new).is_err());
     issue(&mut db, "owner", &old).unwrap();
-    assert!(finish(&mut db, "owner", |_, _| Ok(vec![1])).is_err());
+    assert!(finish(&mut db, "owner", |_, _, _| Ok(vec![1])).is_err());
     redeem(&mut db, "owner", &old).unwrap();
     assert!(
         db.keys(format!("{key}:pending:*").as_bytes())
@@ -119,9 +119,10 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
             .map(|_| {
                 scope.spawn(|| {
                     let mut db = Connection::connect(&url).unwrap();
-                    finish(&mut db, "owner", |state, _| {
+                    // only one request can take the ceremony
+                    racing.wait();
+                    finish(&mut db, "owner", |_, state, _| {
                         assert_eq!(state, b"pending");
-                        racing.wait();
                         Ok(vec![1])
                     })
                 })
@@ -146,7 +147,7 @@ async fn only_one_connection_can_redeem_the_current_enrollment_grant() {
             .kind(),
         ErrorKind::PermissionDenied
     );
-    assert!(finish(&mut db, "owner", |_, _| Ok(vec![2])).is_err());
+    assert!(finish(&mut db, "owner", |_, _, _| Ok(vec![2])).is_err());
     assert_eq!(
         db.ttl_ms(format!("{{admin:audit_log}}:{key}:revision").as_bytes())
             .unwrap(),
@@ -303,7 +304,7 @@ async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
     begin(&mut db).unwrap();
     login::after_restore(&mut db).unwrap();
     assert_eq!(
-        enrollment::finish(&mut db, "owner", |_, _| panic!("stale ceremony"))
+        enrollment::finish(&mut db, "owner", |_, _, _| panic!("stale ceremony"))
             .unwrap_err()
             .kind(),
         ErrorKind::PermissionDenied
@@ -311,14 +312,14 @@ async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
 
     enrollment::issue(&mut db, "owner", &token).unwrap();
     begin(&mut db).unwrap();
-    let result = enrollment::finish(&mut db, "owner", |_, _| {
+    let result = enrollment::finish(&mut db, "owner", |_, _, _| {
         login::after_restore(&mut Connection::connect(&url)?)?;
         Ok(vec![2])
     });
     assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
     enrollment::issue(&mut db, "owner", &token).unwrap();
     begin(&mut db).unwrap();
-    enrollment::finish(&mut db, "owner", |_, _| Ok(vec![3])).unwrap();
+    enrollment::finish(&mut db, "owner", |_, _, _| Ok(vec![3])).unwrap();
     assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![3]);
     login::after_restore(&mut db).unwrap();
     assert_eq!(
@@ -327,7 +328,7 @@ async fn restored_enrollment_requires_a_new_host_grant_even_during_commit() {
     );
     enrollment::recover(&mut db, "owner", &token).unwrap();
     begin(&mut db).unwrap();
-    enrollment::finish(&mut db, "owner", |_, _| Ok(vec![4])).unwrap();
+    enrollment::finish(&mut db, "owner", |_, _, _| Ok(vec![4])).unwrap();
     assert_eq!(login::registered(&mut db, "owner").unwrap().1, vec![4]);
 }
 

@@ -3,7 +3,7 @@
 
 use mailrs_core_sidestate::keys::admin::AUDIT_LOG_NAME;
 use serde_json::json;
-use webauthn_authenticator_rs::softpasskey::SoftPasskey;
+use webauthn_l3::soft::SoftAuthenticator;
 
 use super::http;
 use crate::live::Live;
@@ -20,7 +20,7 @@ pub(super) struct Signed {
 
 pub(super) async fn check(
     live: &Live,
-    authenticator: &mut SoftPasskey,
+    authenticator: &mut SoftAuthenticator,
     origin: &str,
     db: &mut kevy_client::Connection,
 ) -> Signed {

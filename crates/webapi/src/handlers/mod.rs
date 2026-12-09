@@ -108,3 +108,5 @@ pub mod web_push;
 
 pub(crate) mod management_enrollment;
 pub(crate) mod management_login;
+/// For a host-side dry run of the passkey record conversion on stored data.
+pub use management_login::passkeys::{KeyCheck as PasskeyCheck, rehearse as rehearse_passkeys};

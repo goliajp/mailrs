@@ -2,7 +2,7 @@
 //! lifetime, and ends on logout or revocation without touching the mailbox.
 
 use serde_json::json;
-use webauthn_authenticator_rs::softpasskey::SoftPasskey;
+use webauthn_l3::soft::SoftAuthenticator;
 
 use super::http;
 use super::session::Signed;
@@ -11,7 +11,7 @@ use crate::management::{cookie, pending_assertion, sign_in};
 
 pub(super) async fn check(
     live: &Live,
-    authenticator: &mut SoftPasskey,
+    authenticator: &mut SoftAuthenticator,
     origin: &str,
     db: &mut kevy_client::Connection,
     signed: Signed,

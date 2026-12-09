@@ -175,10 +175,12 @@ pub fn begin<T>(
 
 /// Commit only the first verified factor. The proof and factor are changed
 /// together so two concurrent requests cannot both complete enrollment.
+/// The ceremony is deleted before `verify` runs: a refused attempt needs a
+/// new host grant.
 pub fn finish(
     db: &mut Connection,
     name: &str,
-    verify: impl FnOnce(&[u8], &Administrator) -> io::Result<Vec<u8>>,
+    verify: impl FnOnce(&mut Connection, &[u8], &Administrator) -> io::Result<Vec<u8>>,
 ) -> io::Result<()> {
     let record = lookup(db, name)?;
     let key = factor_key(&record);
@@ -189,10 +191,13 @@ pub fn finish(
         .as_deref()
         .and_then(|v| v.strip_prefix(prefix.as_slice()))
         .ok_or_else(invalid)?;
-    let value = verify(state, &record)?;
+    if factor::take(db, &key)? != (rev, stored.clone()) {
+        return Err(invalid());
+    }
+    let value = verify(db, state, &record)?;
     let mut registered = registered_prefix(db, &record.installation_id)?;
     registered.extend_from_slice(&value);
-    if factor::read(db, &key)? != (rev, stored) {
+    if factor::read(db, &key)?.0 != rev {
         return Err(invalid());
     }
     factor::register(

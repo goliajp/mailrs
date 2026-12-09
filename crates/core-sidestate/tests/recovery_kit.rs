@@ -58,7 +58,7 @@ async fn kits_rotate_redeem_once_and_stay_invalid_after_restore() {
     assert_eq!(status(&mut db).unwrap()["remaining"], 7);
     assert!(!status(&mut db).unwrap().to_string().contains(&codes[0]));
     enrollment::begin(&mut db, "owner", &grant, |_| Ok(((), b"state".to_vec()))).unwrap();
-    enrollment::finish(&mut db, "owner", |_, _| Ok(b"verified".to_vec())).unwrap();
+    enrollment::finish(&mut db, "owner", |_, _, _| Ok(b"verified".to_vec())).unwrap();
     let epoch = login::session_epoch(&mut db, &owner.installation_id).unwrap();
     activate(&mut db, activation(2, epoch.clone())).unwrap();
     assert_ne!(
@@ -84,7 +84,7 @@ async fn handoff_requires_two_named_operators_and_a_new_recoverable_kit() {
     let grant = URL_SAFE_NO_PAD.encode([1; 32]);
     enrollment::issue(&mut db, "second", &grant).unwrap();
     enrollment::begin(&mut db, "second", &grant, |_| Ok(((), b"pending".to_vec()))).unwrap();
-    enrollment::finish(&mut db, "second", |_, _| Ok(b"registered".to_vec())).unwrap();
+    enrollment::finish(&mut db, "second", |_, _, _| Ok(b"registered".to_vec())).unwrap();
     let material = |id: &str, n: u32, epoch: Option<String>| Activation {
         installation: record.installation_id.clone(),
         owner_id: id.to_owned(),

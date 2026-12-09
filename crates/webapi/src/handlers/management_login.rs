@@ -4,10 +4,11 @@ pub(crate) mod authenticator;
 mod delegation;
 pub(crate) mod devices;
 mod gate;
+pub(crate) mod legacy_passkey;
 pub(crate) mod mcp;
 mod mcp_ops_params;
 pub(crate) mod ownership;
-mod passkeys;
+pub(crate) mod passkeys;
 pub(crate) mod services;
 mod sign_in;
 use passkeys::KeySet;
@@ -33,7 +34,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 pub(crate) use sign_in::{finish, start};
-use webauthn_rs::prelude::*;
 
 use super::{auth::cookie_value, management_enrollment::relying_party};
 
@@ -145,8 +145,7 @@ async fn current(token: &str) -> Result<(Session, ManagementAdministrator), Stat
             || login::session_epoch(db, &admin.installation_id)? != session.installation_epoch
             || admin.id != session.admin_id
             || !factors.keys.iter().any(|key| {
-                key.credential.cred_id().as_slice() == session.credential_id
-                    && key.enrolled_at == session.enrolled_at
+                key.credential.id == session.credential_id && key.enrolled_at == session.enrolled_at
             })
             || generation(&factors.document)? != session.generation.as_deref()
         {

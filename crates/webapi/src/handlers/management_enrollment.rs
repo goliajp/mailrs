@@ -8,8 +8,12 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mailrs_core_sidestate::installation::enrollment;
 use serde::Deserialize;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use webauthn_rs::prelude::*;
+use url::Url;
+use webauthn_l3::{CoseAlgorithm, PendingRegistration, RelyingParty, ResidentKey};
+
+use super::management_login::{legacy_passkey, passkeys};
 
 fn configured_origin() -> Result<Url, StatusCode> {
     let configured = std::env::var("MAILRS_ADMIN_ORIGIN")
@@ -32,16 +36,26 @@ pub(super) fn console_url() -> Option<String> {
     Some(origin.into())
 }
 
-pub(super) fn relying_party(headers: &HeaderMap) -> Result<Webauthn, StatusCode> {
+pub(super) fn relying_party(headers: &HeaderMap) -> Result<RelyingParty, StatusCode> {
     let origin = configured_origin()?;
     let configured = origin.origin().ascii_serialization();
     if headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(configured.as_str()) {
         return Err(StatusCode::FORBIDDEN);
     }
     let host = origin.domain().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    WebauthnBuilder::new(host, &origin)
-        .and_then(|builder| builder.rp_name("Mailrs administration").build())
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+    let mut rp = RelyingParty::new(host, "Mailrs administration", &configured);
+    rp.resident_key = ResidentKey::Discouraged;
+    rp.algorithms = vec![
+        CoseAlgorithm::Es256,
+        CoseAlgorithm::Es384,
+        CoseAlgorithm::Rs256,
+    ];
+    Ok(rp)
+}
+
+/// The browser reads the options under `publicKey`.
+pub(super) fn browser_options(options: &str) -> io::Result<Value> {
+    Ok(json!({ "publicKey": serde_json::from_str::<Value>(options)? }))
 }
 
 fn status(error: io::Error) -> StatusCode {
@@ -67,14 +81,13 @@ pub(crate) async fn start(
     let options = tokio::task::spawn_blocking(move || {
         crate::kevy_pool::with_conn(|db| {
             enrollment::begin(db, &req.username, &req.grant, |admin| {
-                let bytes = URL_SAFE_NO_PAD
+                let user_id = URL_SAFE_NO_PAD
                     .decode(&admin.id)
                     .map_err(io::Error::other)?;
-                let id = Uuid::from_slice(&bytes).map_err(io::Error::other)?;
-                let (options, state) = rp
-                    .start_passkey_registration(id, &admin.username, &admin.username, None)
+                let (options, pending) = rp
+                    .start_registration(&user_id, &admin.username, &admin.username, &[])
                     .map_err(|_| io::Error::other("could not start registration"))?;
-                Ok((options, serde_json::to_vec(&state)?))
+                Ok((browser_options(&options)?, pending.to_json().into_bytes()))
             })
         })
     })
@@ -87,7 +100,7 @@ pub(crate) async fn start(
 #[derive(Deserialize)]
 pub(crate) struct Finish {
     username: String,
-    credential: RegisterPublicKeyCredential,
+    credential: Value,
 }
 
 pub(crate) async fn finish(
@@ -95,21 +108,19 @@ pub(crate) async fn finish(
     Json(req): Json<Finish>,
 ) -> Result<StatusCode, StatusCode> {
     let rp = relying_party(&headers)?;
+    let credential = serde_json::to_vec(&req.credential).map_err(|_| StatusCode::BAD_REQUEST)?;
     tokio::task::spawn_blocking(move || {
         crate::kevy_pool::with_conn(|db| {
-            enrollment::finish(db, &req.username, |data, _| {
-                let state: PasskeyRegistration = serde_json::from_slice(data)?;
-                let key = rp
-                    .finish_passkey_registration(&req.credential, &state)
-                    .map_err(|_| {
-                        io::Error::new(io::ErrorKind::PermissionDenied, "registration refused")
-                    })?;
-                Ok(serde_json::to_vec(&serde_json::json!({
+            enrollment::finish(db, &req.username, |db, data, _| {
+                let pending = PendingRegistration::from_json(data)
+                    .map_err(|_| io::Error::other("unreadable registration state"))?;
+                let key = passkeys::register(db, &rp, &credential, &pending)?;
+                Ok(serde_json::to_vec(&json!({
                     "kind": "passkey",
                     "enrolled_via": "host_grant",
                     "enrolled_at": chrono::Utc::now().timestamp(),
                     "session_generation": hex::encode(Sha256::digest(data)),
-                    "credential": key
+                    "credential": legacy_passkey::to_value(&key)?
                 }))?)
             })
         })
