@@ -1,9 +1,8 @@
 //! Performance regression gates.
 //!
 //! Each test runs a hot path a fixed number of iterations and asserts the
-//! median elapsed time is under a documented budget. Budgets are set with
-//! ample CI headroom — the goal is to catch order-of-magnitude regressions
-//! (10× slower than expected), not measure performance precisely.
+//! median elapsed time is under a documented budget. Budgets are measured
+//! on the benchmark machine mini3 under its bench lock.
 //!
 //! Run `cargo bench -p mailrs-dav` for the full timing detail; perf_gate
 //! is the cheap version that fails CI on regression.
@@ -55,8 +54,8 @@ fn principal_propfind_under_budget() {
         let _ = principal_propfind(EXAMPLE_USER, "");
     });
 
-    // Budget: 100 µs. Observed P95: ~5 µs (criterion). ~20× headroom.
-    let budget = Duration::from_micros(100);
+    // mini3, 2026-12-10: max of 5 runs 1125 ns; budget 3x that
+    let budget = Duration::from_nanos(3400);
     mailrs_perf_gate::under!("principal_propfind", median, budget);
 }
 
@@ -79,8 +78,8 @@ async fn calendar_propfind_depth_1_50_events_under_budget() {
     })
     .await;
 
-    // Budget: 5 ms. Observed P95: ~250 µs (criterion). ~20× headroom.
-    let budget = Duration::from_millis(5);
+    // mini3, 2026-12-10: max of 5 runs 23.2 µs; budget 3x that
+    let budget = Duration::from_micros(70);
     mailrs_perf_gate::under!("calendar_propfind_depth_1 (50 events)", median, budget);
 }
 
@@ -110,9 +109,9 @@ async fn calendar_report_multiget_50_under_budget() {
     })
     .await;
 
-    // Budget: 10 ms. Observed P95: ~600 µs (criterion). ~16× headroom.
     // multiget builds the full multistatus body, the largest typical payload
     // in CalDAV traffic.
-    let budget = Duration::from_millis(10);
+    // mini3, 2026-12-10: max of 5 runs 35.1 µs; budget 3x that
+    let budget = Duration::from_micros(110);
     mailrs_perf_gate::under!("calendar_report_multiget (50 events)", median, budget);
 }

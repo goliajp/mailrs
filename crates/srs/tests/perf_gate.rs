@@ -35,8 +35,8 @@ fn rewrite_under_budget() {
             black_box("shared-secret-key"),
         ));
     });
-    // Budget: 50 µs (dev mode ~8 µs, release ~270 ns; HMAC ~25× slower in dev).
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 177 ns; budget 3x that
+    let budget = Duration::from_nanos(540);
     mailrs_perf_gate::under!("rewrite", median, budget);
 }
 
@@ -52,9 +52,8 @@ fn reverse_success_under_budget() {
         ));
         assert!(r.is_some());
     });
-    // Budget: 5 µs (release P95 ~290 ns). Same HMAC work as rewrite +
-    // constant-time compare.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 178 ns; budget 3x that
+    let budget = Duration::from_nanos(540);
     mailrs_perf_gate::under!("reverse_success", median, budget);
 }
 
@@ -69,10 +68,8 @@ fn reverse_wrong_secret_constant_time_under_budget() {
         ));
         assert!(r.is_none());
     });
-    // Budget: 5 µs. The wrong-secret path doesn't early-exit on first
-    // byte mismatch (that's the constant-time property); same cost
-    // as success path.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 140 ns; budget 3x that
+    let budget = Duration::from_nanos(420);
     mailrs_perf_gate::under!("reverse_wrong_secret", median, budget);
 }
 
@@ -86,8 +83,7 @@ fn reverse_malformed_under_budget() {
         ));
         assert!(r.is_none());
     });
-    // Budget: 1 µs (release P95 < 100 ns). Malformed inputs short-circuit
-    // before the HMAC computation.
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 10 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("reverse_malformed", median, budget);
 }

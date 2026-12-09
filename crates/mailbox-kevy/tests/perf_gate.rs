@@ -169,7 +169,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &all, 0, 50).unwrap();
         }),
-        Duration::from_micros(800),
+        // mini3, 2026-12-10: max of 5 runs 57.3 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let inbox = ListThreadsFilter {
@@ -182,7 +183,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &inbox, 0, 50).unwrap();
         }),
-        Duration::from_micros(600),
+        // mini3, 2026-12-10: max of 5 runs 55.8 µs; budget 3x that
+        Duration::from_micros(170),
     );
 
     let cat = ListThreadsFilter {
@@ -195,7 +197,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &cat, 0, 50).unwrap();
         }),
-        Duration::from_micros(600),
+        // mini3, 2026-12-10: max of 5 runs 56.5 µs; budget 3x that
+        Duration::from_micros(170),
     );
 
     let starred = ListThreadsFilter {
@@ -208,7 +211,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &starred, 0, 50).unwrap();
         }),
-        Duration::from_millis(6),
+        // mini3, 2026-12-10: max of 5 runs 480.2 µs; budget 3x that
+        Duration::from_micros(1500),
     );
 
     // Page 200 against page 1 is what says whether the declared path is a
@@ -220,7 +224,8 @@ fn store_ops_within_budget() {
                 .list_threads_by_activity(USER, &all, 200 * 50, 50)
                 .unwrap();
         }),
-        Duration::from_millis(5),
+        // mini3, 2026-12-10: max of 5 runs 640.0 µs; budget 3x that
+        Duration::from_millis(2),
     );
 
     let unread = st.count_flag_non_junk(USER, "unread").unwrap();
@@ -236,14 +241,16 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "unread").unwrap();
         }),
-        Duration::from_millis(16),
+        // mini3, 2026-12-10: max of 5 runs 1.04 ms; budget 3x that
+        Duration::from_micros(3200),
     );
     p.gate(
         "count/starred",
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "starred").unwrap();
         }),
-        Duration::from_millis(7),
+        // mini3, 2026-12-10: max of 5 runs 508.3 µs; budget 3x that
+        Duration::from_micros(1600),
     );
 
     assert!(
@@ -257,7 +264,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.get_thread_for_user(USER, "thread-12345").unwrap();
         }),
-        Duration::from_micros(10),
+        // mini3, 2026-12-10: max of 5 runs 958 ns; budget 3x that
+        Duration::from_nanos(2900),
     );
 
     // ── the sweep's stable state ────────────────────────────────────────
@@ -280,7 +288,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.backfill_thread_user(USER, 0, 200).unwrap();
         }),
-        Duration::from_millis(26),
+        // mini3, 2026-12-10: max of 5 runs 3.19 ms; budget 3x that
+        Duration::from_micros(9600),
     );
 
     // ── writes ──────────────────────────────────────────────────────────
@@ -288,7 +297,8 @@ fn store_ops_within_budget() {
     p.gate(
         "upsert_thread",
         time_median(|| st.upsert_thread(USER, &r).unwrap()),
-        Duration::from_micros(100),
+        // mini3, 2026-12-10: max of 5 runs 12.9 µs; budget 3x that
+        Duration::from_micros(39),
     );
     p.gate(
         "set_thread_importance",
@@ -296,14 +306,10 @@ fn store_ops_within_budget() {
             st.set_thread_importance(USER, "thread-gate-write", "high", 0.9)
                 .unwrap()
         }),
-        Duration::from_micros(80),
+        // mini3, 2026-12-10: max of 5 runs 10.4 µs; budget 3x that
+        Duration::from_micros(32),
     );
 
-    // 15 µs, from this gate's own 3.58 µs. Criterion reports 163 ns for the
-    // same call and the two have not been reconciled. Every
-    // other row here agrees with criterion to within a few percent, so the
-    // budget follows the instrument that runs in CI rather than the one that
-    // disagrees with it.
     let mut n = 0u64;
     p.gate(
         "allocate_uid/fresh",
@@ -313,7 +319,8 @@ fn store_ops_within_budget() {
                 .allocate_uid(USER, &format!("gate-fresh-{n}@example.com"))
                 .unwrap();
         }),
-        Duration::from_micros(15),
+        // mini3, 2026-12-10: max of 5 runs 1958 ns; budget 3x that
+        Duration::from_nanos(5900),
     );
     let settled = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
     p.gate(
@@ -325,7 +332,8 @@ fn store_ops_within_budget() {
             let again = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
             assert_eq!(again, settled);
         }),
-        Duration::from_micros(2),
+        // mini3, 2026-12-10: max of 5 runs 84 ns; budget 3x that
+        Duration::from_nanos(260),
     );
 
     // The main ingest write: thread hash, membership row, per-user message
@@ -364,7 +372,8 @@ fn store_ops_within_budget() {
             )
             .unwrap();
         }),
-        Duration::from_micros(400),
+        // mini3, 2026-12-10: max of 5 runs 46.3 µs; budget 3x that
+        Duration::from_micros(140),
     );
 
     p.finish();

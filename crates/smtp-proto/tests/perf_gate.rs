@@ -42,8 +42,8 @@ fn parse_command_mail_from_under_budget() {
             "MAIL FROM:<alice@example.com> SIZE=12345\r\n",
         )));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 47 ns; budget 3x that
+    let budget = Duration::from_nanos(150);
     mailrs_perf_gate::under!("parse_command(MAIL FROM)", median, budget);
 }
 
@@ -54,8 +54,8 @@ fn parse_command_auth_plain_under_budget() {
             "AUTH PLAIN AGFsaWNlAHBhc3N3b3Jk\r\n",
         )));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 12 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("parse_command(AUTH PLAIN)", median, budget);
 }
 
@@ -64,8 +64,8 @@ fn address_is_valid_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(is_valid(black_box("alice.smith+work@example.co.jp")));
     });
-    // Budget: 10 µs. Observed P95: ~100 ns.
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("is_valid", median, budget);
 }
 
@@ -74,8 +74,8 @@ fn address_split_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(split_address(black_box("alice.smith+work@example.co.jp")));
     });
-    // Budget: 10 µs. Observed P95: ~100 ns.
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("split_address", median, budget);
 }
 
@@ -95,7 +95,7 @@ fn format_ehlo_response_under_budget() {
             black_box(&caps),
         ));
     });
-    // Budget: 50 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 34 ns; budget 3x that
+    let budget = Duration::from_nanos(110);
     mailrs_perf_gate::under!("format_ehlo_response", median, budget);
 }

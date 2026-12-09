@@ -92,8 +92,8 @@ fn make_delivery_decision_accept_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // Budget: 30 µs (~30× headroom). Observed P95 (dev): ~1.1 µs.
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 103 ns; budget 3x that
+    let budget = Duration::from_nanos(310);
     mailrs_perf_gate::under!("make_delivery_decision (Accept)", median, budget);
 }
 
@@ -105,9 +105,8 @@ fn make_delivery_decision_junk_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // Budget: 50 µs (~30× headroom). Observed P95 (dev): ~1.8 µs. Junk path
-    // has extra format! for the reason string with score breakdown + rules.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 978 ns; budget 3x that
+    let budget = Duration::from_micros(3);
     mailrs_perf_gate::under!("make_delivery_decision (Junk)", median, budget);
 }
 
@@ -119,9 +118,8 @@ fn make_delivery_decision_dmarc_reject_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // Budget: 30 µs (~25× headroom). Observed P95 (dev): ~1.3 µs. Reject
-    // path still builds the auth_header even though it's not returned.
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 100 ns; budget 3x that
+    let budget = Duration::from_nanos(300);
     mailrs_perf_gate::under!("make_delivery_decision (Reject)", median, budget);
 }
 
@@ -137,8 +135,8 @@ fn build_auth_header_under_budget() {
             black_box(None),
         ));
     });
-    // Budget: 20 µs (~20× headroom). Observed P95 (dev): ~1.1 µs.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 28 ns; budget 3x that
+    let budget = Duration::from_nanos(84);
     mailrs_perf_gate::under!("build_auth_header", median, budget);
 }
 
@@ -154,8 +152,8 @@ fn build_auth_header_with_reason_under_budget() {
             black_box(Some("policy=reject")),
         ));
     });
-    // Budget: 20 µs (~15× headroom). Observed P95 (dev): ~1.3 µs.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 31 ns; budget 3x that
+    let budget = Duration::from_nanos(93);
     mailrs_perf_gate::under!("build_auth_header (with reason)", median, budget);
 }
 
@@ -189,8 +187,8 @@ fn format_auth_results_header_quadruple_under_budget() {
             black_box(&results),
         ));
     });
-    // Budget: 20 µs (~30× headroom). Observed P95 (dev): ~0.7 µs.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 225 ns; budget 3x that
+    let budget = Duration::from_nanos(680);
     mailrs_perf_gate::under!("format_auth_results_header", median, budget);
 }
 
@@ -200,11 +198,8 @@ fn receive_context_to_pipeline_input_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(ctx.to_pipeline_input(black_box(5.0)));
     });
-    // Budget: 20 µs. Release P95 ~125 ns (≈30× headroom on release);
-    // dev mode allocates ~5 short Strings and sub-µs scheduler noise
-    // edges over a 5 µs budget intermittently. 20 µs still catches
-    // order-of-magnitude regressions.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 110 ns; budget 3x that
+    let budget = Duration::from_nanos(330);
     mailrs_perf_gate::under!("ReceiveContext::to_pipeline_input", median, budget);
 }
 
@@ -248,13 +243,8 @@ async fn pipeline_run_dispatch_overhead_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // Budget: 100 µs (~30× headroom). Observed P95 (dev): ~3 µs for 4
-    // no-op stages + the final make_delivery_decision call (which itself
-    // is ~1 µs). The async dispatch through `Box<dyn Stage>` adds a few
-    // hundred nanoseconds per stage. This budget ensures any future
-    // framework-level regression (e.g. allocating per-stage on hot path,
-    // adding a Mutex around shared state) is caught.
-    let budget = Duration::from_micros(100);
+    // mini3, 2026-12-10: max of 5 runs 3750 ns; budget 3x that
+    let budget = Duration::from_micros(12);
     mailrs_perf_gate::under!("Pipeline::run dispatch", median, budget);
 }
 
@@ -301,10 +291,8 @@ fn offers_the_reader_a_sum_letter_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::offers_the_reader_a_sum(&parsed));
     });
-    // Budget: 150 µs, 3× the worst P95 seen on a loaded dev machine
-    // (10–50 µs). The text is re-decoded and lowercased; parsing is the
-    // caller's and is not in this number.
-    let budget = Duration::from_micros(150);
+    // mini3, 2026-12-10: max of 5 runs 15.9 µs; budget 3x that
+    let budget = Duration::from_micros(48);
     mailrs_perf_gate::under!("offers_the_reader_a_sum (letter)", median, budget);
 }
 
@@ -316,9 +304,8 @@ fn offers_the_reader_a_sum_large_html_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::offers_the_reader_a_sum(&parsed));
     });
-    // Budget: 3.5 ms, 3× the observed P95 (~1.1 ms). The read stops
-    // at `READ_LIMIT`, so this is the ceiling for any message size.
-    let budget = Duration::from_micros(3_500);
+    // mini3, 2026-12-10: max of 5 runs 769.7 µs; budget 3x that
+    let budget = Duration::from_micros(2400);
     mailrs_perf_gate::under!("offers_the_reader_a_sum (300 KiB html)", median, budget);
 }
 
@@ -365,8 +352,8 @@ fn asks_for_the_readers_line_letter_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::asks_for_the_readers_line(&parsed));
     });
-    // Budget: 50 µs, 3× the worst P95 seen on a dev machine (9–16 µs).
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 15.1 µs; budget 3x that
+    let budget = Duration::from_micros(46);
     mailrs_perf_gate::under!("asks_for_the_readers_line (letter)", median, budget);
 }
 
@@ -378,10 +365,8 @@ fn asks_for_the_readers_line_flood_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::asks_for_the_readers_line(&parsed));
     });
-    // Budget: 21 ms, 3× the observed P95 (~6.8 ms). Every word is a
-    // candidate and the read stops at `READ_LIMIT`, so this is the
-    // ceiling for any message.
-    let budget = Duration::from_millis(21);
+    // mini3, 2026-12-10: max of 5 runs 5.81 ms; budget 3x that
+    let budget = Duration::from_millis(18);
     mailrs_perf_gate::under!("asks_for_the_readers_line (300 KiB flood)", median, budget);
 }
 
@@ -427,8 +412,8 @@ fn link_readers_letter_under_budget() {
         std::hint::black_box(mailrs_inbound::body::shown_links(&parsed));
         std::hint::black_box(mailrs_inbound::body::link_has_kit_placeholder(&parsed));
     });
-    // Budget: 30 µs, 3× the worst P95 seen on a dev machine (5.6–8.7 µs).
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 13.2 µs; budget 3x that
+    let budget = Duration::from_micros(40);
     mailrs_perf_gate::under!("link readers (letter)", median, budget);
 }
 
@@ -441,8 +426,7 @@ fn link_readers_flood_under_budget() {
         std::hint::black_box(mailrs_inbound::body::shown_links(&parsed));
         std::hint::black_box(mailrs_inbound::body::link_has_kit_placeholder(&parsed));
     });
-    // Budget: 18 ms, 3× the observed P95 (~5.8 ms). Both readers stop at
-    // `READ_LIMIT`, so this is the ceiling for any message.
-    let budget = Duration::from_millis(18);
+    // mini3, 2026-12-10: max of 5 runs 4.37 ms; budget 3x that
+    let budget = Duration::from_millis(14);
     mailrs_perf_gate::under!("link readers (600 KiB flood)", median, budget);
 }

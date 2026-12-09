@@ -29,20 +29,14 @@ fn decode_login_under_budget() {
         let mut buf = BytesMut::from(&b"a001 LOGIN user pass\r\n"[..]);
         let _ = codec.decode(&mut buf);
     });
-    // Budget: 10 µs (release ~72 ns; ~140× headroom).
-    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_micros(10));
+    // mini3, 2026-12-10: max of 5 runs 83 ns; budget 3x that
+    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_nanos(250));
 }
 
 #[test]
 fn decode_literal_100k_under_budget() {
     // 100 KB literal-mode decode — the APPEND / FETCH BODY[…] hot
-    // path for large attachments. Per v4 round 1 measurements,
-    // release ≈ 13.2 µs (memcpy-bound). Budget at 100 µs gives
-    // ~7.5× headroom: catches an algorithmic regression (e.g.
-    // accidental double-copy of the payload) but not thermal /
-    // parallel-test noise. If this flakes under cargo-test
-    // workspace parallelism, loosen the budget rather than dilute
-    // the meaning of "regression".
+    // path for large attachments.
     let mut payload = vec![b'x'; 102_400];
     payload.extend_from_slice(b"\r\n");
     let median = time_median(|| {
@@ -51,9 +45,10 @@ fn decode_literal_100k_under_budget() {
         let mut buf = BytesMut::from(payload.as_slice());
         let _ = codec.decode(&mut buf);
     });
+    // mini3, 2026-12-10: max of 5 runs 4167 ns; budget 3x that
     mailrs_perf_gate::under!(
         "ImapCodec::decode literal/100k",
         median,
-        Duration::from_micros(100)
+        Duration::from_micros(13)
     );
 }

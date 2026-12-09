@@ -70,8 +70,8 @@ fn extract_message_id_long_headers_under_budget() {
     let median = time_median(|| {
         let _ = extract_message_id(LONG_HEADER_MESSAGE);
     });
-    // Budget: 100 µs. Observed P95: ~3 µs.
-    let budget = Duration::from_micros(100);
+    // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
+    let budget = Duration::from_nanos(380);
     mailrs_perf_gate::under!("extract_message_id", median, budget);
 }
 
@@ -80,8 +80,8 @@ fn extract_in_reply_to_long_headers_under_budget() {
     let median = time_median(|| {
         let _ = extract_in_reply_to(LONG_HEADER_MESSAGE);
     });
-    // Budget: 100 µs. Observed P95: ~3 µs.
-    let budget = Duration::from_micros(100);
+    // mini3, 2026-12-10: max of 5 runs 250 ns; budget 3x that
+    let budget = Duration::from_nanos(750);
     mailrs_perf_gate::under!("extract_in_reply_to", median, budget);
 }
 
@@ -90,8 +90,8 @@ fn normalize_message_id_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 5 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("normalize_message_id", median, budget);
 }
 
@@ -104,8 +104,8 @@ fn resolve_thread_id_known_parent_under_budget() {
             black_box(|_: &str| Some("thread-abc".to_string())),
         ));
     });
-    // Budget: 50 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 21 ns; budget 3x that
+    let budget = Duration::from_nanos(63);
     mailrs_perf_gate::under!("resolve_thread_id", median, budget);
 }
 
@@ -129,11 +129,8 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
             black_box(maildir_flags_to_bitmask(black_box(&flags)));
         }
     });
-    // Budget: 120 µs (~20× headroom). Observed P95 (dev): ~6 µs for 100
-    // calls (≈ 60 ns per call). Pure bit-OR over a small slice; an
-    // order-of-magnitude regression — e.g. accidental allocation per call,
-    // an O(n^2) variant, or any introduced syscall — will exceed this.
-    let budget = Duration::from_micros(120);
+    // mini3, 2026-12-10: max of 5 runs 70 ns; budget 3x that
+    let budget = Duration::from_nanos(210);
     mailrs_perf_gate::under!("maildir_flags_to_bitmask x100", median, budget);
 }
 
@@ -149,11 +146,8 @@ fn bitmask_to_maildir_flags_batch_under_budget() {
             let _ = bitmask_to_maildir_flags(bits);
         }
     });
-    // Budget: 200 µs (~22× headroom). Observed P95 (dev): ~9 µs for 100
-    // calls (≈ 90 ns each — pushes through 100 small Vec allocations).
-    // Any future change that switches the return type to something heavier
-    // or adds I/O will trip this gate.
-    let budget = Duration::from_micros(200);
+    // mini3, 2026-12-10: max of 5 runs 2083 ns; budget 3x that
+    let budget = Duration::from_nanos(6300);
     mailrs_perf_gate::under!("bitmask_to_maildir_flags x100", median, budget);
 }
 
@@ -187,13 +181,8 @@ fn insert_message_clone_batch_under_budget() {
             let _ = std::hint::black_box(&input).clone();
         }
     });
-    // Budget: 30 µs (~30× headroom). Observed P95 (dev): ~1 µs for 100
-    // clones (≈ 10 ns each). The struct is all `&str` + plain integers —
-    // `Clone` is essentially a memcpy of the borrow descriptors. If this
-    // ever exceeds the budget it means someone added an owning field on
-    // the hot path (e.g. switched a `&str` to `String`). `black_box` on
-    // the input prevents the compiler from eliding the clone entirely.
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 41 ns; budget 3x that
+    let budget = Duration::from_nanos(130);
     mailrs_perf_gate::under!("InsertMessage::clone x100", median, budget);
 }
 
@@ -257,12 +246,7 @@ async fn query_filter_200_messages_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // Budget: 1.5 ms (~20× headroom). Observed P95 (dev): ~70 µs. Per-msg
-    // cost is dominated by `to_lowercase()` of sender/recipients/subject
-    // followed by three `contains()` checks. 200 messages × ~350 ns ≈
-    // 70 µs. Order-of-magnitude regressions (e.g. someone replaces the
-    // linear scan with O(n^2) or adds a sync I/O call per match) will trip
-    // this gate well before they hit production.
-    let budget = Duration::from_micros(1_500);
+    // mini3, 2026-12-10: max of 5 runs 12.0 µs; budget 3x that
+    let budget = Duration::from_micros(36);
     mailrs_perf_gate::under!("query_messages(200 msgs)", median, budget);
 }

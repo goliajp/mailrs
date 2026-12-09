@@ -32,6 +32,6 @@ fn extraction_method_dispatch_under_budget() {
     let median = time_median(|| {
         let _ = extraction_method("text/plain");
     });
-    // Budget: 5 µs (release < 50 ns; dev ~500 ns). String prefix match.
-    mailrs_perf_gate::under!("extraction_method", median, Duration::from_micros(5));
+    // mini3, 2026-12-10: max of 5 runs 41 ns; budget 3x that
+    mailrs_perf_gate::under!("extraction_method", median, Duration::from_nanos(130));
 }

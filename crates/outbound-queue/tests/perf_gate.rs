@@ -53,8 +53,8 @@ fn retry_delay_full_sequence_under_budget() {
             black_box(retry_delay_secs(black_box(attempt)));
         }
     });
-    // Budget: 10 µs. Observed P95: ~100 ns (pure arithmetic).
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 12 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("retry_delay_secs(0..10)", median, budget);
 }
 
@@ -65,8 +65,8 @@ fn should_bounce_full_sequence_under_budget() {
             black_box(should_bounce(black_box(attempt), black_box(5)));
         }
     });
-    // Budget: 10 µs. Observed P95: ~50 ns.
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 3 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("should_bounce(0..10, 5)", median, budget);
 }
 
@@ -91,11 +91,8 @@ fn mx_matches_policy_exact_x100_under_budget() {
             let _ = mx_matches_policy("mail.example.com", &policy);
         }
     });
-    // Budget: 300 µs (~20× headroom). Observed P95 (dev): ~14 µs for 100
-    // calls (≈ 140 ns per call). Cost per call is dominated by
-    // `to_lowercase()` allocating two small `String`s. An O(n²) variant
-    // or a per-call regex compile would trip this gate immediately.
-    let budget = Duration::from_micros(300);
+    // mini3, 2026-12-10: max of 5 runs 4709 ns; budget 3x that
+    let budget = Duration::from_micros(15);
     mailrs_perf_gate::under!("mx_matches_policy (exact x100)", median, budget);
 }
 
@@ -115,10 +112,8 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
         // to walk past the three exact patterns first.
         let _ = mx_matches_policy("mx1.mx.example.com", &policy);
     });
-    // Budget: 30 µs (~20× headroom). Observed P95 (dev): ~1.5 µs. Walks
-    // 5 patterns, each requiring a `to_lowercase()` + `ends_with` /
-    // equality check. The wildcard match also slices the host string.
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
+    let budget = Duration::from_nanos(1200);
     mailrs_perf_gate::under!("mx_matches_policy (wildcard x5)", median, budget);
 }
 
@@ -140,11 +135,8 @@ fn is_hard_bounce_x100_under_budget() {
             )));
         }
     });
-    // Budget: 200 µs (~22× headroom). Observed P95 (dev): ~9 µs for 100
-    // calls (≈ 90 ns per call). Pure `trim()` + `starts_with()`. If this
-    // ever exceeds the budget it means someone added a regex/parse step
-    // on what should be a 3-character look.
-    let budget = Duration::from_micros(200);
+    // mini3, 2026-12-10: max of 5 runs 115 ns; budget 3x that
+    let budget = Duration::from_nanos(350);
     mailrs_perf_gate::under!("is_hard_bounce x100", median, budget);
 }
 
@@ -166,11 +158,7 @@ fn format_dsn_under_budget() {
             Some("original-msg-abc@example.com"),
         );
     });
-    // Budget: 400 µs (~30× headroom). Observed P95 (dev): ~13 µs. The cost
-    // is split between ~15 small `write!` calls into a `String` (each
-    // potentially reallocating) and the chrono format step. Any
-    // regression that adds a sync I/O call or a heavy template engine
-    // will trip this gate.
-    let budget = Duration::from_micros(400);
+    // mini3, 2026-12-10: max of 5 runs 6292 ns; budget 3x that
+    let budget = Duration::from_micros(19);
     mailrs_perf_gate::under!("format_dsn", median, budget);
 }

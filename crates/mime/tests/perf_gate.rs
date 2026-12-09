@@ -59,8 +59,8 @@ fn parse_simple_under_budget() {
     let median = time_median(|| {
         let _ = parse(SIMPLE);
     });
-    // Budget: 5 µs (release ~170 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 42 ns; budget 3x that
+    let budget = Duration::from_nanos(130);
     mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
@@ -69,8 +69,8 @@ fn parse_multipart_under_budget() {
     let median = time_median(|| {
         let _ = parse(MULTIPART);
     });
-    // Budget: 10 µs (release ~830 ns).
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 709 ns; budget 3x that
+    let budget = Duration::from_nanos(2200);
     mailrs_perf_gate::under!("parse_multipart", median, budget);
 }
 
@@ -80,7 +80,7 @@ fn find_text_calendar_under_budget() {
         let p = parse(INVITE);
         let _ = p.find_by_content_type("text/calendar");
     });
-    // Budget: 20 µs (release ~1.4 µs).
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 875 ns; budget 3x that
+    let budget = Duration::from_nanos(2700);
     mailrs_perf_gate::under!("find_text_calendar", median, budget);
 }

@@ -1,7 +1,6 @@
 //! Perf regression gates for the mailrs-arc parsers.
 //!
-//! Budgets are loose (~10× release P95) so this catches
-//! order-of-magnitude regressions without flaking under load.
+//! Budgets are measured on the benchmark machine mini3 under its bench lock.
 //!
 //! Release only: `scripts/perf-gates.sh` runs these in the profile the budgets
 //! were measured in. A debug build on another machine measures that machine.
@@ -30,7 +29,8 @@ fn aar_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcAuthResults::parse(std::hint::black_box(v)).unwrap());
     });
-    mailrs_perf_gate::under!("ArcAuthResults::parse", per, Duration::from_micros(5));
+    // mini3, 2026-12-10: max of 5 runs 30 ns; budget 3x that
+    mailrs_perf_gate::under!("ArcAuthResults::parse", per, Duration::from_nanos(90));
 }
 
 #[test]
@@ -41,7 +41,12 @@ fn ams_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcMessageSignature::parse(std::hint::black_box(v)).unwrap());
     });
-    mailrs_perf_gate::under!("ArcMessageSignature::parse", per, Duration::from_micros(10));
+    // mini3, 2026-12-10: max of 5 runs 367 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "ArcMessageSignature::parse",
+        per,
+        Duration::from_nanos(1200)
+    );
 }
 
 #[test]
@@ -51,7 +56,8 @@ fn as_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcSeal::parse(std::hint::black_box(v)).unwrap());
     });
-    mailrs_perf_gate::under!("ArcSeal::parse", per, Duration::from_micros(10));
+    // mini3, 2026-12-10: max of 5 runs 163 ns; budget 3x that
+    mailrs_perf_gate::under!("ArcSeal::parse", per, Duration::from_nanos(490));
 }
 
 #[test]
@@ -67,10 +73,6 @@ From: alice@example.com\r\n\r\nbody";
     let per = time(1_000, || {
         let _ = std::hint::black_box(ArcChain::extract(std::hint::black_box(msg)).unwrap());
     });
-    // Budget set with headroom for dev profile under concurrent
-    // `cargo test --workspace` load (which release.sh uses for the
-    // L4 trigger). Release profile measures ~3.65 µs; dev profile on
-    // a loaded laptop hits ~55 µs. 200 µs still catches an
-    // order-of-magnitude regression.
-    mailrs_perf_gate::under!("ArcChain::extract two-hop", per, Duration::from_micros(200));
+    // mini3, 2026-12-10: max of 5 runs 2158 ns; budget 3x that
+    mailrs_perf_gate::under!("ArcChain::extract two-hop", per, Duration::from_nanos(6500));
 }

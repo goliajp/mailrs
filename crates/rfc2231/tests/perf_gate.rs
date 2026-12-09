@@ -41,8 +41,8 @@ fn encode_ascii_under_budget() {
             black_box("attachment.pdf"),
         ));
     });
-    // Budget: 5 µs (release ~25 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 18 ns; budget 3x that
+    let budget = Duration::from_nanos(54);
     mailrs_perf_gate::under!("encode_ascii", median, budget);
 }
 
@@ -54,8 +54,8 @@ fn encode_japanese_under_budget() {
             black_box("日本語ファイル.pdf"),
         ));
     });
-    // Budget: 10 µs (release ~140 ns).
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 124 ns; budget 3x that
+    let budget = Duration::from_nanos(380);
     mailrs_perf_gate::under!("encode_japanese", median, budget);
 }
 
@@ -64,8 +64,8 @@ fn decode_quoted_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(decode_param_value(black_box("\"attachment.pdf\"")));
     });
-    // Budget: 5 µs (release ~15 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 5 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("decode_quoted", median, budget);
 }
 
@@ -76,7 +76,7 @@ fn decode_extended_utf8_under_budget() {
             "UTF-8''%E6%97%A5%E6%9C%AC.pdf",
         )));
     });
-    // Budget: 10 µs (release ~95 ns).
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 41 ns; budget 3x that
+    let budget = Duration::from_nanos(130);
     mailrs_perf_gate::under!("decode_extended", median, budget);
 }

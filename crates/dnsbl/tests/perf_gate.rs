@@ -40,8 +40,8 @@ fn reverse_ipv4_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(reverse_ipv4(black_box(ip)));
     });
-    // Budget: 5 µs (release ~14 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 26 ns; budget 3x that
+    let budget = Duration::from_nanos(78);
     mailrs_perf_gate::under!("reverse_ipv4", median, budget);
 }
 
@@ -51,8 +51,8 @@ fn dnsbl_query_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(dnsbl_query(black_box(&r), black_box("zen.spamhaus.org")));
     });
-    // Budget: 5 µs (release ~25 ns). Pre-sized String + 2 push_str.
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 8 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("dnsbl_query", median, budget);
 }
 
@@ -62,7 +62,7 @@ fn interpret_spamhaus_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(interpret_spamhaus(black_box(ip)));
     });
-    // Budget: 1 µs (release ~700 ps). Pure match arm on a byte.
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("interpret_spamhaus", median, budget);
 }

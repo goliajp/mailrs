@@ -31,17 +31,14 @@ fn has_smuggle_sequence_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(has_smuggle_sequence(black_box(payload)));
     });
-    // Budget: 10 µs (release < 100 ns for short payloads).
-    mailrs_perf_gate::under!("has_smuggle_sequence", median, Duration::from_micros(10));
+    // mini3, 2026-12-10: max of 5 runs 3 ns; budget is the 50 ns floor
+    mailrs_perf_gate::under!("has_smuggle_sequence", median, Duration::from_nanos(50));
 }
 
 #[test]
 fn normalize_line_endings_under_budget() {
     // 1 KB body with bare-LF line endings every 80 bytes — represents
-    // the worst case (every line ending rewrites). Per v4 round 1
-    // measurements, release ≈ 152 ns. Budget at 100 µs gives ~660×
-    // headroom: catches order-of-magnitude regressions (e.g.
-    // accidental removal of the memchr2-anchored chunked copy).
+    // the worst case (every line ending rewrites).
     let mut payload = Vec::with_capacity(1024);
     while payload.len() < 1024 {
         payload.extend_from_slice(&[b'x'; 79]);
@@ -51,5 +48,6 @@ fn normalize_line_endings_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(normalize_line_endings(black_box(&payload)));
     });
-    mailrs_perf_gate::under!("normalize_line_endings", median, Duration::from_micros(100));
+    // mini3, 2026-12-10: max of 5 runs 134 ns; budget 3x that
+    mailrs_perf_gate::under!("normalize_line_endings", median, Duration::from_nanos(410));
 }

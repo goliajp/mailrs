@@ -49,10 +49,8 @@ fn header_lookup_under_budget() {
         black_box(m.header(black_box("Subject")));
         black_box(m.header(black_box("From")));
     });
-    // Budget: 10 µs (release P95 ~280 ns; dev ~2-5 µs). Generous to
-    // tolerate noisy CI; the real-perf claim lives in PERFORMANCE.md
-    // backed by `cargo bench`.
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 15 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("header_lookup", median, budget);
 }
 
@@ -63,9 +61,8 @@ fn body_locate_under_budget() {
         let m = black_box(Message::new(black_box(&bytes)));
         black_box(m.body());
     });
-    // Budget: 10 µs (release P95 ~250 ns; constant regardless of body
-    // size because scanner stops at empty line).
-    let budget = Duration::from_micros(10);
+    // mini3, 2026-12-10: max of 5 runs 22 ns; budget 3x that
+    let budget = Duration::from_nanos(66);
     mailrs_perf_gate::under!("body_locate", median, budget);
 }
 
@@ -83,8 +80,8 @@ fn received_chain_walk_under_budget() {
         let count = black_box(m.header_all("Received").count());
         assert_eq!(count, 3);
     });
-    // Budget: 20 µs (release P95 ~340 ns; walks 3 entries).
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 31 ns; budget 3x that
+    let budget = Duration::from_nanos(93);
     mailrs_perf_gate::under!("received_chain_walk", median, budget);
 }
 
@@ -98,7 +95,7 @@ fn body_cached_call_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(black_box(&m).body());
     });
-    // Budget: 1 µs (release P95 ~5 ns; just a Cell::get).
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("body_cached", median, budget);
 }

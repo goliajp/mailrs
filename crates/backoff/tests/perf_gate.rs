@@ -39,8 +39,8 @@ fn base_delay_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(b.base_delay(black_box(3)));
     });
-    // Budget: 1 µs (release ~1.2 ns). Pure float math.
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("base_delay", median, budget);
 }
 
@@ -55,7 +55,8 @@ fn delay_none_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(b.delay(black_box(3), black_box(42)));
     });
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("delay/none", median, budget);
 }
 
@@ -65,8 +66,8 @@ fn delay_full_jitter_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(b.delay(black_box(3), black_box(42)));
     });
-    // Budget: 1 µs (release ~3 ns). SplitMix64 + modulo.
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("delay/full", median, budget);
 }
 
@@ -77,7 +78,7 @@ fn delay_high_attempt_capped_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(b.delay(black_box(100), black_box(42)));
     });
-    // Budget: 1 µs. multiplier^100 + min + jitter.
-    let budget = Duration::from_micros(1);
+    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("delay/high_attempt", median, budget);
 }

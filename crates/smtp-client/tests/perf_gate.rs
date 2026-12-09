@@ -63,8 +63,8 @@ fn parse_response_long_ehlo_under_budget() {
     let median = time_median(|| {
         let _ = parse_response(LONG_EHLO);
     });
-    // Budget: 50 µs. Observed P95: ~1 µs (parsing 10 lines).
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 167 ns; budget 3x that
+    let budget = Duration::from_nanos(510);
     mailrs_perf_gate::under!("parse_response(LONG_EHLO)", median, budget);
 }
 
@@ -77,8 +77,8 @@ fn dot_stuff_body_with_dots_under_budget() {
     let median = time_median(|| {
         let _ = dot_stuff(body_with_dots.as_bytes());
     });
-    // Budget: 500 µs. Observed P95: ~20 µs (4 KB body w/ dots every other line).
-    let budget = Duration::from_micros(500);
+    // mini3, 2026-12-10: max of 5 runs 1292 ns; budget 3x that
+    let budget = Duration::from_nanos(3900);
     mailrs_perf_gate::under!("dot_stuff(with dots)", median, budget);
 }
 
@@ -93,7 +93,7 @@ fn sort_mx_records_n20_under_budget() {
     let median = time_median_per_call(100, || {
         sort_mx_records(black_box(&mut records));
     });
-    // Budget: 20 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 10 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("sort_mx_records(n=20)", median, budget);
 }

@@ -26,6 +26,10 @@ async fn spawn_under_budget() {
     let start = Instant::now();
     let _ex = DeliveryExecutor::spawn();
     let elapsed = start.elapsed();
-    // Budget: 5 ms — spawn does an mpsc channel + tokio::spawn.
-    mailrs_perf_gate::under!("DeliveryExecutor::spawn", elapsed, Duration::from_millis(5));
+    // mini3, 2026-12-10: max of 5 runs 1041 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "DeliveryExecutor::spawn",
+        elapsed,
+        Duration::from_nanos(3200)
+    );
 }

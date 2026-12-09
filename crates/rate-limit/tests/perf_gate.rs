@@ -53,8 +53,8 @@ fn evaluate_bucket_pure_math_under_budget() {
             black_box(&config),
         ));
     });
-    // Budget: 5 µs (~30× headroom over observed ~10 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("evaluate_bucket", median, budget);
 }
 
@@ -70,9 +70,8 @@ fn in_memory_check_hot_key_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(store.check_sync(black_box("hot-key")));
     });
-    // Budget: 30 µs (~30× headroom over observed ~1 µs on a hot key).
-    // The DashMap entry-lock + the SystemTime::now() syscall dominate.
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 24 ns; budget 3x that
+    let budget = Duration::from_nanos(72);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check_sync (hot key)",
         median,
@@ -100,11 +99,8 @@ async fn in_memory_check_async_hot_key_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // Budget: 50 µs (~30× headroom). Async wrapper adds ~1 µs of
-    // boxed-future overhead on top of the sync path. The budget
-    // ensures any future regression (e.g. allocating a fresh closure
-    // per call, switching to an unbounded channel) is caught.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 37 ns; budget 3x that
+    let budget = Duration::from_nanos(120);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check (async hot key)",
         median,
@@ -135,11 +131,8 @@ fn in_memory_check_cold_key_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // Budget: 50 µs (~15× headroom over observed ~3 µs). Cold-key adds
-    // String allocation + DashMap entry insertion (which may resize
-    // the underlying shards). Real production traffic is mostly
-    // hot-key after warm-up.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 46 ns; budget 3x that
+    let budget = Duration::from_nanos(140);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check_sync (cold key)",
         median,

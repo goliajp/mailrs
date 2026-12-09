@@ -1,7 +1,6 @@
 //! Perf regression gates for the mailrs-tls-rpt parsers + builder.
 //!
-//! Budgets are ~10× release P95 so we catch order-of-magnitude
-//! regressions without flaking under load.
+//! Budgets are measured on the benchmark machine mini3 under its bench lock.
 //!
 //! **Release only**, joining the 23 files already gated that way. The
 //! 5× debug slack these carried was not enough at the one moment that
@@ -33,21 +32,14 @@ fn time<F: Fn()>(iterations: u32, f: F) -> Duration {
     start.elapsed() / iterations
 }
 
-/// The release budget. The second argument is the debug one this file
-/// used to fall back to; it is kept at the call sites as a record of
-/// what was measured, and no longer consulted — nothing here runs in a
-/// debug build.
-fn budget(release_us: u64, _debug_us: u64) -> Duration {
-    Duration::from_micros(release_us)
-}
-
 #[test]
 fn parse_record_single_under_budget() {
     let r = "v=TLSRPTv1; rua=mailto:tlsrpt@example.com";
     let per = time(10_000, || {
         let _ = std::hint::black_box(TlsRptRecord::parse(std::hint::black_box(r)).unwrap());
     });
-    let b = budget(2, 10);
+    // mini3, 2026-12-10: max of 5 runs 224 ns; budget 3x that
+    let b = Duration::from_nanos(680);
     mailrs_perf_gate::under!("TlsRptRecord::parse single rua", per, b);
 }
 
@@ -57,7 +49,8 @@ fn parse_record_multi_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(TlsRptRecord::parse(std::hint::black_box(r)).unwrap());
     });
-    let b = budget(3, 15);
+    // mini3, 2026-12-10: max of 5 runs 290 ns; budget 3x that
+    let b = Duration::from_nanos(870);
     mailrs_perf_gate::under!("TlsRptRecord::parse 3-rua", per, b);
 }
 
@@ -78,7 +71,8 @@ fn build_100_success_under_budget() {
         }
         let _ = std::hint::black_box(builder.build().unwrap());
     });
-    let b = budget(30, 150);
+    // mini3, 2026-12-10: max of 5 runs 2903 ns; budget 3x that
+    let b = Duration::from_nanos(8800);
     mailrs_perf_gate::under!("ReportBuilder::build 100-success", per, b);
 }
 
@@ -100,6 +94,7 @@ fn serialize_100_success_under_budget() {
     let per = time(1_000, || {
         let _ = std::hint::black_box(serde_json::to_vec(std::hint::black_box(&report)).unwrap());
     });
-    let b = budget(8, 40);
+    // mini3, 2026-12-10: max of 5 runs 334 ns; budget 3x that
+    let b = Duration::from_nanos(1100);
     mailrs_perf_gate::under!("serde_json::to_vec 100-success", per, b);
 }

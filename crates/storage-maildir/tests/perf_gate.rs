@@ -38,8 +38,8 @@ fn parse_flags_all_standard_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(parse_flags(black_box("FRPST")));
     });
-    // Budget: 5 µs. Observed P95: ~50 ns.
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
+    let budget = Duration::from_nanos(50);
     mailrs_perf_gate::under!("parse_flags(FRPST)", median, budget);
 }
 
@@ -55,8 +55,8 @@ fn serialize_flags_all_standard_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(serialize_flags(black_box(&all)));
     });
-    // Budget: 5 µs. Observed P95: ~50 ns.
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 40 ns; budget 3x that
+    let budget = Duration::from_nanos(120);
     mailrs_perf_gate::under!("serialize_flags(5 flags)", median, budget);
 }
 
@@ -65,7 +65,7 @@ fn add_flag_to_existing_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(add_flag(black_box("FR"), black_box(Flag::Seen)));
     });
-    // Budget: 5 µs. Observed P95: ~50 ns.
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 32 ns; budget 3x that
+    let budget = Duration::from_nanos(96);
     mailrs_perf_gate::under!("add_flag", median, budget);
 }

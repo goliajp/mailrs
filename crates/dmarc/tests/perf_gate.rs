@@ -49,8 +49,8 @@ fn generate_dmarc_report_xml_n500_under_budget() {
     let median = time_median(|| {
         let _ = generate_dmarc_report_xml("Org", "a@x", "r", "example.com", 0, 86400, &results);
     });
-    // Budget: 30 ms. Observed P95: ~1.5 ms.
-    let budget = Duration::from_millis(30);
+    // mini3, 2026-12-10: max of 5 runs 137.9 µs; budget 3x that
+    let budget = Duration::from_micros(420);
     mailrs_perf_gate::under!("generate_dmarc_report_xml(500)", median, budget);
 }
 
@@ -60,7 +60,7 @@ fn extract_rua_under_budget() {
     let median = time_median(|| {
         let _ = extract_rua_from_dmarc_record(typical);
     });
-    // Budget: 50 µs. Observed P95: ~1 µs.
-    let budget = Duration::from_micros(50);
+    // mini3, 2026-12-10: max of 5 runs 166 ns; budget 3x that
+    let budget = Duration::from_nanos(500);
     mailrs_perf_gate::under!("extract_rua", median, budget);
 }

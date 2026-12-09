@@ -1,9 +1,8 @@
 //! Performance regression gates.
 //!
 //! Each test runs a hot path a fixed number of iterations and asserts the
-//! median elapsed time is under a documented budget. Budgets are set with
-//! ample CI headroom — the goal is to catch order-of-magnitude regressions
-//! (10× slower than expected), not measure performance precisely.
+//! median elapsed time is under a documented budget. Budgets are measured
+//! on the benchmark machine mini3 under its bench lock.
 //!
 //! Run `cargo bench -p mailrs-jmap` for the full timing detail; perf_gate
 //! is the cheap version that fails CI on regression.
@@ -62,8 +61,8 @@ async fn dispatch_mailbox_get_under_budget() {
     })
     .await;
 
-    // Budget: 1 ms. Observed P95 on dev: ~30 µs (criterion). 30× headroom.
-    let budget = Duration::from_millis(1);
+    // mini3, 2026-12-10: max of 5 runs 5791 ns; budget 3x that
+    let budget = Duration::from_micros(18);
     mailrs_perf_gate::under!("dispatch_mailbox_get", median, budget);
 }
 
@@ -80,8 +79,8 @@ async fn dispatch_email_query_under_budget() {
     })
     .await;
 
-    // Budget: 2 ms. Observed P95 on dev: ~120 µs (criterion). ~16× headroom.
-    let budget = Duration::from_millis(2);
+    // mini3, 2026-12-10: max of 5 runs 5625 ns; budget 3x that
+    let budget = Duration::from_micros(17);
     mailrs_perf_gate::under!("dispatch_email_query", median, budget);
 }
 
@@ -109,8 +108,8 @@ async fn dispatch_request_multi_call_back_ref_under_budget() {
     })
     .await;
 
-    // Budget: 5 ms. Observed P95 on dev: ~300 µs (criterion). ~16× headroom.
-    let budget = Duration::from_millis(5);
+    // mini3, 2026-12-10: max of 5 runs 5042 ns; budget 3x that
+    let budget = Duration::from_micros(16);
     mailrs_perf_gate::under!("dispatch_request_multi_call", median, budget);
 }
 
@@ -142,7 +141,7 @@ fn build_email_meta_include_all_under_budget() {
         let _ = build_email_meta(&msg, "msg-1", &None);
     });
 
-    // Budget: 100 µs. Observed P95: ~3 µs (criterion). ~30× headroom.
-    let budget = Duration::from_micros(100);
+    // mini3, 2026-12-10: max of 5 runs 4583 ns; budget 3x that
+    let budget = Duration::from_micros(14);
     mailrs_perf_gate::under!("build_email_meta_include_all", median, budget);
 }

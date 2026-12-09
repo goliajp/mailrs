@@ -39,9 +39,8 @@ fn parse_minimal_under_budget() {
     let median = time_median(|| {
         let _ = DkimHeader::parse(header);
     });
-    // Budget: 10 µs (release ~700 ns; dev mode ~5× slower for tag-list
-    // hash map building).
-    let budget = Duration::from_micros(30);
+    // mini3, 2026-12-10: max of 5 runs 500 ns; budget 3x that
+    let budget = Duration::from_nanos(1500);
     mailrs_perf_gate::under!("parse_minimal", median, budget);
 }
 
@@ -54,8 +53,8 @@ fn parse_realistic_under_budget() {
     let median = time_median(|| {
         let _ = DkimHeader::parse(header);
     });
-    // Budget: 20 µs (release ~1.5 µs).
-    let budget = Duration::from_micros(20);
+    // mini3, 2026-12-10: max of 5 runs 584 ns; budget 3x that
+    let budget = Duration::from_nanos(1800);
     mailrs_perf_gate::under!("parse_realistic", median, budget);
 }
 
@@ -65,8 +64,8 @@ fn canonicalize_body_simple_under_budget() {
     let median = time_median(|| {
         let _ = canonicalize_body(body, Canon::Simple, None);
     });
-    // Budget: 5 µs (release ~70 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 208 ns; budget 3x that
+    let budget = Duration::from_nanos(630);
     mailrs_perf_gate::under!("canon_body/simple", median, budget);
 }
 
@@ -76,8 +75,8 @@ fn canonicalize_body_relaxed_under_budget() {
     let median = time_median(|| {
         let _ = canonicalize_body(body, Canon::Relaxed, None);
     });
-    // Budget: 5 µs (release ~140 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 292 ns; budget 3x that
+    let budget = Duration::from_nanos(880);
     mailrs_perf_gate::under!("canon_body/relaxed", median, budget);
 }
 
@@ -86,7 +85,7 @@ fn canonicalize_header_relaxed_under_budget() {
     let median = time_median(|| {
         let _ = canonicalize_header("From", " alice@example.com", Canon::Relaxed);
     });
-    // Budget: 5 µs (release ~85 ns).
-    let budget = Duration::from_micros(5);
+    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
+    let budget = Duration::from_nanos(1200);
     mailrs_perf_gate::under!("canon_header/relaxed", median, budget);
 }
