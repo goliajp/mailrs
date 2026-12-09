@@ -86,7 +86,7 @@ fn record_payment_accounts(net: Option<&mut kevy_client::Connection>, addr: &str
     if a.is_own {
         return;
     }
-    let keys = mailrs_inbound::body::payment_ids(&a.parsed, "").account_keys;
+    let keys = mailrs_inbound::body::payment_ids(&a.parsed, "").history_keys();
     if keys.is_empty() {
         return;
     }

@@ -113,7 +113,7 @@ pub fn stored_facts<'a>(
                 hist.as_mut(),
                 user,
                 &msg.from,
-                msg.account_keys(),
+                msg.payment(),
                 at,
             ),
             ..relation::relation(hist.as_mut(), user, &msg.from, &msg.reply_to, counted)

@@ -208,7 +208,7 @@ pub async fn novelty_async(
 }
 
 /// `user`'s history with the sender of `from`, before this message is
-/// counted, and whether the payment accounts `account_keys` it carries
+/// counted, and whether the payment accounts in `payment` it carries
 /// change the ones that sender gave before. Without a store, nothing is
 /// known: all false.
 pub async fn relation_async(
@@ -216,7 +216,7 @@ pub async fn relation_async(
     user: &str,
     from: &str,
     reply_to: &str,
-    account_keys: Vec<String>,
+    payment: mailrs_fraud::payment::PaymentIds,
 ) -> mailrs_fraud::relation::Relation {
     let Some(client) = client else {
         return Default::default();
@@ -242,7 +242,7 @@ pub async fn relation_async(
                         Some(c),
                         &user,
                         &from,
-                        &account_keys,
+                        &payment,
                         now,
                     ),
                     ..relation

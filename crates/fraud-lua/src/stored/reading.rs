@@ -172,10 +172,10 @@ impl Reading {
         }
     }
 
-    /// The keys of the payment accounts in the message's text and its
-    /// attachments' text, for the per-sender account history.
-    pub fn account_keys(&self) -> &[String] {
-        &self.payment.account_keys
+    /// The payment accounts in the message's text and its attachments'
+    /// text, for the per-sender account history.
+    pub fn payment(&self) -> &mailrs_fraud::payment::PaymentIds {
+        &self.payment
     }
 
     /// The facts, with the three that come from the history store.

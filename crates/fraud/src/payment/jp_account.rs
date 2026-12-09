@@ -36,6 +36,14 @@
 use super::account_key;
 use super::banks::{BankList, fold_width, normalize};
 
+mod holder;
+mod scan;
+
+use scan::{
+    digit_runs, digits_at, ends_at, is_name_char, name_char_at, nearest, occurrences,
+    skip_separators, standalone, starts, window,
+};
+
 /// Accounts one text yields, at most.
 pub const MAX_ACCOUNTS: usize = 4;
 /// Lines before the number's line the other parts may be on.
@@ -58,6 +66,9 @@ pub struct JpAccount {
     pub masked: String,
     /// The hash of the account's identity, for the per-sender history.
     pub key: String,
+    /// The hash of the bank and the account holder, when a holder is
+    /// written: numbers a sender rotates under one payee share it.
+    pub owner: Option<String>,
 }
 
 const BANK_SUFFIXES: [&str; 9] = [
@@ -148,10 +159,13 @@ fn domestic(chars: &[char], at: usize, banks: &BankList) -> Option<JpAccount> {
     // would be, so a bank added to the list keeps its accounts' keys
     let canonical = banks.canonical(&bank);
     let name = canonical.clone().unwrap_or_else(|| normalize(&bank));
+    let owner =
+        holder::find(chars, at, at + 7).map(|h| account_key(&format!("jpowner:{name}:{h}")));
     Some(JpAccount {
         verified: canonical.is_some(),
         key: account_key(&format!("jp:{name}:{number}")),
         masked: format!("{bank} {branch} {kind} ****{}", &number[4..]),
+        owner,
     })
 }
 
@@ -190,36 +204,11 @@ fn yucho(chars: &[char], banks: &BankList) -> Vec<JpAccount> {
             verified: banks.canonical("ゆうちょ").is_some(),
             masked: format!("ゆうちょ銀行 記号{kigou} ****{shown}"),
             key: account_key(&identity),
+            owner: holder::find(chars, p, after)
+                .map(|h| account_key(&format!("jpowner:ゆうちょ:{h}"))),
         });
     }
     out
-}
-
-/// The span the parts of an account at `start..end` may be found in.
-fn window(chars: &[char], start: usize, end: usize) -> (usize, usize) {
-    let mut lo = start;
-    let mut lines = 0;
-    while lo > 0 && start - lo < CHARS_BEFORE {
-        if chars[lo - 1] == '\n' {
-            if lines == LINES_BEFORE {
-                break;
-            }
-            lines += 1;
-        }
-        lo -= 1;
-    }
-    let mut hi = end;
-    let mut lines = 0;
-    while hi < chars.len() && hi - end < CHARS_AFTER {
-        if chars[hi] == '\n' {
-            if lines == LINES_AFTER {
-                break;
-            }
-            lines += 1;
-        }
-        hi += 1;
-    }
-    (lo, hi)
 }
 
 fn account_types(chars: &[char], lo: usize, hi: usize) -> Vec<(usize, String)> {
@@ -356,84 +345,6 @@ fn run_forward(chars: &[char], start: usize, hi: usize) -> usize {
         }
     }
     e
-}
-
-fn is_name_char(c: char) -> bool {
-    matches!(c,
-        '\u{3040}'..='\u{30FF}' | '\u{4E00}'..='\u{9FFF}' | '\u{3005}' | '\u{FF66}'..='\u{FF9F}'
-        | 'A'..='Z' | 'a'..='z' | '&')
-}
-
-fn name_char_at(chars: &[char], i: usize) -> bool {
-    chars.get(i).is_some_and(|&c| is_name_char(c))
-}
-
-fn nearest(found: Vec<(usize, String)>, at: usize) -> Option<String> {
-    found
-        .into_iter()
-        .min_by_key(|(p, _)| p.abs_diff(at))
-        .map(|(_, s)| s)
-}
-
-fn skip_separators(chars: &[char], mut i: usize, hi: usize) -> usize {
-    while i < hi && SEPARATORS.contains(chars[i]) {
-        i += 1;
-    }
-    i
-}
-
-/// The digits starting at `i`, when their count is in `len` and no digit
-/// follows.
-fn digits_at(chars: &[char], i: usize, len: std::ops::RangeInclusive<usize>) -> Option<String> {
-    let n = chars
-        .get(i..)?
-        .iter()
-        .take_while(|c| c.is_ascii_digit())
-        .count();
-    len.contains(&n).then(|| chars[i..i + n].iter().collect())
-}
-
-/// Every run of ASCII digits, as `(start, len)`.
-fn digit_runs(chars: &[char]) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let n = chars[i..].iter().take_while(|c| c.is_ascii_digit()).count();
-        if n > 0 {
-            out.push((i, n));
-        }
-        i += n.max(1);
-    }
-    out
-}
-
-/// A run not part of a phone number, a postcode, a decimal or a grouped
-/// amount.
-fn standalone(chars: &[char], at: usize, len: usize) -> bool {
-    let before = at.checked_sub(1).map(|i| chars[i]);
-    let after = chars.get(at + len).copied();
-    !matches!(before, Some('-' | '〒' | '.' | ',' | '+')) && !matches!(after, Some('-' | '.' | ','))
-}
-
-fn starts(chars: &[char], i: usize, pat: &str) -> bool {
-    let mut rest = chars.get(i..).unwrap_or(&[]).iter();
-    pat.chars().all(|p| rest.next() == Some(&p))
-}
-
-fn ends_at(chars: &[char], end: usize, pat: &str) -> bool {
-    let n = pat.chars().count();
-    end >= n && starts(chars, end - n, pat)
-}
-
-/// Where `pat` starts, wholly inside `lo..hi`.
-fn occurrences<'a>(
-    chars: &'a [char],
-    lo: usize,
-    hi: usize,
-    pat: &'a str,
-) -> impl Iterator<Item = usize> + 'a {
-    let n = pat.chars().count();
-    (lo..hi.saturating_sub(n.saturating_sub(1))).filter(move |&i| starts(chars, i, pat))
 }
 
 #[cfg(test)]

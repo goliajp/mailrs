@@ -10,8 +10,10 @@
 //! Every message of every reader, through the same readings the live
 //! writers use, at each message's own arrival: so a second run writes
 //! nothing (`changed` is 0), and each account names the earliest message
-//! that gave it. Only account keys are recorded, never numbers. The
-//! reader's own mail is not recorded. Bounded, paged, dry by default.
+//! that gave it. Only account and holder keys are recorded, never numbers
+//! or names: run again after holder keys shipped, it adds each written
+//! holder at the earliest message that gave it. The reader's own mail is
+//! not recorded. Bounded, paged, dry by default.
 
 use super::prelude::*;
 use super::thread_cursor::{After, next, threads_after, users_from};
@@ -166,7 +168,7 @@ fn one(
         &parsed,
         &mailrs_inbound::body::attachment_text_for_rules(&texts),
     )
-    .account_keys;
+    .history_keys();
     if keys.is_empty() {
         return Ok(());
     }

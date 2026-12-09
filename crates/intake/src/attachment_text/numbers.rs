@@ -20,7 +20,7 @@ pub(super) async fn record<S: AttachmentTextStore>(
         .into_iter()
         .take(mailrs_fraud::callback::MAX_NUMBERS)
         .collect();
-    let accounts = mailrs_fraud::payment::find(&text).account_keys;
+    let accounts = mailrs_fraud::payment::find(&text).history_keys();
     if numbers.is_empty() && accounts.is_empty() {
         return;
     }

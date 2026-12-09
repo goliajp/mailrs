@@ -333,7 +333,7 @@ async fn correspondents_are_whom_the_user_wrote_to_on_both_paths() {
             me,
             from,
             REPLY_TO,
-            Vec::new(),
+            Default::default(),
         )
         .await;
         assert_eq!(live.from_correspondent, wrote_to, "{from}");
@@ -382,7 +382,10 @@ async fn an_account_the_sender_never_gave_reads_as_a_change_on_the_receive_path(
             me,
             from,
             "",
-            keys.clone(),
+            mailrs_fraud::payment::PaymentIds {
+                account_keys: keys.clone(),
+                ..Default::default()
+            },
         )
         .await;
         assert_eq!(live.account_changed, changed, "{keys:?}");

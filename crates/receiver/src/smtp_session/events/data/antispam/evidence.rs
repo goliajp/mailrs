@@ -180,7 +180,7 @@ impl Evidence {
             &receive_ctx.recipient,
             &decoded_from,
             &reply_to,
-            payment.account_keys.clone(),
+            payment.clone(),
         )
         .await;
         let link_hosts = mailrs_inbound::scan_input::link_hosts(&parsed);

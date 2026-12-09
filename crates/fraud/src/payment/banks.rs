@@ -139,7 +139,7 @@ const HALF_KANA: &str = "・ヲァィゥェォャュョッーアイウエオカ�
 
 /// Half-width katakana as full-width, a following voiced or semi-voiced
 /// mark joined to the letter before it (dropped where it cannot join).
-fn fold_kana(s: &str) -> String {
+pub(super) fn fold_kana(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
