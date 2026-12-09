@@ -52,8 +52,8 @@ fn parse_response_long_ehlo_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(parse_response(black_box(LONG_EHLO)));
     });
-    // mini3, 2026-12-10: max of 5 runs 167 ns; budget 3x that
-    let budget = Duration::from_nanos(510);
+    // mini3, 2026-12-10: max of 5 runs 108 ns; budget 3x that
+    let budget = Duration::from_nanos(330);
     mailrs_perf_gate::under!("parse_response(LONG_EHLO)", median, budget);
 }
 
@@ -66,8 +66,8 @@ fn dot_stuff_body_with_dots_under_budget() {
     let median = time_median_per_call(10, || {
         let _ = black_box(dot_stuff(black_box(body_with_dots.as_bytes())));
     });
-    // mini3, 2026-12-10: max of 5 runs 1292 ns; budget 3x that
-    let budget = Duration::from_nanos(3900);
+    // mini3, 2026-12-10: max of 5 runs 1237 ns; budget 3x that
+    let budget = Duration::from_nanos(3800);
     mailrs_perf_gate::under!("dot_stuff(with dots)", median, budget);
 }
 
@@ -82,7 +82,7 @@ fn sort_mx_records_n20_under_budget() {
     let median = time_median_per_call(100, || {
         sort_mx_records(black_box(&mut records));
     });
-    // mini3, 2026-12-10: max of 5 runs 10 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 37 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("sort_mx_records(n=20)", median, budget);
 }

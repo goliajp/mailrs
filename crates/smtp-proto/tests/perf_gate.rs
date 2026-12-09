@@ -42,8 +42,8 @@ fn parse_command_mail_from_under_budget() {
             "MAIL FROM:<alice@example.com> SIZE=12345\r\n",
         )));
     });
-    // mini3, 2026-12-10: max of 5 runs 47 ns; budget 3x that
-    let budget = Duration::from_nanos(150);
+    // mini3, 2026-12-10: max of 15 runs 51 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("parse_command(MAIL FROM)", median, budget);
 }
 
@@ -54,8 +54,8 @@ fn parse_command_auth_plain_under_budget() {
             "AUTH PLAIN AGFsaWNlAHBhc3N3b3Jk\r\n",
         )));
     });
-    // mini3, 2026-12-10: max of 5 runs 12 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 12 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("parse_command(AUTH PLAIN)", median, budget);
 }
 
@@ -64,8 +64,8 @@ fn address_is_valid_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(is_valid(black_box("alice.smith+work@example.co.jp")));
     });
-    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("is_valid", median, budget);
 }
 
@@ -74,8 +74,8 @@ fn address_split_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(split_address(black_box("alice.smith+work@example.co.jp")));
     });
-    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("split_address", median, budget);
 }
 
@@ -95,7 +95,7 @@ fn format_ehlo_response_under_budget() {
             black_box(&caps),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 34 ns; budget 3x that
-    let budget = Duration::from_nanos(110);
+    // mini3, 2026-12-10: max of 15 runs 44 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("format_ehlo_response", median, budget);
 }

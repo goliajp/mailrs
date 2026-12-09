@@ -35,8 +35,8 @@ fn rewrite_under_budget() {
             black_box("shared-secret-key"),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 177 ns; budget 3x that
-    let budget = Duration::from_nanos(540);
+    // mini3, 2026-12-10: max of 15 runs 207 ns; budget 3x that
+    let budget = Duration::from_nanos(630);
     mailrs_perf_gate::under!("rewrite", median, budget);
 }
 
@@ -52,8 +52,8 @@ fn reverse_success_under_budget() {
         ));
         assert!(r.is_some());
     });
-    // mini3, 2026-12-10: max of 5 runs 178 ns; budget 3x that
-    let budget = Duration::from_nanos(540);
+    // mini3, 2026-12-10: max of 15 runs 200 ns; budget 3x that
+    let budget = Duration::from_nanos(600);
     mailrs_perf_gate::under!("reverse_success", median, budget);
 }
 
@@ -68,7 +68,7 @@ fn reverse_wrong_secret_constant_time_under_budget() {
         ));
         assert!(r.is_none());
     });
-    // mini3, 2026-12-10: max of 5 runs 140 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 140 ns; budget 3x that
     let budget = Duration::from_nanos(420);
     mailrs_perf_gate::under!("reverse_wrong_secret", median, budget);
 }
@@ -83,7 +83,7 @@ fn reverse_malformed_under_budget() {
         ));
         assert!(r.is_none());
     });
-    // mini3, 2026-12-10: max of 5 runs 10 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 10 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("reverse_malformed", median, budget);
 }

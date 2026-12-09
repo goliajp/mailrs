@@ -59,8 +59,8 @@ fn principal_propfind_under_budget() {
         let _ = black_box(principal_propfind(black_box(EXAMPLE_USER), black_box("")));
     });
 
-    // mini3, 2026-12-10: max of 5 runs 1125 ns; budget 3x that
-    let budget = Duration::from_nanos(3400);
+    // mini3, 2026-12-10: max of 5 runs 1216 ns; budget 3x that
+    let budget = Duration::from_nanos(3700);
     mailrs_perf_gate::under!("principal_propfind", median, budget);
 }
 
@@ -83,7 +83,7 @@ async fn calendar_propfind_depth_1_50_events_under_budget() {
     })
     .await;
 
-    // mini3, 2026-12-10: max of 5 runs 23.2 µs; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 23.2 µs; budget 3x that
     let budget = Duration::from_micros(70);
     mailrs_perf_gate::under!("calendar_propfind_depth_1 (50 events)", median, budget);
 }
@@ -116,7 +116,7 @@ async fn calendar_report_multiget_50_under_budget() {
 
     // multiget builds the full multistatus body, the largest typical payload
     // in CalDAV traffic.
-    // mini3, 2026-12-10: max of 5 runs 35.1 µs; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 35.1 µs; budget 3x that
     let budget = Duration::from_micros(110);
     mailrs_perf_gate::under!("calendar_report_multiget (50 events)", median, budget);
 }

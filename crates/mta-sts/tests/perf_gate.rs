@@ -27,7 +27,7 @@ fn parse_sts_record_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(StsRecord::parse(std::hint::black_box(txt)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 70 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 70 ns; budget 3x that
     let b = Duration::from_nanos(210);
     mailrs_perf_gate::under!("StsRecord::parse", per, b);
 }
@@ -38,8 +38,8 @@ fn parse_policy_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(Policy::parse(std::hint::black_box(p)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 287 ns; budget 3x that
-    let b = Duration::from_nanos(870);
+    // mini3, 2026-12-10: max of 15 runs 291 ns; budget 3x that
+    let b = Duration::from_nanos(880);
     mailrs_perf_gate::under!("Policy::parse", per, b);
 }
 
@@ -51,8 +51,8 @@ fn mx_matches_under_budget() {
             std::hint::black_box("*.example.com"),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 112 ns; budget 3x that
-    let b = Duration::from_nanos(340);
+    // mini3, 2026-12-10: max of 15 runs 125 ns; budget 3x that
+    let b = Duration::from_nanos(380);
     mailrs_perf_gate::under!("mx_matches wildcard", per, b);
 }
 
@@ -73,7 +73,7 @@ fn enforce_under_budget() {
             std::hint::black_box("primary.mx.example.net"),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 186 ns; budget 3x that
-    let b = Duration::from_nanos(560);
+    // mini3, 2026-12-10: max of 15 runs 209 ns; budget 3x that
+    let b = Duration::from_nanos(630);
     mailrs_perf_gate::under!("enforce 3-mx last-match", per, b);
 }

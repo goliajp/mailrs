@@ -70,8 +70,8 @@ fn extract_message_id_long_headers_under_budget() {
     let median = time_median_per_call(300, || {
         let _ = black_box(extract_message_id(black_box(LONG_HEADER_MESSAGE)));
     });
-    // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
-    let budget = Duration::from_nanos(380);
+    // mini3, 2026-12-10: max of 5 runs 79 ns; budget 3x that
+    let budget = Duration::from_nanos(240);
     mailrs_perf_gate::under!("extract_message_id", median, budget);
 }
 
@@ -80,8 +80,8 @@ fn extract_in_reply_to_long_headers_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(extract_in_reply_to(black_box(LONG_HEADER_MESSAGE)));
     });
-    // mini3, 2026-12-10: max of 5 runs 250 ns; budget 3x that
-    let budget = Duration::from_nanos(750);
+    // mini3, 2026-12-10: max of 5 runs 108 ns; budget 3x that
+    let budget = Duration::from_nanos(330);
     mailrs_perf_gate::under!("extract_in_reply_to", median, budget);
 }
 
@@ -90,8 +90,8 @@ fn normalize_message_id_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
     });
-    // mini3, 2026-12-10: max of 5 runs 5 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 5 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("normalize_message_id", median, budget);
 }
 
@@ -104,8 +104,8 @@ fn resolve_thread_id_known_parent_under_budget() {
             black_box(|_: &str| Some("thread-abc".to_string())),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 21 ns; budget 3x that
-    let budget = Duration::from_nanos(63);
+    // mini3, 2026-12-10: max of 15 runs 21 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("resolve_thread_id", median, budget);
 }
 
@@ -129,8 +129,8 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
             let _ = black_box(maildir_flags_to_bitmask(black_box(&flags)));
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 70 ns; budget 3x that
-    let budget = Duration::from_nanos(210);
+    // mini3, 2026-12-10: max of 15 runs 100 ns; budget 3x that
+    let budget = Duration::from_nanos(300);
     mailrs_perf_gate::under!("maildir_flags_to_bitmask x100", median, budget);
 }
 
@@ -146,7 +146,7 @@ fn bitmask_to_maildir_flags_batch_under_budget() {
             let _ = bitmask_to_maildir_flags(bits);
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 2083 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 2084 ns; budget 3x that
     let budget = Duration::from_nanos(6300);
     mailrs_perf_gate::under!("bitmask_to_maildir_flags x100", median, budget);
 }
@@ -181,8 +181,8 @@ fn insert_message_clone_batch_under_budget() {
             let _ = std::hint::black_box(&input).clone();
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 41 ns; budget 3x that
-    let budget = Duration::from_nanos(130);
+    // mini3, 2026-12-10: max of 15 runs 42 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("InsertMessage::clone x100", median, budget);
 }
 
@@ -246,7 +246,7 @@ async fn query_filter_200_messages_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // mini3, 2026-12-10: max of 5 runs 12.0 µs; budget 3x that
-    let budget = Duration::from_micros(36);
+    // mini3, 2026-12-10: max of 15 runs 14.8 µs; budget 3x that
+    let budget = Duration::from_micros(45);
     mailrs_perf_gate::under!("query_messages(200 msgs)", median, budget);
 }

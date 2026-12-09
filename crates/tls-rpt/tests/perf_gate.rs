@@ -38,7 +38,7 @@ fn parse_record_single_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(TlsRptRecord::parse(std::hint::black_box(r)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 224 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 224 ns; budget 3x that
     let b = Duration::from_nanos(680);
     mailrs_perf_gate::under!("TlsRptRecord::parse single rua", per, b);
 }
@@ -49,8 +49,8 @@ fn parse_record_multi_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(TlsRptRecord::parse(std::hint::black_box(r)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 290 ns; budget 3x that
-    let b = Duration::from_nanos(870);
+    // mini3, 2026-12-10: max of 15 runs 291 ns; budget 3x that
+    let b = Duration::from_nanos(880);
     mailrs_perf_gate::under!("TlsRptRecord::parse 3-rua", per, b);
 }
 
@@ -71,8 +71,8 @@ fn build_100_success_under_budget() {
         }
         let _ = std::hint::black_box(builder.build().unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 2903 ns; budget 3x that
-    let b = Duration::from_nanos(8800);
+    // mini3, 2026-12-10: max of 15 runs 3015 ns; budget 3x that
+    let b = Duration::from_nanos(9100);
     mailrs_perf_gate::under!("ReportBuilder::build 100-success", per, b);
 }
 
@@ -94,7 +94,7 @@ fn serialize_100_success_under_budget() {
     let per = time(1_000, || {
         let _ = std::hint::black_box(serde_json::to_vec(std::hint::black_box(&report)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 334 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 334 ns; budget 3x that
     let b = Duration::from_nanos(1100);
     mailrs_perf_gate::under!("serde_json::to_vec 100-success", per, b);
 }

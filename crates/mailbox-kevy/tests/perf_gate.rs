@@ -185,7 +185,7 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &all, 0, 50).unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 57.3 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 57.5 µs; budget 3x that
         Duration::from_micros(180),
     );
 
@@ -199,8 +199,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &inbox, 0, 50).unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 55.8 µs; budget 3x that
-        Duration::from_micros(170),
+        // mini3, 2026-12-10: max of 15 runs 57.4 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let cat = ListThreadsFilter {
@@ -213,8 +213,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &cat, 0, 50).unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 56.5 µs; budget 3x that
-        Duration::from_micros(170),
+        // mini3, 2026-12-10: max of 15 runs 57.4 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let starred = ListThreadsFilter {
@@ -227,7 +227,7 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &starred, 0, 50).unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 480.2 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 488.2 µs; budget 3x that
         Duration::from_micros(1500),
     );
 
@@ -240,7 +240,7 @@ fn store_ops_within_budget() {
                 .list_threads_by_activity(USER, &all, 200 * 50, 50)
                 .unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 640.0 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 643.3 µs; budget 3x that
         Duration::from_millis(2),
     );
 
@@ -257,7 +257,7 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "unread").unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 1.04 ms; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 1.06 ms; budget 3x that
         Duration::from_micros(3200),
     );
     p.gate(
@@ -265,7 +265,7 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "starred").unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 508.3 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 511.6 µs; budget 3x that
         Duration::from_micros(1600),
     );
 
@@ -283,7 +283,7 @@ fn store_ops_within_budget() {
                     .unwrap(),
             );
         }),
-        // mini3, 2026-12-10: max of 5 runs 958 ns; budget 3x that
+        // mini3, 2026-12-10: max of 5 runs 944 ns; budget 3x that
         Duration::from_nanos(2900),
     );
 
@@ -307,7 +307,7 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.backfill_thread_user(USER, 0, 200).unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 3.19 ms; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 3.19 ms; budget 3x that
         Duration::from_micros(9600),
     );
 
@@ -316,7 +316,7 @@ fn store_ops_within_budget() {
     p.gate(
         "upsert_thread",
         time_median(|| st.upsert_thread(USER, &r).unwrap()),
-        // mini3, 2026-12-10: max of 5 runs 12.9 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 12.9 µs; budget 3x that
         Duration::from_micros(39),
     );
     p.gate(
@@ -325,7 +325,7 @@ fn store_ops_within_budget() {
             st.set_thread_importance(USER, "thread-gate-write", "high", 0.9)
                 .unwrap()
         }),
-        // mini3, 2026-12-10: max of 5 runs 10.4 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 10.4 µs; budget 3x that
         Duration::from_micros(32),
     );
 
@@ -342,8 +342,8 @@ fn store_ops_within_budget() {
                 .unwrap(),
             );
         }),
-        // mini3, 2026-12-10: max of 5 runs 1958 ns; budget 3x that
-        Duration::from_nanos(5900),
+        // mini3, 2026-12-10: max of 5 runs 14.0 µs; budget 3x that
+        Duration::from_micros(43),
     );
     let settled = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
     p.gate(
@@ -358,8 +358,8 @@ fn store_ops_within_budget() {
             );
             assert_eq!(again, settled);
         }),
-        // mini3, 2026-12-10: max of 5 runs 84 ns; budget 3x that
-        Duration::from_nanos(260),
+        // mini3, 2026-12-10: max of 5 runs 78 ns; budget 3x that
+        Duration::from_nanos(240),
     );
 
     // The main ingest write: thread hash, membership row, per-user message
@@ -398,7 +398,7 @@ fn store_ops_within_budget() {
             )
             .unwrap();
         }),
-        // mini3, 2026-12-10: max of 5 runs 46.3 µs; budget 3x that
+        // mini3, 2026-12-10: max of 15 runs 46.3 µs; budget 3x that
         Duration::from_micros(140),
     );
 

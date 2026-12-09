@@ -45,8 +45,8 @@ fn decode_login_under_budget() {
         let mut buf = BytesMut::from(&b"a001 LOGIN user pass\r\n"[..]);
         let _ = black_box(codec.decode(black_box(&mut buf)));
     });
-    // mini3, 2026-12-10: max of 5 runs 83 ns; budget 3x that
-    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_nanos(250));
+    // mini3, 2026-12-10: max of 5 runs 28 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_nanos(200));
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn decode_literal_100k_under_budget() {
         let mut buf = BytesMut::from(payload.as_slice());
         let _ = codec.decode(&mut buf);
     });
-    // mini3, 2026-12-10: max of 5 runs 4167 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 4167 ns; budget 3x that
     mailrs_perf_gate::under!(
         "ImapCodec::decode literal/100k",
         median,

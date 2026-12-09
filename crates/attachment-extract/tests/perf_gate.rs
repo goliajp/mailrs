@@ -37,6 +37,6 @@ fn extraction_method_dispatch_under_budget() {
     let median = time_median_per_call(1000, || {
         let _ = black_box(extraction_method(black_box("text/plain")));
     });
-    // mini3, 2026-12-10: max of 5 runs 41 ns; budget 3x that
-    mailrs_perf_gate::under!("extraction_method", median, Duration::from_nanos(130));
+    // mini3, 2026-12-10: max of 5 runs 7 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("extraction_method", median, Duration::from_nanos(200));
 }

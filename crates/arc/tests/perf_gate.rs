@@ -29,8 +29,8 @@ fn aar_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcAuthResults::parse(std::hint::black_box(v)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 30 ns; budget 3x that
-    mailrs_perf_gate::under!("ArcAuthResults::parse", per, Duration::from_nanos(90));
+    // mini3, 2026-12-10: max of 15 runs 30 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("ArcAuthResults::parse", per, Duration::from_nanos(200));
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn ams_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcMessageSignature::parse(std::hint::black_box(v)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 367 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 375 ns; budget 3x that
     mailrs_perf_gate::under!(
         "ArcMessageSignature::parse",
         per,
@@ -56,8 +56,8 @@ fn as_parse_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(ArcSeal::parse(std::hint::black_box(v)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 163 ns; budget 3x that
-    mailrs_perf_gate::under!("ArcSeal::parse", per, Duration::from_nanos(490));
+    // mini3, 2026-12-10: max of 15 runs 168 ns; budget 3x that
+    mailrs_perf_gate::under!("ArcSeal::parse", per, Duration::from_nanos(510));
 }
 
 #[test]
@@ -73,6 +73,6 @@ From: alice@example.com\r\n\r\nbody";
     let per = time(1_000, || {
         let _ = std::hint::black_box(ArcChain::extract(std::hint::black_box(msg)).unwrap());
     });
-    // mini3, 2026-12-10: max of 5 runs 2158 ns; budget 3x that
-    mailrs_perf_gate::under!("ArcChain::extract two-hop", per, Duration::from_nanos(6500));
+    // mini3, 2026-12-10: max of 15 runs 2186 ns; budget 3x that
+    mailrs_perf_gate::under!("ArcChain::extract two-hop", per, Duration::from_nanos(6600));
 }

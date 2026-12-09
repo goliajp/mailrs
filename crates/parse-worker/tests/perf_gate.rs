@@ -157,13 +157,13 @@ fn the_drains_search_text_through_the_worker_stays_within_budget() {
     );
 }
 
-// mini3, 2026-12-10: max of 5 runs 360.9 µs; budget 3x that
+// mini3, 2026-12-10: max of 15 runs 366.0 µs; budget 3x that
 const BUDGET_SCAN_US: u64 = 1_100;
-// mini3, 2026-12-10: max of 5 runs 45.1 µs; budget 3x that
+// mini3, 2026-12-10: max of 15 runs 45.1 µs; budget 3x that
 const BUDGET_SCAN_OVERHEAD_US: u64 = 140;
-// mini3, 2026-12-10: max of 5 runs 138.1 µs; budget 3x that
-const BUDGET_BODY_US: u64 = 420;
-// mini3, 2026-12-10: max of 5 runs 24.5 µs; budget 3x that
+// mini3, 2026-12-10: max of 15 runs 142.8 µs; budget 3x that
+const BUDGET_BODY_US: u64 = 430;
+// mini3, 2026-12-10: max of 15 runs 24.5 µs; budget 3x that
 const BUDGET_BODY_OVERHEAD_US: u64 = 74;
 // in-process P95 on a quiet studio, the control for the two gates above
 const USUAL_SCAN_IN_PROCESS_US: u64 = 500;

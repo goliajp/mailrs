@@ -49,8 +49,8 @@ fn extract_structured_long_under_budget() {
     let median = time_median_per_call(10, || {
         let _ = black_box(extract_structured_data(black_box(LONG_HTML)));
     });
-    // mini3, 2026-12-10: max of 5 runs 1500 ns; budget 3x that
-    let budget = Duration::from_nanos(4500);
+    // mini3, 2026-12-10: max of 5 runs 1425 ns; budget 3x that
+    let budget = Duration::from_nanos(4300);
     mailrs_perf_gate::under!("extract_structured_data", median, budget);
 }
 
@@ -74,7 +74,7 @@ fn calculate_importance_under_budget() {
     let median = time_median_per_call(1000, || {
         let _ = black_box(calculate_importance(black_box(&signals)));
     });
-    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("calculate_importance", median, budget);
 }

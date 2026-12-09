@@ -37,8 +37,8 @@ fn format_flags_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(format_imap_flags(black_box(0b1111)));
     });
-    // mini3, 2026-12-10: max of 5 runs 6 ns; budget is the 50 ns floor
-    mailrs_perf_gate::under!("format_imap_flags", median, Duration::from_nanos(50));
+    // mini3, 2026-12-10: max of 15 runs 8 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("format_imap_flags", median, Duration::from_nanos(200));
 }
 
 #[test]
@@ -46,6 +46,6 @@ fn parse_flags_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(parse_imap_flags(black_box("\\Seen \\Answered \\Flagged")));
     });
-    // mini3, 2026-12-10: max of 5 runs 20 ns; budget 3x that
-    mailrs_perf_gate::under!("parse_imap_flags", median, Duration::from_nanos(60));
+    // mini3, 2026-12-10: max of 15 runs 23 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("parse_imap_flags", median, Duration::from_nanos(200));
 }

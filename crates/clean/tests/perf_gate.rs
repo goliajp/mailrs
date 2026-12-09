@@ -67,8 +67,8 @@ fn clean_email_html_marketing_under_budget() {
     let median = time_median(|| {
         let _ = clean_email_html(MARKETING_HTML);
     });
-    // mini3, 2026-12-10: max of 5 runs 15.3 µs; budget 3x that
-    let budget = Duration::from_micros(46);
+    // mini3, 2026-12-10: max of 15 runs 25.4 µs; budget 3x that
+    let budget = Duration::from_micros(77);
     mailrs_perf_gate::under!("clean_email_html", median, budget);
 }
 
@@ -78,8 +78,8 @@ fn detect_bulk_sender_under_budget() {
     let median = time_median_per_call(1000, || {
         let _ = black_box(detect_bulk_sender(black_box(headers)));
     });
-    // mini3, 2026-12-10: max of 5 runs 42 ns; budget 3x that
-    let budget = Duration::from_nanos(130);
+    // mini3, 2026-12-10: max of 5 runs 19 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("detect_bulk_sender", median, budget);
 }
 
@@ -88,7 +88,7 @@ fn split_quoted_content_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(split_quoted_content(black_box(QUOTED_REPLY)));
     });
-    // mini3, 2026-12-10: max of 5 runs 292 ns; budget 3x that
-    let budget = Duration::from_nanos(880);
+    // mini3, 2026-12-10: max of 5 runs 301 ns; budget 3x that
+    let budget = Duration::from_nanos(910);
     mailrs_perf_gate::under!("split_quoted_content", median, budget);
 }

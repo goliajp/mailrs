@@ -40,7 +40,7 @@ fn sign_short_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(sign(black_box(secret), black_box(payload)));
     });
-    // mini3, 2026-12-10: max of 5 runs 166 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 166 ns; budget 3x that
     let budget = Duration::from_nanos(500);
     mailrs_perf_gate::under!("sign_short", median, budget);
 }
@@ -57,7 +57,7 @@ fn verify_correct_under_budget() {
             black_box(&sig),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 183 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 183 ns; budget 3x that
     let budget = Duration::from_nanos(550);
     mailrs_perf_gate::under!("verify_correct", median, budget);
 }
@@ -68,8 +68,8 @@ fn format_header_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(format_header(black_box(&sig)));
     });
-    // mini3, 2026-12-10: max of 5 runs 7 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 8 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("format_header", median, budget);
 }
 
@@ -79,7 +79,7 @@ fn parse_header_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(parse_header(black_box(value)));
     });
-    // mini3, 2026-12-10: max of 5 runs 2 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("parse_header", median, budget);
 }

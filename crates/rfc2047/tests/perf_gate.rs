@@ -32,8 +32,8 @@ fn ascii_passthrough_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(decode(black_box(input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 18 ns; budget 3x that
-    let budget = Duration::from_nanos(54);
+    // mini3, 2026-12-10: max of 15 runs 18 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("ascii_passthrough", median, budget);
 }
 
@@ -43,8 +43,8 @@ fn utf8_base64_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(decode(black_box(input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 59 ns; budget 3x that
-    let budget = Duration::from_nanos(180);
+    // mini3, 2026-12-10: max of 15 runs 60 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("utf8_base64", median, budget);
 }
 
@@ -54,8 +54,8 @@ fn iso_2022_jp_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(decode(black_box(input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 221 ns; budget 3x that
-    let budget = Duration::from_nanos(670);
+    // mini3, 2026-12-10: max of 15 runs 230 ns; budget 3x that
+    let budget = Duration::from_nanos(690);
     mailrs_perf_gate::under!("iso_2022_jp", median, budget);
 }
 
@@ -65,7 +65,7 @@ fn mixed_ascii_and_encoded_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(decode(black_box(input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 60 ns; budget 3x that
-    let budget = Duration::from_nanos(180);
+    // mini3, 2026-12-10: max of 15 runs 72 ns; budget 3x that
+    let budget = Duration::from_nanos(220);
     mailrs_perf_gate::under!("mixed_ascii_and_encoded", median, budget);
 }

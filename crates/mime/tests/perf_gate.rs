@@ -64,8 +64,8 @@ fn parse_simple_under_budget() {
     let median = time_median_per_call(1000, || {
         let _ = black_box(parse(black_box(SIMPLE)));
     });
-    // mini3, 2026-12-10: max of 5 runs 42 ns; budget 3x that
-    let budget = Duration::from_nanos(130);
+    // mini3, 2026-12-10: max of 5 runs 30 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
@@ -74,8 +74,8 @@ fn parse_multipart_under_budget() {
     let median = time_median_per_call(30, || {
         let _ = black_box(parse(black_box(MULTIPART)));
     });
-    // mini3, 2026-12-10: max of 5 runs 709 ns; budget 3x that
-    let budget = Duration::from_nanos(2200);
+    // mini3, 2026-12-10: max of 5 runs 480 ns; budget 3x that
+    let budget = Duration::from_nanos(1500);
     mailrs_perf_gate::under!("parse_multipart", median, budget);
 }
 
@@ -85,7 +85,7 @@ fn find_text_calendar_under_budget() {
         let p = black_box(parse(black_box(INVITE)));
         let _ = black_box(p.find_by_content_type(black_box("text/calendar")));
     });
-    // mini3, 2026-12-10: max of 5 runs 875 ns; budget 3x that
-    let budget = Duration::from_nanos(2700);
+    // mini3, 2026-12-10: max of 5 runs 520 ns; budget 3x that
+    let budget = Duration::from_nanos(1600);
     mailrs_perf_gate::under!("find_text_calendar", median, budget);
 }

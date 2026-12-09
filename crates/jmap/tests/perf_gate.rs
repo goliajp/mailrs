@@ -61,8 +61,8 @@ async fn dispatch_mailbox_get_under_budget() {
     })
     .await;
 
-    // mini3, 2026-12-10: max of 5 runs 5791 ns; budget 3x that
-    let budget = Duration::from_micros(18);
+    // mini3, 2026-12-10: max of 15 runs 6292 ns; budget 3x that
+    let budget = Duration::from_micros(19);
     mailrs_perf_gate::under!("dispatch_mailbox_get", median, budget);
 }
 
@@ -79,8 +79,8 @@ async fn dispatch_email_query_under_budget() {
     })
     .await;
 
-    // mini3, 2026-12-10: max of 5 runs 5625 ns; budget 3x that
-    let budget = Duration::from_micros(17);
+    // mini3, 2026-12-10: max of 15 runs 6750 ns; budget 3x that
+    let budget = Duration::from_micros(21);
     mailrs_perf_gate::under!("dispatch_email_query", median, budget);
 }
 
@@ -108,8 +108,8 @@ async fn dispatch_request_multi_call_back_ref_under_budget() {
     })
     .await;
 
-    // mini3, 2026-12-10: max of 5 runs 5042 ns; budget 3x that
-    let budget = Duration::from_micros(16);
+    // mini3, 2026-12-10: max of 15 runs 5334 ns; budget 3x that
+    let budget = Duration::from_micros(17);
     mailrs_perf_gate::under!("dispatch_request_multi_call", median, budget);
 }
 
@@ -141,7 +141,7 @@ fn build_email_meta_include_all_under_budget() {
         let _ = build_email_meta(&msg, "msg-1", &None);
     });
 
-    // mini3, 2026-12-10: max of 5 runs 4583 ns; budget 3x that
-    let budget = Duration::from_micros(14);
+    // mini3, 2026-12-10: max of 15 runs 5250 ns; budget 3x that
+    let budget = Duration::from_micros(16);
     mailrs_perf_gate::under!("build_email_meta_include_all", median, budget);
 }

@@ -80,11 +80,11 @@ fn smtp_envelope_dispatch_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_envelope = elapsed / iterations;
-    // mini3, 2026-12-10: max of 5 runs 459 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 524 ns; budget 3x that
     mailrs_perf_gate::under!(
         "SMTP envelope dispatch",
         per_envelope,
-        Duration::from_nanos(1400)
+        Duration::from_nanos(1600)
     );
 }
 
@@ -110,7 +110,7 @@ fn smtp_session_data_then_maildir_deliver_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_msg = elapsed / iterations;
-    // mini3, 2026-12-10: max of 5 runs 7.22 ms; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 7.24 ms; budget 3x that
     let budget = Duration::from_millis(22);
     mailrs_perf_gate::under!("full SMTP→maildir per-msg", per_msg, budget);
 }
@@ -146,7 +146,7 @@ fn rfc5322_lookup_chain_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_lookup = elapsed / iterations;
-    // mini3, 2026-12-10: max of 5 runs 212 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 212 ns; budget 3x that
     mailrs_perf_gate::under!(
         "rfc5322 lookup chain per-msg",
         per_lookup,
@@ -184,11 +184,11 @@ fn dmarc_evaluate_chain_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_eval = elapsed / iterations;
-    // mini3, 2026-12-10: max of 5 runs 509 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 548 ns; budget 3x that
     mailrs_perf_gate::under!(
         "DMARC eval chain per-msg",
         per_eval,
-        Duration::from_nanos(1600)
+        Duration::from_nanos(1700)
     );
 }
 
@@ -214,7 +214,7 @@ fn smtp_command_parse_recipe_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_envelope = elapsed / iterations;
-    // mini3, 2026-12-10: max of 5 runs 189 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 189 ns; budget 3x that
     mailrs_perf_gate::under!(
         "SMTP command-parse recipe per-envelope",
         per_envelope,

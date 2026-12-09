@@ -38,8 +38,8 @@ fn parse_simple_under_budget() {
     let median = time_median_per_call(300, || {
         let _ = black_box(Record::parse(black_box("v=spf1 ip4:203.0.113.0/24 -all")));
     });
-    // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
-    let budget = Duration::from_nanos(380);
+    // mini3, 2026-12-10: max of 5 runs 31 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
@@ -51,7 +51,7 @@ fn parse_complex_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(Record::parse(black_box(input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 208 ns; budget 3x that
-    let budget = Duration::from_nanos(630);
+    // mini3, 2026-12-10: max of 5 runs 167 ns; budget 3x that
+    let budget = Duration::from_nanos(510);
     mailrs_perf_gate::under!("parse_complex", median, budget);
 }

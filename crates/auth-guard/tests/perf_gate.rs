@@ -38,8 +38,8 @@ fn check_empty_map_under_budget() {
         let r = black_box(guard.check(black_box(ip), black_box("alice"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::Allowed));
     });
-    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
-    let budget = Duration::from_nanos(1200);
+    // mini3, 2026-12-10: max of 5 runs 31 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("check_empty", median, budget);
 }
 
@@ -54,8 +54,8 @@ fn check_locked_out_under_budget() {
         let r = black_box(guard.check(black_box(ip), black_box("bob"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::LockedOut { .. }));
     });
-    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
-    let budget = Duration::from_nanos(1200);
+    // mini3, 2026-12-10: max of 5 runs 37 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("check_locked_out", median, budget);
 }
 
@@ -68,8 +68,8 @@ fn record_failure_repeat_under_budget() {
     let median = time_median_per_call(300, || {
         guard.record_failure(black_box(ip), black_box("carol"), black_box(NOW));
     });
-    // mini3, 2026-12-10: max of 5 runs 125 ns; budget 3x that
-    let budget = Duration::from_nanos(380);
+    // mini3, 2026-12-10: max of 5 runs 28 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("record_failure_repeat", median, budget);
 }
 
@@ -87,7 +87,7 @@ fn cleanup_stale_under_budget_1k_entries() {
         // cleanup with current time (preserves all active records)
         guard.cleanup_stale(black_box(NOW));
     });
-    // mini3, 2026-12-10: max of 5 runs 1667 ns; budget 3x that
-    let budget = Duration::from_nanos(5100);
+    // mini3, 2026-12-10: max of 5 runs 1712 ns; budget 3x that
+    let budget = Duration::from_nanos(5200);
     mailrs_perf_gate::under!("cleanup_stale_1k", median, budget);
 }

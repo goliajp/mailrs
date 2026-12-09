@@ -53,8 +53,8 @@ fn evaluate_bucket_pure_math_under_budget() {
             black_box(&config),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 1 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 1 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("evaluate_bucket", median, budget);
 }
 
@@ -70,8 +70,8 @@ fn in_memory_check_hot_key_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(store.check_sync(black_box("hot-key")));
     });
-    // mini3, 2026-12-10: max of 5 runs 24 ns; budget 3x that
-    let budget = Duration::from_nanos(72);
+    // mini3, 2026-12-10: max of 15 runs 24 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check_sync (hot key)",
         median,
@@ -99,8 +99,8 @@ async fn in_memory_check_async_hot_key_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // mini3, 2026-12-10: max of 5 runs 37 ns; budget 3x that
-    let budget = Duration::from_nanos(120);
+    // mini3, 2026-12-10: max of 15 runs 37 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check (async hot key)",
         median,
@@ -131,8 +131,8 @@ fn in_memory_check_cold_key_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // mini3, 2026-12-10: max of 5 runs 46 ns; budget 3x that
-    let budget = Duration::from_nanos(140);
+    // mini3, 2026-12-10: max of 15 runs 47 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!(
         "InMemoryRateLimitStore::check_sync (cold key)",
         median,

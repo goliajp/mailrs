@@ -92,7 +92,7 @@ fn make_delivery_decision_accept_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 103 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 103 ns; budget 3x that
     let budget = Duration::from_nanos(310);
     mailrs_perf_gate::under!("make_delivery_decision (Accept)", median, budget);
 }
@@ -105,8 +105,8 @@ fn make_delivery_decision_junk_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 978 ns; budget 3x that
-    let budget = Duration::from_micros(3);
+    // mini3, 2026-12-10: max of 15 runs 1007 ns; budget 3x that
+    let budget = Duration::from_nanos(3100);
     mailrs_perf_gate::under!("make_delivery_decision (Junk)", median, budget);
 }
 
@@ -118,8 +118,8 @@ fn make_delivery_decision_dmarc_reject_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(make_delivery_decision(black_box(&input)));
     });
-    // mini3, 2026-12-10: max of 5 runs 100 ns; budget 3x that
-    let budget = Duration::from_nanos(300);
+    // mini3, 2026-12-10: max of 15 runs 105 ns; budget 3x that
+    let budget = Duration::from_nanos(320);
     mailrs_perf_gate::under!("make_delivery_decision (Reject)", median, budget);
 }
 
@@ -135,8 +135,8 @@ fn build_auth_header_under_budget() {
             black_box(None),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 28 ns; budget 3x that
-    let budget = Duration::from_nanos(84);
+    // mini3, 2026-12-10: max of 15 runs 40 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("build_auth_header", median, budget);
 }
 
@@ -152,8 +152,8 @@ fn build_auth_header_with_reason_under_budget() {
             black_box(Some("policy=reject")),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 31 ns; budget 3x that
-    let budget = Duration::from_nanos(93);
+    // mini3, 2026-12-10: max of 15 runs 35 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("build_auth_header (with reason)", median, budget);
 }
 
@@ -187,8 +187,8 @@ fn format_auth_results_header_quadruple_under_budget() {
             black_box(&results),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 225 ns; budget 3x that
-    let budget = Duration::from_nanos(680);
+    // mini3, 2026-12-10: max of 15 runs 304 ns; budget 3x that
+    let budget = Duration::from_nanos(920);
     mailrs_perf_gate::under!("format_auth_results_header", median, budget);
 }
 
@@ -198,8 +198,8 @@ fn receive_context_to_pipeline_input_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(ctx.to_pipeline_input(black_box(5.0)));
     });
-    // mini3, 2026-12-10: max of 5 runs 110 ns; budget 3x that
-    let budget = Duration::from_nanos(330);
+    // mini3, 2026-12-10: max of 15 runs 125 ns; budget 3x that
+    let budget = Duration::from_nanos(380);
     mailrs_perf_gate::under!("ReceiveContext::to_pipeline_input", median, budget);
 }
 
@@ -243,7 +243,7 @@ async fn pipeline_run_dispatch_overhead_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // mini3, 2026-12-10: max of 5 runs 3750 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 3750 ns; budget 3x that
     let budget = Duration::from_micros(12);
     mailrs_perf_gate::under!("Pipeline::run dispatch", median, budget);
 }
@@ -291,8 +291,8 @@ fn offers_the_reader_a_sum_letter_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::offers_the_reader_a_sum(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 15.9 µs; budget 3x that
-    let budget = Duration::from_micros(48);
+    // mini3, 2026-12-10: max of 15 runs 16.3 µs; budget 3x that
+    let budget = Duration::from_micros(49);
     mailrs_perf_gate::under!("offers_the_reader_a_sum (letter)", median, budget);
 }
 
@@ -304,7 +304,7 @@ fn offers_the_reader_a_sum_large_html_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::offers_the_reader_a_sum(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 769.7 µs; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 773.1 µs; budget 3x that
     let budget = Duration::from_micros(2400);
     mailrs_perf_gate::under!("offers_the_reader_a_sum (300 KiB html)", median, budget);
 }
@@ -352,8 +352,8 @@ fn asks_for_the_readers_line_letter_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::asks_for_the_readers_line(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 15.1 µs; budget 3x that
-    let budget = Duration::from_micros(46);
+    // mini3, 2026-12-10: max of 15 runs 19.3 µs; budget 3x that
+    let budget = Duration::from_micros(58);
     mailrs_perf_gate::under!("asks_for_the_readers_line (letter)", median, budget);
 }
 
@@ -365,7 +365,7 @@ fn asks_for_the_readers_line_flood_under_budget() {
     let median = time_median(|| {
         std::hint::black_box(mailrs_inbound::body::asks_for_the_readers_line(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 5.81 ms; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 5.81 ms; budget 3x that
     let budget = Duration::from_millis(18);
     mailrs_perf_gate::under!("asks_for_the_readers_line (300 KiB flood)", median, budget);
 }
@@ -412,8 +412,8 @@ fn link_readers_letter_under_budget() {
         std::hint::black_box(mailrs_inbound::body::shown_links(&parsed));
         std::hint::black_box(mailrs_inbound::body::link_has_kit_placeholder(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 13.2 µs; budget 3x that
-    let budget = Duration::from_micros(40);
+    // mini3, 2026-12-10: max of 15 runs 15.7 µs; budget 3x that
+    let budget = Duration::from_micros(48);
     mailrs_perf_gate::under!("link readers (letter)", median, budget);
 }
 
@@ -426,7 +426,7 @@ fn link_readers_flood_under_budget() {
         std::hint::black_box(mailrs_inbound::body::shown_links(&parsed));
         std::hint::black_box(mailrs_inbound::body::link_has_kit_placeholder(&parsed));
     });
-    // mini3, 2026-12-10: max of 5 runs 4.37 ms; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 4.37 ms; budget 3x that
     let budget = Duration::from_millis(14);
     mailrs_perf_gate::under!("link readers (600 KiB flood)", median, budget);
 }

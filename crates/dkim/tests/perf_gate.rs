@@ -44,8 +44,8 @@ fn parse_minimal_under_budget() {
     let median = time_median_per_call(30, || {
         let _ = black_box(DkimHeader::parse(black_box(header)));
     });
-    // mini3, 2026-12-10: max of 5 runs 500 ns; budget 3x that
-    let budget = Duration::from_nanos(1500);
+    // mini3, 2026-12-10: max of 5 runs 173 ns; budget 3x that
+    let budget = Duration::from_nanos(520);
     mailrs_perf_gate::under!("parse_minimal", median, budget);
 }
 
@@ -58,8 +58,8 @@ fn parse_realistic_under_budget() {
     let median = time_median_per_call(30, || {
         let _ = black_box(DkimHeader::parse(black_box(header)));
     });
-    // mini3, 2026-12-10: max of 5 runs 584 ns; budget 3x that
-    let budget = Duration::from_nanos(1800);
+    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
+    let budget = Duration::from_nanos(1200);
     mailrs_perf_gate::under!("parse_realistic", median, budget);
 }
 
@@ -73,8 +73,8 @@ fn canonicalize_body_simple_under_budget() {
             black_box(None),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 208 ns; budget 3x that
-    let budget = Duration::from_nanos(630);
+    // mini3, 2026-12-10: max of 5 runs 76 ns; budget 3x that
+    let budget = Duration::from_nanos(230);
     mailrs_perf_gate::under!("canon_body/simple", median, budget);
 }
 
@@ -88,8 +88,8 @@ fn canonicalize_body_relaxed_under_budget() {
             black_box(None),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 292 ns; budget 3x that
-    let budget = Duration::from_nanos(880);
+    // mini3, 2026-12-10: max of 5 runs 72 ns; budget 3x that
+    let budget = Duration::from_nanos(220);
     mailrs_perf_gate::under!("canon_body/relaxed", median, budget);
 }
 
@@ -102,7 +102,7 @@ fn canonicalize_header_relaxed_under_budget() {
             black_box(Canon::Relaxed),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
-    let budget = Duration::from_nanos(1200);
+    // mini3, 2026-12-10: max of 5 runs 83 ns; budget 3x that
+    let budget = Duration::from_nanos(250);
     mailrs_perf_gate::under!("canon_header/relaxed", median, budget);
 }

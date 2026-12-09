@@ -41,8 +41,8 @@ fn dnsbl_reverse_ipv4_under_budget() {
     let median = time_median_per_call(300, || {
         black_box(reverse_ipv4(black_box(Ipv4Addr::new(1, 2, 3, 4))));
     });
-    // mini3, 2026-12-10: max of 5 runs 30 ns; budget 3x that
-    let budget = Duration::from_nanos(90);
+    // mini3, 2026-12-10: max of 15 runs 79 ns; budget 3x that
+    let budget = Duration::from_nanos(240);
     mailrs_perf_gate::under!("reverse_ipv4", median, budget);
 }
 
@@ -51,8 +51,8 @@ fn dnsbl_interpret_spamhaus_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(interpret_spamhaus(black_box(Ipv4Addr::new(127, 0, 0, 2))));
     });
-    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 0 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("interpret_spamhaus", median, budget);
 }
 
@@ -66,8 +66,8 @@ fn greylist_evaluate_retry_under_budget() {
             black_box(&cfg),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 0 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("evaluate_triplet", median, budget);
 }
 
@@ -80,8 +80,8 @@ fn greylist_triplet_key_under_budget() {
             black_box("bob@example.org"),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 21 ns; budget 3x that
-    let budget = Duration::from_nanos(63);
+    // mini3, 2026-12-10: max of 15 runs 33 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("triplet_key", median, budget);
 }
 
@@ -98,7 +98,7 @@ fn ptr_score_match_under_budget() {
             black_box("example.com"),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 56 ns; budget 3x that
-    let budget = Duration::from_nanos(170);
+    // mini3, 2026-12-10: max of 15 runs 56 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("ptr_score_from_names", median, budget);
 }

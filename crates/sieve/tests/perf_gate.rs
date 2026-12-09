@@ -39,8 +39,8 @@ fn compile_sieve_under_budget() {
     let median = time_median_per_call(10, || {
         let _ = black_box(compile_sieve(black_box(SCRIPT)));
     });
-    // mini3, 2026-12-10: max of 5 runs 1583 ns; budget 3x that
-    mailrs_perf_gate::under!("compile_sieve", median, Duration::from_nanos(4800));
+    // mini3, 2026-12-10: max of 5 runs 1200 ns; budget 3x that
+    mailrs_perf_gate::under!("compile_sieve", median, Duration::from_nanos(3600));
 }
 
 #[test]
@@ -49,6 +49,6 @@ fn evaluate_sieve_under_budget() {
     let median = time_median_per_call(10, || {
         let _ = black_box(evaluate_sieve(black_box(&compiled), black_box(MSG)));
     });
-    // mini3, 2026-12-10: max of 5 runs 1541 ns; budget 3x that
-    mailrs_perf_gate::under!("evaluate_sieve", median, Duration::from_nanos(4700));
+    // mini3, 2026-12-10: max of 5 runs 1170 ns; budget 3x that
+    mailrs_perf_gate::under!("evaluate_sieve", median, Duration::from_nanos(3600));
 }

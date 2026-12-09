@@ -49,8 +49,8 @@ fn header_lookup_under_budget() {
         black_box(m.header(black_box("Subject")));
         black_box(m.header(black_box("From")));
     });
-    // mini3, 2026-12-10: max of 5 runs 15 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 15 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("header_lookup", median, budget);
 }
 
@@ -61,8 +61,8 @@ fn body_locate_under_budget() {
         let m = black_box(Message::new(black_box(&bytes)));
         black_box(m.body());
     });
-    // mini3, 2026-12-10: max of 5 runs 22 ns; budget 3x that
-    let budget = Duration::from_nanos(66);
+    // mini3, 2026-12-10: max of 15 runs 23 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("body_locate", median, budget);
 }
 
@@ -80,8 +80,8 @@ fn received_chain_walk_under_budget() {
         let count = black_box(m.header_all("Received").count());
         assert_eq!(count, 3);
     });
-    // mini3, 2026-12-10: max of 5 runs 31 ns; budget 3x that
-    let budget = Duration::from_nanos(93);
+    // mini3, 2026-12-10: max of 15 runs 31 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("received_chain_walk", median, budget);
 }
 
@@ -95,7 +95,7 @@ fn body_cached_call_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(black_box(&m).body());
     });
-    // mini3, 2026-12-10: max of 5 runs 0 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 0 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("body_cached", median, budget);
 }

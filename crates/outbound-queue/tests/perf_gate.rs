@@ -53,8 +53,8 @@ fn retry_delay_full_sequence_under_budget() {
             let _ = black_box(retry_delay_secs(black_box(attempt)));
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 12 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 12 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("retry_delay_secs(0..10)", median, budget);
 }
 
@@ -65,8 +65,8 @@ fn should_bounce_full_sequence_under_budget() {
             let _ = black_box(should_bounce(black_box(attempt), black_box(5)));
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 3 ns; budget is the 50 ns floor
-    let budget = Duration::from_nanos(50);
+    // mini3, 2026-12-10: max of 15 runs 3 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("should_bounce(0..10, 5)", median, budget);
 }
 
@@ -91,7 +91,7 @@ fn mx_matches_policy_exact_x100_under_budget() {
             let _ = mx_matches_policy("mail.example.com", &policy);
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 4709 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 4709 ns; budget 3x that
     let budget = Duration::from_micros(15);
     mailrs_perf_gate::under!("mx_matches_policy (exact x100)", median, budget);
 }
@@ -115,8 +115,8 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
             black_box(&policy),
         ));
     });
-    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
-    let budget = Duration::from_nanos(1200);
+    // mini3, 2026-12-10: max of 5 runs 63 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
     mailrs_perf_gate::under!("mx_matches_policy (wildcard x5)", median, budget);
 }
 
@@ -138,8 +138,8 @@ fn is_hard_bounce_x100_under_budget() {
             )));
         }
     });
-    // mini3, 2026-12-10: max of 5 runs 115 ns; budget 3x that
-    let budget = Duration::from_nanos(350);
+    // mini3, 2026-12-10: max of 15 runs 131 ns; budget 3x that
+    let budget = Duration::from_nanos(400);
     mailrs_perf_gate::under!("is_hard_bounce x100", median, budget);
 }
 
@@ -161,7 +161,7 @@ fn format_dsn_under_budget() {
             Some("original-msg-abc@example.com"),
         );
     });
-    // mini3, 2026-12-10: max of 5 runs 6292 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 6292 ns; budget 3x that
     let budget = Duration::from_micros(19);
     mailrs_perf_gate::under!("format_dsn", median, budget);
 }

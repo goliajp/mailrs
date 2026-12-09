@@ -53,8 +53,8 @@ fn parse_command_complex_uid_search_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(parse_command(black_box(cmd)));
     });
-    // mini3, 2026-12-10: max of 5 runs 208 ns; budget 3x that
-    let budget = Duration::from_nanos(630);
+    // mini3, 2026-12-10: max of 5 runs 177 ns; budget 3x that
+    let budget = Duration::from_nanos(540);
     mailrs_perf_gate::under!("parse_command(complex UID SEARCH)", median, budget);
 }
 
@@ -64,8 +64,8 @@ fn sequence_set_expand_to_uids_under_budget() {
     let median = time_median(|| {
         let _ = sequence_set_to_uids(&set, 10_000);
     });
-    // mini3, 2026-12-10: max of 5 runs 2916 ns; budget 3x that
-    let budget = Duration::from_nanos(8800);
+    // mini3, 2026-12-10: max of 15 runs 3292 ns; budget 3x that
+    let budget = Duration::from_nanos(9900);
     mailrs_perf_gate::under!("sequence_set_to_uids", median, budget);
 }
 
@@ -83,7 +83,7 @@ fn format_fetch_4_items_under_budget() {
     let median = time_median_per_call(100, || {
         let _ = black_box(format_fetch(black_box(1), black_box(&items)));
     });
-    // mini3, 2026-12-10: max of 5 runs 375 ns; budget 3x that
-    let budget = Duration::from_nanos(1200);
+    // mini3, 2026-12-10: max of 5 runs 265 ns; budget 3x that
+    let budget = Duration::from_nanos(800);
     mailrs_perf_gate::under!("format_fetch", median, budget);
 }

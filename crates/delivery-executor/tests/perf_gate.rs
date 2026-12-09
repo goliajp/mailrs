@@ -26,10 +26,10 @@ async fn spawn_under_budget() {
     let start = Instant::now();
     let _ex = DeliveryExecutor::spawn();
     let elapsed = start.elapsed();
-    // mini3, 2026-12-10: max of 5 runs 1041 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 1083 ns; budget 3x that
     mailrs_perf_gate::under!(
         "DeliveryExecutor::spawn",
         elapsed,
-        Duration::from_nanos(3200)
+        Duration::from_nanos(3300)
     );
 }

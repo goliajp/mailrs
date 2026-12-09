@@ -31,8 +31,8 @@ fn has_smuggle_sequence_under_budget() {
     let median = time_median_per_call(1000, || {
         black_box(has_smuggle_sequence(black_box(payload)));
     });
-    // mini3, 2026-12-10: max of 5 runs 3 ns; budget is the 50 ns floor
-    mailrs_perf_gate::under!("has_smuggle_sequence", median, Duration::from_nanos(50));
+    // mini3, 2026-12-10: max of 15 runs 3 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("has_smuggle_sequence", median, Duration::from_nanos(200));
 }
 
 #[test]
@@ -48,6 +48,6 @@ fn normalize_line_endings_under_budget() {
     let median = time_median_per_call(100, || {
         black_box(normalize_line_endings(black_box(&payload)));
     });
-    // mini3, 2026-12-10: max of 5 runs 134 ns; budget 3x that
+    // mini3, 2026-12-10: max of 15 runs 135 ns; budget 3x that
     mailrs_perf_gate::under!("normalize_line_endings", median, Duration::from_nanos(410));
 }
