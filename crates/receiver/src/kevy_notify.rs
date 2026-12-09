@@ -227,25 +227,31 @@ mod tests {
             "subscriber-origin".into(),
             sub_bus.clone(),
         );
-        // give the bridge a moment to SUBSCRIBE before we publish.
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
         // publisher side: a different origin.
         let client = Arc::new(KevyNetClient::new(url));
         let publisher = KevyEventPublisher::new(client, channel, "publisher-origin".into());
-        publisher.publish(&SmtpEvent::NewMessage {
+        let event = SmtpEvent::NewMessage {
             user: "u".into(),
             thread_id: "t".into(),
             sender: "s".into(),
             subject: "hi".into(),
             snippet: "sn".into(),
-        });
+        };
 
-        // the subscriber bus should re-emit it locally.
-        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
-            .await
-            .expect("bridge should deliver within timeout")
-            .expect("recv ok");
+        // pub/sub drops what is published before the bridge has subscribed,
+        // and when that happens is up to the scheduler, so publish until the
+        // subscriber bus re-emits it locally
+        let got = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                publisher.publish(&event);
+                if let Ok(got) = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await {
+                    break got;
+                }
+            }
+        })
+        .await
+        .expect("bridge should deliver within timeout")
+        .expect("recv ok");
         assert!(matches!(got.event, SmtpEvent::NewMessage { .. }));
     }
 
@@ -315,17 +321,22 @@ mod tests {
                 let _ = tx.send((chan, payload));
             }
         });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
         let counters = crate::stats::ReceiverCounters::default();
         counters.on_connect();
         counters.on_message();
         let client = Arc::new(KevyNetClient::new(url));
-        publish_stats(&client, &counters.snapshot());
 
-        let (chan, payload) = rx
-            .recv_timeout(Duration::from_secs(3))
-            .expect("stats should reach the channel");
+        // published before the subscriber thread has subscribed is dropped,
+        // so publish until it arrives
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let (chan, payload) = loop {
+            publish_stats(&client, &counters.snapshot());
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(got) => break got,
+                Err(_) if std::time::Instant::now() < deadline => continue,
+                Err(e) => panic!("stats should reach the channel: {e:?}"),
+            }
+        };
         assert_eq!(chan, STATS_CHANNEL);
         let stats: crate::stats::ReceiverStats = serde_json::from_slice(&payload).unwrap();
         assert_eq!(stats.total_connections, 1);
@@ -347,20 +358,50 @@ mod tests {
             origin.clone(),
             bus.clone(),
         );
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        // publish with the SAME origin the bridge runs under → skipped.
         let client = Arc::new(KevyNetClient::new(url));
-        let publisher = KevyEventPublisher::new(client, channel, origin);
-        publisher.publish(&SmtpEvent::InviteReceived {
+        let own = KevyEventPublisher::new(client.clone(), channel.clone(), origin);
+        let other = KevyEventPublisher::new(client, channel, "other-origin".into());
+        let marker = |n: i64| SmtpEvent::InviteReceived {
+            user: "u".into(),
+            message_id: n,
+            method: "REQUEST".into(),
+            uid: "other".into(),
+        };
+
+        // an event from another origin arriving shows the bridge has
+        // subscribed; before that, a skipped event and a dropped one look alike
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                other.publish(&marker(0));
+                if tokio::time::timeout(Duration::from_millis(100), rx.recv())
+                    .await
+                    .is_ok()
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("bridge never subscribed");
+        while rx.try_recv().is_ok() {}
+
+        // the SAME origin the bridge runs under is skipped, so the next
+        // thing re-emitted is the marker published after it
+        own.publish(&SmtpEvent::InviteReceived {
             user: "u".into(),
             message_id: 1,
             method: "REQUEST".into(),
-            uid: "x".into(),
+            uid: "own".into(),
         });
-
-        // nothing should arrive (own-origin skipped).
-        let res = tokio::time::timeout(Duration::from_millis(700), rx.recv()).await;
-        assert!(res.is_err(), "own-origin event must not be re-emitted");
+        other.publish(&marker(2));
+        let got = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("marker should arrive")
+            .expect("recv ok");
+        assert!(
+            matches!(got.event, SmtpEvent::InviteReceived { message_id: 2, .. }),
+            "own-origin event must not be re-emitted, got {:?}",
+            got.event
+        );
     }
 }
