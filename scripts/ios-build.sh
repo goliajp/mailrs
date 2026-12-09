@@ -7,6 +7,10 @@
 #   ./scripts/ios-build.sh device       # build signed, install and launch on a
 #                                       # paired iPhone (skips the simulator suite)
 #
+# The simulator suite runs on a GUI runner, not on the workstation:
+#   RUNNER_KIND=gui RUNNER_PLATFORM=macos-arm64 RUNNER_NAME=mailrs-ios-test \
+#     ./scripts/runner-run.sh ./scripts/ios-build.sh [test <TestClass>...]
+#
 # The simulator is a named device, not "whatever is booted": a shared
 # simulator accumulates other projects' state, and a login screen that
 # behaves differently because some other app left a cookie is not a
@@ -94,6 +98,7 @@ fi
 ../scripts/test-ios-push-entitlement.sh
 
 . ../scripts/mobile-stub-lock.sh
+. ../scripts/runner-lock.sh
 if [ "${1:-}" != "self-host" ]; then
     mobile_stub_lock claim
     trap 'mobile_stub_lock release' EXIT
@@ -148,8 +153,11 @@ trap 'exit 143' TERM
 if [ "${1:-}" = "self-host" ]; then
     boot_simulator
     xcrun simctl keychain "$UDID" add-root-cert "$MAILRS_INSTALL_CA"
-    xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" \
-        -parallel-testing-enabled NO -only-testing:MailrsUITests/SelfHostedMailTests test
+    runner_lock heavy mailrs:ios:build xcodebuild -project Mailrs.xcodeproj -scheme Mailrs \
+        -destination "id=$UDID" build-for-testing
+    runner_lock gui mailrs:ios:test xcodebuild -project Mailrs.xcodeproj -scheme Mailrs \
+        -destination "id=$UDID" -parallel-testing-enabled NO \
+        -only-testing:MailrsUITests/SelfHostedMailTests test-without-building
     exit 0
 fi
 
@@ -161,7 +169,10 @@ echo "==> [2/3] build"
 # the compile error that caused it.
 BUILD_LOG=/tmp/mailrs-ios-build.log
 BUILD_STATUS=0
-xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" build \
+# The app and its test bundles, under the build lock: the gui lock is held
+# only while the simulator is driven, below.
+runner_lock heavy mailrs:ios:build \
+  xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" build-for-testing \
   > "$BUILD_LOG" 2>&1 || BUILD_STATUS=$?
 grep -E "error:|warning:|\*\* BUILD" "$BUILD_LOG" || true
 if [ "$BUILD_STATUS" -ne 0 ]; then
@@ -297,7 +308,8 @@ if [ -n "${ITERATIONS:-}" ]; then
     REPEAT=(-test-iterations "$ITERATIONS")
     echo "    ($ITERATIONS iterations)"
 fi
-xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" "${ONLY[@]}" ${REPEAT[@]+"${REPEAT[@]}"} test \
+runner_lock gui mailrs:ios:test \
+  xcodebuild -project Mailrs.xcodeproj -scheme Mailrs -destination "id=$UDID" "${ONLY[@]}" ${REPEAT[@]+"${REPEAT[@]}"} test-without-building \
   > "$TEST_LOG" 2>&1 || TEST_STATUS=$?
 grep -E '✔|✘|error:|\*\* TEST|Test skipped -|Test Case .* failed \(|Test Suite .* (passed|failed) at |Executed [0-9]+ tests?,' "$TEST_LOG" || true
 if [ "$TEST_STATUS" -ne 0 ]; then

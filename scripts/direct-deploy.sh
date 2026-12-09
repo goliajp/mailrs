@@ -53,7 +53,7 @@ release_require_clean
 #
 # It skips the Rust gate too. Nothing Rust ships, so `cargo test` here
 # would only be verifying that the commit prod is already running still
-# passes. `bun run check` + `bun run test` still run, inside step 5.
+# passes. `bun run check` and the web tests (on a runner) still run, inside step 5.
 if [ "${WEB_ONLY:-0}" = 1 ]; then
     echo "==> WEB_ONLY=1 — steps 0-4 and 6 skipped; prod keeps the binary it is running"
     if [ "${SKIP_WEB:-0}" = 1 ]; then
@@ -514,11 +514,13 @@ echo "==> [5/6] web: build + rsync"
 # bind-mounted into webapi-fc as /opt/mailrs/web:ro and ServeDir reads
 # from disk per request, so no container restarts.
 if [ "${SKIP_WEB:-0}" != 1 ]; then
+    # the tests run on a runner, never on this machine
+    RUNNER_NAME=mailrs-web-test ./scripts/runner-run.sh \
+        sh -c 'cd web && bun install --frozen-lockfile && bun run test -- --run'
     (
         cd web
         bun install --frozen-lockfile
         bun run check
-        bun run test -- --run
         # Baked into the bundle via vite.config.ts's `__WEB_VERSION__` and
         # shown by the StatusBar. Prefixed so a directly-deployed bundle is
         # distinguishable from a web-v* one at a glance.
