@@ -4,6 +4,9 @@
 //! `make_delivery_decision` (which calls `build_auth_header` internally) and
 //! `ReceiveContext::to_pipeline_input` exactly once per receive transaction
 //! — they sit on the hot path between SMTP DATA and the response code.
+//!
+//! Release-profile only: the budgets come from optimised builds on mini3.
+#![cfg(not(debug_assertions))]
 
 use std::hint::black_box;
 use std::net::{IpAddr, Ipv4Addr};
@@ -17,7 +20,6 @@ use mailrs_inbound::{
 
 const ITERS: usize = 100;
 
-#[cfg(not(debug_assertions))]
 fn time_median<F: FnMut()>(mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
@@ -249,7 +251,6 @@ async fn pipeline_run_dispatch_overhead_under_budget() {
     mailrs_perf_gate::under!("Pipeline::run dispatch", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 /// The reported advance-fee letter, about 3 KB of flowed plain text.
 fn advance_fee_letter() -> Vec<u8> {
     let mut raw = b"From: David Konczol <info@nexforce.in>\r\n\
@@ -268,7 +269,6 @@ We ask for your Company's urgent consent to be in partnership.\r\n",
     raw
 }
 
-#[cfg(not(debug_assertions))]
 /// The worst case the reader allows: an HTML part past the read limit.
 fn large_html() -> Vec<u8> {
     let mut raw = b"From: news <n@example.com>\r\n\
@@ -284,7 +284,6 @@ Content-Type: text/html; charset=UTF-8\r\n\
 }
 
 // release only: the budget is an optimised build's, see scripts/perf-gates.sh
-#[cfg(not(debug_assertions))]
 #[test]
 fn offers_the_reader_a_sum_letter_under_budget() {
     let raw = advance_fee_letter();
@@ -297,7 +296,6 @@ fn offers_the_reader_a_sum_letter_under_budget() {
     mailrs_perf_gate::under!("offers_the_reader_a_sum (letter)", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 #[test]
 fn offers_the_reader_a_sum_large_html_under_budget() {
     let raw = large_html();
@@ -310,7 +308,6 @@ fn offers_the_reader_a_sum_large_html_under_budget() {
     mailrs_perf_gate::under!("offers_the_reader_a_sum (300 KiB html)", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 /// The letter reported on 2026-10-23, its paragraph repeated eight times.
 fn line_request_letter() -> Vec<u8> {
     let mut raw = "From: =?utf-8?B?6b2L6JekIOecnw==?= <ptvmfekd@nogz.cn>\r\n\
@@ -333,7 +330,6 @@ Content-Type: text/html; charset=UTF-8\r\n\
     raw
 }
 
-#[cfg(not(debug_assertions))]
 /// The worst text for the request check: one sentence of `line qr`
 /// repeated to the read limit, every word a candidate.
 fn line_qr_flood() -> Vec<u8> {
@@ -345,7 +341,6 @@ fn line_qr_flood() -> Vec<u8> {
     raw
 }
 
-#[cfg(not(debug_assertions))]
 #[test]
 fn asks_for_the_readers_line_letter_under_budget() {
     let raw = line_request_letter();
@@ -358,7 +353,6 @@ fn asks_for_the_readers_line_letter_under_budget() {
     mailrs_perf_gate::under!("asks_for_the_readers_line (letter)", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 #[test]
 fn asks_for_the_readers_line_flood_under_budget() {
     let raw = line_qr_flood();
@@ -371,7 +365,6 @@ fn asks_for_the_readers_line_flood_under_budget() {
     mailrs_perf_gate::under!("asks_for_the_readers_line (300 KiB flood)", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 /// A phishing page the size of the one reported: a few styled paragraphs
 /// and two links.
 fn link_letter() -> Vec<u8> {
@@ -391,7 +384,6 @@ You may visit&nbsp;<a href=\"https://webmail-oauth.example.net/x\">www. golia.jp
     raw
 }
 
-#[cfg(not(debug_assertions))]
 /// The worst body for the link readers: links to the read limit, each
 /// showing an address with a path and going where it says, so neither
 /// reader can stop early.
@@ -404,7 +396,6 @@ fn link_flood() -> Vec<u8> {
     raw
 }
 
-#[cfg(not(debug_assertions))]
 #[test]
 fn link_readers_letter_under_budget() {
     let raw = link_letter();
@@ -418,7 +409,6 @@ fn link_readers_letter_under_budget() {
     mailrs_perf_gate::under!("link readers (letter)", median, budget);
 }
 
-#[cfg(not(debug_assertions))]
 #[test]
 fn link_readers_flood_under_budget() {
     let raw = link_flood();
