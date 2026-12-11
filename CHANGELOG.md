@@ -15,6 +15,10 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
   every link goes to a cloud storage bucket with a generated name, is now
   filed as junk (`unvouched-sender-links-only-to-a-bucket`, previously
   recorded only).
+- `mailrs-webapi agent-key create` on the host also makes `mail:read` keys
+  (`GET`/`HEAD` only, never `/api/admin`), and `mailrs-webapi agent-key list
+  --owner <address>` shows an account's keys by id, name, prefix, scope and
+  creation time, without the secret.
 
 ### Preparing for 3.0.0
 
