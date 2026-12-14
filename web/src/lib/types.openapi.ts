@@ -11712,7 +11712,7 @@ export interface operations {
                     "application/json": components["schemas"]["SendMessageResponse"];
                 };
             };
-            /** @description Invalid request */
+            /** @description Invalid request; `too_many_recipients` when To, Cc and Bcc together name more than 100 addresses */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11735,6 +11735,13 @@ export interface operations {
             };
             /** @description `outbound_paused`: the account's outbound mail is paused; `message` says whom to ask */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `send_limit_reached`: the account has sent its limit of messages or recipients in the last 24 hours (default 2000 and 10000). Nothing was queued. `Retry-After` and `retry_after` give the seconds until this message fits; both are absent when it has more recipients than the whole limit. `exceeded` names the limit, `limit_messages` and `limit_recipients` its values */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
