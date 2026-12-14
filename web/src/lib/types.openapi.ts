@@ -11740,7 +11740,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `send_limit_reached`: the account has sent its limit of messages or recipients in the last 24 hours (default 2000 and 10000). Nothing was queued. `Retry-After` and `retry_after` give the seconds until this message fits; both are absent when it has more recipients than the whole limit. `exceeded` names the limit, `limit_messages` and `limit_recipients` its values */
+            /** @description `send_limit_reached`: the account has sent its limit of messages or recipients in the last 24 hours (default 2000 and 10000). Nothing was queued. `Retry-After` and `retry_after` give the seconds until this message fits; when it has more recipients than the whole limit there is no header and `retry_after` is null. `exceeded` names the limit, `limit_messages` and `limit_recipients` its values */
             429: {
                 headers: {
                     [name: string]: unknown;
