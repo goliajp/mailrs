@@ -89,6 +89,13 @@ pub(crate) async fn health_handler(
         "new_domains": new_domains(),
         "quota": quota(&state).await,
         "fraud_hits": fraud_hits(),
+        "send_limit": handlers::kevy_util::with_kevy(|c| {
+            mailrs_core_sidestate::families::outbound::send_limit::health(
+                c,
+                chrono::Utc::now().timestamp(),
+            )
+        })
+        .unwrap_or(serde_json::Value::Null),
         "receiver": handlers::smtp_monitor::health(&state.receiver_stats),
         "jmap_uploads": handlers::upload_sweep::health(),
         "spool": spool,

@@ -53,13 +53,15 @@ pub async fn set_account_forwards(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn read_targets(address: &str) -> Result<LocalForwards, StatusCode> {
+pub(crate) fn read_targets(address: &str) -> Result<LocalForwards, StatusCode> {
     let addr = address.to_string();
     let forward_to = with_kevy(move |c| local_forward::targets(c, &addr))?;
     Ok(LocalForwards { forward_to })
 }
 
-async fn write_targets(
+/// Replace `address`'s targets as `actor`, with the audit lines; also
+/// what the host's `forwards set` runs.
+pub(crate) async fn write_targets(
     state: &WebState,
     actor: &str,
     address: &str,

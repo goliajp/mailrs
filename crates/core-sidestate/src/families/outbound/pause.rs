@@ -67,7 +67,7 @@ pub struct Limits {
 impl Limits {
     pub const DEFAULT: Self = Self {
         per_hour: 200,
-        per_day: 2000,
+        per_day: 10_000,
         fails_per_hour: 30,
     };
 }

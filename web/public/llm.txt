@@ -50,7 +50,7 @@ Use POST /api/management/mcp for installation settings, greylist rules, distribu
 ## REST API
 
 ### Email
-- POST /api/mail/send — send email (JSON)
+- POST /api/mail/send — send email (JSON); at most 100 recipients a message, and each account at most 2000 messages and 10000 recipients in any 24 hours (over it: 429 `send_limit_reached` with `Retry-After`)
 - POST /api/mail/send-multipart — send with attachments; `draft_id` sends a saved draft with its files and deletes it once queued; such a send over the 50 MiB message limit gets a 413 naming which attachments to drop
 - GET/POST /api/mail/drafts, DELETE /api/mail/drafts/{id} — drafts; `attachments` names files uploaded with POST /api/mail/draft-attachments (absent keeps them, [] removes them); GET lists drafts with files only with ?with_attachments=true
 - POST /api/mail/draft-attachments (multipart `file`), GET /api/mail/draft-attachments/{blob_id} — a draft's files, your own only

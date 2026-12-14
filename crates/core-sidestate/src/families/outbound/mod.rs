@@ -15,6 +15,7 @@ mod failed;
 mod keys;
 pub mod pause;
 mod promotion;
+pub mod send_limit;
 mod terminal;
 mod withheld;
 mod withheld_draft;

@@ -6,7 +6,7 @@
 //! through the same queue, sender checks and Send record as the web
 //! client's send.
 
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use mailrs_jmap::error::JmapMethodError;
 use serde_json::{Map, Value, json};
 
@@ -241,6 +241,18 @@ async fn submit(ctx: &Ctx, view: &View, spec: &Value) -> Result<(String, u32, bo
     {
         return Err(refuse("noRecipients", "no valid recipients"));
     }
+    crate::handlers::send_queue::reserve_send(&ctx.user, &rcpts).map_err(|e| {
+        let kind = match e.status() {
+            StatusCode::TOO_MANY_REQUESTS => "forbiddenToSend",
+            StatusCode::BAD_REQUEST => "tooManyRecipients",
+            _ => "serverFail",
+        };
+        let text = e.body()["message"]
+            .as_str()
+            .unwrap_or("not sent")
+            .to_string();
+        refuse(kind, text)
+    })?;
     let to = recipients_in(&head, "To");
     let cc = recipients_in(&head, "Cc");
     let message_id = match w.message_id.is_empty() {

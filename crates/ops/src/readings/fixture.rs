@@ -69,6 +69,7 @@ pub fn webapi(now: i64) -> serde_json::Value {
             "stale": false
         },
         "jmap_uploads": { "volume_free_bytes": 500u64 << 30 },
+        "send_limit": { "refused_24h": 0, "accounts": [] },
         "set_aside": { "attachment_text": 0, "fraud_backfill": null, "sender": 0 },
     })
 }
