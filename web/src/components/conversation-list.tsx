@@ -60,6 +60,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
     loadingMore,
     loadMore,
     nextPageFailed,
+    previousList,
     refresh,
     rows: sortedConversations,
   } = useConversationRows()
@@ -88,21 +89,13 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
   // refresh puts us back where we were — under this list's own key
   useScrollSaver(scrollContainerRef, identityRef)
 
-  // Switching lists starts at the top.
-  //
-  // The component does not remount when the list changes, so without this
-  // the container keeps the offset it had: scrolling the Inbox and then
-  // opening Sent showed the middle of Sent. Scrolling is an action, which
-  // is why it is still an effect — the selection is not, and the two used
-  // to be done together here.
+  // A list opened after another does not restore a saved position: the
+  // virtual list places it, on the open conversation or at the top.
   const scrollRestoredRef = useRef(false)
   useEffect(() => {
     if (identityRef.current === identity) return
     identityRef.current = identity
     scrollRestoredRef.current = true
-    const el = scrollContainerRef.current
-    if (el) el.scrollTop = 0
-    persistScroll(identity, 0)
   }, [identity])
 
   // scroll restore: wait until conversations actually populate before
@@ -280,6 +273,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
         folder={folder}
         hasBatchBar={hasBatchBar}
         hasMore={hasMore}
+        identity={identity}
         initialLoading={initialLoading}
         isError={isError}
         isSearching={isSearching}
@@ -291,6 +285,7 @@ export function ConversationList({ onSelectConversation }: { onSelectConversatio
         onRefresh={refresh}
         onSelect={handleSelect}
         onToggleCheck={batch.toggle}
+        previousList={previousList}
         scrollContainerRef={scrollContainerRef}
         selectedId={selectedId}
         selectedThreadIds={selectedThreadIds}

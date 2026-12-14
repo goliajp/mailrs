@@ -26,6 +26,7 @@ vi.mock('@/hooks/use-flat-conversations', () => ({
     hasMore: false,
     initialLoading: false,
     loadingMore: false,
+    previousList: false,
     loadMore: async () => {},
     refresh: async () => {},
   }),
@@ -133,6 +134,37 @@ describe('useCurrentSelection — arriving at a list', () => {
     store.set(activeListAtom, 'send')
     store.set(pickedItemAtom, { list: 'send', threadId: 't-sent', uid: 7 })
     store.set(selectMailListAtom, 'archived')
+
+    const { result } = renderHook(() => useCurrentSelection(), { wrapper: wrapper(store) })
+    expect(result.current).toEqual({ threadId: 't-arch', uid: null })
+  })
+
+  it('keeps the open conversation when the newly opened list has it', () => {
+    stub.conversations = [conversation('t-1', 300), conversation('t-2', 200)]
+    const store = createStore()
+    store.set(activeListAtom, 'inbox')
+    store.set(selectMailListAtom, 'archived', { threadId: 't-2', uid: null })
+
+    const { result } = renderHook(() => useCurrentSelection(), { wrapper: wrapper(store) })
+    expect(result.current).toEqual({ list: 'archived', threadId: 't-2', uid: null })
+  })
+
+  it('takes the first row when the newly opened list lacks the open conversation', () => {
+    stub.conversations = [conversation('t-1', 300), conversation('t-2', 200)]
+    const store = createStore()
+    store.set(activeListAtom, 'inbox')
+    store.set(selectMailListAtom, 'archived', { threadId: 't-gone', uid: null })
+
+    const { result } = renderHook(() => useCurrentSelection(), { wrapper: wrapper(store) })
+    expect(result.current).toEqual({ threadId: 't-1', uid: null })
+  })
+
+  it('does not carry a Send row into a conversation list', () => {
+    stub.conversations = [conversation('t-arch', 300), conversation('t-sent', 200)]
+    stub.sent = [sentMessage('t-sent', 7, 200)]
+    const store = createStore()
+    store.set(activeListAtom, 'send')
+    store.set(selectMailListAtom, 'archived', { threadId: 't-sent', uid: 7 })
 
     const { result } = renderHook(() => useCurrentSelection(), { wrapper: wrapper(store) })
     expect(result.current).toEqual({ threadId: 't-arch', uid: null })

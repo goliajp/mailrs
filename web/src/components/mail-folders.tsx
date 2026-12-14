@@ -25,14 +25,14 @@ import { LabelDot } from '@/components/label-chip'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useUnreadCounts } from '@/hooks/use-current-mail-filters'
 import { useLabels } from '@/hooks/use-labels'
-import { useOpenList } from '@/hooks/use-open-list'
+import { useOpenLabel, useOpenList } from '@/hooks/use-open-list'
 import { useT } from '@/i18n'
 import { countFor } from '@/lib/folder-counts'
 import { MAIL_LIST_TABS, MAIL_LISTS, type MailListId } from '@/lib/mail-lists'
 import { rovingKeyDown } from '@/lib/roving'
 import { openNewMessageAtom } from '@/store/composer-windows'
 import { foldersOpenAtom } from '@/store/folders-column'
-import { activeLabelAtom, activeListAtom, selectLabelAtom } from '@/store/ui'
+import { activeLabelAtom, activeListAtom } from '@/store/ui'
 
 const ICONS: Record<MailListId, LucideIcon> = {
   all: Mails,
@@ -64,7 +64,7 @@ export function MailFolders() {
   const active = useAtomValue(activeListAtom)
   const activeLabel = useAtomValue(activeLabelAtom)
   const open = useOpenList()
-  const selectLabel = useSetAtom(selectLabelAtom)
+  const selectLabel = useOpenLabel()
   const unread = useUnreadCounts()
   const { data: labels = [] } = useLabels()
   const setFoldersOpen = useSetAtom(foldersOpenAtom)
