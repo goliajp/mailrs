@@ -219,6 +219,35 @@ pub(crate) fn ensure_not_paused(
     }
 }
 
+/// Count one message to `recipients` against `account`'s 24-hour send
+/// limit, or refuse it: 400 over the per-message ceiling, 429 with
+/// `Retry-After` over the account's. Call after every other check that
+/// can refuse the message, so a refusal elsewhere does not use quota.
+pub(crate) fn reserve_send<'a>(
+    account: &str,
+    recipients: impl IntoIterator<Item = &'a String>,
+) -> Result<(), super::send_error::SendError> {
+    use mailrs_core_sidestate::families::outbound::send_limit;
+    let mut distinct: Vec<String> = Vec::new();
+    for r in recipients {
+        let r = mailrs_rfc5322::addr_spec(r.trim()).to_ascii_lowercase();
+        if !r.is_empty() && !distinct.contains(&r) {
+            distinct.push(r);
+        }
+    }
+    if distinct.len() > send_limit::MAX_RECIPIENTS_PER_MESSAGE {
+        return Err(super::send_error::SendError::too_many_recipients());
+    }
+    let account = account.to_ascii_lowercase();
+    let n = distinct.len() as u64;
+    let nonce = super::compose::random_hex(6);
+    let now = now_secs();
+    match with_kevy(move |c| send_limit::reserve(c, &account, n, now, &nonce))? {
+        Ok(()) => Ok(()),
+        Err(refused) => Err(super::send_error::SendError::send_limit(&refused)),
+    }
+}
+
 /// The login guard's alert mail, one job per recipient. These jobs are
 /// never counted toward or held by an outbound pause: the pause of the
 /// alert account is itself announced this way. No user-facing send path

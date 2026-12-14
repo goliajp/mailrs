@@ -22,6 +22,8 @@ const SCOPES: [&str; 2] = ["mail:send", "mail:read"];
 pub async fn run(args: &[String]) -> Option<ExitCode> {
     match args.first().map(String::as_str) {
         Some("agent-key") => Some(agent_key(&args[1..]).await),
+        Some("forwards") => Some(super::cli_account::forwards(&args[1..]).await),
+        Some("send-limit") => Some(super::cli_account::send_limit(&args[1..]).await),
         _ => None,
     }
 }

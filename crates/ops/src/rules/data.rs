@@ -14,6 +14,7 @@ pub(super) static RULES: &[&Rule] = &[
     &NEW_DOMAINS,
     &VOLUME,
     &FRAUD_HITS,
+    &SEND_LIMIT,
 ];
 
 fn one(object: &str, e: Eval) -> Vec<(String, Eval)> {
@@ -191,5 +192,40 @@ pub static FRAUD_HITS: Rule = Rule {
             Ok(Eval::clear(format!("{} counters", rules.len())))
         });
         one("fraud_hits", e.unwrap_or_else(|e| e))
+    },
+};
+
+/// An account was refused a message for its 24-hour send limit. Holds
+/// while any refusal of the last 24 hours is on record, so one firing is
+/// one notice however many messages were refused.
+pub static SEND_LIMIT: Rule = Rule {
+    name: "send_limit_reached",
+    source: Source::Webapi,
+    severity: Severity::Warning,
+    for_secs: 0,
+    clear_secs: 0,
+    repeat_secs: None,
+    depends: Some(Dep::KevyServer),
+    during_maintenance: false,
+    object_kind: "account",
+    text: &text::SEND_LIMIT,
+    eval: |s| {
+        let e = s.webapi_field("send_limit").and_then(|v| {
+            let refused = number(v, "refused_24h", "send_limit")?;
+            let accounts: Vec<&str> = v["accounts"]
+                .as_array()
+                .ok_or_else(|| Eval::field("webapi send_limit.accounts is not a list"))?
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .collect();
+            Ok(match refused {
+                0 => Eval::clear("no refusals in 24 hours"),
+                n => Eval::holds(
+                    format!("{n} refused in 24 hours: {}", accounts.join(", ")),
+                    "> 0",
+                ),
+            })
+        });
+        one("send_limit", e.unwrap_or_else(|e| e))
     },
 };

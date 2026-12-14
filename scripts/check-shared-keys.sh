@@ -34,6 +34,7 @@ mailrs:events;crates/core-sidestate/src/keys/events.rs
 mailrs:bounce:;crates/intake/src/notice.rs
 mailrs:mock:;crates/core-sidestate/src/families/mock/mod.rs
 mailrs:forward:local:;crates/core-sidestate/src/families/local_forward.rs
+mailrs:send-limit:;crates/core-sidestate/src/families/outbound/send_limit.rs
 mailrs:alias:v2:;crates/alias-store/src/keys.rs
 mailrs:alias:sources;crates/alias-store/src/keys.rs
 aliases_by_(domain|target);crates/alias-store/src/keys.rs

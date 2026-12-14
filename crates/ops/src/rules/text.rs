@@ -126,6 +126,17 @@ pub const FRAUD_HITS: Text = Text {
     step_ja: "webapi が kevy-server を読めるか、receiver が日ごとの詐欺ヒット数を書き込んでいるかを確認します",
 };
 
+pub const SEND_LIMIT: Text = Text {
+    title_en: "An account reached its daily send limit",
+    title_zh: "有账号达到了每天的发信上限",
+    title_ja: "1 日の送信上限に達したアカウントがある",
+    meaning_en: "In the last 24 hours at least one message was refused because its account had already sent its limit of messages or recipients in 24 hours (default 2000 messages, 10000 recipients). The sender got 429 or an SMTP 451 and nothing was queued.",
+    meaning_zh: "最近 24 小时里至少有一封信被拒，因为发信账号 24 小时内的封数或收件人数已到上限（默认 2000 封、10000 个收件人）。发信方收到了 429 或 SMTP 451，信没有进队列。",
+    step_en: "Ask the account's owner whether the volume is expected. If it is, raise the account's limit on the host with `mailrs-webapi send-limit set`; if not, check whether the account is compromised.",
+    step_zh: "问账号主人这个发信量是否正常。正常就在宿主机上用 `mailrs-webapi send-limit set` 调高这个账号的上限；不正常就查账号是不是被盗了。",
+    step_ja: "アカウントの持ち主にこの送信量が想定どおりか確認します。想定どおりならホストで `mailrs-webapi send-limit set` を使い上限を上げ、そうでなければアカウントの乗っ取りを疑います",
+};
+
 pub const SPOOL_STALLED: Text = Text {
     title_en: "The spool is not moving",
     title_zh: "spool 不再推进",

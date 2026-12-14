@@ -12,6 +12,7 @@
 mod agent_key_index;
 mod agent_key_usage;
 pub mod cli;
+mod cli_account;
 pub mod handlers;
 mod health;
 mod router;

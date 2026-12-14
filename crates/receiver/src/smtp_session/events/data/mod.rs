@@ -15,6 +15,7 @@ use super::super::{ConnectionContext, DATA_TIMEOUT, SessionAction};
 use super::reply::{code, send_reply};
 
 mod antispam;
+mod limit_gate;
 mod mask_audit;
 mod mock_gate;
 mod sender_gate;
@@ -103,6 +104,11 @@ where
                 mock_gate::MockGate::AllMock => true,
                 mock_gate::MockGate::Refuse(resp) => return send_reply(framed, resp).await,
             };
+            if let Some(user) = &auth_user
+                && let Some(resp) = limit_gate::check(user, &forward_paths, ctx, conn_id).await
+            {
+                return send_reply(framed, resp).await;
+            }
             if !is_authenticated && !all_mock && ctx.antispam_enabled {
                 match run_antispam(
                     &session.state,
