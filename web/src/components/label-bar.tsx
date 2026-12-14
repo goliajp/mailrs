@@ -1,10 +1,11 @@
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtomValue } from 'jotai'
 
 import { LabelDot } from '@/components/label-chip'
 import { ActionButton } from '@/components/ui/form-controls'
 import { useLabels } from '@/hooks/use-labels'
+import { useOpenLabel } from '@/hooks/use-open-list'
 import { useT } from '@/i18n'
-import { activeLabelAtom, activeListAtom, selectLabelAtom } from '@/store/ui'
+import { activeLabelAtom, activeListAtom } from '@/store/ui'
 
 /** The user's labels under the tabs; each opens that label's conversations. */
 export function LabelBar() {
@@ -12,7 +13,7 @@ export function LabelBar() {
   const { data } = useLabels()
   const activeList = useAtomValue(activeListAtom)
   const activeLabel = useAtomValue(activeLabelAtom)
-  const select = useSetAtom(selectLabelAtom)
+  const select = useOpenLabel()
   if (!data || data.length === 0) return null
   return (
     <div

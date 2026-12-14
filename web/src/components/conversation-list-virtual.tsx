@@ -6,7 +6,7 @@ import type { ConversationSummary } from '@/lib/types'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAtomValue } from 'jotai'
 import { CloudOff, Mail } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ConversationItem } from '@/components/conversation-item'
 import { SwipeableRow } from '@/components/swipeable-row'
@@ -57,6 +57,7 @@ export function VirtualConversationList({
   folder,
   hasBatchBar,
   hasMore,
+  identity,
   initialLoading,
   isError,
   isSearching,
@@ -68,6 +69,7 @@ export function VirtualConversationList({
   onRefresh,
   onSelect,
   onToggleCheck,
+  previousList,
   scrollContainerRef,
   selectedId,
   selectedThreadIds,
@@ -79,6 +81,8 @@ export function VirtualConversationList({
   folder: null | string
   hasBatchBar: boolean
   hasMore: boolean
+  /** Which list this is; a change means another list was opened. */
+  identity: string
   initialLoading: boolean
   isError: boolean
   isSearching: boolean
@@ -90,6 +94,8 @@ export function VirtualConversationList({
   onRefresh?: () => Promise<void> | void
   onSelect: (threadId: string) => void
   onToggleCheck: (threadId: string) => void
+  /** `conversations` are still the previous list's while this one loads. */
+  previousList: boolean
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   selectedId: null | string
   selectedThreadIds: Set<string>
@@ -165,6 +171,20 @@ export function VirtualConversationList({
       return item.type
     },
   })
+
+  // Where a newly opened list starts: on the open conversation when this
+  // list has it, at the top otherwise. Through the virtualizer, not the
+  // element's scrollTop, so the rows it draws and the offset it shows
+  // stay the same position. Waits for this list's own rows: the previous
+  // list's stay on screen while it loads.
+  const placedFor = useRef(identity)
+  useLayoutEffect(() => {
+    if (placedFor.current === identity || previousList || initialLoading) return
+    placedFor.current = identity
+    const at = items.findIndex((i) => i.type === 'conversation' && i.convo.thread_id === selectedId)
+    if (at >= 0) virtualizer.scrollToIndex(at, { align: 'center' })
+    else virtualizer.scrollToOffset(0)
+  }, [identity, previousList, initialLoading, items, selectedId, virtualizer])
 
   // the next page, asked for while there are still rows to scroll through
   const visibleEnd = virtualizer.range?.endIndex ?? -1

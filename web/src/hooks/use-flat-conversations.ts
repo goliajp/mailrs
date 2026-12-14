@@ -51,6 +51,8 @@ export function useFlatConversations(
   loadingMore: boolean
   loadMore: () => Promise<void>
   nextPageFailed: boolean
+  /** The rows are the previous list's, kept on screen while this one loads. */
+  previousList: boolean
   refresh: () => Promise<void>
 } {
   const query = useConversationsQuery(filters ?? {}, enabled && filters !== null)
@@ -114,6 +116,7 @@ export function useFlatConversations(
     loadingMore,
     loadMore,
     nextPageFailed: query.isFetchNextPageError,
+    previousList: query.isPlaceholderData,
     refresh,
   }
 }

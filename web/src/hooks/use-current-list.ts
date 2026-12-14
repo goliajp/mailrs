@@ -55,6 +55,7 @@ export function useConversationRows(): {
   loadingMore: boolean
   loadMore: () => Promise<void>
   nextPageFailed: boolean
+  previousList: boolean
   refresh: () => Promise<void>
   rows: ConversationSummary[]
 } {
@@ -72,6 +73,7 @@ export function useConversationRows(): {
     loadingMore,
     loadMore,
     nextPageFailed,
+    previousList,
     refresh,
   } = useFlatConversations(filters)
 
@@ -93,6 +95,7 @@ export function useConversationRows(): {
     loadingMore,
     loadMore,
     nextPageFailed,
+    previousList,
     refresh,
     rows,
   }

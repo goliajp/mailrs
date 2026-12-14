@@ -54,6 +54,7 @@ function show(convo: ConversationSummary, onContextAction: (id: string, a: Singl
           folder={null}
           hasBatchBar={false}
           hasMore={false}
+          identity="inbox"
           initialLoading={false}
           isError={false}
           isSearching={false}
@@ -64,6 +65,7 @@ function show(convo: ConversationSummary, onContextAction: (id: string, a: Singl
           onNearEnd={() => {}}
           onSelect={() => {}}
           onToggleCheck={() => {}}
+          previousList={false}
           scrollContainerRef={{ current: null }}
           selectedId={null}
           selectedThreadIds={new Set()}
