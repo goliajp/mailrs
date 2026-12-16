@@ -5,6 +5,10 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 
 ## Unreleased
 
+- Failed sign-ins with a redacted name no longer trigger individual mailbox
+  alerts. The sign-in log marks hidden names, and source and server alerts
+  still report failures without implying that the attempted mailboxes exist.
+
 - Self-hosted administrators can install Mailrs with Kevy or PostgreSQL 18.
   The [installation guide](deploy/self-host/README.md) covers both storage
   options, mailbox creation, backup, restore and rollback.

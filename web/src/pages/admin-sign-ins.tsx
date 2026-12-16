@@ -34,7 +34,7 @@ const LIMIT = 200
 const FILTERS = ['account', 'source', 'result', 'channel'] as const
 const HEADERS: Key[] = [
   'admin.time',
-  'admin.signIns.account',
+  'admin.signIns.loginName',
   'admin.aliases.source',
   'admin.signIns.wayIn',
   'admin.signIns.result',
@@ -104,9 +104,16 @@ export function AdminSignIns() {
       ),
     },
     {
-      header: t('admin.signIns.account'),
+      header: t('admin.signIns.loginName'),
       key: 'account',
-      cell: (r) => <span className="font-medium break-all">{r.account || '—'}</span>,
+      cell: (r) => {
+        const hidden = /^<\d+ chars, not an address>$/.test(r.account)
+        return (
+          <span className="font-medium break-all">
+            {hidden ? t('admin.signIns.hiddenName') : r.account || '—'}
+          </span>
+        )
+      },
     },
     {
       header: t('admin.aliases.source'),

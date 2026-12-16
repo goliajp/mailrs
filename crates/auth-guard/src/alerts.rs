@@ -223,9 +223,18 @@ pub struct Alert {
     pub facts: Vec<Fact>,
 }
 
+impl Alert {
+    fn reportable(&self) -> bool {
+        self.kind != Kind::AccountLocked || crate::login::looks_like_address(&self.subject)
+    }
+}
+
 /// Queue `alert` unless the same kind about the same subject was queued
 /// within [`REPEAT_SECS`]. Whether it was queued.
 pub fn raise<O: Ops + EventOps>(ops: &mut O, alert: &Alert) -> io::Result<bool> {
+    if !alert.reportable() {
+        return Ok(false);
+    }
     let kind = serde_json::to_value(alert.kind)
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
@@ -247,7 +256,10 @@ pub fn take<O: EventOps>(ops: &mut O, max: usize) -> io::Result<Vec<Alert>> {
         let Some(row) = ops.pop_oldest(PENDING)? else {
             break;
         };
-        if let Ok(alert) = serde_json::from_slice(&row) {
+        // older senders may already have queued a redacted login name
+        if let Ok(alert) = serde_json::from_slice::<Alert>(&row)
+            && alert.reportable()
+        {
             out.push(alert);
         }
     }
@@ -304,6 +316,20 @@ mod tests {
             "oldest first"
         );
         assert!(take(&mut o, 100).unwrap().is_empty(), "taken means gone");
+    }
+
+    #[test]
+    fn redacted_names_do_not_generate_account_mail_or_hide_other_alerts() {
+        let mut ops = MemoryOps::default();
+        ops.at(1_792_892_646);
+        let invalid = alert(Kind::AccountLocked, "<7 chars, not an address>");
+        assert!(!raise(&mut ops, &invalid).unwrap());
+        ops.push(PENDING, &serde_json::to_vec(&invalid).unwrap(), PENDING_TTL)
+            .unwrap();
+        let source = alert(Kind::SourceLocked, "192.0.2.4");
+        assert!(raise(&mut ops, &source).unwrap());
+        assert_eq!(take(&mut ops, 1).unwrap(), vec![source]);
+        assert!(take(&mut ops, 1).unwrap().is_empty());
     }
 
     #[test]

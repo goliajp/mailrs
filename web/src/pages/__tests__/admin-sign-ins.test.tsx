@@ -27,6 +27,15 @@ const EVENTS = {
       result: 'ok',
       source_ip: '203.0.113.4',
     },
+    {
+      account: '<7 chars, not an address>',
+      channel: 'smtp',
+      credential: 'password',
+      occurred_at: 1_792_204_000,
+      product: 'mailrs',
+      result: 'no-account',
+      source_ip: '192.0.2.9',
+    },
   ],
 }
 
@@ -63,6 +72,8 @@ describe('<AdminSignIns />', () => {
     expect(rows[1]).toHaveTextContent('ann@golia.jp')
     expect(rows[1]).toHaveTextContent('locked')
     expect(rows[2]).toHaveTextContent('mk_f319c')
+    expect(rows[3]).toHaveTextContent('Invalid email format (name hidden)')
+    expect(table).not.toHaveTextContent('chars, not an address')
   })
 
   it('sends the filters in the URL to the server', async () => {
