@@ -12,7 +12,9 @@
 //! expiring [`KEEP_DAYS`] after the latest message recorded into it, and
 //! recording converges. A field is an account's key
 //! ([`mailrs_fraud::payment::PaymentIds::account_keys`]): a hash of an IBAN
-//! or of a Japanese account's bank and number, never the number itself.
+//! or of a Japanese account's bank and number, never the number itself;
+//! or the key of a written holder (a hash of the bank and the holder's
+//! name, [`mailrs_fraud::payment::PaymentIds::history_keys`]).
 //!
 //! The receive path (the message's text) and fastcore's attachment reader
 //! (the attachments' text) write; the fraud facts read it, for whether a
@@ -89,19 +91,28 @@ pub fn known_before(
 /// Whether the message arrived at `at` from `from`, carrying the accounts
 /// `keys`, gives `user` an account the sender had not given before, from a
 /// sender that had given another one. No accounts in the message, or none
-/// known before it, is not a change.
+/// known before it, is not a change. An account whose holder key (from
+/// `owners`, account key to holder key) the sender gave before is the same
+/// payee under another number, which per-order accounts do every time, and
+/// is not a change either.
 pub fn changed(
     conn: &mut Connection,
     user: &str,
     from: &str,
     keys: &[String],
+    owners: &[(String, String)],
     at: i64,
 ) -> io::Result<bool> {
     if keys.is_empty() {
         return Ok(false);
     }
     let before = known_before(conn, user, from, at)?;
-    Ok(!before.is_empty() && keys.iter().any(|k| !before.contains(k)))
+    let known_payee = |k: &String| {
+        owners
+            .iter()
+            .any(|(account, owner)| account == k && before.contains(owner))
+    };
+    Ok(!before.is_empty() && keys.iter().any(|k| !before.contains(k) && !known_payee(k)))
 }
 
 #[cfg(test)]
@@ -130,19 +141,94 @@ mod tests {
             "<a@shop>",
         )
         .unwrap();
-        assert!(changed(&mut c, "Bob@x.example", FROM, &keys(&["k2"]), 200).unwrap());
-        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k1"]), 200).unwrap());
+        assert!(changed(&mut c, "Bob@x.example", FROM, &keys(&["k2"]), &[], 200).unwrap());
+        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k1"]), &[], 200).unwrap());
         // nothing on record before the message: no change to speak of
-        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k2"]), 100).unwrap());
-        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&[]), 200).unwrap());
+        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k2"]), &[], 100).unwrap());
+        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&[]), &[], 200).unwrap());
         // another reader, another sender: their own histories
-        assert!(!changed(&mut c, "eve@x.example", FROM, &keys(&["k2"]), 200).unwrap());
+        assert!(!changed(&mut c, "eve@x.example", FROM, &keys(&["k2"]), &[], 200).unwrap());
         assert!(
             !changed(
                 &mut c,
                 "bob@x.example",
                 "other@shop.example",
                 &keys(&["k2"]),
+                &[],
+                200
+            )
+            .unwrap()
+        );
+    }
+
+    fn owners(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, o)| (a.to_string(), o.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_new_number_under_a_holder_already_given_is_not_a_change() {
+        let mut c = conn("holder");
+        // per-order accounts: each order another number, one payee
+        record(
+            &mut c,
+            "bob@x.example",
+            FROM,
+            &keys(&["k1", "o1"]),
+            100,
+            "<a@shop>",
+        )
+        .unwrap();
+        let same_payee = owners(&[("k2", "o1")]);
+        assert!(
+            !changed(
+                &mut c,
+                "bob@x.example",
+                FROM,
+                &keys(&["k2"]),
+                &same_payee,
+                200
+            )
+            .unwrap()
+        );
+        // another holder, or none written, is a change as before
+        let new_payee = owners(&[("k2", "o2")]);
+        assert!(
+            changed(
+                &mut c,
+                "bob@x.example",
+                FROM,
+                &keys(&["k2"]),
+                &new_payee,
+                200
+            )
+            .unwrap()
+        );
+        assert!(changed(&mut c, "bob@x.example", FROM, &keys(&["k2"]), &[], 200).unwrap());
+    }
+
+    #[test]
+    fn the_old_account_quoted_beside_a_new_payee_does_not_hide_the_change() {
+        let mut c = conn("quoted");
+        record(
+            &mut c,
+            "bob@x.example",
+            FROM,
+            &keys(&["k1", "o1"]),
+            100,
+            "<a@shop>",
+        )
+        .unwrap();
+        // "please stop paying k1, pay k2 from now on"
+        let pairs = owners(&[("k1", "o1"), ("k2", "o2")]);
+        assert!(
+            changed(
+                &mut c,
+                "bob@x.example",
+                FROM,
+                &keys(&["k1", "k2"]),
+                &pairs,
                 200
             )
             .unwrap()
@@ -171,8 +257,8 @@ mod tests {
         )
         .unwrap();
         // a sweep reads stored mail, already recorded
-        assert!(changed(&mut c, "bob@x.example", FROM, &keys(&["k2"]), 200).unwrap());
-        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k1"]), 100).unwrap());
+        assert!(changed(&mut c, "bob@x.example", FROM, &keys(&["k2"]), &[], 200).unwrap());
+        assert!(!changed(&mut c, "bob@x.example", FROM, &keys(&["k1"]), &[], 100).unwrap());
     }
 
     #[test]

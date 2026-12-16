@@ -6,6 +6,7 @@
 
 use bytes::BytesMut;
 use mailrs_imap_codec::ImapCodec;
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 use tokio_util::codec::Decoder;
 
@@ -22,30 +23,36 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 #[test]
 fn decode_login_under_budget() {
-    let median = time_median(|| {
+    let median = time_median_per_call(300, || {
         let mut codec = ImapCodec::new();
         let mut buf = BytesMut::from(&b"a001 LOGIN user pass\r\n"[..]);
-        let _ = codec.decode(&mut buf);
+        let _ = black_box(codec.decode(black_box(&mut buf)));
     });
-    // Budget: 10 µs (release ~72 ns; ~140× headroom).
-    assert!(
-        median < Duration::from_micros(10),
-        "ImapCodec::decode median {median:?} exceeds 10µs"
-    );
+    // mini3, 2026-12-10: max of 5 runs 28 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!("ImapCodec::decode", median, Duration::from_nanos(200));
 }
 
 #[test]
 fn decode_literal_100k_under_budget() {
     // 100 KB literal-mode decode — the APPEND / FETCH BODY[…] hot
-    // path for large attachments. Per v4 round 1 measurements,
-    // release ≈ 13.2 µs (memcpy-bound). Budget at 100 µs gives
-    // ~7.5× headroom: catches an algorithmic regression (e.g.
-    // accidental double-copy of the payload) but not thermal /
-    // parallel-test noise. If this flakes under cargo-test
-    // workspace parallelism, loosen the budget rather than dilute
-    // the meaning of "regression".
+    // path for large attachments.
     let mut payload = vec![b'x'; 102_400];
     payload.extend_from_slice(b"\r\n");
     let median = time_median(|| {
@@ -54,8 +61,10 @@ fn decode_literal_100k_under_budget() {
         let mut buf = BytesMut::from(payload.as_slice());
         let _ = codec.decode(&mut buf);
     });
-    assert!(
-        median < Duration::from_micros(100),
-        "ImapCodec::decode literal/100k median {median:?} exceeds 100µs"
+    // mini3, 2026-12-10: max of 15 runs 4167 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "ImapCodec::decode literal/100k",
+        median,
+        Duration::from_micros(13)
     );
 }

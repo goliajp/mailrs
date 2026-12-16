@@ -23,12 +23,23 @@ use std::time::{Duration, Instant};
 
 #[tokio::test]
 async fn spawn_under_budget() {
-    let start = Instant::now();
-    let _ex = DeliveryExecutor::spawn();
-    let elapsed = start.elapsed();
-    // Budget: 5 ms — spawn does an mpsc channel + tokio::spawn.
-    assert!(
-        elapsed < Duration::from_millis(5),
-        "DeliveryExecutor::spawn took {elapsed:?} (>5ms)"
+    // a single timed spawn read 0.7-3.3 us on mini3, mostly first-call
+    // setup; the median of 21 spawns is stable
+    let mut samples: Vec<Duration> = (0..21)
+        .map(|_| {
+            let start = Instant::now();
+            let ex = DeliveryExecutor::spawn();
+            let elapsed = start.elapsed();
+            drop(ex);
+            elapsed
+        })
+        .collect();
+    samples.sort();
+    let elapsed = samples[samples.len() / 2];
+    // mini3, 2026-12-10: max of 15 runs 84 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "DeliveryExecutor::spawn",
+        elapsed,
+        Duration::from_nanos(260)
     );
 }

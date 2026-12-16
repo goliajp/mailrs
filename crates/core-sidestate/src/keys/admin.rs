@@ -1,7 +1,8 @@
 //! Admin state that the webapi writes and other processes read.
 
 /// The audit log, newest first (LPUSH).
-pub const AUDIT_LOG: &[u8] = b"admin:audit_log";
+pub const AUDIT_LOG_NAME: &str = "admin:audit_log";
+pub const AUDIT_LOG: &[u8] = AUDIT_LOG_NAME.as_bytes();
 
 /// Next audit entry id.
 pub const AUDIT_LOG_COUNTER: &[u8] = b"admin:audit_log:counter";

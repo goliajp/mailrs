@@ -27,6 +27,7 @@
 
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
         let start = Instant::now();
         op();
         samples.push(start.elapsed());
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -121,6 +137,7 @@ impl Panel {
     }
 
     fn gate(&mut self, label: &str, median: Duration, budget: Duration) {
+        mailrs_perf_gate::record!(label, median, budget);
         self.rows.push((label.to_string(), median, budget));
         if median >= budget {
             self.over
@@ -168,7 +185,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &all, 0, 50).unwrap();
         }),
-        Duration::from_micros(800),
+        // mini3, 2026-12-10: max of 15 runs 57.5 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let inbox = ListThreadsFilter {
@@ -181,7 +199,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &inbox, 0, 50).unwrap();
         }),
-        Duration::from_micros(600),
+        // mini3, 2026-12-10: max of 15 runs 57.4 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let cat = ListThreadsFilter {
@@ -194,7 +213,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &cat, 0, 50).unwrap();
         }),
-        Duration::from_micros(600),
+        // mini3, 2026-12-10: max of 15 runs 57.4 µs; budget 3x that
+        Duration::from_micros(180),
     );
 
     let starred = ListThreadsFilter {
@@ -207,7 +227,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.list_threads_by_activity(USER, &starred, 0, 50).unwrap();
         }),
-        Duration::from_millis(6),
+        // mini3, 2026-12-10: max of 15 runs 488.2 µs; budget 3x that
+        Duration::from_micros(1500),
     );
 
     // Page 200 against page 1 is what says whether the declared path is a
@@ -219,7 +240,8 @@ fn store_ops_within_budget() {
                 .list_threads_by_activity(USER, &all, 200 * 50, 50)
                 .unwrap();
         }),
-        Duration::from_millis(5),
+        // mini3, 2026-12-10: max of 15 runs 643.3 µs; budget 3x that
+        Duration::from_millis(2),
     );
 
     let unread = st.count_flag_non_junk(USER, "unread").unwrap();
@@ -235,14 +257,16 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "unread").unwrap();
         }),
-        Duration::from_millis(16),
+        // mini3, 2026-12-10: max of 15 runs 1.06 ms; budget 3x that
+        Duration::from_micros(3200),
     );
     p.gate(
         "count/starred",
         time_median(|| {
             let _ = st.count_flag_non_junk(USER, "starred").unwrap();
         }),
-        Duration::from_millis(7),
+        // mini3, 2026-12-10: max of 15 runs 511.6 µs; budget 3x that
+        Duration::from_micros(1600),
     );
 
     assert!(
@@ -253,10 +277,14 @@ fn store_ops_within_budget() {
     );
     p.gate(
         "get_thread_for_user",
-        time_median(|| {
-            let _ = st.get_thread_for_user(USER, "thread-12345").unwrap();
+        time_median_per_call(30, || {
+            let _ = black_box(
+                st.get_thread_for_user(black_box(USER), black_box("thread-12345"))
+                    .unwrap(),
+            );
         }),
-        Duration::from_micros(10),
+        // mini3, 2026-12-10: max of 5 runs 944 ns; budget 3x that
+        Duration::from_nanos(2900),
     );
 
     // ── the sweep's stable state ────────────────────────────────────────
@@ -279,7 +307,8 @@ fn store_ops_within_budget() {
         time_median(|| {
             let _ = st.backfill_thread_user(USER, 0, 200).unwrap();
         }),
-        Duration::from_millis(26),
+        // mini3, 2026-12-10: max of 15 runs 3.19 ms; budget 3x that
+        Duration::from_micros(9600),
     );
 
     // ── writes ──────────────────────────────────────────────────────────
@@ -287,7 +316,8 @@ fn store_ops_within_budget() {
     p.gate(
         "upsert_thread",
         time_median(|| st.upsert_thread(USER, &r).unwrap()),
-        Duration::from_micros(100),
+        // mini3, 2026-12-10: max of 15 runs 12.9 µs; budget 3x that
+        Duration::from_micros(39),
     );
     p.gate(
         "set_thread_importance",
@@ -295,36 +325,41 @@ fn store_ops_within_budget() {
             st.set_thread_importance(USER, "thread-gate-write", "high", 0.9)
                 .unwrap()
         }),
-        Duration::from_micros(80),
+        // mini3, 2026-12-10: max of 15 runs 10.4 µs; budget 3x that
+        Duration::from_micros(32),
     );
 
-    // 15 µs, from this gate's own 3.58 µs. Criterion reports 163 ns for the
-    // same call and the two have not been reconciled. Every
-    // other row here agrees with criterion to within a few percent, so the
-    // budget follows the instrument that runs in CI rather than the one that
-    // disagrees with it.
     let mut n = 0u64;
     p.gate(
         "allocate_uid/fresh",
-        time_median(|| {
+        time_median_per_call(10, || {
             n += 1;
-            let _ = st
-                .allocate_uid(USER, &format!("gate-fresh-{n}@example.com"))
-                .unwrap();
+            let _ = black_box(
+                st.allocate_uid(
+                    black_box(USER),
+                    black_box(&format!("gate-fresh-{n}@example.com")),
+                )
+                .unwrap(),
+            );
         }),
-        Duration::from_micros(15),
+        // mini3, 2026-12-10: max of 5 runs 14.0 µs; budget 3x that
+        Duration::from_micros(43),
     );
     let settled = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
     p.gate(
         "allocate_uid/repeat",
-        time_median(|| {
+        time_median_per_call(300, || {
             // The dedupe path has to give the same answer, not just a fast
             // one — a repeat that redid the work would pass a duration
             // budget on its own.
-            let again = st.allocate_uid(USER, "gate-settled@example.com").unwrap();
+            let again = black_box(
+                st.allocate_uid(black_box(USER), black_box("gate-settled@example.com"))
+                    .unwrap(),
+            );
             assert_eq!(again, settled);
         }),
-        Duration::from_micros(2),
+        // mini3, 2026-12-10: max of 5 runs 78 ns; budget 3x that
+        Duration::from_nanos(240),
     );
 
     // The main ingest write: thread hash, membership row, per-user message
@@ -363,7 +398,8 @@ fn store_ops_within_budget() {
             )
             .unwrap();
         }),
-        Duration::from_micros(400),
+        // mini3, 2026-12-10: max of 15 runs 46.3 µs; budget 3x that
+        Duration::from_micros(140),
     );
 
     p.finish();

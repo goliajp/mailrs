@@ -31,6 +31,7 @@ kevy-embedded = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tokio = { version = "1", features = ["macros", "rt"] }
 tempfile = "3"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }

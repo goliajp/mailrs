@@ -11,8 +11,8 @@
 //! its dev-dependencies with fat LTO: a one-line change to a crate they
 //! depend on cost the perf gates 358-388 s, against 9-18 s without it.
 //!
-//! Each test asserts a single budget with ~5-10× headroom over the
-//! observed mean on a clean M-series Mac. The budgets are intentionally
+//! Each test asserts a single budget, measured on the benchmark machine
+//! mini3 under its bench lock. The budgets are intentionally
 //! loose: this file's job is to catch **order-of-magnitude regressions**
 //! (a dep upgrade that ships 5× slower without our noticing), not
 //! micro-perf swings. Per-stone micro-perf is covered by each crate's
@@ -70,9 +70,7 @@ fn run_smtp_envelope(session: &mut Session) -> bool {
 
 #[test]
 fn smtp_envelope_dispatch_under_budget() {
-    // Budget: per-envelope-only-no-DATA wall time, mean of 10k iterations.
-    // On a clean M-series Mac the loop runs at sub-µs; budget at 50 µs
-    // leaves ~50× headroom for slower CI environments.
+    // per-envelope-only-no-DATA wall time, mean of 10k iterations
     let iterations = 10_000;
     let start = Instant::now();
     for _ in 0..iterations {
@@ -82,17 +80,18 @@ fn smtp_envelope_dispatch_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_envelope = elapsed / iterations;
-    assert!(
-        per_envelope < Duration::from_micros(50),
-        "SMTP envelope dispatch took {per_envelope:?} per message (budget: 50 µs)"
+    // mini3, 2026-12-10: max of 15 runs 524 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "SMTP envelope dispatch",
+        per_envelope,
+        Duration::from_nanos(1600)
     );
 }
 
 #[test]
 fn smtp_session_data_then_maildir_deliver_under_budget() {
-    // Budget: full envelope + DATA + maildir deliver, mean of 1k messages.
-    // The maildir write dominates and is filesystem-bound; budget at 5 ms
-    // per message comfortably covers slow CI disks.
+    // full envelope + DATA + maildir deliver, mean of 1k messages; the
+    // maildir write dominates and is filesystem-bound
     let tmpdir = tempfile::tempdir().expect("tempdir");
     let maildir =
         Maildir::create(tmpdir.path().to_str().expect("path utf8")).expect("Maildir::create");
@@ -111,29 +110,15 @@ fn smtp_session_data_then_maildir_deliver_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_msg = elapsed / iterations;
-    // Budget split by build profile — debug builds run this loop
-    // ~2-3× slower because the maildir / smtp-proto stones aren't
-    // inlined, so a single 20 ms ceiling would false-fail under
-    // `cargo test` (which release.sh runs in debug). Both budgets are
-    // intentionally loose enough to catch order-of-magnitude regressions
-    // without flaking on background CPU/disk contention.
-    let budget = if cfg!(debug_assertions) {
-        Duration::from_millis(50)
-    } else {
-        Duration::from_millis(20)
-    };
-    assert!(
-        per_msg < budget,
-        "full SMTP→maildir per-msg {per_msg:?} (budget: {budget:?})"
-    );
+    // mini3, 2026-12-10: max of 15 runs 7.24 ms; budget 3x that
+    let budget = Duration::from_millis(22);
+    mailrs_perf_gate::under!("full SMTP→maildir per-msg", per_msg, budget);
 }
 
 #[test]
 fn rfc5322_lookup_chain_under_budget() {
-    // Budget: lazy header lookup the server performs on every inbound
-    // message (Subject + From + Received chain probe + body offset).
-    // On a clean M-series Mac the lookup is < 100 ns; budget at 5 µs
-    // leaves order-of-magnitude headroom.
+    // lazy header lookup the server performs on every inbound
+    // message (Subject + From + Received chain probe + body offset)
     let raw = b"Received: from a.example by b.example with ESMTP id 1\r\n\
                 Received: from b.example by mx.test with ESMTPS id 2\r\n\
                 From: Alice <alice@example.com>\r\n\
@@ -161,25 +146,19 @@ fn rfc5322_lookup_chain_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_lookup = elapsed / iterations;
-    // Budget bumped 5 µs → 10 µs (2026-05-24). The per-msg cost is
-    // genuinely ~4-5 µs on a clean M-series Mac, but observed noise
-    // under release.sh's parallel build load consistently pushes it
-    // to 5.0-5.6 µs, which made the test flake every other release
-    // and forced manual retries. Doubling the budget keeps the
-    // regression-floor meaningful (anything over 10 µs would be a
-    // real 2× regression) while eliminating the noise-driven flake.
-    assert!(
-        per_lookup < Duration::from_micros(10),
-        "rfc5322 lookup chain per-msg {per_lookup:?} (budget: 10 µs)"
+    // mini3, 2026-12-10: max of 15 runs 212 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "rfc5322 lookup chain per-msg",
+        per_lookup,
+        Duration::from_nanos(640)
     );
 }
 
 #[test]
 fn dmarc_evaluate_chain_under_budget() {
-    // Budget: full DMARC eval the server does per-message:
+    // full DMARC eval the server does per-message:
     //   1. Parse the policy TXT record.
     //   2. Run align + eval given SPF/DKIM outcomes.
-    // On clean Mac this is < 1 µs; budget at 20 µs leaves ~20× headroom.
     let txt = "v=DMARC1; p=reject; sp=quarantine; adkim=s; aspf=r; \
                pct=100; rua=mailto:aggregate@example.com";
 
@@ -205,17 +184,18 @@ fn dmarc_evaluate_chain_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_eval = elapsed / iterations;
-    assert!(
-        per_eval < Duration::from_micros(20),
-        "DMARC eval chain per-msg {per_eval:?} (budget: 20 µs)"
+    // mini3, 2026-12-10: max of 15 runs 548 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "DMARC eval chain per-msg",
+        per_eval,
+        Duration::from_nanos(1700)
     );
 }
 
 #[test]
 fn smtp_command_parse_recipe_under_budget() {
-    // Budget: parsing the 4 commands of a typical SMTP envelope. This is
-    // the wire-format parse cost the server pays per inbound connection.
-    // On clean Mac sub-300 ns total; budget at 5 µs.
+    // parsing the 4 commands of a typical SMTP envelope: the wire-format
+    // parse cost the server pays per inbound connection
     let envelope = [
         "EHLO mail.example.com",
         "MAIL FROM:<sender@example.com> SIZE=10240",
@@ -234,13 +214,10 @@ fn smtp_command_parse_recipe_under_budget() {
     }
     let elapsed = start.elapsed();
     let per_envelope = elapsed / iterations;
-    // Budget set with headroom for dev profile under concurrent
-    // `cargo test --workspace` load. Single-thread release measures
-    // well under 5 µs; under workspace-wide test load on a busy
-    // laptop dev profile borders 5-7 µs. 20 µs still catches a real
-    // order-of-magnitude regression in SMTP command parsing.
-    assert!(
-        per_envelope < Duration::from_micros(20),
-        "SMTP command-parse recipe per-envelope {per_envelope:?} (budget: 20 µs)"
+    // mini3, 2026-12-10: max of 15 runs 189 ns; budget 3x that
+    mailrs_perf_gate::under!(
+        "SMTP command-parse recipe per-envelope",
+        per_envelope,
+        Duration::from_nanos(570)
     );
 }

@@ -38,6 +38,7 @@ zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 mailrs-mime = { version = "2.0.1", path = "../mime" }
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tokio = { version = "1", features = ["macros", "rt"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 

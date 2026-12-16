@@ -1,6 +1,7 @@
 //! Every rule's state for every object, advanced once per cycle, with each
 //! phase change recorded as a fact.
 
+mod delivery;
 pub mod machine;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,6 +70,12 @@ impl Engine {
                 states.insert((rule, object), st);
             }
         }
+        // a try on its way when the last process stopped has no outcome
+        for st in states.values_mut() {
+            if let Some(u) = st.undelivered.as_mut().filter(|u| u.retry_at.is_none()) {
+                u.retry_at = Some(now);
+            }
+        }
         Ok(Engine {
             rules: rules::all(),
             states,
@@ -77,7 +84,7 @@ impl Engine {
         })
     }
 
-    fn timing(&self, rule: &Rule) -> Timing {
+    fn timing(&self, rule: &Rule, maintenance: bool) -> Timing {
         let wait = |secs: i64| match secs {
             rules::UNKNOWN_WAIT => self.unknown_wait,
             s => s,
@@ -87,6 +94,7 @@ impl Engine {
             clear_secs: rule.clear_secs,
             unknown_wait: self.unknown_wait,
             base: rule.severity,
+            paused: maintenance && !rule.during_maintenance,
         }
     }
 
@@ -96,14 +104,28 @@ impl Engine {
         let mut notices = Vec::new();
         for rule in self.rules.clone() {
             let mut evals = (rule.eval)(snap);
-            // an object no longer listed is gone, which is not a symptom
+            // an object no longer listed is gone, which is not a symptom; but
+            // while part of the rule could not be read, the list is not whole
+            // and an object missing from it is unread, its notice left to the
+            // object that could not be read
             let listed: BTreeSet<String> = evals.iter().map(|(o, _)| o.clone()).collect();
+            let unread = evals.iter().find_map(|(_, e)| match e {
+                Eval::Unreadable { why, .. } => Some(why.clone()),
+                _ => None,
+            });
+            let gone = match unread {
+                Some(why) => Eval::Unreadable {
+                    why,
+                    source_down: true,
+                },
+                None => Eval::clear("no longer present"),
+            };
             for ((r, o), st) in &self.states {
                 if r == rule.name && !listed.contains(o) && st.phase != Phase::Ok {
-                    evals.push((o.clone(), Eval::clear("no longer present")));
+                    evals.push((o.clone(), gone.clone()));
                 }
             }
-            let timing = self.timing(rule);
+            let timing = self.timing(rule, snap.maintenance.is_some());
             for (object, eval) in evals {
                 notices.extend(self.advance(rule, &timing, object, &eval, now));
             }
@@ -127,6 +149,9 @@ impl Engine {
             .states
             .entry(key)
             .or_insert_with(|| AlertState::new(now));
+        // a state that had misses is saved once more when they are cleared,
+        // or a restart reads the old first miss and the unknown wait is over
+        let had_misses = st.misses > 0;
         let step = machine::step(st, eval, now, timing, |sev| rule.repeat(sev));
         let st = st.clone();
         for (from, to, reason) in &step.transitions {
@@ -147,28 +172,46 @@ impl Engine {
             || !step.notices.is_empty()
             || st.phase != Phase::Ok
             || st.misses > 0
+            || had_misses
         {
             self.persist(rule.name, &object, &st);
         }
         step.notices
             .into_iter()
-            .map(|kind| Notice {
-                rule,
-                object: object.clone(),
-                kind,
-                severity: st.severity.unwrap_or(rule.severity),
-                // what could not be read says why, not the last value read
-                value: match kind {
-                    NoticeKind::Unreadable => st.why.clone(),
-                    _ => st.value.clone().or_else(|| st.why.clone()),
-                }
-                .unwrap_or_default(),
-                threshold: st.threshold.clone().unwrap_or_default(),
-                since: st.firing_since.unwrap_or(st.since),
-                at: now,
-                under: None,
-            })
+            .map(|kind| notice(rule, &object, kind, &st, now))
             .collect()
+    }
+
+    /// Alerts still firing whose firing notice fell before `channels_since`,
+    /// the first time any channel was there to carry it. That notice reached
+    /// nobody, and a rule notified once per firing would never be heard of;
+    /// each such alert is sent now, once, and then counts as notified.
+    pub fn unannounced(&mut self, channels_since: i64, now: i64) -> Vec<Notice> {
+        let missed: Vec<(String, String)> = self
+            .states
+            .iter()
+            .filter(|(_, st)| {
+                st.phase == Phase::Firing && st.notified_at.is_some_and(|at| at < channels_since)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        let mut out = Vec::new();
+        for (name, object) in missed {
+            let Some(rule) = self.rules.iter().copied().find(|r| r.name == name) else {
+                continue;
+            };
+            let Some(st) = self.states.get_mut(&(name, object.clone())) else {
+                continue;
+            };
+            st.notified_at = Some(now);
+            machine::sending(st);
+            let st = st.clone();
+            self.persist(rule.name, &object, &st);
+            let mut n = notice(rule, &object, NoticeKind::Firing, &st, now);
+            n.under = rule.depends.and_then(|d| self.covering(d));
+            out.push(n);
+        }
+        out
     }
 
     fn persist(&self, rule: &str, object: &str, st: &AlertState) {
@@ -230,6 +273,31 @@ impl Engine {
 
     pub fn state(&self, rule: &str, object: &str) -> Option<&AlertState> {
         self.states.get(&(rule.to_string(), object.to_string()))
+    }
+}
+
+fn notice(
+    rule: &'static Rule,
+    object: &str,
+    kind: NoticeKind,
+    st: &AlertState,
+    now: i64,
+) -> Notice {
+    Notice {
+        rule,
+        object: object.to_string(),
+        kind,
+        severity: st.severity.unwrap_or(rule.severity),
+        // what could not be read says why, not the last value read
+        value: match kind {
+            NoticeKind::Unreadable => st.why.clone(),
+            _ => st.value.clone().or_else(|| st.why.clone()),
+        }
+        .unwrap_or_default(),
+        threshold: st.threshold.clone().unwrap_or_default(),
+        since: st.firing_since.unwrap_or(st.since),
+        at: now,
+        under: None,
     }
 }
 

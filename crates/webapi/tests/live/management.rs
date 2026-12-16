@@ -1,8 +1,32 @@
 //! A real installation administrator session for HTTP integration tests.
 use crate::live;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde_json::json;
-use webauthn_authenticator_rs::{prelude::*, softpasskey::SoftPasskey};
+use serde_json::{Value, json};
+use webauthn_l3::soft::SoftAuthenticator;
+
+/// The browser's answer to the creation options the server sent.
+pub(crate) fn register(authenticator: &mut SoftAuthenticator, options: &Value) -> Value {
+    let response = authenticator
+        .register(&options["publicKey"].to_string())
+        .unwrap();
+    serde_json::from_str(&response).unwrap()
+}
+
+/// The browser's answer to the request options the server sent.
+pub(crate) fn authenticate(
+    authenticator: &mut SoftAuthenticator,
+    options: &Value,
+) -> Result<Value, webauthn_l3::Error> {
+    let response = authenticator.authenticate(&options["publicKey"].to_string())?;
+    Ok(serde_json::from_str(&response).unwrap())
+}
+
+/// The user handle the server asked the authenticator to store.
+pub(crate) fn user_id(options: &Value) -> Vec<u8> {
+    URL_SAFE_NO_PAD
+        .decode(options["publicKey"]["user"]["id"].as_str().unwrap())
+        .unwrap()
+}
 
 pub(crate) async fn enroll_named(
     live: &live::Live,
@@ -10,7 +34,7 @@ pub(crate) async fn enroll_named(
     username: &str,
     id: &str,
     grant: &str,
-) -> SoftPasskey {
+) -> SoftAuthenticator {
     let registration = live
         .http
         .post(format!("{}/api/management/enrollment/start", live.base))
@@ -19,20 +43,15 @@ pub(crate) async fn enroll_named(
         .send()
         .await
         .unwrap();
-    let challenge: CreationChallengeResponse = registration
+    let options: Value = registration
         .error_for_status()
         .unwrap()
         .json()
         .await
         .unwrap();
-    assert_eq!(
-        challenge.public_key.user.id.as_slice(),
-        URL_SAFE_NO_PAD.decode(id).unwrap()
-    );
-    let mut second_key = SoftPasskey::new(true);
-    let credential = second_key
-        .do_registration(Url::parse(origin).unwrap(), challenge)
-        .unwrap();
+    assert_eq!(user_id(&options), URL_SAFE_NO_PAD.decode(id).unwrap());
+    let mut second_key = SoftAuthenticator::new(origin);
+    let credential = register(&mut second_key, &options);
     let registered = live
         .http
         .post(format!("{}/api/management/enrollment/finish", live.base))
@@ -62,7 +81,7 @@ pub(crate) fn cookie(response: &reqwest::Response, name: &str) -> String {
 
 pub(crate) async fn pending_assertion(
     live: &live::Live,
-    authenticator: &mut SoftPasskey,
+    authenticator: &mut SoftAuthenticator,
     origin: &str,
     username: &str,
 ) -> reqwest::RequestBuilder {
@@ -71,7 +90,7 @@ pub(crate) async fn pending_assertion(
 
 pub(crate) async fn assertion_with_code(
     live: &live::Live,
-    authenticator: &mut SoftPasskey,
+    authenticator: &mut SoftAuthenticator,
     origin: &str,
     username: &str,
     code: Option<&str>,
@@ -86,10 +105,7 @@ pub(crate) async fn assertion_with_code(
         .unwrap();
     assert_eq!(response.status(), 200);
     let flow = cookie(&response, "__Host-mailrs_admin_flow");
-    let assertion = authenticator
-        .do_authentication(Url::parse(origin).unwrap(), response.json().await.unwrap())
-        .unwrap();
-    let mut assertion = serde_json::to_value(assertion).unwrap();
+    let mut assertion = authenticate(authenticator, &response.json().await.unwrap()).unwrap();
     if let Some(code) = code {
         assertion["verification_code"] = code.into();
     }
@@ -102,7 +118,7 @@ pub(crate) async fn assertion_with_code(
 
 pub(crate) async fn sign_in(
     live: &live::Live,
-    authenticator: &mut SoftPasskey,
+    authenticator: &mut SoftAuthenticator,
     origin: &str,
     username: &str,
 ) -> reqwest::Response {

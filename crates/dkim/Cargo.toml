@@ -44,6 +44,7 @@ hickory-resolver = { version = "0.26", optional = true }
 compact_str = "0.10"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { workspace = true }
 # Comparator for honest head-to-head benches. Without `report`, which

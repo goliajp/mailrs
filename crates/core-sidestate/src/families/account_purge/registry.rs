@@ -19,9 +19,9 @@ use super::{custom, last_reader, rejudge};
 use crate::families::{
     burner_released, calendar_events, calendar_feeds, callback_numbers, contact_cards,
     contact_sent, contacts, devices, email_groups, forwarding, local_forward, masked_email, notify,
-    outbound::pause, payment_accounts, permission_groups, prefs, recall_notices, rules,
-    saved_searches, sectioned_inbox, send, sender_lists, sender_rules, shared_inbox, submitted,
-    swipe, vacation,
+    outbound::pause, outbound::send_limit, payment_accounts, permission_groups, prefs,
+    recall_notices, rules, saved_searches, sectioned_inbox, send, sender_lists, sender_rules,
+    shared_inbox, submitted, swipe, vacation,
 };
 use crate::keys::{credentials, push, quota, reset, session};
 
@@ -165,6 +165,9 @@ pub const OWNED: &[Owned] = &[
     net("mailrs:outbound:withheld:{user}", Shape::Custom(crate::families::outbound::purge_withheld)),
     net("outbound:paused:{user}", Shape::Key(pause::paused_key)),
     net("outbound:held:{user}", Shape::Key(pause::held_key)),
+    net("mailrs:send-limit:log:{user}", Shape::Key(send_limit::log_key)),
+    net("mailrs:send-limit:override:{user}", Shape::Key(send_limit::override_key)),
+    net("mailrs:send-limit:refused", Shape::Members { keys: || "mailrs:send-limit:refused".into(), sep: Some(":") }),
     net("outbound:paused", Shape::Members { keys: || "outbound:paused".into(), sep: None }),
     net("outbound:rate:{user}:*", Shape::Globs(|a| under("outbound:rate:", a, ":"))),
     net("outbound:rate:day:{user}:*", Shape::Globs(|a| under("outbound:rate:day:", a, ":"))),

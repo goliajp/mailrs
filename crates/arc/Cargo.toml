@@ -37,6 +37,7 @@ ed25519-dalek = "3"
 compact_str = "0.10"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { workspace = true }
 # Integration tests still use the pure-Rust `rsa` crate for ad-hoc

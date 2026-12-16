@@ -174,8 +174,7 @@ impl RealAccount {
         let uidvalidity = self.uidvalidity(to)?;
         let source = super::forget::Doomed::read(from, &m.key)?;
         let uid = backend::copy_to(&self.state, &self.user, &msg, to)?;
-        backend::remove_message(&self.state, &self.user, &msg)?;
-        self.forget(&source);
+        self.forget_and_remove(&source, &msg)?;
         self.index_flags(uid, &m.flags);
         let ms = backend::bump_modseq(&self.state, &self.user);
         backend::record_vanished(&self.state, &self.user, &from.state_name, m.uid, ms);
@@ -217,11 +216,11 @@ impl RealAccount {
         for m in doomed {
             let removed = super::forget::Doomed::read(mailbox, &m.key).and_then(|known| {
                 let conversation = self.conversation_of(m).ok().flatten();
-                backend::remove_message(&self.state, &self.user, &to_imap(m))?;
-                Ok((known, conversation))
+                self.forget_and_remove(&known, &to_imap(m))?;
+                Ok(conversation)
             });
             match removed {
-                Ok((known, conversation)) => {
+                Ok(conversation) => {
                     deleted.push(conversation);
                     let ms = backend::bump_modseq(&self.state, &self.user);
                     backend::record_vanished(
@@ -231,7 +230,6 @@ impl RealAccount {
                         m.uid,
                         ms,
                     );
-                    self.forget(&known);
                 }
                 // removed by someone else in the meantime: gone all the same
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

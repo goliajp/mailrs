@@ -1,4 +1,8 @@
+import type { ComponentProps } from 'react'
+
 import { type Key, type Translate, useT } from '@/i18n'
+import { cn } from '@/lib/cn'
+
 const styles: Record<string, { bg: string; label: Key; text: string }> = {
   finance: {
     bg: 'bg-warning/10',
@@ -82,11 +86,21 @@ export function CategoryBadge({ category }: { category: string }) {
   const s = styles[category]
   const tone = s ?? { bg: 'bg-border-strong', text: 'text-fg' }
   return (
-    <span
-      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium capitalize select-none ${tone.bg} ${tone.text}`}
-    >
+    <MailRowPill className={`capitalize ${tone.bg} ${tone.text}`}>
       {categoryName(s, category, t)}
-    </span>
+    </MailRowPill>
+  )
+}
+
+export function MailRowPill({ className, ...props }: ComponentProps<'span'>) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-xs leading-none font-medium select-none',
+        className
+      )}
+      {...props}
+    />
   )
 }
 
@@ -145,12 +159,10 @@ export function ImportanceBadge({ level }: { level: string }) {
   if (!level || level === 'normal' || level === 'low' || level === 'noise') return null
   const s = importanceStyles[level] ?? importanceStyles.normal
   return (
-    <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium select-none ${s.bg} ${s.text}`}
-    >
+    <MailRowPill className={`gap-0.5 ${s.bg} ${s.text}`}>
       {s.icon && <span className="font-bold">{s.icon}</span>}
       {t(s.label)}
-    </span>
+    </MailRowPill>
   )
 }
 

@@ -693,14 +693,22 @@ curl -X POST https://mail.example.org/api/mail/send \
   -d '{
     "to": ["recipient@example.com"],
     "subject": "Hello",
-    "text_body": "Email body text",
+    "body": "Email body text",
     "html_body": "<p>Optional HTML</p>",
     "cc": ["cc@example.com"],
     "reply_to_thread_id": "optional-thread-id"
   }'
 ```
 
-Response: `{"success": true}`
+Response: `{"message_id": "<id>@example.org", "success": true}`
+
+A message may have at most 100 recipients (To, Cc and Bcc together); more
+is refused with 400 `{"error": "too_many_recipients"}`. Each account may send
+at most 2000 messages and 10000 recipients in any 24 hours, counted across
+the web app, the API, MCP, JMAP and SMTP. The message that would go over is
+refused with 429 `{"error": "send_limit_reached", "retry_after": <seconds>}`
+and a `Retry-After` header, and nothing of it is queued. An operator can
+give one account other limits.
 
 ### Send Email with Attachments (multipart)
 

@@ -1,10 +1,10 @@
 use crate::{
     live::Live,
-    management::{cookie, sign_in},
+    management::{cookie, register, sign_in},
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use webauthn_authenticator_rs::{prelude::*, softpasskey::SoftPasskey};
+use webauthn_l3::soft::SoftAuthenticator;
 
 pub(super) async fn check(live: &Live, origin: &str, owner: &str) {
     let root = format!("{}/api/management/passkeys", live.base);
@@ -62,21 +62,16 @@ pub(super) async fn check(live: &Live, origin: &str, owner: &str) {
         .unwrap();
     assert!(response.status().is_success());
     let start = response.json::<Value>().await.unwrap();
-    let options: CreationChallengeResponse =
-        serde_json::from_value(start["options"].clone()).unwrap();
+    let options = &start["options"];
     assert_eq!(
-        options
-            .public_key
-            .exclude_credentials
-            .as_ref()
+        options["publicKey"]["excludeCredentials"]
+            .as_array()
             .unwrap()
             .len(),
         1
     );
-    let mut backup = SoftPasskey::new(true);
-    let credential = backup
-        .do_registration(Url::parse(origin).unwrap(), options)
-        .unwrap();
+    let mut backup = SoftAuthenticator::new(origin);
+    let credential = register(&mut backup, options);
     let finish = json!({"flow":start["flow"],"credential":credential});
     assert_eq!(
         call(Method::POST, "/finish")
@@ -122,10 +117,7 @@ pub(super) async fn check(live: &Live, origin: &str, owner: &str) {
         .json::<Value>()
         .await
         .unwrap();
-    let options = serde_json::from_value(start["options"].clone()).unwrap();
-    let other = SoftPasskey::new(true)
-        .do_registration(Url::parse(origin).unwrap(), options)
-        .unwrap();
+    let other = register(&mut SoftAuthenticator::new(origin), &start["options"]);
     let pending = json!({"flow":start["flow"],"credential":other});
     let second_session = live
         .http

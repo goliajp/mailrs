@@ -33,4 +33,5 @@ tracing = "0.1"
 testing = []
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tempfile = "3"

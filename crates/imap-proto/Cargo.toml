@@ -16,6 +16,7 @@ readme = "README.md"
 workspace = true
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 imap-codec = "2.0.0-alpha.10"
 

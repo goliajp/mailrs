@@ -145,6 +145,10 @@ impl KevyMailboxStore {
                     keys::thread_user_messages(user, thread_id).as_bytes(),
                     &[message_id.as_bytes()],
                 )?;
+                ctx.hdel(
+                    keys::MISSING_FILES,
+                    &[keys::missing_file(user, message_id).as_bytes()],
+                )?;
                 if shared_too {
                     ctx.del(&[keys::message_blob(message_id).as_bytes()]);
                     ctx.zrem(

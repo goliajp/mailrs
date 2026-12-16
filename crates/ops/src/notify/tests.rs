@@ -12,6 +12,8 @@ use crate::engine::Notice;
 use crate::engine::machine::NoticeKind;
 use crate::rules::{self, Severity};
 
+mod subjects;
+
 #[derive(Default)]
 struct Inbox {
     bodies: Vec<(HeaderMap, String)>,
@@ -143,9 +145,9 @@ async fn the_eleventh_message_in_an_hour_waits_for_the_digest() {
     assert_eq!(got.bodies.len(), 12);
     let digest: serde_json::Value = serde_json::from_str(&got.bodies[11].1).unwrap();
     assert_eq!(digest["kind"], "digest");
-    assert!(
-        digest["summary"].as_str().unwrap().starts_with("1 more"),
-        "{digest}"
+    assert_eq!(
+        digest["summary"],
+        "[mailrs] digest: 1 not sent this hour: spool_quarantined"
     );
 }
 

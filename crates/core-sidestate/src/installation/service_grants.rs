@@ -50,8 +50,8 @@ fn restore_epoch(db: &mut Connection, installation: &str) -> io::Result<Option<S
 }
 
 fn owner_epoch_field(owner: AccountIdentity) -> String {
-    let [user, mailbox] = owner.credential_owner();
-    format!("service-consent-epoch:{user}:{mailbox}")
+    let [principal, mailbox] = owner.credential_owner();
+    format!("service-consent-epoch:{principal}:{mailbox}")
 }
 
 fn owner_epoch(

@@ -76,16 +76,16 @@ pub fn relation(
 }
 
 /// Whether the message from `from` that arrived at `at`, carrying the
-/// payment accounts `keys`, gives `user` an account its sender had not
-/// given before, from a sender that had given another
-/// ([`payment_accounts::changed`]). Read by arrival, so the live path and
+/// payment accounts in `payment`, gives `user` an account its sender had
+/// not given before under another payee, from a sender that had given
+/// another ([`payment_accounts::changed`]). Read by arrival, so the live path and
 /// a sweep over stored mail, already recorded, read it alike. Without a
 /// store, or when it cannot be read, no.
 pub fn account_changed(
     conn: Option<&mut kevy_client::Connection>,
     user: &str,
     from: &str,
-    keys: &[String],
+    payment: &mailrs_fraud::payment::PaymentIds,
     at: i64,
 ) -> bool {
     let Some(conn) = conn else {
@@ -94,7 +94,15 @@ pub fn account_changed(
     if user.is_empty() {
         return false;
     }
-    payment_accounts::changed(conn, user, from, keys, at).unwrap_or(false)
+    payment_accounts::changed(
+        conn,
+        user,
+        from,
+        &payment.account_keys,
+        &payment.account_owners,
+        at,
+    )
+    .unwrap_or(false)
 }
 
 /// Whether `user` has sent mail to someone at the registrable `domain`:

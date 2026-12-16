@@ -28,6 +28,7 @@ POST /v1/admin/maintenance:backfill-triage | seed the triage corpus and re-sort 
 POST /v1/admin/maintenance:backfill-user-messages | give every user their own message rows for the messages they have (per-user projection, stage 2)
 POST /v1/admin/maintenance:backfill-webhook-owners | record the owner of each existing webhook subscription, which delete needs
 POST /v1/admin/maintenance:bayes-rebuild-v2 | retrain the v2 spam/ham corpus: spam only from what readers filed as Junk and what the fraud rules hold; dry by default, paged
+POST /v1/admin/maintenance:check-missing-files | the weekly check of message rows whose file cannot be read, run once now after an operator dealt with one
 POST /v1/admin/maintenance:junk-bulk-correct | one-off: move authenticated newsletters the old score put in Junk to the bucket triage gives them; dry by default, paged, audited
 POST /v1/admin/maintenance:bayes-bootstrap | seed the Bayes spam corpus from existing Junk and Inbox; refuses when already seeded
 POST /v1/admin/maintenance:drop-empty-threads | remove thread rows a user has no readable message in
@@ -76,7 +77,6 @@ GET /v1/admin/maintenance:rejudge-status | read-only counts of the shadow re-jud
 POST /v1/admin/maintenance:rejudge-now | operator: one shadow re-judge round now instead of at the next announcement, for timing the path on a copy; records verdicts, moves nothing
 POST /v1/admin/maintenance:rewrite-threaduser-markers | write the sparse index markers onto membership rows written before they existed (paged by offset)
 POST /v1/admin/maintenance:threaduser-marker-check | read-only: every index marker against its column, before the full-row flag indexes are dropped
-GET /v1/admin/maintenance:usage-drift | read-only: each account's usage counter against the bytes its maildir takes, the accounts that differ and those the backfill would raise; numbers and account names only
 GET /v1/admin/maintenance:template-footprint | read-only: how many report fingerprints and findable index rows are stored, the bytes their fields hold, and that per ten thousand messages; for sizing on a copy
 POST /v1/admin/debug:run-periodic | test-build-only (measure-hooks feature, not in release images): starts one round of a periodic task on demand to measure its effect on serving latency
 POST /v1/admin/maintenance:settle-own-unseen | operator, run by hand before a group rewrite: sets own sent mail without \Seen to seen (dry run by default), keeping the newest own message unseen where the reader marked a sent-only conversation unread; counts only

@@ -11,18 +11,23 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_mime::parse;
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -56,34 +61,31 @@ BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n\
 
 #[test]
 fn parse_simple_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(SIMPLE);
+    let median = time_median_per_call(1000, || {
+        let _ = black_box(parse(black_box(SIMPLE)));
     });
-    // Budget: 5 µs (release ~170 ns).
-    let budget = Duration::from_micros(5);
-    assert!(median < budget, "parse_simple {median:?} > {budget:?}");
+    // mini3, 2026-12-10: max of 5 runs 30 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("parse_simple", median, budget);
 }
 
 #[test]
 fn parse_multipart_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(MULTIPART);
+    let median = time_median_per_call(30, || {
+        let _ = black_box(parse(black_box(MULTIPART)));
     });
-    // Budget: 10 µs (release ~830 ns).
-    let budget = Duration::from_micros(10);
-    assert!(median < budget, "parse_multipart {median:?} > {budget:?}");
+    // mini3, 2026-12-10: max of 5 runs 480 ns; budget 3x that
+    let budget = Duration::from_nanos(1500);
+    mailrs_perf_gate::under!("parse_multipart", median, budget);
 }
 
 #[test]
 fn find_text_calendar_under_budget() {
-    let median = time_median(|| {
-        let p = parse(INVITE);
-        let _ = p.find_by_content_type("text/calendar");
+    let median = time_median_per_call(30, || {
+        let p = black_box(parse(black_box(INVITE)));
+        let _ = black_box(p.find_by_content_type(black_box("text/calendar")));
     });
-    // Budget: 20 µs (release ~1.4 µs).
-    let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "find_text_calendar {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 520 ns; budget 3x that
+    let budget = Duration::from_nanos(1600);
+    mailrs_perf_gate::under!("find_text_calendar", median, budget);
 }

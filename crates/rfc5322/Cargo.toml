@@ -24,6 +24,7 @@ workspace = true
 memchr = "2"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 mail-parser = "0.11"  # for comparison benches only
 criterion = { workspace = true }
 proptest = "1"

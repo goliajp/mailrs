@@ -25,4 +25,5 @@ name = "smtp_codec"
 harness = false
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }

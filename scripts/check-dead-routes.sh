@@ -64,6 +64,25 @@ for path in web + glob.glob("ios/Mailrs/**/*.swift", recursive=True) + android:
     # reached from an `href`, and this is how it was being missed.
     text = re.sub(r"\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", "{}", text)
     text = re.sub(r"\\\([^()]*(?:\([^()]*\)[^()]*)*\)", "{}", text)
+    # Paths built with `+`: `base + '/start'` after `const base =
+    # '/management/passkeys'`, or `"/api/admin/accounts/" + enc(a) +
+    # "/quota"`. A file-level constant goes back in place first, then
+    # adjacent literals join, and a literal ending in `/` takes the
+    # expression after it as a path parameter.
+    for name, q, value in re.findall(
+        r"(?:const|val|let)\s+([A-Za-z_]\w*)\s*=\s*(['\"`])(/[^'\"`\n]*)\2", text
+    ):
+        use = r"(?<![\w.])" + name + r"(?=\s*\+)|(?<=\+ )" + name + r"\b|(?<=path: )" + name + r"\b"
+        text = re.sub(use, q + value + q, text)
+    joined = None
+    while joined != text:
+        joined = text
+        text = re.sub(r"(['\"`])([^'\"`\n]*)\1\s*\+\s*(['\"`])([^'\"`\n]*)\3", r"\1\2\4\1", text)
+        text = re.sub(
+            r"(['\"`])([^'\"`\n]*/)\1\s*\+\s*[A-Za-z_][\w.!]*(?:\([^()]*\))?",
+            r"\1\2{}\1",
+            text,
+        )
     # A path may be followed by its query string inside the same
     # literal — `path: `/contacts?q=${q}&limit=${n}``. `?` is not a
     # path character, so a regex anchored on the closing quote saw

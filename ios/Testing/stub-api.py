@@ -459,6 +459,21 @@ ALIAS_THREAD = [dict(msg(5, "Amazon.co.jp <no-reply@mail07.jqjintaiyang.example>
                                   {"filename": "\u8acb\u6c42\u66f8.pdf",
                                    "content_type": "application/pdf", "size": 1234}])]
 
+# A letter several screens tall, served only by the `Long` folder so
+# no other list changes. Its column is `width:100%` plus padding, the
+# way a lot of real mail is written: a few points wider than any width
+# it is fitted to, so the body can always pan sideways a little, and
+# its own scroll view used to keep vertical drags for itself.
+LONG_BODY = ('<div style="width:100%;padding:0 12px">' + "".join(
+    f"<p>Paragraph {i}. The minutes of the planning meeting continue here, "
+    "with the dates, owners and open questions written out in full so "
+    "that the message runs well past the bottom of the screen.</p>"
+    for i in range(1, 41)
+) + "<p>End of the long letter.</p></div>")
+LONG_THREAD = [dict(msg(9, "Alice Smith <alice@example.com>", "verified", LONG_BODY),
+                    subject="A long letter")]
+
+
 # Real mail, pointed at rather than committed.
 #
 # `MAILRS_STUB_REAL=<file.json>` loads messages captured from a live
@@ -938,6 +953,9 @@ class H(BaseHTTPRequestHandler):
             if self.path.split("?")[0] == "/api/conversations/t3":
                 self._send(NEWSLETTER)
                 return
+            if self.path.split("?")[0] == "/api/conversations/t4":
+                self._send(LONG_THREAD)
+                return
             self._send(MESSAGES)
         elif self.path.startswith("/api/conversations"):
             LIST_FETCHES[0] += 1
@@ -984,6 +1002,9 @@ class H(BaseHTTPRequestHandler):
             if folder == "Lists":
                 self._send([convo("t3", "This week in systems design",
                                   "the one with a way out", 1754280000)])
+                return
+            if folder == "Long":
+                self._send([convo("t4", "A long letter", "the minutes, in full", 1754290000)])
                 return
             if folder == "Dense":
                 rows = [convo(f"d{i}",

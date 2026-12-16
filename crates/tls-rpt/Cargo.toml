@@ -30,6 +30,7 @@ base64 = "0.23"
 async-trait = "0.1"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { workspace = true }
 

@@ -165,3 +165,24 @@ fn a_stranger_deletes_nothing() {
         "the owner still can"
     );
 }
+
+#[test]
+fn a_deleted_conversation_takes_its_unreadable_file_records_with_it() {
+    let s = store();
+    let (u, v) = ("u@x.com", "v@x.com");
+    deliver(&s, u, "t1", "m1", "1.M1.host", 1);
+    deliver(&s, v, "t1", "m1", "2.M2.host", 1);
+    s.record_missing_file(u, "m1", "{}").unwrap();
+    s.record_missing_file(v, "m1", "{}").unwrap();
+
+    s.delete_thread(u, "t1").unwrap();
+
+    // only the deleter's record: the other owner's copy is still theirs
+    let left: Vec<String> = s
+        .missing_files()
+        .unwrap()
+        .into_iter()
+        .map(|(f, _)| f)
+        .collect();
+    assert_eq!(left, vec![format!("{v}\tm1")]);
+}

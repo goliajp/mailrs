@@ -11,6 +11,7 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_smtp_proto::address::{is_valid, split_address};
@@ -19,12 +20,16 @@ use mailrs_smtp_proto::response::format_ehlo_response;
 
 const ITERS: usize = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -32,54 +37,46 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 
 #[test]
 fn parse_command_mail_from_under_budget() {
-    let median = time_median(|| {
-        let _ = parse_command("MAIL FROM:<alice@example.com> SIZE=12345\r\n");
+    let median = time_median_per_call(100, || {
+        let _ = black_box(parse_command(black_box(
+            "MAIL FROM:<alice@example.com> SIZE=12345\r\n",
+        )));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "parse_command(MAIL FROM) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 51 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("parse_command(MAIL FROM)", median, budget);
 }
 
 #[test]
 fn parse_command_auth_plain_under_budget() {
-    let median = time_median(|| {
-        let _ = parse_command("AUTH PLAIN AGFsaWNlAHBhc3N3b3Jk\r\n");
+    let median = time_median_per_call(100, || {
+        let _ = black_box(parse_command(black_box(
+            "AUTH PLAIN AGFsaWNlAHBhc3N3b3Jk\r\n",
+        )));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "parse_command(AUTH PLAIN) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 12 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("parse_command(AUTH PLAIN)", median, budget);
 }
 
 #[test]
 fn address_is_valid_under_budget() {
-    let median = time_median(|| {
-        let _ = is_valid("alice.smith+work@example.co.jp");
+    let median = time_median_per_call(300, || {
+        black_box(is_valid(black_box("alice.smith+work@example.co.jp")));
     });
-    // Budget: 10 µs. Observed P95: ~100 ns.
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "is_valid median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("is_valid", median, budget);
 }
 
 #[test]
 fn address_split_under_budget() {
-    let median = time_median(|| {
-        let _ = split_address("alice.smith+work@example.co.jp");
+    let median = time_median_per_call(300, || {
+        black_box(split_address(black_box("alice.smith+work@example.co.jp")));
     });
-    // Budget: 10 µs. Observed P95: ~100 ns.
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "split_address median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 2 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("split_address", median, budget);
 }
 
 #[test]
@@ -92,13 +89,13 @@ fn format_ehlo_response_under_budget() {
         "AUTH PLAIN LOGIN",
         "DSN",
     ];
-    let median = time_median(|| {
-        let _ = format_ehlo_response("mail.example.com", &caps);
+    let median = time_median_per_call(100, || {
+        black_box(format_ehlo_response(
+            black_box("mail.example.com"),
+            black_box(&caps),
+        ));
     });
-    // Budget: 50 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "format_ehlo_response median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 44 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("format_ehlo_response", median, budget);
 }

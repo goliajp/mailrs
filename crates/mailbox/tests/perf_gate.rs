@@ -7,6 +7,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_mailbox::fixtures::{EXAMPLE_USER, InMemoryMailboxStore};
@@ -32,6 +33,21 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 const LONG_HEADER_MESSAGE: &[u8] = b"\
 Return-Path: <bounce@aol.com>\r\n\
 Received: from mta-out-1.aol.com by spam-check.example.com\r\n\
@@ -51,56 +67,46 @@ body\r\n";
 
 #[test]
 fn extract_message_id_long_headers_under_budget() {
-    let median = time_median(|| {
-        let _ = extract_message_id(LONG_HEADER_MESSAGE);
+    let median = time_median_per_call(300, || {
+        let _ = black_box(extract_message_id(black_box(LONG_HEADER_MESSAGE)));
     });
-    // Budget: 100 µs. Observed P95: ~3 µs.
-    let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "extract_message_id median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 79 ns; budget 3x that
+    let budget = Duration::from_nanos(240);
+    mailrs_perf_gate::under!("extract_message_id", median, budget);
 }
 
 #[test]
 fn extract_in_reply_to_long_headers_under_budget() {
-    let median = time_median(|| {
-        let _ = extract_in_reply_to(LONG_HEADER_MESSAGE);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(extract_in_reply_to(black_box(LONG_HEADER_MESSAGE)));
     });
-    // Budget: 100 µs. Observed P95: ~3 µs.
-    let budget = Duration::from_micros(100);
-    assert!(
-        median < budget,
-        "extract_in_reply_to median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 108 ns; budget 3x that
+    let budget = Duration::from_nanos(330);
+    mailrs_perf_gate::under!("extract_in_reply_to", median, budget);
 }
 
 #[test]
 fn normalize_message_id_under_budget() {
-    let median = time_median(|| {
-        let _ = normalize_message_id("  <abc-123@example.com>  ");
+    let median = time_median_per_call(100, || {
+        let _ = black_box(normalize_message_id(black_box("  <abc-123@example.com>  ")));
     });
-    // Budget: 20 µs. Observed P95: ~200 ns.
-    let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "normalize_message_id median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 5 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("normalize_message_id", median, budget);
 }
 
 #[test]
 fn resolve_thread_id_known_parent_under_budget() {
-    let median = time_median(|| {
-        let _ = resolve_thread_id("<msg2@x>", "<msg1@x>", |_: &str| {
-            Some("thread-abc".to_string())
-        });
+    let median = time_median_per_call(100, || {
+        let _ = black_box(resolve_thread_id(
+            black_box("<msg2@x>"),
+            black_box("<msg1@x>"),
+            black_box(|_: &str| Some("thread-abc".to_string())),
+        ));
     });
-    // Budget: 50 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "resolve_thread_id median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 21 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("resolve_thread_id", median, budget);
 }
 
 // ===== Flag bitmask conversion gates =====
@@ -118,20 +124,14 @@ fn maildir_flags_to_bitmask_batch_under_budget() {
     // FETCH returns 50-200 messages, each requiring one of these
     // conversions — this batch matches a real per-FETCH burst.
     let flags = vec![Flag::Seen, Flag::Replied, Flag::Flagged];
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         for _ in 0..100 {
-            let _ = maildir_flags_to_bitmask(&flags);
+            let _ = black_box(maildir_flags_to_bitmask(black_box(&flags)));
         }
     });
-    // Budget: 120 µs (~20× headroom). Observed P95 (dev): ~6 µs for 100
-    // calls (≈ 60 ns per call). Pure bit-OR over a small slice; an
-    // order-of-magnitude regression — e.g. accidental allocation per call,
-    // an O(n^2) variant, or any introduced syscall — will exceed this.
-    let budget = Duration::from_micros(120);
-    assert!(
-        median < budget,
-        "maildir_flags_to_bitmask x100 median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 100 ns; budget 3x that
+    let budget = Duration::from_nanos(300);
+    mailrs_perf_gate::under!("maildir_flags_to_bitmask x100", median, budget);
 }
 
 #[test]
@@ -146,15 +146,9 @@ fn bitmask_to_maildir_flags_batch_under_budget() {
             let _ = bitmask_to_maildir_flags(bits);
         }
     });
-    // Budget: 200 µs (~22× headroom). Observed P95 (dev): ~9 µs for 100
-    // calls (≈ 90 ns each — pushes through 100 small Vec allocations).
-    // Any future change that switches the return type to something heavier
-    // or adds I/O will trip this gate.
-    let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "bitmask_to_maildir_flags x100 median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 2084 ns; budget 3x that
+    let budget = Duration::from_nanos(6300);
+    mailrs_perf_gate::under!("bitmask_to_maildir_flags x100", median, budget);
 }
 
 // ===== InsertMessage clone overhead =====
@@ -187,17 +181,9 @@ fn insert_message_clone_batch_under_budget() {
             let _ = std::hint::black_box(&input).clone();
         }
     });
-    // Budget: 30 µs (~30× headroom). Observed P95 (dev): ~1 µs for 100
-    // clones (≈ 10 ns each). The struct is all `&str` + plain integers —
-    // `Clone` is essentially a memcpy of the borrow descriptors. If this
-    // ever exceeds the budget it means someone added an owning field on
-    // the hot path (e.g. switched a `&str` to `String`). `black_box` on
-    // the input prevents the compiler from eliding the clone entirely.
-    let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "InsertMessage::clone x100 median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 42 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("InsertMessage::clone x100", median, budget);
 }
 
 // ===== QueryFilter predicate against 200 messages =====
@@ -260,15 +246,7 @@ async fn query_filter_200_messages_under_budget() {
     samples.sort();
     let median = samples[ITERS / 2];
 
-    // Budget: 1.5 ms (~20× headroom). Observed P95 (dev): ~70 µs. Per-msg
-    // cost is dominated by `to_lowercase()` of sender/recipients/subject
-    // followed by three `contains()` checks. 200 messages × ~350 ns ≈
-    // 70 µs. Order-of-magnitude regressions (e.g. someone replaces the
-    // linear scan with O(n^2) or adds a sync I/O call per match) will trip
-    // this gate well before they hit production.
-    let budget = Duration::from_micros(1_500);
-    assert!(
-        median < budget,
-        "query_messages(200 msgs) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 14.8 µs; budget 3x that
+    let budget = Duration::from_micros(45);
+    mailrs_perf_gate::under!("query_messages(200 msgs)", median, budget);
 }

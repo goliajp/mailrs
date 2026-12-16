@@ -125,6 +125,7 @@ pub(crate) async fn send_message(
     recipients.extend(parts.bcc.clone());
     let (message_id, envelope) = build_rfc5322(&parts, &from);
     draft_send::ensure_message_fits(req.draft_id, &parts, envelope.len())?;
+    super::send_queue::reserve_send(&user, &recipients)?;
     let key = key.map(|Extension(k)| k);
     if let Some(Extension(service)) = service {
         super::audit::record_required(
@@ -217,6 +218,9 @@ pub(crate) async fn send_email_mcp(
     let mut recipients = parts.to.clone();
     recipients.extend(parts.cc.clone());
     let (message_id, envelope) = build_rfc5322(&parts, from);
+    if let Err(e) = super::send_queue::reserve_send(auth_user, &recipients) {
+        return Err(format!("{}: {}", e.body()["error"], e.body()["message"]).replace('"', ""));
+    }
     let filed = file_sent_copy(state, auth_user, &envelope, &recipients)
         .await
         .map_err(|c| format!("sent copy not filed ({c})"))?;
@@ -373,6 +377,7 @@ pub(crate) async fn send_message_multipart(
     let from = parts.from.clone();
     let (message_id, envelope) = build_rfc5322(&parts, &from);
     draft_send::ensure_message_fits(draft_id, &parts, envelope.len())?;
+    super::send_queue::reserve_send(&user, &recipients)?;
     let key = key.map(|Extension(k)| k);
     record_key_send(key.as_ref(), &user, &headers, &message_id)?;
     let claimed = team::claim_if(&state, &user, shared.as_ref()).await?;

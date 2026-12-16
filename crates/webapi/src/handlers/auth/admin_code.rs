@@ -53,7 +53,7 @@ pub(super) async fn issue(
 ) -> Result<(), StatusCode> {
     let code = reset_code::new_code();
     let key = code_key(account, source, &code);
-    let throttle = format!("ag:approval-cooldown:{}", account.to_ascii_lowercase());
+    let throttle = mailrs_auth_guard::login::approval_cooldown_key(account);
     let reserved = with_kevy(|db| {
         // Honor unexpired delivery reservations from the previous layout.
         let window = crate::handlers::complete::now_secs() / TTL.as_secs() as i64;

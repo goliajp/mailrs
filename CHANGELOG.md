@@ -5,12 +5,47 @@ use `web-v<YYYY.MM.DD>-<seq>` tags. Dates below are in UTC.
 
 ## Unreleased
 
+- Failed sign-ins with a redacted name no longer trigger individual mailbox
+  alerts. The sign-in log marks hidden names, and source and server alerts
+  still report failures without implying that the attempted mailboxes exist.
+
 - Self-hosted administrators can install Mailrs with Kevy or PostgreSQL 18.
   The [installation guide](deploy/self-host/README.md) covers both storage
   options, mailbox creation, backup, restore and rollback.
 - Android preserves the complete message body during rapid keyboard input.
 - Android excludes local mailbox data and sign-in credentials from cloud
   backups and Android device transfers. Sign in again when setting up a new phone.
+- Mail from a sender that no SPF, DKIM or DMARC result vouches for, whose
+  every link goes to a cloud storage bucket with a generated name, is now
+  filed as junk (`unvouched-sender-links-only-to-a-bucket`, previously
+  recorded only).
+- `mailrs-webapi agent-key create` on the host also makes `mail:read` keys
+  (`GET`/`HEAD` only, never `/api/admin`), and `mailrs-webapi agent-key list
+  --owner <address>` shows an account's keys by id, name, prefix, scope and
+  creation time, without the secret.
+
+- **Each account has a 24-hour send limit**: at most 2000 messages and 10000
+  recipients in any 24 hours, counted together across the web app, the REST
+  API, MCP, JMAP and SMTP submission. The message that would go over is
+  refused before anything is queued: the API answers `429
+  send_limit_reached` with a `Retry-After` header (seconds until it fits),
+  JMAP answers `forbiddenToSend`, and SMTP answers `451 4.7.1`, so a mail
+  client keeps the message and tries again. An operator changes one
+  account's limit on the host with `mailrs-webapi send-limit set --owner
+  <address> --messages <n> --recipients <n>` (`show` and `clear` too), and
+  the ops daemon warns (`send_limit_reached`) while any account was refused
+  in the last 24 hours.
+- A message sent through the API, MCP or JMAP may have at most 100
+  recipients (To, Cc and Bcc together), as over SMTP; more is refused with
+  `400 too_many_recipients` (JMAP: `tooManyRecipients`).
+- The sender's automatic pause for unusual sending now allows 10000
+  recipients in a UTC day before it pauses an account, up from 2000. The
+  hourly ceilings (200 recipients, 30 failures) are unchanged, and accounts
+  listed in `MAILRS_OUTBOUND_PAUSE_OVERRIDES`, or a server that sets
+  `MAILRS_OUTBOUND_PAUSE_PER_DAY`, keep their own values.
+- `mailrs-webapi forwards show|set --owner <address> [--to <address>]...` on
+  the host reads and replaces an account's local forwards, writing the same
+  audit lines as the administrator page.
 
 ### Preparing for 3.0.0
 

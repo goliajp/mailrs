@@ -104,15 +104,24 @@ fn our_own_invoice_to_a_first_contact_is_not_a_stranger_asking() {
 }
 
 /// The change is read from the per-sender history on a re-judgement, as
-/// delivery wrote it: an account given before is no change, another is.
+/// delivery wrote it: an account given before is no change, nor another
+/// number under the holder given before; another account is.
 #[test]
 fn a_stored_message_with_another_account_reads_as_a_change() {
     let mut c = Connection::connect("mem://jp-account-change").unwrap();
     contact_sent::set_counts(&mut c, ME, "billing@supplier.example", 3, 0).unwrap();
-    let before = find("三菱UFJ銀行 渋谷支店 普通 7654321").account_keys;
+    let before = find("三菱UFJ銀行 渋谷支店 普通 7654321 口座名義：カ）サプライヤ").history_keys();
     payment_accounts::record(&mut c, ME, FROM, &before, 100, "<old@supplier>").unwrap();
     let mut hist = Some(c);
-    for (account, changed) in [("1234567", true), ("7654321", false)] {
+    for (account, changed) in [
+        ("1234567", true),
+        ("7654321", false),
+        // per-order numbers: the same payee
+        ("1234567 口座名義：ｶ)ｻﾌﾟﾗｲﾔ", false),
+        ("1234567 口座名義：ヤマダ タロウ", true),
+        // a holder differing only by a small kana keys alike: not a change
+        ("1234567 口座名義：カ）サプライャ", false),
+    ] {
         let raw = format!(
             "From: {FROM}\r\nTo: {ME}\r\nSubject: invoice\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n三菱UFJ銀行 渋谷支店 普通 {account}\r\n"
         );

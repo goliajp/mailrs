@@ -27,6 +27,17 @@ pub const QUARANTINED: Text = Text {
     step_ja: "隔離記録（エンベロープ情報のみ）を確認します。クラッシュの原因となったビルドが修正済みであることを確かめてから、人の手でファイルを incoming/new/ に戻します。修正前のビルドで再投入しないでください",
 };
 
+pub const MISSING_FILES: Text = Text {
+    title_en: "A message file cannot be read",
+    title_zh: "有邮件的原文文件读不到",
+    title_ja: "メール本文のファイルを読めません",
+    meaning_en: "The weekly check found a message row in fastcore whose maildir file cannot be read, so the message cannot be opened. The check only reads; nothing was moved or deleted.",
+    meaning_zh: "每周检查发现 fastcore 里有一条邮件记录，它在 maildir 里的原文文件读不到，这封信打不开。检查只读，没有挪动或删除任何东西。",
+    step_en: "Look for the file under the user's maildir by its blob_ref (new/, cur/, with or without flags) and in the backups. Restore it if found; the next check drops the record once it reads. If it cannot be found, delete the conversation in the web app: deleting removes the row first and a missing file does not fail it, so the next check drops the record.",
+    step_zh: "按 blob_ref 在该用户的 maildir（new/、cur/，带不带标记后缀都要找）和备份里找这个文件，找到就放回去；下一次检查读到文件后会删掉这条记录。找不到就在网页上删掉这个会话：删除时先删记录，文件不存在不算失败，下一次检查就不会再报。",
+    step_ja: "blob_ref を手がかりに、そのユーザーの maildir（new/ と cur/、フラグ付きの名前も含む）とバックアップでファイルを探します。見つかれば戻してください。次回の検査で読めればこの記録は消えます。見つからない場合は Web でその会話を削除してください。削除は先に記録を消し、ファイルがなくても失敗しないため、次回の検査で報告されなくなります",
+};
+
 pub const UNRESOLVED: Text = Text {
     title_en: "Mail is awaiting delivery recovery",
     title_zh: "有邮件等待恢复投递",
@@ -113,6 +124,17 @@ pub const FRAUD_HITS: Text = Text {
     step_en: "Check whether webapi can read kevy-server and whether the receiver is writing its daily fraud counters.",
     step_zh: "看 webapi 能不能读 kevy-server，以及 receiver 有没有在写每天的诈骗命中计数。",
     step_ja: "webapi が kevy-server を読めるか、receiver が日ごとの詐欺ヒット数を書き込んでいるかを確認します",
+};
+
+pub const SEND_LIMIT: Text = Text {
+    title_en: "An account reached its daily send limit",
+    title_zh: "有账号达到了每天的发信上限",
+    title_ja: "1 日の送信上限に達したアカウントがある",
+    meaning_en: "In the last 24 hours at least one message was refused because its account had already sent its limit of messages or recipients in 24 hours (default 2000 messages, 10000 recipients). The sender got 429 or an SMTP 451 and nothing was queued.",
+    meaning_zh: "最近 24 小时里至少有一封信被拒，因为发信账号 24 小时内的封数或收件人数已到上限（默认 2000 封、10000 个收件人）。发信方收到了 429 或 SMTP 451，信没有进队列。",
+    step_en: "Ask the account's owner whether the volume is expected. If it is, raise the account's limit on the host with `mailrs-webapi send-limit set`; if not, check whether the account is compromised.",
+    step_zh: "问账号主人这个发信量是否正常。正常就在宿主机上用 `mailrs-webapi send-limit set` 调高这个账号的上限；不正常就查账号是不是被盗了。",
+    step_ja: "アカウントの持ち主にこの送信量が想定どおりか確認します。想定どおりならホストで `mailrs-webapi send-limit set` を使い上限を上げ、そうでなければアカウントの乗っ取りを疑います",
 };
 
 pub const SPOOL_STALLED: Text = Text {
@@ -207,10 +229,10 @@ pub const UNWATCHED: Text = Text {
     title_en: "Nothing outside watches the ops daemon",
     title_zh: "运维进程没有外部看护",
     title_ja: "運用デーモンを外部から見守るものがない",
-    meaning_en: "MAILRS_OPS_HEARTBEAT_URL is not set, so if this daemon or the whole host stops, nobody is told.",
-    meaning_zh: "没有配 MAILRS_OPS_HEARTBEAT_URL；这个守护进程或者整台机器停了，没有人会知道。",
-    step_en: "Configure an external \"alert when silent\" check URL.",
-    step_zh: "配一个外部的「到时间没收到就报警」的检查地址。",
+    meaning_en: "Neither MAILRS_OPS_HEARTBEAT_URL nor MAILRS_OPS_EXTERNAL_WATCH is set, so if this daemon or the whole host stops, nobody is told.",
+    meaning_zh: "MAILRS_OPS_HEARTBEAT_URL 和 MAILRS_OPS_EXTERNAL_WATCH 都没有配；这个守护进程或者整台机器停了，没有人会知道。",
+    step_en: "Configure an external \"alert when silent\" check URL, or set MAILRS_OPS_EXTERNAL_WATCH to the id of an outside watch on /api/health's ops_daemon.",
+    step_zh: "配一个外部的「到时间没收到就报警」的检查地址；或者外部已有检查 /api/health 里 ops_daemon 的 watch 时，把它的 id 配给 MAILRS_OPS_EXTERNAL_WATCH。",
     step_ja: "外部の「一定時間届かなければ通知する」チェックの URL を設定します",
 };
 

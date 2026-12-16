@@ -9,35 +9,33 @@ import { splitTextEmail } from '@/lib/email-split'
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm)
 const markdownNodes = new Set([
-  'blockquote',
-  'code',
-  'definition',
   'delete',
   'emphasis',
-  'footnoteDefinition',
   'footnoteReference',
-  'heading',
   'image',
   'imageReference',
   'inlineCode',
   'linkReference',
-  'list',
   'strong',
   'table',
-  'thematicBreak',
 ])
 
-/** Recognize parsed syntax anywhere in the message, including a single inline span. */
+/** Require an explicit Markdown signal before changing the reader's view. */
 export function hasMailMarkdown(source: string): boolean {
-  if (!/[#*_~`|[<>!+=\\-]|^(?: {4}|\t)[ \t]*\S|^\s*\d+[.)]\s/m.test(source)) return false
+  if (!/[#*_~`|[!]/.test(source)) return false
   let found = false
   visit(markdownParser.parse(source), (node) => {
-    // A bare email address or URL is also a GFM link. Only an explicitly
-    // written link should change how an otherwise plain letter is displayed.
+    // Mail often has separators, underlined titles, indentation, numbered
+    // lines and bare URLs. CommonMark can parse these without any intent to
+    // write Markdown. Keep rendering them in messages with a stronger signal.
     const offset = node.position?.start.offset
+    const marker = offset === undefined ? '' : source[offset]
     if (
       markdownNodes.has(node.type) ||
-      (node.type === 'link' && offset !== undefined && ['<', '['].includes(source[offset]))
+      (node.type === 'heading' && marker === '#') ||
+      (node.type === 'code' && (marker === '`' || marker === '~')) ||
+      (node.type === 'link' && marker === '[') ||
+      (node.type === 'listItem' && node.checked != null)
     ) {
       found = true
       return EXIT
@@ -51,11 +49,10 @@ converter.use(gfm)
 // The visible text already contains Markdown. Escaping it here recreates the original bug.
 converter.escape = (text) => text
 
-export function htmlMailMarkdown(html: string, alternative: null | string): null | string {
-  if (alternative) {
-    const text = splitTextEmail(alternative).body
-    if (hasMailMarkdown(text)) return text
-  }
+export function htmlMailMarkdown(
+  html: string,
+  alternative: null | string
+): null | { body: string; preferMarkdown: boolean } {
   const template = document.createElement('template')
   template.innerHTML = html
   const content = template.content
@@ -73,19 +70,22 @@ export function htmlMailMarkdown(html: string, alternative: null | string): null
   visible.querySelectorAll('br').forEach((e) => e.replaceWith('\n'))
   visible.querySelectorAll('p,div,li,tr,section,pre').forEach((e) => e.append('\n'))
   const text = visible.textContent
-  if (!hasMailMarkdown(text)) return null
+  if (!hasMailMarkdown(text)) {
+    const fallback = alternative ? splitTextEmail(alternative).body : ''
+    return hasMailMarkdown(fallback) ? { body: fallback, preferMarkdown: false } : null
+  }
   const pre = block.querySelector('pre:only-child')
   if (
     pre &&
     pre.textContent.trim() === text.trim() &&
     !pre.querySelector('code[class*="language-"]')
   )
-    return pre.textContent
+    return { body: pre.textContent, preferMarkdown: true }
   if (
     !block.querySelector(
-      'a[href],img,table,ul,ol,pre,code,strong,b,em,i,h1,h2,h3,h4,h5,h6,blockquote'
+      'a[href],img,table,ul,ol,pre,code,strong,b,em,i,h1,h2,h3,h4,h5,h6,blockquote,hr'
     )
   )
-    return text.replace(/\n+$/, '')
-  return converter.turndown(block)
+    return { body: text.replace(/\n+$/, ''), preferMarkdown: true }
+  return { body: converter.turndown(block), preferMarkdown: false }
 }

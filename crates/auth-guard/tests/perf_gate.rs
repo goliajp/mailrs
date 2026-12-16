@@ -4,6 +4,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -14,12 +15,16 @@ const ITERS: usize = 200;
 /// Fixed unix-seconds "now" for the guard calls under test.
 const NOW: u64 = 1_700_000_000;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -29,17 +34,13 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 fn check_empty_map_under_budget() {
     let guard = AuthGuard::new(AuthGuardConfig::default());
     let ip: IpAddr = "192.0.2.1".parse().unwrap();
-    let median = time_median(|| {
-        let r = guard.check(ip, "alice", NOW);
+    let median = time_median_per_call(100, || {
+        let r = black_box(guard.check(black_box(ip), black_box("alice"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::Allowed));
     });
-    // Budget: 5 µs (release ~43 ns; dev runs DashMap ~10× slower plus
-    // OS scheduler noise at sub-µs scale). Two DashMap reads, no alloc.
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "check_empty median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 31 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("check_empty", median, budget);
 }
 
 #[test]
@@ -49,20 +50,13 @@ fn check_locked_out_under_budget() {
     for _ in 0..10 {
         guard.record_failure(ip, "bob", NOW);
     }
-    let median = time_median(|| {
-        let r = guard.check(ip, "bob", NOW);
+    let median = time_median_per_call(100, || {
+        let r = black_box(guard.check(black_box(ip), black_box("bob"), black_box(NOW)));
         assert!(matches!(r, AuthCheck::LockedOut { .. }));
     });
-    // Budget: 5 µs (release ~30 ns; dev ~1.5 µs single-run; can spike
-    // to ~2.1 µs when `cargo test --workspace` saturates all cores in
-    // parallel — observed on M-series with workspace tests of 41
-    // crates in flight). 5 µs is still ~150× the release single-run
-    // number, so order-of-magnitude regressions still trip.
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "check_locked_out median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 37 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("check_locked_out", median, budget);
 }
 
 #[test]
@@ -71,16 +65,12 @@ fn record_failure_repeat_under_budget() {
     let ip: IpAddr = "192.0.2.3".parse().unwrap();
     // prime
     guard.record_failure(ip, "carol", NOW);
-    let median = time_median(|| {
-        guard.record_failure(ip, "carol", NOW);
+    let median = time_median_per_call(300, || {
+        guard.record_failure(black_box(ip), black_box("carol"), black_box(NOW));
     });
-    // Budget: 10 µs (release ~250 ns). DashMap get_mut + Vec::retain +
-    // push + tracing::warn (which is no-op at info level).
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "record_failure_repeat median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 28 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("record_failure_repeat", median, budget);
 }
 
 #[test]
@@ -93,14 +83,11 @@ fn cleanup_stale_under_budget_1k_entries() {
             guard.record_failure(ip, "x", NOW);
         }
     }
-    let median = time_median(|| {
+    let median = time_median_per_call(10, || {
         // cleanup with current time (preserves all active records)
-        guard.cleanup_stale(NOW);
+        guard.cleanup_stale(black_box(NOW));
     });
-    // Budget: 5 ms for 1024 entries (release ~100 µs). Scales linearly.
-    let budget = Duration::from_millis(5);
-    assert!(
-        median < budget,
-        "cleanup_stale_1k median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 1712 ns; budget 3x that
+    let budget = Duration::from_nanos(5200);
+    mailrs_perf_gate::under!("cleanup_stale_1k", median, budget);
 }

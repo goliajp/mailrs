@@ -9,6 +9,7 @@ const MIN: i64 = 60;
 
 pub(super) static RULES: &[&Rule] = &[
     &QUARANTINED,
+    &MISSING_FILES,
     &UNRESOLVED,
     &CORE_MEMORY,
     &SPOOL_STALLED,
@@ -48,6 +49,83 @@ pub static QUARANTINED: Rule = Rule {
         one("spool", e)
     },
 };
+
+/// A check not finished for this long has stopped: the next is due a week
+/// after the last.
+const CHECK_OVERDUE_SECS: i64 = 15 * 86_400;
+/// A fastcore up this long without finishing its first check.
+const FIRST_CHECK_SECS: i64 = 86_400;
+
+/// One object per recorded message, so each is notified once when it
+/// first appears, and resolved once its file reads again; `maildir` stands
+/// for the check itself.
+pub static MISSING_FILES: Rule = Rule {
+    name: "message_files_unreadable",
+    source: Source::Fastcore,
+    severity: Severity::Warning,
+    for_secs: 0,
+    // a message the check no longer records has been dealt with; while
+    // fastcore cannot be read its messages are left unknown, not cleared
+    clear_secs: 0,
+    repeat_secs: None,
+    depends: None,
+    during_maintenance: false,
+    object_kind: "message",
+    text: &text::MISSING_FILES,
+    eval: missing_files,
+};
+
+fn missing_files(s: &Snapshot) -> Vec<(String, Eval)> {
+    let (h, o) = match (health(s), s.fastcore_ops.got()) {
+        (Err(e), _) => return one("maildir", e),
+        (Ok(_), None) => {
+            return one(
+                "maildir",
+                Eval::field(format!("ops status: {}", s.fastcore_ops.why())),
+            );
+        }
+        (Ok(h), Some(o)) => (h, o),
+    };
+    let Some(m) = &o.missing_files else {
+        let up = s.now - o.build.started_at;
+        let e = match h.backend {
+            BackendKind::Kevy if up > FIRST_CHECK_SECS => Eval::holds(
+                format!("no check finished in {up}s since start"),
+                format!("<= {FIRST_CHECK_SECS}s"),
+            ),
+            _ => Eval::clear("no check finished"),
+        };
+        return one("maildir", e);
+    };
+    let mut out: Vec<(String, Eval)> = m
+        .records
+        .iter()
+        .map(|r| {
+            let value = format!(
+                "{}, blob_ref {}, first seen {}",
+                r.reason,
+                r.blob_ref.as_deref().unwrap_or("unknown"),
+                r.first_seen
+            );
+            (
+                format!("{} {}", r.user, r.message),
+                Eval::holds(value, "unreadable"),
+            )
+        })
+        .collect();
+    let age = s.now - m.checked_at;
+    let unlisted = m.total.saturating_sub(m.records.len() as u64);
+    let summary = match (age > CHECK_OVERDUE_SECS, unlisted) {
+        (true, _) => Eval::holds(
+            format!("last check finished {age}s ago"),
+            format!("<= {CHECK_OVERDUE_SECS}s"),
+        ),
+        (false, 0) => Eval::clear(format!("{} recorded, checked {age}s ago", m.total)),
+        (false, n) => Eval::holds(format!("{n} more recorded than listed"), "0"),
+    };
+    out.push(("maildir".into(), summary));
+    out
+}
 
 pub static UNRESOLVED: Rule = Rule {
     name: "spool_unresolved",

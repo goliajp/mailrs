@@ -108,6 +108,14 @@ impl Store {
         .optional()?)
     }
 
+    /// When a channel was first there to send through: the first channel
+    /// test, which every daemon with a channel runs on its first cycle.
+    pub fn first_channel_test_at(&self) -> Result<Option<i64>> {
+        Ok(self
+            .conn()
+            .query_row("SELECT MIN(at) FROM channel_tests_events", [], |r| r.get(0))?)
+    }
+
     /// An administrator route refused for its credentials.
     pub fn record_denial(&self, route: &str, reason: &str, now: i64) -> Result<()> {
         self.conn().execute(

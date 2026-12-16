@@ -24,6 +24,7 @@ dashmap = "6"
 quanta = "0.13"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 governor = "0.10"

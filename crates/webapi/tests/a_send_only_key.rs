@@ -1,5 +1,5 @@
 //! A `mail:send` key, made by the host command, sends as its owner and
-//! does nothing else.
+//! does nothing else; a `mail:read` key from the same command only reads.
 //!
 //! It is what a service gets to send in a person's name: the message goes
 //! out with the owner as the envelope sender, the copy lands in the
@@ -41,12 +41,12 @@ async fn a_send_only_key_sends_as_its_owner_and_reaches_nothing_else() {
     let session = live.login(OWNER, "pw").await;
 
     assert!(
-        mailrs_webapi::cli::create_send_key("nobody@example.test", "x")
+        mailrs_webapi::cli::create_key("nobody@example.test", "x", "mail:send")
             .await
             .is_err(),
         "a key for an address that is not an account"
     );
-    let key = mailrs_webapi::cli::create_send_key(OWNER, "weekly report")
+    let key = mailrs_webapi::cli::create_key(OWNER, "weekly report", "mail:send")
         .await
         .expect("create key");
     assert!(key.starts_with("mk_"));
@@ -300,5 +300,58 @@ async fn a_send_only_key_sends_as_its_owner_and_reaches_nothing_else() {
     assert_eq!(
         line["detail"],
         format!("id={id} prefix={} name=weekly report", &key[..8])
+    );
+
+    // a read key from the same command reads, and does nothing else
+    let reader = mailrs_webapi::cli::create_key(OWNER, "reader", "mail:read")
+        .await
+        .expect("create read key");
+    let listed = mailrs_webapi::cli::list_keys(OWNER).expect("list");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(
+        listed[0].contains(&format!(
+            "name=reader prefix={} scopes=mail:read ",
+            &reader[..8]
+        )),
+        "{listed:?}"
+    );
+    assert!(
+        !listed[0].contains(&reader[8..]),
+        "the list shows the secret"
+    );
+    let (status, _) = live
+        .call(
+            Method::GET,
+            "/api/conversations/search?q=hello",
+            &reader,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200);
+    let (status, _) = live
+        .call(
+            Method::POST,
+            "/api/mail/send",
+            &reader,
+            Some(mail("by reader")),
+        )
+        .await;
+    assert_eq!(status, 403);
+    let (status, _) = live
+        .call(Method::GET, "/api/admin/audit-log", &reader, None)
+        .await;
+    assert_eq!(status, 401);
+    let audit = c
+        .lrange(mailrs_core_sidestate::keys::admin::AUDIT_LOG, 0, 0)
+        .expect("audit");
+    let line: serde_json::Value = serde_json::from_slice(&audit[0]).expect("line");
+    assert_eq!(line["action"], "agent_key.create");
+    assert_eq!(line["actor"], "host");
+    assert!(
+        line["detail"].as_str().unwrap().ends_with(&format!(
+            "prefix={} name=reader scope=mail:read",
+            &reader[..8]
+        )),
+        "{line}"
     );
 }

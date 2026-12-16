@@ -11,6 +11,7 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
@@ -18,12 +19,16 @@ use mailrs_dnsbl::{dnsbl_query, interpret_spamhaus, reverse_ipv4};
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -32,41 +37,32 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 #[test]
 fn reverse_ipv4_under_budget() {
     let ip = Ipv4Addr::new(203, 0, 113, 42);
-    let median = time_median(|| {
-        let _ = reverse_ipv4(ip);
+    let median = time_median_per_call(1000, || {
+        black_box(reverse_ipv4(black_box(ip)));
     });
-    // Budget: 5 µs (release ~14 ns).
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "reverse_ipv4 median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 26 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("reverse_ipv4", median, budget);
 }
 
 #[test]
 fn dnsbl_query_under_budget() {
     let r = reverse_ipv4(Ipv4Addr::new(203, 0, 113, 42));
-    let median = time_median(|| {
-        let _ = dnsbl_query(&r, "zen.spamhaus.org");
+    let median = time_median_per_call(1000, || {
+        black_box(dnsbl_query(black_box(&r), black_box("zen.spamhaus.org")));
     });
-    // Budget: 5 µs (release ~25 ns). Pre-sized String + 2 push_str.
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "dnsbl_query median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 8 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("dnsbl_query", median, budget);
 }
 
 #[test]
 fn interpret_spamhaus_under_budget() {
     let ip = Ipv4Addr::new(127, 0, 0, 2);
-    let median = time_median(|| {
-        let _ = interpret_spamhaus(ip);
+    let median = time_median_per_call(1000, || {
+        black_box(interpret_spamhaus(black_box(ip)));
     });
-    // Budget: 1 µs (release ~700 ps). Pure match arm on a byte.
-    let budget = Duration::from_micros(1);
-    assert!(
-        median < budget,
-        "interpret_spamhaus median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 0 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("interpret_spamhaus", median, budget);
 }

@@ -41,6 +41,15 @@ fn latest(db: &mut Connection, stream: &str) -> io::Result<Option<(u64, Vec<u8>)
 }
 
 pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Vec<u8>>)> {
+    material(db, key, false)
+}
+
+/// Read like [`read`], deleting a pending value so that it is used once.
+pub(super) fn take(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Vec<u8>>)> {
+    material(db, key, true)
+}
+
+fn material(db: &mut Connection, key: &str, take: bool) -> io::Result<(u64, Option<Vec<u8>>)> {
     let revision = match latest(db, &format!("{{admin:audit_log}}:{key}:revision"))? {
         Some(revision) => Some(revision),
         None => latest(db, &format!("{key}:revision"))?,
@@ -51,7 +60,12 @@ pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Ve
     let material = match value.split_first() {
         Some((0, suffix)) => {
             let id = std::str::from_utf8(suffix).map_err(|_| malformed())?;
-            db.get(format!("{key}:pending:{id}").as_bytes())?
+            let pending = format!("{key}:pending:{id}");
+            if take {
+                getdel(db, &pending)?
+            } else {
+                db.get(pending.as_bytes())?
+            }
         }
         Some((&super::enrollment::REGISTERED | &super::enrollment::RESTORED_REGISTRATION, _)) => {
             Some(value)
@@ -59,6 +73,17 @@ pub(super) fn read(db: &mut Connection, key: &str) -> io::Result<(u64, Option<Ve
         _ => return Err(malformed()),
     };
     Ok((revision, material))
+}
+
+fn getdel(db: &mut Connection, key: &str) -> io::Result<Option<Vec<u8>>> {
+    let replies = db.pipeline(|p| {
+        p.cmd(&[b"GETDEL", key.as_bytes()]);
+    })?;
+    match replies.as_slice() {
+        [Reply::Bulk(value)] => Ok(Some(value.clone())),
+        [Reply::Nil] => Ok(None),
+        _ => Err(io::Error::other("could not consume the pending factor")),
+    }
 }
 
 pub(super) fn pending(

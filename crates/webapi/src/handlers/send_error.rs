@@ -3,8 +3,9 @@
 
 use axum::Json;
 use axum::extract::multipart::MultipartError;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use mailrs_core_sidestate::families::outbound::send_limit;
 
 /// The largest request body the web tier takes. Axum's default is 2 MiB,
 /// which turns away any form with a sizeable attachment. The message
@@ -18,6 +19,8 @@ pub const MAX_MULTIPART_BODY: usize =
 pub struct SendError {
     status: StatusCode,
     body: serde_json::Value,
+    /// Seconds for a `Retry-After` header.
+    retry_after: Option<i64>,
 }
 
 impl SendError {
@@ -25,12 +28,21 @@ impl SendError {
         Self {
             status,
             body: serde_json::json!({ "error": error }),
+            retry_after: None,
         }
     }
 
     /// A refusal that carries its own JSON body.
     pub fn with_body(status: StatusCode, body: serde_json::Value) -> Self {
-        Self { status, body }
+        Self {
+            status,
+            body,
+            retry_after: None,
+        }
+    }
+
+    pub fn retry_after(&self) -> Option<i64> {
+        self.retry_after
     }
 
     pub fn status(&self) -> StatusCode {
@@ -56,6 +68,7 @@ impl SendError {
                 ),
                 "limit_bytes": MAX_MULTIPART_BODY,
             }),
+            retry_after: None,
         }
     }
 
@@ -68,6 +81,47 @@ impl SendError {
                 "error": "outbound_paused",
                 "message": mailrs_auth_guard::password::outbound_paused_notice(),
             }),
+            retry_after: None,
+        }
+    }
+
+    /// 400 `too_many_recipients`: more than one message may carry, the
+    /// same ceiling an SMTP session sets.
+    pub fn too_many_recipients() -> Self {
+        let max = send_limit::MAX_RECIPIENTS_PER_MESSAGE;
+        Self::with_body(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({
+                "error": "too_many_recipients",
+                "message": format!("a message may have at most {max} recipients (To, Cc and Bcc together)"),
+                "limit": max,
+            }),
+        )
+    }
+
+    /// 429 `send_limit_reached`: the account has sent its 24 hours'
+    /// worth. `Retry-After` says when this message would fit; a message
+    /// with more recipients than the whole ceiling gets none.
+    pub fn send_limit(refused: &send_limit::Refused) -> Self {
+        let send_limit::Refused {
+            exceeded,
+            limits,
+            retry_after,
+        } = *refused;
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            body: serde_json::json!({
+                "error": "send_limit_reached",
+                "message": format!(
+                    "this account may send {} messages to {} recipients in any 24 hours",
+                    limits.messages, limits.recipients
+                ),
+                "exceeded": exceeded.as_str(),
+                "limit_messages": limits.messages,
+                "limit_recipients": limits.recipients,
+                "retry_after": retry_after,
+            }),
+            retry_after,
         }
     }
 
@@ -88,7 +142,13 @@ impl From<StatusCode> for SendError {
 
 impl IntoResponse for SendError {
     fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
+        let mut response = (self.status, Json(self.body)).into_response();
+        if let Some(secs) = self.retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+        }
+        response
     }
 }
 

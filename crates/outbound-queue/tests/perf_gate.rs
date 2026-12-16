@@ -10,6 +10,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_outbound_queue::dsn::format_dsn;
@@ -30,34 +31,43 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 #[test]
 fn retry_delay_full_sequence_under_budget() {
-    let median = time_median(|| {
+    let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            let _ = retry_delay_secs(attempt);
+            let _ = black_box(retry_delay_secs(black_box(attempt)));
         }
     });
-    // Budget: 10 µs. Observed P95: ~100 ns (pure arithmetic).
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "retry_delay_secs(0..10) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 12 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("retry_delay_secs(0..10)", median, budget);
 }
 
 #[test]
 fn should_bounce_full_sequence_under_budget() {
-    let median = time_median(|| {
+    let median = time_median_per_call(1000, || {
         for attempt in 0..10 {
-            let _ = should_bounce(attempt, 5);
+            let _ = black_box(should_bounce(black_box(attempt), black_box(5)));
         }
     });
-    // Budget: 10 µs. Observed P95: ~50 ns.
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "should_bounce(0..10, 5) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 3 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("should_bounce(0..10, 5)", median, budget);
 }
 
 // ===== MTA-STS MX-pattern matcher =====
@@ -81,15 +91,9 @@ fn mx_matches_policy_exact_x100_under_budget() {
             let _ = mx_matches_policy("mail.example.com", &policy);
         }
     });
-    // Budget: 300 µs (~20× headroom). Observed P95 (dev): ~14 µs for 100
-    // calls (≈ 140 ns per call). Cost per call is dominated by
-    // `to_lowercase()` allocating two small `String`s. An O(n²) variant
-    // or a per-call regex compile would trip this gate immediately.
-    let budget = Duration::from_micros(300);
-    assert!(
-        median < budget,
-        "mx_matches_policy (exact x100) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 4709 ns; budget 3x that
+    let budget = Duration::from_micros(15);
+    mailrs_perf_gate::under!("mx_matches_policy (exact x100)", median, budget);
 }
 
 #[test]
@@ -103,19 +107,17 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
         "*.mx.example.com",
         "*.mail.protection.example.net",
     ];
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         // Match against the wildcard (the 4th pattern) — forces the matcher
         // to walk past the three exact patterns first.
-        let _ = mx_matches_policy("mx1.mx.example.com", &policy);
+        black_box(mx_matches_policy(
+            black_box("mx1.mx.example.com"),
+            black_box(&policy),
+        ));
     });
-    // Budget: 30 µs (~20× headroom). Observed P95 (dev): ~1.5 µs. Walks
-    // 5 patterns, each requiring a `to_lowercase()` + `ends_with` /
-    // equality check. The wildcard match also slices the host string.
-    let budget = Duration::from_micros(30);
-    assert!(
-        median < budget,
-        "mx_matches_policy (wildcard x5) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 63 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("mx_matches_policy (wildcard x5)", median, budget);
 }
 
 // ===== is_hard_bounce — per-failed-delivery classifier =====
@@ -128,21 +130,17 @@ fn mx_matches_policy_wildcard_against_five_patterns_under_budget() {
 fn is_hard_bounce_x100_under_budget() {
     // Batched (100×) to clear the timer floor; per-call cost is ~3 ns
     // (trim + prefix check on a short string).
-    let median = time_median(|| {
+    let median = time_median_per_call(100, || {
         for _ in 0..100 {
             // realistic shape — a 5xx response with extended status code
-            let _ = is_hard_bounce("550 5.1.1 <bob@example.com> user unknown");
+            black_box(is_hard_bounce(black_box(
+                "550 5.1.1 <bob@example.com> user unknown",
+            )));
         }
     });
-    // Budget: 200 µs (~22× headroom). Observed P95 (dev): ~9 µs for 100
-    // calls (≈ 90 ns per call). Pure `trim()` + `starts_with()`. If this
-    // ever exceeds the budget it means someone added a regex/parse step
-    // on what should be a 3-character look.
-    let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "is_hard_bounce x100 median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 131 ns; budget 3x that
+    let budget = Duration::from_nanos(400);
+    mailrs_perf_gate::under!("is_hard_bounce x100", median, budget);
 }
 
 // ===== format_dsn — per-bounce DSN body builder =====
@@ -163,14 +161,7 @@ fn format_dsn_under_budget() {
             Some("original-msg-abc@example.com"),
         );
     });
-    // Budget: 400 µs (~30× headroom). Observed P95 (dev): ~13 µs. The cost
-    // is split between ~15 small `write!` calls into a `String` (each
-    // potentially reallocating) and the chrono format step. Any
-    // regression that adds a sync I/O call or a heavy template engine
-    // will trip this gate.
-    let budget = Duration::from_micros(400);
-    assert!(
-        median < budget,
-        "format_dsn median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 6292 ns; budget 3x that
+    let budget = Duration::from_micros(19);
+    mailrs_perf_gate::under!("format_dsn", median, budget);
 }

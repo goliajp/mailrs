@@ -1,7 +1,7 @@
-//! The index follows a message file an IMAP EXPUNGE or a POP3 DELE took
+//! The index follows a message file an IMAP EXPUNGE or a POP3 DELE takes
 //! away. Without this the file went and its row stayed: the conversation
 //! went on listing a message nobody could open, as the SQL core, which
-//! deletes the row, never did.
+//! deletes the row first, never did.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use mailrs_mailbox_kevy::Forgotten;
 
 use super::account::FcMailbox;
 use super::real::{RealAccount, base_name};
-use crate::imap::backend;
+use crate::imap::backend::{self, ImapMessage};
 
 /// What the index knows a file by: its Message-ID (or the id a file
 /// without one is given) and its `blob_ref`. Read before the file goes.
@@ -32,16 +32,18 @@ impl Doomed {
 }
 
 impl RealAccount {
-    /// `doomed`'s file is gone: take the message out of the index, or point
-    /// it at another copy still on disk, and decide what is left of its
-    /// conversation's section again.
-    pub(super) fn forget(&self, doomed: &Doomed) {
-        if let Err(error) = self.forget_file(doomed, None) {
-            tracing::warn!(%error, user = %self.user, message_id = %doomed.message_id,
-                "removed message still indexed");
-        }
+    /// Take `doomed` out of the index, then remove its file `m`. The other
+    /// way round, a failure in between left a row naming a file that was
+    /// gone; this way it leaves both, or a file no row names, which
+    /// self-heal files again.
+    pub(super) fn forget_and_remove(&self, doomed: &Doomed, m: &ImapMessage) -> io::Result<()> {
+        self.forget_file(doomed, None)?;
+        backend::remove_message(&self.state, &self.user, m)
     }
 
+    /// Take the message out of the index, or point it at another copy
+    /// still on disk, and decide what is left of its conversation's
+    /// section again. `doomed`'s own file is not looked for.
     pub(super) fn forget_file(
         &self,
         doomed: &Doomed,

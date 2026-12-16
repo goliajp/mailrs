@@ -11,6 +11,7 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_smtp_client::connection::dot_stuff;
@@ -19,12 +20,16 @@ use mailrs_smtp_client::response::parse_response;
 
 const ITERS: usize = 100;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -44,15 +49,12 @@ const LONG_EHLO: &str = "\
 
 #[test]
 fn parse_response_long_ehlo_under_budget() {
-    let median = time_median(|| {
-        let _ = parse_response(LONG_EHLO);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(parse_response(black_box(LONG_EHLO)));
     });
-    // Budget: 50 µs. Observed P95: ~1 µs (parsing 10 lines).
-    let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "parse_response(LONG_EHLO) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 108 ns; budget 3x that
+    let budget = Duration::from_nanos(330);
+    mailrs_perf_gate::under!("parse_response(LONG_EHLO)", median, budget);
 }
 
 #[test]
@@ -61,15 +63,12 @@ fn dot_stuff_body_with_dots_under_budget() {
         "From: a@x\r\nTo: b@x\r\nSubject: dots\r\n\r\n{}",
         ".dot at start of every other line\r\nnormal line\r\n".repeat(50)
     );
-    let median = time_median(|| {
-        let _ = dot_stuff(body_with_dots.as_bytes());
+    let median = time_median_per_call(10, || {
+        let _ = black_box(dot_stuff(black_box(body_with_dots.as_bytes())));
     });
-    // Budget: 500 µs. Observed P95: ~20 µs (4 KB body w/ dots every other line).
-    let budget = Duration::from_micros(500);
-    assert!(
-        median < budget,
-        "dot_stuff(with dots) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 1237 ns; budget 3x that
+    let budget = Duration::from_nanos(3800);
+    mailrs_perf_gate::under!("dot_stuff(with dots)", median, budget);
 }
 
 #[test]
@@ -80,13 +79,10 @@ fn sort_mx_records_n20_under_budget() {
             priority: (i * 7 + 13) % 100,
         })
         .collect();
-    let median = time_median(|| {
-        sort_mx_records(&mut records);
+    let median = time_median_per_call(100, || {
+        sort_mx_records(black_box(&mut records));
     });
-    // Budget: 20 µs. Observed P95: ~500 ns.
-    let budget = Duration::from_micros(20);
-    assert!(
-        median < budget,
-        "sort_mx_records(n=20) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 37 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("sort_mx_records(n=20)", median, budget);
 }

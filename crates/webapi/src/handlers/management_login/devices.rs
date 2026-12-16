@@ -1,10 +1,12 @@
 //! Self-service management of a named administrator's passkeys.
-use super::passkeys::{EnrolledKey, KeySet, MAX_KEYS};
+use super::passkeys::{self, EnrolledKey, KeySet, MAX_KEYS};
 use super::*;
+use crate::handlers::management_enrollment::browser_options;
 use axum::extract::{Extension, Path};
+use webauthn_l3::{Passkey, PendingRegistration};
 
 fn fingerprint(key: &Passkey) -> String {
-    hex::encode(Sha256::digest(key.cred_id().as_slice()))
+    hex::encode(Sha256::digest(&key.id))
 }
 
 pub(super) fn load(
@@ -17,8 +19,7 @@ pub(super) fn load(
         || admin.installation_id != session.installation_id
         || generation(&factors.document)? != session.generation.as_deref()
         || !factors.keys.iter().any(|k| {
-            k.credential.cred_id().as_slice() == session.credential_id
-                && k.enrolled_at == session.enrolled_at
+            k.credential.id == session.credential_id && k.enrolled_at == session.enrolled_at
         })
     {
         return Err(denied());
@@ -33,7 +34,7 @@ pub(crate) async fn list(
         let (_, factors, _) = load(db, &session)?;
         Ok(Json(json!({"totp_enabled": factors.document.get("totp").is_some(), "items": factors.keys.iter().map(|k| json!({
             "id":fingerprint(&k.credential), "label":k.label, "enrolled_at":k.enrolled_at,
-            "current":k.credential.cred_id().as_slice() == session.credential_id
+            "current":k.credential.id == session.credential_id
         })).collect::<Vec<_>>() })))
     })
     .await
@@ -48,7 +49,8 @@ pub(crate) struct Add {
 struct Ceremony {
     label: String,
     snapshot: Vec<u8>,
-    registration: PasskeyRegistration,
+    // the `webauthn_l3` JSON form of the pending registration
+    registration: String,
 }
 
 pub(crate) async fn start(
@@ -70,16 +72,14 @@ pub(crate) async fn start(
                 "passkey limit reached",
             ));
         }
-        let user_id =
-            Uuid::from_slice(&URL_SAFE_NO_PAD.decode(admin.id).map_err(io::Error::other)?)
-                .map_err(io::Error::other)?;
-        let exclude = factors
+        let user_id = URL_SAFE_NO_PAD.decode(admin.id).map_err(io::Error::other)?;
+        let exclude: Vec<Vec<u8>> = factors
             .keys
             .iter()
-            .map(|k| k.credential.cred_id().clone())
+            .map(|k| k.credential.id.clone())
             .collect();
         let (options, registration) = rp
-            .start_passkey_registration(user_id, &admin.username, &admin.username, Some(exclude))
+            .start_registration(&user_id, &admin.username, &admin.username, &exclude)
             .map_err(io::Error::other)?;
         let flow = token()?;
         db.set_with_ttl(
@@ -87,11 +87,13 @@ pub(crate) async fn start(
             &serde_json::to_vec(&Ceremony {
                 label,
                 snapshot,
-                registration,
+                registration: registration.to_json(),
             })?,
             Duration::from_secs(120),
         )?;
-        Ok(Json(json!({"flow":flow, "options":options})))
+        Ok(Json(
+            json!({"flow":flow, "options":browser_options(&options)?}),
+        ))
     })
     .await
 }
@@ -99,7 +101,7 @@ pub(crate) async fn start(
 #[derive(Deserialize)]
 pub(crate) struct Complete {
     flow: String,
-    credential: RegisterPublicKeyCredential,
+    credential: Value,
 }
 
 pub(crate) async fn finish(
@@ -112,23 +114,18 @@ pub(crate) async fn finish(
     if req.flow.len() != 43 {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let response = serde_json::to_vec(&req.credential).map_err(|_| StatusCode::BAD_REQUEST)?;
     store(move |db| {
         let flow_key = reference("add-passkey", &format!("{cookie}.{}", req.flow));
+        // taken before verifying: a flow is used at most once
         let saved: Ceremony = serde_json::from_slice(&take(db, &flow_key)?.ok_or_else(denied)?)?;
+        let pending =
+            PendingRegistration::from_json(saved.registration.as_bytes()).map_err(|_| denied())?;
         let (admin, mut factors, snapshot) = load(db, &session)?;
         if snapshot != saved.snapshot || factors.keys.len() >= MAX_KEYS {
             return Err(denied());
         }
-        let credential = rp
-            .finish_passkey_registration(&req.credential, &saved.registration)
-            .map_err(|_| denied())?;
-        if factors
-            .keys
-            .iter()
-            .any(|k| k.credential.cred_id() == credential.cred_id())
-        {
-            return Err(denied());
-        }
+        let credential = passkeys::register(db, &rp, &response, &pending)?;
         let id = fingerprint(&credential);
         factors.keys.push(EnrolledKey {
             credential,

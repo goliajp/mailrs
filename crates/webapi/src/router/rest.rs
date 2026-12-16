@@ -8,239 +8,33 @@ use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
 
+use crate::handlers::management_login as management;
 use crate::*;
 
+#[path = "auth.rs"]
+mod auth;
 #[path = "ops.rs"]
 mod ops;
+#[path = "protocols.rs"]
+mod protocols;
 #[path = "rejudge.rs"]
 mod rejudge;
+#[path = "unauth.rs"]
+mod unauth;
 
-/// Session-scoped auth: the routes that need a session to already exist.
-pub(super) fn auth_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers;
-    use axum::routing::{get, post};
-
-    axum::Router::new()
-        .route("/api/auth/me", get(handlers::auth::auth_me))
-        .route("/api/auth/logout", post(handlers::auth::logout))
-        .route(
-            "/api/auth/confirm",
-            get(crate::session::confirm::status).post(crate::session::confirm::confirm),
-        )
-        .route(
-            "/api/auth/change-password",
-            post(handlers::auth::change_password),
-        )
-        .route("/api/auth/verify", post(handlers::auth::verify_credentials))
-        .route("/api/auth/verify-totp", post(handlers::auth::verify_totp))
-        // OIDC provider consent screen. Auth-required and correctly so:
-        // `authorize` takes an `AuthedUser`, because consenting on behalf
-        // of an account requires being signed in to it.
-        //
-        // The three sign-*in* starts that used to sit here do not, and are
-        // now next to the callback in the unauthenticated router — see the
-        // note there.
-        .route("/oauth/authorize", get(handlers::oidc::authorize))
-}
-
-/// JMAP.
-pub(super) fn jmap_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers::jmap;
-    use axum::routing::{get, post};
-
-    axum::Router::new()
-        .route("/.well-known/jmap", get(jmap::session))
-        .route(
-            "/jmap",
-            post(jmap::api).layer(DefaultBodyLimit::max(jmap::MAX_SIZE_REQUEST + 1)),
-        )
-        // Fastmail's own paths, which password managers that make masked
-        // addresses call directly instead of following the session's
-        // apiUrl; they do not follow the /.well-known redirect either
-        .route("/jmap/session", get(jmap::session))
-        .route(
-            "/jmap/api/",
-            post(jmap::api).layer(DefaultBodyLimit::max(jmap::MAX_SIZE_REQUEST + 1)),
-        )
-        .route("/jmap/eventsource/", get(jmap::eventsource))
-        .route("/jmap/ws/", get(jmap::websocket))
-        .route(
-            "/jmap/upload/{account}/",
-            post(jmap::upload).layer(DefaultBodyLimit::max(jmap::MAX_SIZE_UPLOAD + 1)),
-        )
-        .route(
-            "/jmap/download/{account}/{blob}/{name}",
-            get(jmap::download),
-        )
-}
-
-/// CalDAV and CardDAV.
-pub(super) fn dav_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers;
-    use axum::routing::any;
-
-    // one handler for the whole tree: `mailrs_dav::dispatch` routes by path
-    // and method, including PROPFIND and REPORT, which axum cannot name
-    axum::Router::new()
-        .route("/dav", any(handlers::dav::dav))
-        .route("/dav/", any(handlers::dav::dav))
-        .route("/dav/{*path}", any(handlers::dav::dav))
-}
-
-/// The admin surface, behind `admin_middleware`.
-pub(super) fn admin_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers;
-    use axum::routing::get;
-
-    axum::Router::new().route(
-        "/api/reset-codes/{address}",
-        get(handlers::reset_code::status).post(handlers::reset_code::issue),
-    )
-}
-
-/// Reachable without a session: health, login, the OIDC endpoints and
-/// the external-login callback. `login` sits outside `session_auth`
-/// because a freshly-arrived client has no session to check.
-pub(super) fn unauth_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers;
-    use axum::routing::{get, post};
-
-    axum::Router::new()
-        .route("/_health", get(crate::health::health_handler))
-        .route("/api/health", get(crate::health::health_handler))
-        .route("/api/readiness", get(crate::health::readiness_handler))
-        .route("/api/status", get(crate::health::status_handler))
-        .route("/api/auth/login", post(handlers::auth::login))
-        // a browser reports on its own, with no session token to check
-        .route("/api/csp-report", post(handlers::csp_report::receive))
-        .route(
-            "/api/auth/password-reset",
-            post(handlers::password_reset::reset),
-        )
-        .route(
-            "/api/auth/oidc/config",
-            get(handlers::complete::oidc_config),
-        )
-        .route(
-            "/api/auth/forgot-password",
-            post(handlers::complete::forgot_password),
-        )
-        .route(
-            "/api/auth/reset-password",
-            post(handlers::complete::reset_password),
-        )
-        // WS upgrade: auth is inside the handler, read from the session
-        // cookie the browser sends on a same-origin upgrade.
-        .route("/api/events", get(handlers::events::ws_events))
-        // The SMTP monitor checks its installation administrator cookie at upgrade
-        // and while forwarding trace events.
-        .route(
-            "/api/events/smtp",
-            get(handlers::smtp_monitor::ws_smtp_trace),
-        )
-        // Prometheus: bearer `MAILRS_METRICS_TOKEN`, 404 when unset.
-        .route("/metrics", get(handlers::metrics::prometheus_metrics))
-        // Public-key lookup by address — unauth (used by any correspondent).
-        .route(
-            "/api/keys/{address}/pgp",
-            get(handlers::keys::get_public_pgp_key),
-        )
-        .route(
-            "/api/keys/{address}/smime",
-            get(handlers::keys::get_public_smime_key),
-        )
-        // Autodiscover / autoconfig / mta-sts (unauth).
-        .route(
-            "/autodiscover/autodiscover.xml",
-            get(handlers::autodiscover::autodiscover_outlook)
-                .post(handlers::autodiscover::autodiscover_outlook_post)
-                .layer(DefaultBodyLimit::max(65536)),
-        )
-        .route(
-            "/Autodiscover/Autodiscover.xml",
-            get(handlers::autodiscover::autodiscover_outlook)
-                .post(handlers::autodiscover::autodiscover_outlook_post)
-                .layer(DefaultBodyLimit::max(65536)),
-        )
-        .route(
-            "/.well-known/autoconfig/mail/config-v1.1.xml",
-            get(handlers::autodiscover::autoconfig_mozilla),
-        )
-        .route(
-            // The second path Thunderbird probes, at
-            // `autoconfig.<domain>/mail/config-v1.1.xml`. The monolith
-            // served both; this lane served only the well-known one, so
-            // auto-setup failed for anyone whose client tried the
-            // subdomain first.
-            "/mail/config-v1.1.xml",
-            get(handlers::autodiscover::autoconfig_mozilla),
-        )
-        .route(
-            "/.well-known/apple-mobileconfig",
-            get(handlers::autodiscover::apple_mobileconfig),
-        )
-        .route(
-            "/.well-known/mta-sts.txt",
-            get(handlers::autodiscover::mta_sts_policy),
-        )
-        // OIDC discovery + JWKS + provider endpoints (unauth).
-        .route(
-            "/.well-known/openid-configuration",
-            get(handlers::oidc::openid_configuration),
-        )
-        .route("/.well-known/jwks.json", get(handlers::oidc::jwks))
-        .route("/oauth/token", post(handlers::oidc::token))
-        .route("/oauth/userinfo", get(handlers::oidc::userinfo))
-        // External IdP sign-in. Every step is unauthenticated, because
-        // signing in is what happens before there is a session.
-        //
-        // Until 2026-08-01 the first three sat in `auth_routes` and
-        // answered 401, so the flow could not begin: the login page asks
-        // `external-providers` which buttons to draw and got 401, whose
-        // empty body the page's `.catch` made indistinguishable from "no
-        // provider is configured" — so no button was ever drawn, and the
-        // callback below, correctly public all along, was unreachable.
-        // `list_providers` even documents itself as "unauthenticated on
-        // purpose"; the wiring simply disagreed with it.
-        .route(
-            "/api/auth/external-providers",
-            get(handlers::external_login::list_providers),
-        )
-        .route(
-            "/api/auth/external/{provider}",
-            get(handlers::external_login::start),
-        )
-        .route("/api/auth/oidc/login", get(handlers::oidc::oidc_login))
-        .route(
-            // The relying-party callback. Was a stub that rendered the
-            // authorization code into an HTML page and stopped.
-            "/api/auth/oidc/callback",
-            get(handlers::external_login::callback),
-        )
-        // DAV well-known redirects (unauth — DAV spec allows anonymous discovery).
-        .route(
-            "/.well-known/caldav",
-            get(handlers::dav::well_known_caldav).fallback(handlers::dav::discover_method),
-        )
-        .route(
-            "/.well-known/carddav",
-            get(handlers::dav::well_known_carddav).fallback(handlers::dav::discover_method),
-        )
-}
+pub(super) use auth::{admin_routes, auth_routes};
+pub(super) use protocols::{dav_routes, jmap_routes};
+pub(super) use unauth::unauth_routes;
 
 pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crate::WebState>> {
     use crate::handlers::management_enrollment::{finish, start};
-    use crate::handlers::management_login;
     use axum::routing::get;
     use axum::routing::post;
     axum::Router::new()
-        .route("/api/management/login/start", post(management_login::start))
-        .route(
-            "/api/management/login/finish",
-            post(management_login::finish),
-        )
-        .route("/api/management/session", get(management_login::me))
-        .route("/api/management/logout", post(management_login::logout))
+        .route("/api/management/login/start", post(management::start))
+        .route("/api/management/login/finish", post(management::finish))
+        .route("/api/management/session", get(management::me))
+        .route("/api/management/logout", post(management::logout))
         .route("/api/management/enrollment/start", post(start))
         .route("/api/management/enrollment/finish", post(finish))
         .layer(DefaultBodyLimit::max(64 * 1024))
@@ -249,19 +43,25 @@ pub(super) fn management_enrollment_routes() -> axum::Router<std::sync::Arc<crat
 /// Routes authorized by an installation administrator session. Instance-wide
 /// operations share the scope guard, including those mounted by nested routers.
 pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
-    use crate::handlers::management_login as management;
-    use axum::middleware::from_fn;
-    use axum::routing::{delete, get, post};
     let instance = axum::Router::new()
+        .merge(installation_routes())
+        .merge(screening_routes())
+        .merge(delivery_routes())
+        .merge(account_routes())
+        .merge(audit_routes())
+        .merge(group_and_config_routes());
+    gated(instance)
+}
+
+/// The installation itself: service credentials, OAuth clients,
+/// administrators, ownership, the management MCP endpoint and audit access.
+fn installation_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{delete, get, post};
+    axum::Router::new()
         .route("/api/management/services", get(management::services::list))
         .route(
             "/api/management/services/{id}",
             axum::routing::put(management::services::create).delete(management::services::retire),
-        )
-        .merge(rejudge::rejudge_routes())
-        .route(
-            "/api/admin/fraud/rules/{rule}/triggers",
-            get(handlers::rejudge::rule_triggers),
         )
         .route(
             "/api/admin/oauth-clients",
@@ -270,6 +70,46 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
         .route(
             "/api/admin/oauth-clients/{client_id}",
             delete(handlers::oidc::delete_oauth_client),
+        )
+        .route(
+            "/api/management/administrators/{id}/domains",
+            axum::routing::put(management::set_delegated_domains),
+        )
+        .route(
+            "/api/management/administrators",
+            get(management::list_administrators).post(management::add_delegated_administrator),
+        )
+        .route(
+            "/api/management/ownership",
+            get(management::ownership::status).post(management::ownership::begin),
+        )
+        .route(
+            "/api/management/ownership/{id}",
+            delete(management::ownership::cancel),
+        )
+        .route(
+            "/api/management/ownership/{id}/accept",
+            post(management::ownership::accept),
+        )
+        .route("/api/management/mcp", post(management::mcp::handle))
+        .route(
+            "/api/management/audit-access",
+            post(management::audit_access::issue),
+        )
+        .route(
+            "/api/management/audit-access/{id}",
+            delete(management::audit_access::revoke),
+        )
+}
+
+/// Fraud rules, screening, reputation, DMARC reports and scam reports.
+fn screening_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{get, post};
+    axum::Router::new()
+        .merge(rejudge::rejudge_routes())
+        .route(
+            "/api/admin/fraud/rules/{rule}/triggers",
+            get(handlers::rejudge::rule_triggers),
         )
         .route(
             "/api/admin/suppressions",
@@ -307,6 +147,24 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/dmarc/sources",
             get(handlers::dmarc::list_sources),
         )
+        .route(
+            "/api/admin/reports/pending",
+            get(handlers::scam_report::pending),
+        )
+        .route(
+            "/api/admin/reports/{report_id}/confirm",
+            post(handlers::scam_report::confirm),
+        )
+        .route(
+            "/api/admin/reports/{report_id}/dismiss",
+            post(handlers::scam_report::dismiss),
+        )
+}
+
+/// Queues, outbound pauses, the ops daemon, mail flow and store repair.
+fn delivery_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{get, post};
+    axum::Router::new()
         .merge(ops::ops_routes())
         .route("/api/queue", get(handlers::complete::get_queue_stats))
         .route("/api/admin/flow", get(crate::handlers::admin_flow::flow))
@@ -331,29 +189,42 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::admin_outbound_pause::resume),
         )
         .route(
+            "/api/admin/reconcile-maildir",
+            post(handlers::admin::reconcile_maildir),
+        )
+        .route(
+            "/api/admin/cache/flush-conversations",
+            post(handlers::admin::flush_conversations_cache),
+        )
+        .route(
+            "/api/admin/ownerless-threads",
+            get(handlers::admin_ownerless::list),
+        )
+        .route(
+            "/api/admin/ownerless-threads/{thread_id}",
+            axum::routing::delete(handlers::admin_ownerless::delete),
+        )
+        .route(
+            "/api/admin/mock",
+            get(crate::handlers::mock::admin::overview),
+        )
+        .route(
+            "/api/admin/mock/settings",
+            axum::routing::put(crate::handlers::mock::admin::save_settings),
+        )
+}
+
+/// Domains, accounts and what hangs off an account.
+fn account_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{delete, get, post};
+    axum::Router::new()
+        .route(
             "/api/admin/protocol-logins",
             get(handlers::app_passwords::usage),
         )
         .route(
             "/api/admin/accounts/{address}/protocol-password",
             axum::routing::put(handlers::app_passwords::set_policy),
-        )
-        .route(
-            "/api/admin/auth-events",
-            get(handlers::admin_auth_events::list_auth_events),
-        )
-        .route("/api/admin/audit-log", get(handlers::admin::list_audit_log))
-        .route(
-            "/api/admin/audit-log/export",
-            get(handlers::admin::export_audit_log),
-        )
-        .route(
-            "/api/management/administrators/{id}/domains",
-            axum::routing::put(management::set_delegated_domains),
-        )
-        .route(
-            "/api/management/administrators",
-            get(management::list_administrators).post(management::add_delegated_administrator),
         )
         .route("/api/admin/domains", post(handlers::admin::add_domain))
         .route(
@@ -399,42 +270,12 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             get(handlers::admin::list_account_groups),
         )
         .route(
-            "/api/admin/greylist/local-lists",
-            get(handlers::complete::list_greylist_local)
-                .post(handlers::complete::create_greylist_entry),
-        )
-        .route(
-            "/api/admin/greylist/local-lists/{id}",
-            delete(handlers::complete::delete_greylist_entry),
-        )
-        .route(
-            "/api/admin/system-config",
-            get(handlers::complete::get_system_config),
-        )
-        .route(
-            // PUT and DELETE are what the admin page sends and what the
-            // monolith serves. This lane had POST only, so editing or
-            // resetting a setting answered 405.
-            "/api/admin/system-config/{key}",
-            axum::routing::put(handlers::complete::put_system_config_key)
-                .post(handlers::complete::put_system_config_key)
-                .delete(handlers::complete::delete_system_config_key),
-        )
-        .route(
             "/api/admin/accounts/{address}/send-as",
             get(handlers::admin::get_account_send_as).put(handlers::admin::set_account_send_as),
         )
         .route(
             "/api/admin/accounts/{address}/forwards",
             get(handlers::admin::get_account_forwards).put(handlers::admin::set_account_forwards),
-        )
-        .route(
-            "/api/admin/reconcile-maildir",
-            post(handlers::admin::reconcile_maildir),
-        )
-        .route(
-            "/api/admin/cache/flush-conversations",
-            post(handlers::admin::flush_conversations_cache),
         )
         .route(
             "/api/admin/password-clear/preview",
@@ -445,57 +286,27 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             post(handlers::admin_password_clear::clear),
         )
         .route(
-            "/api/admin/reports/pending",
-            get(handlers::scam_report::pending),
+            "/api/admin/accounts/{address}/overrides",
+            get(handlers::admin::get_account_overrides).put(handlers::admin::set_account_overrides),
         )
+}
+
+/// Sign-in events, the audit log, audited mail reads and exports.
+fn audit_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::get;
+    axum::Router::new()
         .route(
-            "/api/admin/reports/{report_id}/confirm",
-            post(handlers::scam_report::confirm),
+            "/api/admin/auth-events",
+            get(handlers::admin_auth_events::list_auth_events),
         )
+        .route("/api/admin/audit-log", get(handlers::admin::list_audit_log))
         .route(
-            "/api/admin/reports/{report_id}/dismiss",
-            post(handlers::scam_report::dismiss),
-        )
-        .route(
-            "/api/admin/ownerless-threads",
-            get(handlers::admin_ownerless::list),
-        )
-        .route(
-            "/api/admin/ownerless-threads/{thread_id}",
-            axum::routing::delete(handlers::admin_ownerless::delete),
-        )
-        .route(
-            "/api/admin/mock",
-            get(crate::handlers::mock::admin::overview),
-        )
-        .route(
-            "/api/admin/mock/settings",
-            axum::routing::put(crate::handlers::mock::admin::save_settings),
+            "/api/admin/audit-log/export",
+            get(handlers::admin::export_audit_log),
         )
         .route(
             "/api/admin/shared/{gid}/{conv}/deleted-notes/{id}",
             get(handlers::shared_inbox::notes::deleted_original),
-        )
-        .route(
-            "/api/management/ownership",
-            get(management::ownership::status).post(management::ownership::begin),
-        )
-        .route(
-            "/api/management/ownership/{id}",
-            delete(management::ownership::cancel),
-        )
-        .route(
-            "/api/management/ownership/{id}/accept",
-            post(management::ownership::accept),
-        )
-        .route("/api/management/mcp", post(management::mcp::handle))
-        .route(
-            "/api/management/audit-access",
-            post(management::audit_access::issue),
-        )
-        .route(
-            "/api/management/audit-access/{id}",
-            delete(management::audit_access::revoke),
         )
         .route(
             "/api/admin/audit/conversations/{thread_id}/messages",
@@ -517,9 +328,38 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/audit/conversations/{thread_id}",
             get(handlers::complete::audit_conversation_detail),
         )
+        .route("/api/admin/export", get(handlers::admin::admin_export))
         .route(
-            "/api/admin/accounts/{address}/overrides",
-            get(handlers::admin::get_account_overrides).put(handlers::admin::set_account_overrides),
+            "/api/admin/masked-submissions",
+            get(handlers::masked_email::list_submissions),
+        )
+}
+
+/// Greylist lists, system configuration, permission groups and email groups.
+fn group_and_config_routes() -> axum::Router<Arc<WebState>> {
+    use axum::routing::{delete, get};
+    axum::Router::new()
+        .route(
+            "/api/admin/greylist/local-lists",
+            get(handlers::complete::list_greylist_local)
+                .post(handlers::complete::create_greylist_entry),
+        )
+        .route(
+            "/api/admin/greylist/local-lists/{id}",
+            delete(handlers::complete::delete_greylist_entry),
+        )
+        .route(
+            "/api/admin/system-config",
+            get(handlers::complete::get_system_config),
+        )
+        .route(
+            // PUT and DELETE are what the admin page sends and what the
+            // monolith serves. This lane had POST only, so editing or
+            // resetting a setting answered 405.
+            "/api/admin/system-config/{key}",
+            axum::routing::put(handlers::complete::put_system_config_key)
+                .post(handlers::complete::put_system_config_key)
+                .delete(handlers::complete::delete_system_config_key),
         )
         .route(
             "/api/admin/groups",
@@ -568,12 +408,14 @@ pub(super) fn management_domain_routes() -> axum::Router<Arc<WebState>> {
             "/api/admin/email-groups/{id}/shared",
             axum::routing::put(handlers::shared_inbox::set_group_shared),
         )
-        .route("/api/admin/export", get(handlers::admin::admin_export))
-        .route(
-            "/api/admin/masked-submissions",
-            get(handlers::masked_email::list_submissions),
-        )
-        .route_layer(from_fn(management::instance_only));
+}
+
+/// The instance routes behind their scope guard, beside the routes a
+/// domain administrator may also reach, all behind the session gate.
+fn gated(instance: axum::Router<Arc<WebState>>) -> axum::Router<Arc<WebState>> {
+    use axum::middleware::from_fn;
+    use axum::routing::{delete, get, post};
+    let instance = instance.route_layer(from_fn(management::instance_only));
     axum::Router::new()
         .route(
             "/api/management/authenticator/start",

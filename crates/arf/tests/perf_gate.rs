@@ -4,6 +4,7 @@
 //! were measured in. A debug build on another machine measures that machine.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_arf::parse;
@@ -27,12 +28,16 @@ Reported-Domain: example.com\r\n";
 
 const NOT_ARF: &[u8] = b"From: a@b.com\r\nSubject: hi\r\n\r\nbody";
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -40,26 +45,22 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 
 #[test]
 fn parse_hotmail_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(HOTMAIL_FBL_SAMPLE);
+    let median = time_median_per_call(30, || {
+        let _ = black_box(parse(black_box(HOTMAIL_FBL_SAMPLE)));
     });
-    // Budget: 30 µs (release ~2 µs; dev mode ~10 µs).
-    assert!(
-        median < Duration::from_micros(30),
-        "parse Hotmail sample median {}µs exceeds 30µs",
-        median.as_micros()
-    );
+    // mini3, 2026-12-10: max of 5 runs 558 ns; budget 3x that
+    mailrs_perf_gate::under!("parse Hotmail sample", median, Duration::from_nanos(1700));
 }
 
 #[test]
 fn parse_early_exit_under_budget() {
-    let median = time_median(|| {
-        let _ = parse(NOT_ARF);
+    let median = time_median_per_call(300, || {
+        let _ = black_box(parse(black_box(NOT_ARF)));
     });
-    // Budget: 5 µs (release < 200 ns; dev mode ~1 µs).
-    assert!(
-        median < Duration::from_micros(5),
-        "parse non-ARF early-exit median {}µs exceeds 5µs",
-        median.as_micros()
+    // mini3, 2026-12-10: max of 15 runs 8 ns; budget is the 200 ns floor
+    mailrs_perf_gate::under!(
+        "parse non-ARF early-exit",
+        median,
+        Duration::from_nanos(200)
     );
 }

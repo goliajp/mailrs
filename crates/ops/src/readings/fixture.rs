@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mailrs_core_api::method::ops::{DrainProgressWire, OpsStatusWire};
+use mailrs_core_api::method::ops::{DrainProgressWire, MissingFilesWire, OpsStatusWire};
 use mailrs_core_api::types::{
     BackendKind, HealthResponse, MemoryWire, ParsingHealthWire, SetAsideWire, SpoolHealthWire,
 };
@@ -50,6 +50,7 @@ pub fn health() -> HealthResponse {
             failures: vec![],
             paused_since: None,
         }),
+        ops_daemon_last_seen_at: None,
     }
 }
 
@@ -68,6 +69,7 @@ pub fn webapi(now: i64) -> serde_json::Value {
             "stale": false
         },
         "jmap_uploads": { "volume_free_bytes": 500u64 << 30 },
+        "send_limit": { "refused_24h": 0, "accounts": [] },
         "set_aside": { "attachment_text": 0, "fraud_backfill": null, "sender": 0 },
     })
 }
@@ -158,6 +160,11 @@ pub fn healthy(now: i64) -> Snapshot {
         },
         quarantined_total: 0,
         quarantined: vec![],
+        missing_files: Some(MissingFilesWire {
+            checked_at: now - 3600,
+            total: 0,
+            records: vec![],
+        }),
     });
     s.webapi = Reading::Got(webapi(now));
     s.webapi_ready = Reading::Got(true);

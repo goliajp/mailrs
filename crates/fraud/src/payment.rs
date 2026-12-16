@@ -17,6 +17,7 @@
 //! for the per-sender history ([`PaymentIds::account_keys`]).
 
 pub mod banks;
+mod btc;
 mod eth;
 pub mod jp_account;
 
@@ -43,6 +44,9 @@ pub struct PaymentIds {
     /// A hash of each IBAN and Japanese account, at most
     /// [`MAX_ACCOUNT_KEYS`]: what the per-sender account history records.
     pub account_keys: Vec<String>,
+    /// For each Japanese account whose holder is written, its key and the
+    /// hash of its bank and holder ([`JpAccount::owner`]).
+    pub account_owners: Vec<(String, String)>,
 }
 
 impl PaymentIds {
@@ -70,6 +74,19 @@ impl PaymentIds {
             .map_or("", |a| a.masked.as_str())
     }
 
+    /// The keys the per-sender history records: each account's, and each
+    /// written holder's.
+    #[must_use]
+    pub fn history_keys(&self) -> Vec<String> {
+        let mut keys = self.account_keys.clone();
+        for (_, owner) in &self.account_owners {
+            if !keys.contains(owner) {
+                keys.push(owner.clone());
+            }
+        }
+        keys
+    }
+
     /// Add what another text of the same message carries.
     pub fn merge(&mut self, other: PaymentIds) {
         if !self.iban {
@@ -86,6 +103,11 @@ impl PaymentIds {
         }
         for k in other.account_keys {
             push_key(&mut self.account_keys, k);
+        }
+        for pair in other.account_owners {
+            if !self.account_owners.contains(&pair) {
+                self.account_owners.push(pair);
+            }
         }
     }
 }
@@ -122,13 +144,18 @@ pub fn find(text: &str) -> PaymentIds {
     }
     for word in text.split(|c: char| !c.is_ascii_alphanumeric()) {
         if !out.crypto
-            && (is_base58_address(word) || is_bech32_address(word) || eth::is_checksummed(word))
+            && (btc::is_base58_address(word)
+                || btc::is_bech32_address(word)
+                || eth::is_checksummed(word))
         {
             out.crypto = true;
         }
     }
     for a in jp_account::find(text, banks::listed()) {
         push_key(&mut out.account_keys, a.key.clone());
+        if let Some(owner) = &a.owner {
+            out.account_owners.push((a.key.clone(), owner.clone()));
+        }
         out.jp_accounts.push(a);
     }
     out
@@ -224,78 +251,6 @@ fn iban_checks(iban: &[u8]) -> bool {
         remainder = (remainder * shift + value) % 97;
     }
     remainder == 1
-}
-
-const BASE58: &[u8] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-
-/// A legacy (P2PKH) or script (P2SH) Bitcoin address whose base58check
-/// checksum holds.
-fn is_base58_address(word: &str) -> bool {
-    if !(26..=35).contains(&word.len()) || !(word.starts_with('1') || word.starts_with('3')) {
-        return false;
-    }
-    let mut bytes = [0u8; 25];
-    for c in word.bytes() {
-        let Some(mut carry) = BASE58.iter().position(|&a| a == c).map(|d| d as u32) else {
-            return false;
-        };
-        for b in bytes.iter_mut().rev() {
-            carry += u32::from(*b) * 58;
-            *b = (carry & 0xff) as u8;
-            carry >>= 8;
-        }
-        if carry != 0 {
-            return false;
-        }
-    }
-    let check = Sha256::digest(Sha256::digest(&bytes[..21]));
-    check[..4] == bytes[21..]
-}
-
-const BECH32: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-
-/// A segwit Bitcoin address (`bc1…`) whose bech32 or bech32m checksum
-/// holds.
-fn is_bech32_address(word: &str) -> bool {
-    let lower = word.to_ascii_lowercase();
-    if !(14..=74).contains(&lower.len()) || !lower.starts_with("bc1") {
-        return false;
-    }
-    if word != lower && word != word.to_ascii_uppercase() {
-        return false;
-    }
-    let Some(data) = lower[3..]
-        .bytes()
-        .map(|c| BECH32.iter().position(|&a| a == c).map(|d| d as u8))
-        .collect::<Option<Vec<u8>>>()
-    else {
-        return false;
-    };
-    let mut values = vec![3u8, 3, 0, 2, 3];
-    values.extend(&data);
-    let check = polymod(&values);
-    check == 1 || check == 0x2bc8_30a3
-}
-
-fn polymod(values: &[u8]) -> u32 {
-    const GEN: [u32; 5] = [
-        0x3b6a_57b2,
-        0x2650_8e6d,
-        0x1ea1_19fa,
-        0x3d42_33dd,
-        0x2a14_62b3,
-    ];
-    let mut chk: u32 = 1;
-    for &v in values {
-        let top = chk >> 25;
-        chk = ((chk & 0x01ff_ffff) << 5) ^ u32::from(v);
-        for (i, g) in GEN.iter().enumerate() {
-            if (top >> i) & 1 == 1 {
-                chk ^= g;
-            }
-        }
-    }
-    chk
 }
 
 #[cfg(test)]

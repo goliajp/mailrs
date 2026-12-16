@@ -20,6 +20,7 @@ base64 = "0.23"
 memchr = "2"
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 smtp-codec = "0.2"
 

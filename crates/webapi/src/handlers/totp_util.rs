@@ -262,7 +262,7 @@ mod recovery_tests {
     async fn concurrent_redemption_preserves_other_codes() {
         let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
         for url in [url.as_str(), "mem://recovery-race"] {
-            let key = "totp:concurrent";
+            let key = &mailrs_core_sidestate::keys::credentials::totp_key("concurrent");
             let mut db = kevy_client::Connection::connect(url).unwrap();
             db.hset(key.as_bytes(), &[(RECOVERY_PLAIN, b"aaaa1111,bbbb2222")])
                 .unwrap();
@@ -294,7 +294,8 @@ mod recovery_tests {
         let (_server, url) = mailrs_test_docker::kevy::kevy_server().await;
         for url in [url.as_str(), "mem://recovery-enrollment"] {
             let mut db = kevy_client::Connection::connect(url).unwrap();
-            let key = b"totp:enrollment";
+            let key = mailrs_core_sidestate::keys::credentials::totp_key("enrollment");
+            let key = key.as_bytes();
             db.hset(key, &[(RECOVERY_PLAIN, b"old")]).unwrap();
             let first = Change::Prepare {
                 secret: "first",

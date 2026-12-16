@@ -11,7 +11,7 @@ use mailrs_mail_protocols::backend::{
 use super::mock::MockAccount;
 use super::real::RealAccount;
 use super::watch::FeedWatch;
-use crate::imap::backend::{self, ImapMessage, MailboxInfo};
+use crate::imap::backend::{ImapMessage, MailboxInfo};
 
 pub enum FastcoreAccount {
     Real(RealAccount),
@@ -250,8 +250,7 @@ impl Account for FastcoreAccount {
             Self::Real(a) => {
                 let known = super::forget::Doomed::read(mailbox, &m.key)?;
                 let conversation = a.conversation_of(m).ok().flatten();
-                backend::remove_message(&a.state, &a.user, &to_imap(m))?;
-                a.forget(&known);
+                a.forget_and_remove(&known, &to_imap(m))?;
                 a.audit_deleted(&[conversation], "pop3");
                 Ok(())
             }

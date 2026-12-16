@@ -51,12 +51,9 @@ fn parse_invite_complex_under_budget() {
     let median = time_median(|| {
         let _ = parse_invite(COMPLEX);
     });
-    // Budget: 1 ms. Observed P95: ~50 µs.
-    let budget = Duration::from_millis(1);
-    assert!(
-        median < budget,
-        "parse_invite(complex) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 7833 ns; budget 3x that
+    let budget = Duration::from_micros(24);
+    mailrs_perf_gate::under!("parse_invite(complex)", median, budget);
 }
 
 #[test]
@@ -65,10 +62,7 @@ fn round_trip_complex_under_budget() {
         let inv = parse_invite(COMPLEX).unwrap();
         let _ = serialize(&inv).unwrap();
     });
-    // Budget: 2 ms. Observed P95: ~100 µs.
-    let budget = Duration::from_millis(2);
-    assert!(
-        median < budget,
-        "round_trip(complex) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 11.9 µs; budget 3x that
+    let budget = Duration::from_micros(36);
+    mailrs_perf_gate::under!("round_trip(complex)", median, budget);
 }

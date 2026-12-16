@@ -10,14 +10,14 @@
 //! Every message of every reader, through the same readings the live
 //! writers use, at each message's own arrival: so a second run writes
 //! nothing (`changed` is 0), and each account names the earliest message
-//! that gave it. Only account keys are recorded, never numbers. The
-//! reader's own mail is not recorded. Bounded, paged, dry by default.
+//! that gave it. Only account and holder keys are recorded, never numbers
+//! or names: run again after holder keys shipped, it adds each written
+//! holder at the earliest message that gave it. The reader's own mail is
+//! not recorded. Bounded, paged, dry by default.
 
+use super::missing_files::{walk as walk_messages, why_missing};
 use super::prelude::*;
-use super::thread_cursor::{After, next, threads_after, users_from};
-
-/// Messages between pauses.
-const PAUSE_EVERY: u64 = 200;
+use super::thread_cursor::{After, next};
 
 #[derive(serde::Deserialize)]
 pub(crate) struct BackfillQuery {
@@ -31,6 +31,10 @@ pub(crate) struct BackfillQuery {
     limit: u64,
     #[serde(default = "default_pause_ms")]
     pause_ms: u64,
+    /// List each message counted as `no_file` and why, without recording
+    /// anything: the walk runs as a dry run whatever `dry_run` says.
+    #[serde(default)]
+    list_missing: bool,
 }
 
 fn yes() -> bool {
@@ -76,6 +80,7 @@ struct Counts {
     no_arrival: u64,
     changed: u64,
     accounts_changed: u64,
+    missing: Vec<serde_json::Value>,
 }
 
 fn walk(
@@ -86,32 +91,30 @@ fn walk(
 ) -> std::io::Result<serde_json::Value> {
     let users = state.mailbox.list_account_addresses()?;
     let mut c = Counts::default();
-    let mut stopped_early = false;
     let after = After::from_query(q.after_user.as_deref(), q.after_thread.as_deref());
-    let mut last: Option<After> = None;
-    'walk: for user in &users_from(users.clone(), after.as_ref()) {
-        for tid in threads_after(state, user, after.as_ref()) {
-            if c.walked >= q.limit || hangup.hung_up() {
-                stopped_early = true;
-                break 'walk;
-            }
-            for mid in state
-                .mailbox
-                .user_thread_message_ids(user, &tid)
-                .unwrap_or_default()
+    let walked = walk_messages(
+        state,
+        users.clone(),
+        after.as_ref(),
+        std::time::Duration::from_millis(q.pause_ms),
+        |walked| walked < q.limit && !hangup.hung_up(),
+        |user, tid, mid| {
+            c.walked += 1;
+            if !one(
+                state,
+                &mut conn,
+                q.dry_run || q.list_missing,
+                user,
+                mid,
+                &mut c,
+            )? && q.list_missing
             {
-                c.walked += 1;
-                if c.walked.is_multiple_of(PAUSE_EVERY) {
-                    std::thread::sleep(std::time::Duration::from_millis(q.pause_ms));
-                }
-                one(state, &mut conn, q.dry_run, user, &mid, &mut c)?;
+                c.missing.push(why_missing(state, user, tid, mid).to_json());
             }
-            last = Some(After {
-                user: user.clone(),
-                thread: tid.clone(),
-            });
-        }
-    }
+            Ok(())
+        },
+    )?;
+    let (stopped_early, last) = (walked.stopped_early, walked.last);
     tracing::info!(
         walked = c.walked,
         with_accounts = c.with_accounts,
@@ -122,7 +125,7 @@ fn walk(
     Ok(serde_json::json!({
         "done": !stopped_early,
         "next_after": next(&last),
-        "dry_run": q.dry_run,
+        "dry_run": q.dry_run || q.list_missing,
         "readers": users.len(),
         "messages_walked": c.walked,
         // far below `messages_walked` means the maildir is not where this
@@ -138,6 +141,7 @@ fn walk(
         // recorded
         "changed": c.changed,
         "accounts_changed": c.accounts_changed,
+        "missing": c.missing,
     }))
 }
 
@@ -148,17 +152,17 @@ fn one(
     user: &str,
     mid: &str,
     c: &mut Counts,
-) -> std::io::Result<()> {
+) -> std::io::Result<bool> {
     let Some(raw) = super::fraud_rescan::reading::raw_for_message(state, user, mid) else {
         c.no_file += 1;
-        return Ok(());
+        return Ok(false);
     };
     let from = mailrs_inbound::from_header(&raw);
     if mailrs_core_sidestate::families::correspondent::first_address(&from)
         == user.to_ascii_lowercase()
     {
         c.own += 1;
-        return Ok(());
+        return Ok(true);
     }
     let parsed = mailrs_mime::parse(&raw);
     let texts = state.mailbox.attachment_texts(mid).unwrap_or_default();
@@ -166,9 +170,9 @@ fn one(
         &parsed,
         &mailrs_inbound::body::attachment_text_for_rules(&texts),
     )
-    .account_keys;
+    .history_keys();
     if keys.is_empty() {
-        return Ok(());
+        return Ok(true);
     }
     c.with_accounts += 1;
     c.accounts += keys.len() as u64;
@@ -176,15 +180,15 @@ fn one(
         // no arrival to record it at; recording it now would put it after
         // mail that came later
         c.no_arrival += 1;
-        return Ok(());
+        return Ok(true);
     };
     if dry_run {
-        return Ok(());
+        return Ok(true);
     }
     let n = mailrs_core_sidestate::families::payment_accounts::record(
         conn, user, &from, &keys, at, mid,
     )?;
     c.changed += u64::from(n > 0);
     c.accounts_changed += n as u64;
-    Ok(())
+    Ok(true)
 }

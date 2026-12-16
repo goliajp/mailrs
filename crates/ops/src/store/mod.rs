@@ -131,6 +131,13 @@ CREATE TABLE IF NOT EXISTS admin_refusals_log (
     reason TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+-- a summary of held notices that every channel refused, until one takes it
+CREATE TABLE IF NOT EXISTS held_summary_computed (
+    started_at INTEGER PRIMARY KEY,
+    ended_at INTEGER NOT NULL,
+    refused INTEGER NOT NULL,
+    retry_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS channel_tests_events (
     id INTEGER PRIMARY KEY,
     config TEXT NOT NULL,

@@ -15,7 +15,6 @@ pub mod admin_push_stats;
 pub mod ai;
 pub mod app_passwords;
 pub mod apps_keys;
-pub mod service_grants;
 mod attachment_preview;
 pub mod audit;
 pub mod audit_read;
@@ -93,6 +92,7 @@ pub mod send_queue;
 pub mod sender_rules;
 pub mod senders;
 pub mod sends;
+pub mod service_grants;
 pub mod shared_inbox;
 pub mod smtp_monitor;
 pub mod spam_lists;
@@ -108,3 +108,5 @@ pub mod web_push;
 
 pub(crate) mod management_enrollment;
 pub(crate) mod management_login;
+/// For a host-side dry run of the passkey record conversion on stored data.
+pub use management_login::passkeys::{KeyCheck as PasskeyCheck, rehearse as rehearse_passkeys};

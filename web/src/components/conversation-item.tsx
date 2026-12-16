@@ -6,7 +6,7 @@ import type { ConversationSummary } from '@/lib/types'
 import { Check, Clock, Pin, ShieldAlert, Star } from 'lucide-react'
 import { memo, useMemo } from 'react'
 
-import { CategoryBadge, ImportanceBadge } from '@/components/category-badge'
+import { CategoryBadge, ImportanceBadge, MailRowPill } from '@/components/category-badge'
 import { ActionSheet, ContextMenu, useContextMenu } from '@/components/context-menu'
 import { RowLabels } from '@/components/label-chip'
 import { SenderAvatar } from '@/components/sender-avatar'
@@ -315,18 +315,12 @@ export const ConversationItem = memo(function ConversationItem({
             {isFlagged && (
               <Star className="text-warning h-3.5 w-3.5 shrink-0" fill="currentColor" />
             )}
-            <span className="shrink-0">
-              <ImportanceBadge level={convo.importance_level} />
-            </span>
-            {category !== null && (
-              <span className="shrink-0">
-                <CategoryBadge category={category} />
-              </span>
-            )}
+            <ImportanceBadge level={convo.importance_level} />
+            {category !== null && <CategoryBadge category={category} />}
             {hasUnread && (
-              <span className="bg-accent text-accent-fg flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium">
+              <MailRowPill className="bg-accent text-accent-fg min-w-5 justify-center tabular-nums">
                 {convo.unread_count}
-              </span>
+              </MailRowPill>
             )}
           </div>
           {/* compact rows: no snippet/preview line (2026-07-17, user) */}

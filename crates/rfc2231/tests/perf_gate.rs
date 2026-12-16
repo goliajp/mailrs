@@ -11,18 +11,23 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_rfc2231::{decode_param_value, encode_param};
 
 const ITERS: usize = 200;
 
-fn time_median<F: FnMut()>(mut op: F) -> Duration {
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
     let mut samples = Vec::with_capacity(ITERS);
     for _ in 0..ITERS {
         let start = Instant::now();
-        op();
-        samples.push(start.elapsed());
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
     }
     samples.sort();
     samples[ITERS / 2]
@@ -30,52 +35,48 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
 
 #[test]
 fn encode_ascii_under_budget() {
-    let median = time_median(|| {
-        let _ = encode_param("filename", "attachment.pdf");
+    let median = time_median_per_call(1000, || {
+        black_box(encode_param(
+            black_box("filename"),
+            black_box("attachment.pdf"),
+        ));
     });
-    // Budget: 5 µs (release ~25 ns).
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "encode_ascii median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 25 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("encode_ascii", median, budget);
 }
 
 #[test]
 fn encode_japanese_under_budget() {
-    let median = time_median(|| {
-        let _ = encode_param("filename", "日本語ファイル.pdf");
+    let median = time_median_per_call(100, || {
+        black_box(encode_param(
+            black_box("filename"),
+            black_box("日本語ファイル.pdf"),
+        ));
     });
-    // Budget: 10 µs (release ~140 ns).
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "encode_japanese median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 124 ns; budget 3x that
+    let budget = Duration::from_nanos(380);
+    mailrs_perf_gate::under!("encode_japanese", median, budget);
 }
 
 #[test]
 fn decode_quoted_under_budget() {
-    let median = time_median(|| {
-        let _ = decode_param_value("\"attachment.pdf\"");
+    let median = time_median_per_call(1000, || {
+        black_box(decode_param_value(black_box("\"attachment.pdf\"")));
     });
-    // Budget: 5 µs (release ~15 ns).
-    let budget = Duration::from_micros(5);
-    assert!(
-        median < budget,
-        "decode_quoted median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 5 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("decode_quoted", median, budget);
 }
 
 #[test]
 fn decode_extended_utf8_under_budget() {
-    let median = time_median(|| {
-        let _ = decode_param_value("UTF-8''%E6%97%A5%E6%9C%AC.pdf");
+    let median = time_median_per_call(300, || {
+        black_box(decode_param_value(black_box(
+            "UTF-8''%E6%97%A5%E6%9C%AC.pdf",
+        )));
     });
-    // Budget: 10 µs (release ~95 ns).
-    let budget = Duration::from_micros(10);
-    assert!(
-        median < budget,
-        "decode_extended median {median:?} > {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 42 ns; budget is the 200 ns floor
+    let budget = Duration::from_nanos(200);
+    mailrs_perf_gate::under!("decode_extended", median, budget);
 }

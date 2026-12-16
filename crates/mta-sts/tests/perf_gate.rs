@@ -1,8 +1,6 @@
 //! Perf regression gates for the mailrs-mta-sts parsers + enforce fn.
 //!
-//! Budgets are ~10× release P95 so this catches order-of-magnitude
-//! regressions without flaking under load. Debug-mode runs (release.sh
-//! `cargo test --workspace`) get a 5× slack on top of that.
+//! Budgets are measured on the benchmark machine mini3 under its bench lock.
 //!
 //! Release only: `scripts/perf-gates.sh` runs these in the profile the budgets
 //! were measured in. A debug build on another machine measures that machine.
@@ -23,22 +21,15 @@ fn time<F: Fn()>(iterations: u32, f: F) -> Duration {
     start.elapsed() / iterations
 }
 
-fn budget(release_us: u64, debug_us: u64) -> Duration {
-    if cfg!(debug_assertions) {
-        Duration::from_micros(debug_us)
-    } else {
-        Duration::from_micros(release_us)
-    }
-}
-
 #[test]
 fn parse_sts_record_under_budget() {
     let txt = "v=STSv1; id=20200101T000000Z";
     let per = time(10_000, || {
         let _ = std::hint::black_box(StsRecord::parse(std::hint::black_box(txt)).unwrap());
     });
-    let b = budget(1, 5);
-    assert!(per < b, "StsRecord::parse {per:?} (budget {b:?})");
+    // mini3, 2026-12-10: max of 15 runs 70 ns; budget 3x that
+    let b = Duration::from_nanos(210);
+    mailrs_perf_gate::under!("StsRecord::parse", per, b);
 }
 
 #[test]
@@ -47,8 +38,9 @@ fn parse_policy_under_budget() {
     let per = time(10_000, || {
         let _ = std::hint::black_box(Policy::parse(std::hint::black_box(p)).unwrap());
     });
-    let b = budget(5, 25);
-    assert!(per < b, "Policy::parse {per:?} (budget {b:?})");
+    // mini3, 2026-12-10: max of 15 runs 291 ns; budget 3x that
+    let b = Duration::from_nanos(880);
+    mailrs_perf_gate::under!("Policy::parse", per, b);
 }
 
 #[test]
@@ -59,8 +51,9 @@ fn mx_matches_under_budget() {
             std::hint::black_box("*.example.com"),
         ));
     });
-    let b = budget(1, 5);
-    assert!(per < b, "mx_matches wildcard {per:?} (budget {b:?})");
+    // mini3, 2026-12-10: max of 15 runs 125 ns; budget 3x that
+    let b = Duration::from_nanos(380);
+    mailrs_perf_gate::under!("mx_matches wildcard", per, b);
 }
 
 #[test]
@@ -80,6 +73,7 @@ fn enforce_under_budget() {
             std::hint::black_box("primary.mx.example.net"),
         ));
     });
-    let b = budget(3, 15);
-    assert!(per < b, "enforce 3-mx last-match {per:?} (budget {b:?})");
+    // mini3, 2026-12-10: max of 15 runs 209 ns; budget 3x that
+    let b = Duration::from_nanos(630);
+    mailrs_perf_gate::under!("enforce 3-mx last-match", per, b);
 }

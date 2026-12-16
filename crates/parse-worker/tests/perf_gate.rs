@@ -3,8 +3,8 @@
 //! drain's search text, each against the same parse in process.
 //!
 //! The worker adds two pipe copies of the message and a JSON answer; on a
-//! newsletter-sized message that is what these gates hold. Budgets are 3×
-//! what was measured on studio (M-series, release); see `BUDGETS.md`.
+//! newsletter-sized message that is what these gates hold. Budgets are
+//! measured on the benchmark machine mini3 under its bench lock.
 //! Release only: the budgets belong to an optimised build.
 #![cfg(not(debug_assertions))]
 
@@ -124,14 +124,8 @@ overhead per call (median) {extra:?}",
 usually about {usual:?})"
         );
     }
-    assert!(
-        worker < total,
-        "{name}: worker p95 {worker:?} (budget {total:?}; in process p95 {in_process:?})"
-    );
-    assert!(
-        extra < overhead,
-        "{name}: the worker adds {extra:?} per call over in process (budget {overhead:?})"
-    );
+    mailrs_perf_gate::under!(format!("{name}: worker p95"), worker, total);
+    mailrs_perf_gate::under!(format!("{name}: worker overhead"), extra, overhead);
 }
 
 #[test]
@@ -163,10 +157,14 @@ fn the_drains_search_text_through_the_worker_stays_within_budget() {
     );
 }
 
-const BUDGET_SCAN_US: u64 = 1_700;
-const BUDGET_SCAN_OVERHEAD_US: u64 = 210;
-const BUDGET_BODY_US: u64 = 650;
-const BUDGET_BODY_OVERHEAD_US: u64 = 170;
+// mini3, 2026-12-10: max of 15 runs 366.0 µs; budget 3x that
+const BUDGET_SCAN_US: u64 = 1_100;
+// mini3, 2026-12-10: max of 15 runs 45.1 µs; budget 3x that
+const BUDGET_SCAN_OVERHEAD_US: u64 = 140;
+// mini3, 2026-12-10: max of 15 runs 142.8 µs; budget 3x that
+const BUDGET_BODY_US: u64 = 430;
+// mini3, 2026-12-10: max of 15 runs 24.5 µs; budget 3x that
+const BUDGET_BODY_OVERHEAD_US: u64 = 74;
 // in-process P95 on a quiet studio, the control for the two gates above
 const USUAL_SCAN_IN_PROCESS_US: u64 = 500;
 const USUAL_BODY_IN_PROCESS_US: u64 = 160;

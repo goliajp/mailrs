@@ -38,8 +38,14 @@ const THREADS = [
     unread_count: 1,
   },
 ]
+const BADGE_SUBJECT = 'タグ付きの未読メール'
 
-async function openConversation(page: Page, lang: string, messages = MESSAGES) {
+async function openConversation(
+  page: Page,
+  lang: string,
+  messages = MESSAGES,
+  listOnly = false
+) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/mail/messages/1/attachments/1')
@@ -49,9 +55,25 @@ async function openConversation(page: Page, lang: string, messages = MESSAGES) {
       })
     let json: unknown = {}
     if (/categories/.test(path)) json = []
-    else if (/conversations\/t1$/.test(path)) json = messages
+    else if (path === '/api/labels') {
+      json = [{ color: 'blue', created_at: 1754400000, id: 'tag-work', name: 'Review' }]
+    } else if (/conversations\/t1$/.test(path)) json = messages
     else if (/conversations$/.test(path)) {
-      json = { has_more: false, items: THREADS, next_cursor: null }
+      const items = listOnly
+        ? [
+            { ...THREADS[0], unread_count: 0 },
+            {
+              ...THREADS[0],
+              category: 'inbox',
+              labels: ['tag-work'],
+              last_date: THREADS[0].last_date - 1,
+              subject: BADGE_SUBJECT,
+              thread_id: 't2',
+              unread_count: 12,
+            },
+          ]
+        : THREADS
+      json = { has_more: false, items, next_cursor: null }
     }
     await route.fulfill({ json, status: 200 })
   })
@@ -71,12 +93,38 @@ async function openConversation(page: Page, lang: string, messages = MESSAGES) {
   await page.goto('/mail')
   const row = page.locator('[role="listitem"]').first()
   await row.waitFor()
+  if (listOnly) return
   const box = await row.boundingBox()
   if (!box) throw new Error('no conversation row to open')
   await page.mouse.click(box.x + 60, box.y + box.height / 2)
 }
 
 test.use({ viewport: { height: 1024, width: 768 } })
+
+test('the inbox tag and unread badge share a height and align with the subject', async ({
+  page,
+}) => {
+  await openConversation(page, 'zh', MESSAGES, true)
+  const row = page
+    .getByRole('listitem')
+    .filter({ has: page.getByText(BADGE_SUBJECT, { exact: true }) })
+  const subject = row.getByText(BADGE_SUBJECT, { exact: true })
+  const pills = [
+    row.getByTitle('Review'),
+    row.getByText('收件箱', { exact: true }),
+    row.getByText('12', { exact: true }),
+  ]
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ height: 1024, width })
+    const subjectBox = (await subject.boundingBox())!
+    for (const pill of pills) {
+      await expect(pill).toBeVisible()
+      const box = (await pill.boundingBox())!
+      expect(box.height).toBe(20)
+      expect(box.y + box.height / 2).toBeCloseTo(subjectBox.y + subjectBox.height / 2, 0)
+    }
+  }
+})
 
 for (const lang of ['zh', 'ja', 'en']) {
   test(`the date in the message header reads across, ${lang}`, async ({ page }) => {
@@ -92,6 +140,93 @@ for (const lang of ['zh', 'ja', 'en']) {
     expect(box.height).toBeLessThanOrEqual(lineHeight * 2 + 1)
   })
 }
+
+test('a plain newsletter with separators keeps its plain text body', async ({ page }) => {
+  await openConversation(page, 'en', [
+    {
+      ...MESSAGES[0],
+      text_body: [
+        '        カードニュース',
+        '────────────────────────',
+        'ご案内はこちら',
+        'https://example.test/news',
+        '========================',
+        '',
+        '1. お申込み',
+        '2. お問い合わせ',
+        '------------------------',
+      ].join('\n'),
+    },
+  ])
+  const message = page.locator('article[id="msg-1"]')
+  await expect(message.getByText('ご案内はこちら', { exact: true })).toBeVisible()
+  await expect(message.getByRole('link', { name: 'https://example.test/news' })).toBeVisible()
+  await expect(message.getByText('========================', { exact: true })).toBeVisible()
+  await expect(message.getByRole('region', { name: 'Markdown view' })).toHaveCount(0)
+})
+
+test('an HTML sign-in email keeps its formatting when its plain alternative looks like Markdown', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  const href = 'https://example.test/sign-in'
+  await openConversation(page, 'en', [
+    {
+      ...MESSAGES[0],
+      html_body: `<table><tr><td><h1>Sign in to your account</h1><a href="${href}" style="display:inline-block;background-color:#234567;padding:12px">Continue</a></td></tr></table>`,
+      text_body: '---\n\n' + `[Read the plain alternative](${href})`,
+    },
+  ])
+  const reader = page.getByRole('region', { name: 'Markdown view' })
+  const html = reader.getByRole('button', { name: 'HTML email' })
+  await expect(html).toHaveAttribute('aria-pressed', 'true')
+  const button = reader.getByRole('link', { name: 'Continue' })
+  await expect(button).toHaveAttribute('href', `/api/proxy/link?url=${encodeURIComponent(href)}`)
+  await expect(button).toHaveCSS('background-color', 'rgb(35, 69, 103)')
+  await reader.getByRole('button', { name: 'Rendered Markdown' }).click()
+  await expect(reader.getByRole('link', { name: 'Read the plain alternative' })).toHaveAttribute(
+    'href',
+    href
+  )
+  await expect(button).toHaveCount(0)
+  await html.click()
+  await expect(button).toBeVisible()
+})
+
+test('the body view buttons keep their positions and dimensions as selection changes', async ({
+  page,
+}) => {
+  await openConversation(page, 'zh', [
+    {
+      ...MESSAGES[0],
+      html_body: '<div>**本周进度**</div>',
+    },
+  ])
+  const group = page.getByRole('group', { name: 'Markdown 视图' })
+  const buttons = group.getByRole('button')
+  await expect(buttons).toHaveCount(4)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
+  const measure = () =>
+    buttons.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect()
+        const group = element.parentElement!.getBoundingClientRect()
+        return [left - group.left, top - group.top, width, height]
+      })
+    )
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ height: 1024, width })
+    const initial = await measure()
+    for (const name of ['左原文右渲染', '原文', 'HTML 邮件', 'Markdown 渲染']) {
+      const button = group.getByRole('button', { exact: true, name })
+      await button.click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(await measure()).toEqual(initial)
+    }
+  }
+})
 
 test('mixed Markdown in an HTML-only message switches views and draws diagrams', async ({
   page,
@@ -171,6 +306,8 @@ test('mixed Markdown in an HTML-only message switches views and draws diagrams',
   await reader.getByRole('button', { name: '原文', exact: true }).click()
   await expect(reader.getByRole('table')).toHaveCount(0)
   await expect(raw).toBeVisible()
+  await reader.getByRole('button', { name: 'HTML 邮件' }).click()
+  await expect(reader.getByText('## 本周进度', { exact: false })).toBeVisible()
 })
 
 for (const format of ['HTML', 'Markdown']) {

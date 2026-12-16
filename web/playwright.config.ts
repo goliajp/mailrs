@@ -14,7 +14,7 @@ const useExternal = !!process.env.MAILRS_E2E_BASE
 // These suites use the production bundle and exercise browser-specific UI behavior.
 const bundleSuites = [
   ['mobile', /mobile-layout\.spec\.ts/],
-  ['live', /(live-list|api-reference|public-routes)\.spec\.ts/],
+  ['live', /(live-list|list-switch-scroll|api-reference|public-routes)\.spec\.ts/],
   ['a11y', /(accessibility|keyboard)\.spec\.ts/],
   ['narrow', /reading-header-narrow\.spec\.ts/],
   ['batch-bar', /batch-bar\.spec\.ts/],

@@ -110,7 +110,7 @@ pub(crate) async fn export_audit_log(
     super::audit::record_required(
         &operator.id,
         "audit.export",
-        "admin:audit_log",
+        mailrs_core_sidestate::keys::admin::AUDIT_LOG_NAME,
         &format!("rows={}", items.len()),
     )?;
     Ok(Json(wire::AuditListResponse { items }))

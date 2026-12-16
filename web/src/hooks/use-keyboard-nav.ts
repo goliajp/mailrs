@@ -98,7 +98,7 @@ export function useKeyboardNav() {
           e.preventDefault()
           setSection(null)
           setCategory(null)
-          selectList(list)
+          selectList(list, rows.find((r) => r.threadId === selectedThreadId) ?? null)
           return
         }
       }

@@ -16,6 +16,7 @@ readme = "README.md"
 workspace = true
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 exponential-backoff = "2"
 

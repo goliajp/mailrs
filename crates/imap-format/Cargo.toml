@@ -28,4 +28,5 @@ name = "imap_format"
 harness = false
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }

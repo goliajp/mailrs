@@ -11,6 +11,7 @@
 //! where they were measured. Run them with `./scripts/perf-gates.sh`.
 #![cfg(not(debug_assertions))]
 
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use mailrs_imap_proto::command::parse_command;
@@ -30,19 +31,31 @@ fn time_median<F: FnMut()>(mut op: F) -> Duration {
     samples[ITERS / 2]
 }
 
+/// Median per-call time: each sample times `k` back-to-back calls, so a call
+/// shorter than the clock's resolution does not read as zero
+fn time_median_per_call<F: FnMut()>(k: u32, mut op: F) -> Duration {
+    let mut samples = Vec::with_capacity(ITERS);
+    for _ in 0..ITERS {
+        let start = Instant::now();
+        for _ in 0..k {
+            op();
+        }
+        samples.push(start.elapsed() / k);
+    }
+    samples.sort();
+    samples[ITERS / 2]
+}
+
 #[test]
 fn parse_command_complex_uid_search_under_budget() {
     let cmd =
         "a004 UID SEARCH SINCE 1-Jan-2026 NOT DELETED OR FROM alice@example.com SUBJECT urgent\r\n";
-    let median = time_median(|| {
-        let _ = parse_command(cmd);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(parse_command(black_box(cmd)));
     });
-    // Budget: 200 µs. Observed P95: ~5 µs.
-    let budget = Duration::from_micros(200);
-    assert!(
-        median < budget,
-        "parse_command(complex UID SEARCH) median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 177 ns; budget 3x that
+    let budget = Duration::from_nanos(540);
+    mailrs_perf_gate::under!("parse_command(complex UID SEARCH)", median, budget);
 }
 
 #[test]
@@ -51,12 +64,9 @@ fn sequence_set_expand_to_uids_under_budget() {
     let median = time_median(|| {
         let _ = sequence_set_to_uids(&set, 10_000);
     });
-    // Budget: 1 ms. Observed P95: ~50 µs (expanding ~4000 UIDs).
-    let budget = Duration::from_millis(1);
-    assert!(
-        median < budget,
-        "sequence_set_to_uids median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 15 runs 3292 ns; budget 3x that
+    let budget = Duration::from_nanos(9900);
+    mailrs_perf_gate::under!("sequence_set_to_uids", median, budget);
 }
 
 #[test]
@@ -70,13 +80,10 @@ fn format_fetch_4_items_under_budget() {
         ("RFC822.SIZE".to_string(), "4096".to_string()),
         ("UID".to_string(), "42".to_string()),
     ];
-    let median = time_median(|| {
-        let _ = format_fetch(1, &items);
+    let median = time_median_per_call(100, || {
+        let _ = black_box(format_fetch(black_box(1), black_box(&items)));
     });
-    // Budget: 50 µs. Observed P95: ~2 µs.
-    let budget = Duration::from_micros(50);
-    assert!(
-        median < budget,
-        "format_fetch median {median:?} exceeded {budget:?}"
-    );
+    // mini3, 2026-12-10: max of 5 runs 265 ns; budget 3x that
+    let budget = Duration::from_nanos(800);
+    mailrs_perf_gate::under!("format_fetch", median, budget);
 }

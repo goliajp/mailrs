@@ -5,7 +5,7 @@ import type { WireSendStatus } from '@/wire/schemas/sends'
 
 import { atom } from 'jotai'
 
-import { type MailListId, threadAxesOf } from '@/lib/mail-lists'
+import { MAIL_LISTS, type MailListId, threadAxesOf } from '@/lib/mail-lists'
 
 /**
  * v2.1 phase-5d COMPLETE: `conversationsAtom` / `threadMessagesAtom`
@@ -42,15 +42,36 @@ export const activeLabelAtom = atom<null | string>(null)
 export const pickedItemAtom = atom<null | PickedItem>(null)
 
 /**
- * Switch lists. Clearing the pick happens in the same write, so nothing
+ * Switch lists. The pick is replaced in the same write, so nothing
  * downstream has to observe an intermediate state — which is what the
  * mount and unmount effects in four components were each trying to do.
+ *
+ * `shown` is the row selected in the list being left. Between two
+ * conversation lists it becomes the pick of the new one, so a
+ * conversation that is in both stays open; `resolveSelection` drops it
+ * when the new list does not have it. A Send or Draft row is one
+ * message or a composer, not a conversation, and is not carried.
  */
-export const selectMailListAtom = atom(null, (get, set, id: MailListId) => {
-  if (get(activeListAtom) === id) return
-  set(activeListAtom, id)
-  set(pickedItemAtom, null)
-})
+export const selectMailListAtom = atom(
+  null,
+  (get, set, id: MailListId, shown: null | SelectableRow = null) => {
+    const from = get(activeListAtom)
+    if (from === id) return
+    set(activeListAtom, id)
+    set(pickedItemAtom, carriedPick(from, id, shown))
+  }
+)
+
+function carriedPick(
+  from: MailListId,
+  to: MailListId,
+  shown: null | SelectableRow
+): null | PickedItem {
+  if (shown === null) return null
+  const threads = (l: MailListId) => MAIL_LISTS[l].source.kind === 'threads'
+  if (!threads(from) || !threads(to)) return null
+  return { list: to, threadId: shown.threadId, uid: null }
+}
 
 /** The conversations the label picker is open for, or null when it is closed. */
 export const labelPickerAtom = atom<null | { threadIds: string[] }>(null)
@@ -59,12 +80,16 @@ export const labelPickerAtom = atom<null | { threadIds: string[] }>(null)
 export const snoozePickerAtom = atom<null | { threadId: string }>(null)
 
 /** Show one label's conversations. */
-export const selectLabelAtom = atom(null, (get, set, id: string) => {
-  if (get(activeListAtom) === 'label' && get(activeLabelAtom) === id) return
-  set(activeLabelAtom, id)
-  set(activeListAtom, 'label')
-  set(pickedItemAtom, null)
-})
+export const selectLabelAtom = atom(
+  null,
+  (get, set, id: string, shown: null | SelectableRow = null) => {
+    const from = get(activeListAtom)
+    if (from === 'label' && get(activeLabelAtom) === id) return
+    set(activeLabelAtom, id)
+    set(activeListAtom, 'label')
+    set(pickedItemAtom, carriedPick(from, 'label', shown))
+  }
+)
 
 /** Click a row of the list you are already on. */
 export const pickInListAtom = atom(null, (get, set, row: SelectableRow) => {

@@ -90,7 +90,7 @@ pub async fn resend(
     State(state): State<Arc<WebState>>,
     Extension(AuthedUser(user)): Extension<AuthedUser>,
     axum::extract::Path(send_id): axum::extract::Path<String>,
-) -> Result<Json<ResendResponse>, StatusCode> {
+) -> Result<Json<ResendResponse>, crate::handlers::send_error::SendError> {
     crate::handlers::compose::ensure_from_allowed(&state, &user, &user).await?;
     let bytes = envelope_bytes(&user, &send_id).await?;
 
@@ -105,13 +105,14 @@ pub async fn resend(
         .map(|r| r.recipient.clone())
         .collect();
     if recipients.is_empty() {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
 
     // the sender holds a paused account's mail; say so here as well
     if crate::handlers::send_queue::ensure_not_paused(&user, &user).is_err() {
-        return Err(StatusCode::LOCKED);
+        return Err(StatusCode::LOCKED.into());
     }
+    crate::handlers::send_queue::reserve_send(&user, &recipients)?;
     let new_id = next_resend_id(&send_id, item.resent_from.as_deref());
     crate::handlers::prefs::enqueue_resend(
         &user,

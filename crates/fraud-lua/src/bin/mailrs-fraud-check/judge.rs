@@ -151,7 +151,7 @@ pub(super) fn judge(
             c.hist.as_mut(),
             &reader,
             &from,
-            &payment.account_keys,
+            &payment,
             arrived,
         ),
         ..relation

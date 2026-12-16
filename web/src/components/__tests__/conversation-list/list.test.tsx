@@ -126,6 +126,8 @@ vi.mock('@tanstack/react-virtual', () => ({
         measureElement: () => {},
       })),
     measureElement: () => {},
+    scrollToIndex: () => {},
+    scrollToOffset: () => {},
   }),
 }))
 
@@ -434,12 +436,6 @@ describe('switching lists', () => {
     sessionStorage.clear()
   })
 
-  /**
-   * The component does not remount when the list changes, so scroll and
-   * selection both carried over: scrolling the Inbox and opening Junk showed
-   * the middle of Junk, and a thread selected in the Inbox stayed open above
-   * the Junk list.
-   */
   it('selects the first message of the list it switched to', async () => {
     const { activeListAtom, pickedItemAtom } = await import('@/store/ui')
     flatStub.conversations = [makeConversation({ subject: 'inbox one', thread_id: 'inbox-1' })]
@@ -454,9 +450,7 @@ describe('switching lists', () => {
     // gridcell — it was being ignored by assistive tech here.
     expect(screen.getByLabelText(/inbox one/).getAttribute('aria-current')).toBe('true')
 
-    // Pick the row explicitly, then switch lists. The pick has to be
-    // dropped by the switch, or it survives into a list it is not in —
-    // a thread you replied in is in both Inbox and Send.
+    // the selected thread is absent from Junk
     store.set(pickedItemAtom, { list: 'inbox', threadId: 'inbox-1', uid: null })
     store.set(activeListAtom, 'junk')
     filtersStub.current = { folder: 'Junk' }
@@ -470,11 +464,6 @@ describe('switching lists', () => {
     expect(screen.getByLabelText(/junk one/).getAttribute('aria-current')).toBe('true')
   })
 
-  /**
-   * The saved scroll position used to be one module variable and one fixed
-   * sessionStorage key for every list. Each list keeps its own now, and
-   * arriving at one puts it at the top.
-   */
   it('keeps each list its own scroll position', async () => {
     const { listIdentity } = await import('@/lib/list-identity')
     const inbox = listIdentity({ folder: 'Inbox' } as never)

@@ -119,9 +119,12 @@ fn print_status(v: &serde_json::Value) {
     for w in v["warnings"].as_array().cloned().unwrap_or_default() {
         println!("WARNING: {}", w.as_str().unwrap_or(""));
     }
-    match v["unmonitored"].as_bool() {
-        Some(true) => println!("external watch: NONE (MAILRS_OPS_HEARTBEAT_URL unset)"),
-        _ => println!("external watch: configured"),
+    match (v["unmonitored"].as_bool(), v["external_watch"].as_str()) {
+        (Some(true), _) => println!(
+            "external watch: NONE (MAILRS_OPS_HEARTBEAT_URL and MAILRS_OPS_EXTERNAL_WATCH unset)"
+        ),
+        (_, Some(id)) => println!("external watch: checked externally by watch {id}"),
+        _ => println!("external watch: heartbeat configured"),
     }
     match &v["maintenance"] {
         serde_json::Value::Null => println!("maintenance: off"),

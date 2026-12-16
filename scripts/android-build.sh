@@ -13,6 +13,13 @@
 #   ./scripts/android-build.sh device         # install on the phone
 #   ./scripts/android-build.sh test <filter>  # one class or method
 #
+# Lanes that run tests go to a runner, not the workstation:
+#   RUNNER_NEEDS=android+jdk21 RUNNER_NAME=mailrs-android-test \
+#     ./scripts/runner-run.sh env JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+#     ./scripts/android-build.sh check
+# (lint needs JDK 21 or newer; a Linux runner's default java is 17)
+# and the emulator lanes with RUNNER_KIND=gui RUNNER_PLATFORM=macos-arm64.
+#
 # The emulator is a named device, not "whatever is booted": a shared
 # emulator accumulates other projects' state, and this repo already
 # borrowed smix's `sim-smix-android-01` once. `sim-mailrs-android` is
@@ -86,6 +93,7 @@ STUB_PID=""
 # A lock turns that into one line. It holds a pid, so a lock left by a
 # crashed run is not a lock at all.
 . scripts/mobile-stub-lock.sh
+. scripts/runner-lock.sh
 
 # A developer may already have forwards on a running emulator. Restore each
 # prior destination only while our own mapping is still installed.
@@ -240,7 +248,7 @@ emulator_up() {
 # Run Gradle on a recent JDK (verified with JDK 27). Android lint's
 # Kotlin analysis uses JDK collection methods unavailable in JDK 17.
 check_android() {
-    (cd android && ./gradlew :app:lintDebug :app:testDebugUnitTest)
+    (cd android && runner_lock heavy mailrs:android:build ./gradlew :app:lintDebug :app:testDebugUnitTest)
 }
 
 case "$MODE" in
@@ -250,12 +258,12 @@ case "$MODE" in
 
     build)
         say "[1/1] assemble"
-        (cd android && ./gradlew :app:assembleDebug)
+        (cd android && runner_lock heavy mailrs:android:build ./gradlew :app:assembleDebug)
         ;;
 
     device)
         say "[1/2] assemble"
-        (cd android && ./gradlew :app:assembleDebug)
+        (cd android && runner_lock heavy mailrs:android:build ./gradlew :app:assembleDebug)
         say "[2/2] install on $SMIX_PHONE"
         smix sim install "$SMIX_PHONE" "$APK"
         echo "    unlock the phone and open Mailrs"
@@ -276,7 +284,8 @@ case "$MODE" in
             shot_run=$(uuidgen)
             test_args+=("-Pandroid.testInstrumentationRunnerArguments.shotRun=$shot_run")
         fi
-        (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew "${test_args[@]}")
+        (cd android && runner_lock heavy mailrs:android:build ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
+        (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" runner_lock gui mailrs:android:test ./gradlew "${test_args[@]}")
         if [ -n "$shot_run" ]; then
             mkdir -p "$MAILRS_CHECK_SCREENSHOTS"
             adb -s "$EMULATOR_SERIAL" pull "/data/local/tmp/mailrs-shots-$shot_run/." "$MAILRS_CHECK_SCREENSHOTS"
@@ -285,13 +294,13 @@ case "$MODE" in
 
     all)
         say "[1/3] assemble (warnings are errors)"
-        (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
+        (cd android && runner_lock heavy mailrs:android:build ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
         say "[2/3] lint and unit tests"
         check_android
         emulator_up
         start_stub
         say "[3/3] instrumented tests on $EMULATOR_SERIAL"
-        (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" ./gradlew :app:connectedDebugAndroidTest)
+        (cd android && ANDROID_SERIAL="$EMULATOR_SERIAL" runner_lock gui mailrs:android:test ./gradlew :app:connectedDebugAndroidTest)
         say "installing on $SMIX_EMULATOR"
         smix sim install "$SMIX_EMULATOR" "$APK"
         ;;

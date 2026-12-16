@@ -61,13 +61,16 @@ pub async fn serve(cfg: Config) -> std::process::ExitCode {
         socket = %socket_path.display(),
         interval = cfg.interval_secs,
         heartbeat = cfg.heartbeat_url.is_some(),
+        external_watch = cfg.external_watch.as_deref().unwrap_or("-"),
         "mailrs-ops running"
     );
     for w in app.warnings().await {
         tracing::warn!("{w}");
     }
-    if cfg.heartbeat_url.is_none() {
-        tracing::warn!("MAILRS_OPS_HEARTBEAT_URL is not set: nothing outside watches this daemon");
+    if cfg.heartbeat_url.is_none() && cfg.external_watch.is_none() {
+        tracing::warn!(
+            "neither MAILRS_OPS_HEARTBEAT_URL nor MAILRS_OPS_EXTERNAL_WATCH is set: nothing outside watches this daemon"
+        );
     }
     let (tcp_app, unix_app) = (
         crate::api::tcp_router(app.clone()),

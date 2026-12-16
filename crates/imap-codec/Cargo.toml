@@ -25,6 +25,7 @@ name = "imap_codec"
 harness = false
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 bytes = "1"
 tokio-util = { version = "0.7", features = ["codec"] }
 criterion = { workspace = true }

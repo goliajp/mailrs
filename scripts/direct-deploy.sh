@@ -53,7 +53,7 @@ release_require_clean
 #
 # It skips the Rust gate too. Nothing Rust ships, so `cargo test` here
 # would only be verifying that the commit prod is already running still
-# passes. `bun run check` + `bun run test` still run, inside step 5.
+# passes. `bun run check` and the web tests (on a runner) still run, inside step 5.
 if [ "${WEB_ONLY:-0}" = 1 ]; then
     echo "==> WEB_ONLY=1 — steps 0-4 and 6 skipped; prod keeps the binary it is running"
     if [ "${SKIP_WEB:-0}" = 1 ]; then
@@ -163,8 +163,8 @@ if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
 
     # clippy, the dormant-lane checks and the test suite run on a Linux
     # runner, started now and collected before anything is published;
-    # remote-gate.sh says why. The perf budgets below and the image build
-    # after them share this machine in turn, while the runner works.
+    # remote-gate.sh says why. The perf budgets below run on the benchmark
+    # machine meanwhile, and the image is built here after them.
     REMOTE_LOG=$(mktemp -t mailrs-remote-gate)
     echo "    remote gate started; log: $REMOTE_LOG.{out,err}"
     # test results apart from cargo's status lines, which split them mid-line
@@ -173,16 +173,14 @@ if [ "${SKIP_GATE:-0}" != 1 ] && [ "${WEB_ONLY_SKIPS_RUST_GATE:-0}" != 1 ]; then
     # the runner's lane must not outlive a failure here or in the build
     trap 'kill "$REMOTE_PID" 2>/dev/null || true' EXIT
 
-    # Release-profile budgets, ~23s once target/release is warm; the
-    # first run after a clean target/ pays for a full fat-LTO build. They
-    # were measured on this machine and fail on the runner's slower cores,
-    # so they stay here — and nothing else builds here while they run.
-    # Exit 75 means the machine stayed too busy to measure: not a pass,
-    # so nothing ships, and not a regression either.
+    # Release-profile budgets, on the benchmark machine under its bench
+    # lock (remote-perf-gates.sh). Exit 75 means they could not be judged
+    # (the lock or a quiet machine did not come in time): not a pass, so
+    # nothing ships, and not a regression either.
     PERF_RC=0
-    ./scripts/perf-gates.sh || PERF_RC=$?
+    ./scripts/remote-perf-gates.sh || PERF_RC=$?
     if [ "$PERF_RC" = 75 ]; then
-        echo "!! stopped: machine too busy to judge perf (see the load1 lines above); nothing was published"
+        echo "!! stopped: perf could not be judged on the benchmark machine (see above); nothing was published"
         exit 75
     elif [ "$PERF_RC" != 0 ]; then
         exit "$PERF_RC"
@@ -321,6 +319,18 @@ scp -q deploy/docker-compose.prod.yml "$PROD:/apps/mailrs/docker-compose.yml"
 # Record what we wrote, so the next deploy can tell our own bytes from
 # someone else's edit.
 ssh "$PROD" "cd /apps/mailrs && cp docker-compose.yml docker-compose.yml.deployed"
+
+# A maintenance window on the ops daemon for the restarts below: every
+# process goes unread for a minute or two while it restarts, and on
+# 2026-12-09 that went out as two "Parse failures are rising" mails at a
+# value of 0. The window lives in the daemon's own store, so it outlasts
+# the daemon's restart in the roll. It is closed once prod is verified;
+# a deploy that stops before that leaves it to expire after 30 minutes.
+# An ops daemon that does not answer does not stop the deploy, but says so.
+OPS_WINDOW="deploy $VERSION ($HEAD_AT_START)"
+if ! ssh -n "$PROD" "docker exec mailrs-ops mailrs-ops maintenance start --for 30m --reason '$OPS_WINDOW' --by direct-deploy"; then
+    echo "    !! ops maintenance window not opened: restart gaps may be alerted"
+fi
 
 # The kevy-server container, which the roll below will not touch.
 #
@@ -485,6 +495,9 @@ case "$REPLAY" in
     *"(clean)"*) echo "    replay clean ✓" ;;
     *) echo "!! replay line is NOT clean — investigate before walking away (AOF black-hole SOP)" ;;
 esac
+if ! ssh -n "$PROD" "docker exec mailrs-ops mailrs-ops maintenance end --reason '$OPS_WINDOW verified' --by direct-deploy"; then
+    echo "    !! ops maintenance window not closed: it expires 30 minutes after it opened"
+fi
 fi
 
 echo "==> [5/6] web: build + rsync"
@@ -499,11 +512,13 @@ echo "==> [5/6] web: build + rsync"
 # bind-mounted into webapi-fc as /opt/mailrs/web:ro and ServeDir reads
 # from disk per request, so no container restarts.
 if [ "${SKIP_WEB:-0}" != 1 ]; then
+    # the tests run on a runner, never on this machine
+    RUNNER_NAME=mailrs-web-test ./scripts/runner-run.sh \
+        sh -c 'cd web && bun install --frozen-lockfile && bun run test -- --run'
     (
         cd web
         bun install --frozen-lockfile
         bun run check
-        bun run test -- --run
         # Baked into the bundle via vite.config.ts's `__WEB_VERSION__` and
         # shown by the StatusBar. Prefixed so a directly-deployed bundle is
         # distinguishable from a web-v* one at a glance.

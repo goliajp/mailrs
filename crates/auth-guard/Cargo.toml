@@ -39,6 +39,7 @@ kevy = ["dep:kevy-client", "dep:tokio"]
 signins = ["dep:tokio", "tokio/sync", "tokio/time"]
 
 [dev-dependencies]
+mailrs-perf-gate = { path = "../perf-gate" }
 criterion = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
 
