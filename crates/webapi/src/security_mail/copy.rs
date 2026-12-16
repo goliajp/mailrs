@@ -36,14 +36,11 @@ pub struct Copy {
     pub link: Option<(String, &'static str)>,
 }
 
-fn issuer(a: &Alert) -> String {
-    a.facts
-        .iter()
-        .find_map(|f| match f {
-            Fact::IssuedBy { actor } => Some(actor.clone()),
-            _ => None,
-        })
-        .unwrap_or_default()
+fn issuer(a: &Alert) -> Option<&str> {
+    a.facts.iter().find_map(|f| match f {
+        Fact::IssuedBy { actor } if !actor.trim().is_empty() => Some(actor.as_str()),
+        _ => None,
+    })
 }
 
 fn sign_ins(lang: Lang, query: &str) -> Option<(String, &'static str)> {
@@ -56,7 +53,11 @@ fn sign_ins(lang: Lang, query: &str) -> Option<(String, &'static str)> {
 
 pub fn copy(a: &Alert, lang: Lang) -> Copy {
     let s = a.subject.as_str();
-    let account = format!("?account={}", urlencode(s));
+    let account = if mailrs_auth_guard::login::looks_like_address(s) {
+        format!("?account={}", urlencode(s))
+    } else {
+        String::new()
+    };
     match lang {
         Lang::Zh => zh(a, s, &account),
         Lang::En => en(a, s, &account),
@@ -68,28 +69,22 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
     match a.kind {
         Kind::AccountLocked => Copy {
             level: Level::Check,
-            title: format!("有人在猜 {s} 的密码"),
-            meaning: "这个账号在 24 小时内连续登录失败 5 次。下次使用密码登录网页时需要验证器、恢复码或管理员验证。已登录的会话可以继续使用。".into(),
-            steps: v(&[
-                "如果账号的主人刚换了设备、或者忘了密码在反复试，可以不用管。",
-                "如果不是，请让他换一个更长的密码，并打开两步验证。",
-            ]),
+            title: format!("使用 {s} 登录多次失败"),
+            meaning: "这个登录名的失败次数已达上限。如果它对应本地邮箱，限制期间使用密码登录网页还需额外验证。已登录的会话可以继续使用。".into(),
+            steps: v(&["先核对邮箱是否存在，再查看登录来源和时间，排查是否有设备仍在使用旧密码。"]),
             link: sign_ins(Lang::Zh, account),
         },
         Kind::SourceLocked => Copy {
             level: Level::Note,
-            title: format!("地址 {s} 登录失败次数过多，已被暂时拦下"),
-            meaning: "这个地址在一小时内尝试登录 5 个不同的账号均失败。从这个地址发起的新密码认证会暂时被拒绝，共用该地址的其他人也可能受到影响。".into(),
-            steps: v(&[
-                "一般不需要处理。",
-                "如果这是你们公司的出口地址（很多人共用一个），说明有人在反复输错密码，可以在登录记录里看是哪些账号。",
-            ]),
+            title: format!("来自 {s} 的密码登录已受限"),
+            meaning: "这个 IP 地址尝试了多个不同的登录名，失败次数已达上限。系统已暂时限制来自该地址的密码登录。".into(),
+            steps: v(&["如果多台设备共用这个 IP 地址，请在登录记录里核对失败的来源和登录名。"]),
             link: sign_ins(Lang::Zh, &format!("?source={}", urlencode(s))),
         },
         Kind::GlobalLocked => Copy {
             level: Level::Act,
             title: "整台服务器登录失败太多，已限制近期失败过的陌生地址登录".into(),
-            meaning: "所有账号加起来的登录失败超过了上限，可能有人在大规模猜密码。在失败数降下来之前，有近期失败记录的陌生地址会被限流。没有失败记录的地址可以正常登录。".into(),
+            meaning: "全站登录失败次数已达上限。系统会暂时限制近期登录失败的陌生来源，其他来源仍可正常登录。".into(),
             steps: v(&[
                 "看一下登录记录，确认是不是集中的攻击、针对的是哪些账号。",
                 "如果有人反映登录不了，请他用平时用的设备登录，或者过一会儿再试。",
@@ -98,8 +93,12 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::ManyNetworks => Copy {
             level: Level::Act,
-            title: format!("{s} 几分钟内从好几个网络都登录成功了"),
-            meaning: "这个账号在很短的时间里从几个不同的网络用正确的密码登录。如果不是本人在换网络（比如手机和电脑同时在用），密码可能已经泄露了。".into(),
+            title: if account.is_empty() {
+                "短时间内有多个网络登录成功".into()
+            } else {
+                format!("{s} 短时间内从多个网络登录成功")
+            },
+            meaning: "系统在短时间内记录到来自多个网络的成功登录。请核对登录时间和网络，确认是否由同一个人切换设备或网络所致。".into(),
             steps: v(&[
                 "直接问账号的主人，这些登录是不是他自己。",
                 "如果不是，在管理后台对这个账号做「账号被盗」重置：换密码、结束所有登录、吊销它的 agent key。",
@@ -118,7 +117,10 @@ fn zh(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::ResetCodeIssued => Copy {
             level: Level::Note,
-            title: format!("{} 给 {s} 签发了一个重置码", issuer(a)),
+            title: match issuer(a) {
+                Some(actor) => format!("{actor} 给 {s} 签发了一个重置码"),
+                None => format!("{s} 的重置码已签发"),
+            },
             meaning: "拿到重置码的人可以给这个账号设一个新密码。每签发一个都会发这封通知，方便你确认是不是你们安排的。".into(),
             steps: v(&[
                 "如果是你们安排的，不需要处理。",
@@ -196,28 +198,22 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
     match a.kind {
         Kind::AccountLocked => Copy {
             level: Level::Check,
-            title: format!("Someone is guessing the password of {s}"),
-            meaning: "Five consecutive sign-ins failed within 24 hours. A new web password sign-in requires an authenticator, recovery code or administrator approval. Existing sessions continue to work.".into(),
-            steps: v(&[
-                "If the owner has just changed devices or forgotten the password, nothing needs doing.",
-                "Otherwise, ask them to choose a longer password and turn on two-step verification.",
-            ]),
+            title: format!("Repeated failed sign-ins using {s}"),
+            meaning: "This sign-in name reached the failure limit. If it belongs to a local mailbox, web password sign-ins temporarily require extra verification. Existing sessions continue to work.".into(),
+            steps: v(&["Check whether the mailbox exists, then review the sources and times for devices using an old password."]),
             link: sign_ins(Lang::En, account),
         },
         Kind::SourceLocked => Copy {
             level: Level::Note,
-            title: format!("Too many failed sign-ins from {s}"),
-            meaning: "Sign-ins to five different accounts failed from this address within one hour. New password authentication is temporarily blocked for everyone sharing the address.".into(),
-            steps: v(&[
-                "Usually nothing needs doing.",
-                "If it is your office's shared address, someone is mistyping a password; the sign-in records show which accounts.",
-            ]),
+            title: format!("Password sign-ins from {s} are temporarily restricted"),
+            meaning: "This IP address reached the failure limit across distinct sign-in names. Password sign-ins from this address are temporarily restricted.".into(),
+            steps: v(&["If several devices share this IP address, review the failed attempts and sign-in names."]),
             link: sign_ins(Lang::En, &format!("?source={}", urlencode(s))),
         },
         Kind::GlobalLocked => Copy {
             level: Level::Act,
-            title: "Too many failed sign-ins server-wide; unfamiliar addresses with recent failures are throttled".into(),
-            meaning: "Failed sign-ins across all accounts passed the limit, which may be a large guessing attack. Until the count falls, unfamiliar addresses with recent failures are throttled. New clients without a recent failure may still sign in.".into(),
+            title: "Server-wide sign-in failure limit reached".into(),
+            meaning: "Server-wide sign-in failures reached the limit. Unfamiliar sources with recent failures are temporarily throttled. Other sources can still sign in.".into(),
             steps: v(&[
                 "Check the sign-in records for an attack and the accounts it targets.",
                 "If someone cannot sign in, ask them to use their usual device or try again later.",
@@ -226,8 +222,12 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::ManyNetworks => Copy {
             level: Level::Act,
-            title: format!("{s} signed in from several networks within minutes"),
-            meaning: "This account signed in with the right password from several networks in a short time. Unless its owner is switching networks (a phone and a laptop at once), the password may have leaked.".into(),
+            title: if account.is_empty() {
+                "Successful sign-ins from several networks".into()
+            } else {
+                format!("{s} signed in from several networks within minutes")
+            },
+            meaning: "Several networks recorded successful sign-ins in a short period. Check whether the user switched devices or networks.".into(),
             steps: v(&[
                 "Ask the owner whether these sign-ins were theirs.",
                 "If not, use the compromised-account reset in the admin console: new password, every sign-in ended, agent keys revoked.",
@@ -246,7 +246,10 @@ fn en(a: &Alert, s: &str, account: &str) -> Copy {
         },
         Kind::ResetCodeIssued => Copy {
             level: Level::Note,
-            title: format!("{} issued a reset code for {s}", issuer(a)),
+            title: match issuer(a) {
+                Some(actor) => format!("{actor} issued a reset code for {s}"),
+                None => format!("A reset code was issued for {s}"),
+            },
             meaning: "Whoever holds a reset code can set a new password on this account. Every code issued is reported, so you can tell whether it was planned.".into(),
             steps: v(&[
                 "If you arranged it, nothing needs doing.",

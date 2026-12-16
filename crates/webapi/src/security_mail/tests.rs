@@ -113,6 +113,7 @@ fn an_alert_without_facts_shows_its_line() {
     let mut a = reset_code();
     a.facts.clear();
     let mail = render(&[a], "mail.golia.ai", &reader(Lang::Zh), NOW);
+    assert!(mail.subject.ends_with("qa@golia.jp 的重置码已签发"));
     assert!(mail.text.contains("详情：issued by devops@golia.jp"));
 }
 
@@ -155,5 +156,66 @@ fn every_kind_is_written() {
                 "{kind:?}"
             );
         }
+    }
+}
+
+#[test]
+fn failed_sign_ins_report_observed_names_and_policy_facts() {
+    let mut alert = Alert {
+        kind: Kind::SourceLocked,
+        subject: "192.0.2.4".into(),
+        at: NOW,
+        detail: "as <7 chars, not an address>".into(),
+        facts: vec![
+            Fact::Failures {
+                count: 8,
+                minutes: 17,
+            },
+            Fact::LastAttempt {
+                source: "192.0.2.4".into(),
+                account: "<7 chars, not an address>".into(),
+            },
+        ],
+    };
+    for lang in [Lang::Zh, Lang::En] {
+        let mail = render(
+            std::slice::from_ref(&alert),
+            "mail.example",
+            &reader(lang),
+            NOW,
+        );
+        for body in [mail.text, mail.html] {
+            assert!(body.contains("source=192.0.2.4"));
+            assert!(body.contains("17") && body.contains('8'));
+            assert!(!body.contains("not an address"));
+            assert!(body.contains("已隐藏") || body.contains("hidden"));
+        }
+    }
+    alert.kind = Kind::AccountLocked;
+    alert.subject = "unknown@example.org".into();
+    let mail = render(&[alert], "mail.example", &reader(Lang::Zh), NOW);
+    assert!(mail.subject.contains("登录多次失败"));
+    assert!(mail.text.contains("8 次（17 分钟内）"));
+    assert!(!mail.text.contains("24 小时"));
+}
+
+#[test]
+fn redacted_network_alerts_keep_the_warning_without_an_account_filter() {
+    let mut alert = reset_code();
+    alert.kind = Kind::ManyNetworks;
+    alert.subject = "<7 chars, not an address>".into();
+    alert.facts.clear();
+    alert.detail = format!("login as {}", alert.subject);
+    for lang in [Lang::Zh, Lang::En] {
+        let mail = render(
+            std::slice::from_ref(&alert),
+            "mail.example",
+            &reader(lang),
+            NOW,
+        );
+        assert!(!mail.subject.contains("not an address"));
+        assert!(mail.text.contains("/admin/sign-ins"));
+        assert!(!mail.html.contains("?account="));
+        assert!(!mail.text.contains("not an address"));
     }
 }
