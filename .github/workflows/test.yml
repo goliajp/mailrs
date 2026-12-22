@@ -127,12 +127,11 @@ jobs:
   self-host:
     name: self-host kit on Python 3.9
     runs-on: ubuntu-latest
+    # Keep the minimum supported Python available across runner image upgrades.
+    container: python:3.9.25-bookworm@sha256:ff12c273af1e1814efcd8dfdefe16a70a4d901afe94dce721ffed8a34176f285
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.9'
       - name: check installation, backup images and client discovery
         run: |
           python scripts/test-self-host-configure.py
