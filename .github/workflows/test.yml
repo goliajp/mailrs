@@ -188,14 +188,7 @@ jobs:
     # run it locally against a live instance with MAILRS_E2E_BASE/USER/PASS.
     name: webapp perf baseline
     runs-on: ubuntu-latest
-    # Match the Playwright version in web/bun.lock. The image includes browser dependencies.
-    container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
-      options: --ipc=host
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v4
 
@@ -204,14 +197,20 @@ jobs:
         with:
           bun-version: latest
 
-      - name: bun install
-        run: bun install --frozen-lockfile
-
-      - name: check public website navigation and installation downloads
-        run: bun run test:website
-
-      - name: perf baseline (build + playwright)
-        run: bun run test:perf
+      - name: run website and browser checks with preinstalled Playwright browsers
+        # The image matches web/bun.lock. Setup-bun runs on the host for its unzip tool.
+        run: |
+          docker run --rm --ipc=host --env CI=true \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$(command -v bun):/usr/local/bin/bun:ro" \
+            --workdir /workspace/web \
+            mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f \
+            sh -ec '
+              ln -s /usr/local/bin/bun /usr/local/bin/bunx
+              bun install --frozen-lockfile
+              bun run test:website
+              bun run test:perf
+            '
 
       - name: upload vitals artifact
         if: always()
