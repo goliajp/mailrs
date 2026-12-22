@@ -188,6 +188,10 @@ jobs:
     # run it locally against a live instance with MAILRS_E2E_BASE/USER/PASS.
     name: webapp perf baseline
     runs-on: ubuntu-latest
+    # Match the Playwright version in web/bun.lock. The image includes browser dependencies.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      options: --ipc=host
     timeout-minutes: 15
     defaults:
       run:
@@ -202,9 +206,6 @@ jobs:
 
       - name: bun install
         run: bun install --frozen-lockfile
-
-      - name: install Chromium and WebKit
-        run: bunx playwright install --with-deps chromium webkit
 
       - name: check public website navigation and installation downloads
         run: bun run test:website
