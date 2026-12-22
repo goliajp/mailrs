@@ -34,15 +34,20 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # Pin a single workspace target dir inside $GITHUB_WORKSPACE so the
-  # actions/cache@v4 step below can prime it across runs.
+  # Keep all cargo output under the workspace target directory.
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
   rust:
     name: cargo test --workspace
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      # Full debug symbols for hundreds of test binaries exceed hosted runner storage.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_PROFILE_TEST_STRIP: symbols
     steps:
       - uses: actions/checkout@v4
 
@@ -54,16 +59,15 @@ jobs:
       - name: attach clippy + rustfmt to the toolchain.toml-pinned channel
         run: rustup component add clippy rustfmt
 
-      - name: cache cargo registry + target
+      - name: cache cargo downloads
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          key: cargo-downloads-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            cargo-${{ runner.os }}-
+            cargo-downloads-${{ runner.os }}-
 
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
@@ -112,6 +116,9 @@ jobs:
           cargo test --workspace --no-fail-fast
           --features mailrs-server/spg,mailrs-mailbox/spg
           -- --skip _under_budget
+
+      - name: remove development artifacts before the release build
+        run: cargo clean --profile dev
 
       - name: cargo build (the binaries both modes ship)
         run: |
